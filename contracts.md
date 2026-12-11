@@ -1,0 +1,477 @@
+# Contratos entre Roles — film-axes
+
+> **Qué es este documento:** la fuente de verdad de las **interfaces** entre los 3 roles: qué artefacto entrega cada uno, con qué esquema, en qué ruta, a quién y en qué día.
+> **Qué no es:** la justificación del diseño. El *porqué* está en los docs 1–8; acá se cita la sección (ej. §4.3 = `4. Motor de Recomendación Híbrido.md`, sección 4.3).
+>
+> **Idea central (§8.1):** lo marcado 🔒 se acuerda el Día 1 para que los tres puedan trabajar en paralelo contra mocks. El código vive en `contracts/schemas.py` y `data/mocks/`. Si algo necesita cambiar, se cambia: ver la [§9](#9-protocolo-de-cambios).
+
+---
+
+## 1. Roles y ownership
+
+| Rol | Persona | Carpetas propias | Dueño de |
+| --- | --- | --- | --- |
+| **Rol 1 — Data Engineering & Pipeline Offline** | Franco | `pipeline/`, `data/raw/`, `data/cache/`, `data/eval/`, `data/curated/critics_profiles/` | Ingesta IMDb/MovieLens/TMDB/Wikipedia, `catalog_base`, Tag Genome, `item_knn_top50`, `title_lookup`, splits hold-out, datos de críticos |
+| **Rol 2 — Modelado, Calibración de 7 Ejes & Evaluación** | Tomás | `ml/` (offline, **engine**, eval), `data/curated/anchors_14.yaml`, `gold_standard_250.csv` | Anclas, Gold Standard, `catalog_7axes`, Σ₀, banco de duelos, arquetipos, ONNX, **todo `ml/engine/`** (perfil de usuario, scoring, MMR, explicación), benchmarks |
+| **Rol 3 — Backend, Copiloto LLM, Frontend & Demo** | Ian | `contracts/`, `backend/`, `frontend/` | Schemas Pydantic, mocks, FastAPI, copiloto LLM, Next.js, piloto, pitch |
+
+Tests: cada rol escribe los de su código. `tests/test_math_bounds.py` es del Rol 2 y `tests/test_letterboxd_zip.py` del Rol 2, con fixtures que aporta el Rol 3.
+
+### Lectura mínima por rol
+
+| Rol | Leer sí o sí | Leer por encima |
+| --- | --- | --- |
+| Rol 1 (Franco) | §3.1, §3.2 Capa 2, §6.1, §7.2 (hold-out), §8 | §2.2, §4.3 (cómo se usa el KNN) |
+| Rol 2 (Tomás) | §2, §3.2, §4 completo, §5.1, §7 | §6.1 |
+| Rol 3 (Ian) | §5.2, §6, §7.4, §1 (pitch), §4.4 (carriles) | §4.1–4.3 (para saber qué te devuelve el engine) |
+
+---
+
+## 2. Convenciones globales 🔒
+
+### 2.1 Ejes: orden y claves
+
+Todo vector de 7 dimensiones (`m_j`, `u`, `δ`, contribuciones) usa **siempre este orden**, `float32`, en `[-1, 1]`:
+
+| # | Clave | Polo `+1` | Polo `-1` |
+| --- | --- | --- | --- |
+| 0 | `artifice` | Artificio / Formalismo | Naturalismo Observacional |
+| 1 | `myth` | Gravedad Mítica / Trascendencia | Materialismo / Escepticismo |
+| 2 | `traction` | Ingeniería / Tracción Narrativa | Deriva / Atmósfera |
+| 3 | `opacity` | Sugerencia / Opacidad | Claridad / Dialéctica Explícita |
+| 4 | `catharsis` | Catarsis / Pulso Emocional | Contención / Lucidez Analítica |
+| 5 | `ludic` | Lúdico / Irónico | Solemnidad / Gravedad |
+| 6 | `epic` | Escala Épica / Espectáculo | Escala Íntima / Cámara |
+
+- En Parquet: una columna por eje, con el nombre `ax_<clave>` (ej. `ax_artifice`).
+- En JSON/Python: lista o `np.ndarray` de shape `(7,)` en este orden. La constante `AXES` vive en `contracts/schemas.py` y nadie la redefine.
+
+### 2.2 Identificadores y escalas
+
+- **ID canónico de película: `tconst` de IMDb** (`str`, ej. `"tt0111161"`). Toda tabla, endpoint y mock lo usa como clave primaria. `movie_id` (MovieLens) y `tmdb_id` pueden ser nulos y nunca se usan como clave de join entre roles.
+- Ratings de usuario en `[0.5, 5.0]` (Letterboxd). IMDb `average_rating` en `[1, 10]`.
+
+### 2.3 Rutas
+
+Siguen el árbol del repo. Los archivos marcados con ➕ **no figuraban en el árbol original**: hacen falta para cerrar los handoffs y se agregan.
+
+```
+data/raw/                      # Rol 1 · gitignored
+data/cache/                    # Rol 1 · gitignored
+data/curated/                  # versionado en Git
+  anchors_14.yaml              # Rol 2
+  gold_standard_250.csv        # Rol 2
+  critics_profiles/<slug>/     # Rol 1
+data/artifacts/                # gitignored · se comparten por Drive
+  catalog_base.parquet         # ➕ Rol 1 (intermedio: metadata + documento unificado)
+  genome_pre2019.parquet       # ➕ Rol 1
+  genome_tags.csv              # ➕ Rol 1
+  title_lookup.parquet         # ➕ Rol 1 (matching del import de Letterboxd)
+  item_knn_top50.npz           # Rol 1
+  item_knn_index.json          # ➕ Rol 1
+  catalog_7axes.parquet        # Rol 2
+  axes_report.json             # ➕ Rol 2
+  sigma0.npy                   # ➕ Rol 2
+  cold_start_bank.parquet      # Rol 2
+  archetypes_gmm.json          # Rol 2
+  models/                      # ➕ Rol 2 (ONNX + tokenizer + anclas MiniLM)
+  minilm_calibrator.json       # ➕ Rol 2 (calibración afín MiniLM → escala de m_j)
+data/mocks/                    # Rol 3 · mismos nombres y esquemas que data/artifacts/
+data/eval/                     # ➕ Rol 1 · gitignored (splits hold-out)
+reports/                       # ➕ Rol 2 (benchmarks, figuras) + Rol 3 (pilot.csv)
+```
+
+- La API lee de `DATA_DIR` (variable de entorno): `data/mocks` o `data/artifacts`.
+- Cuando regenerás un artefacto que comparte otro rol, avisá en el grupo.
+
+---
+
+## 3. Mapa de handoffs
+
+```
+Día 1   Rol 3 ─► todos   contracts/schemas.py + data/mocks/
+        Rol 2 ─► todos   anchors_14.yaml
+        Rol 1 ─► Rol 2   catalog_base v0 (IMDb + links)
+Día 2   Rol 1 ─► Rol 2   catalog_base v1 (+TMDB/Wiki, documento unificado)
+        Rol 2 ─► Rol 3   gold_standard_250.csv (para mocks realistas)
+Día 3   Rol 1 ─► Rol 2   genome_pre2019, title_lookup, eval/ml_ratings_train
+        Rol 1 ─► Rol 2   item_knn_top50 (lo consume ml/engine/hybrid_scorer)
+        Rol 2 ─► Rol 3   catalog_7axes + axes_report (Gate 3)
+Día 4   Rol 1 ─► Rol 2   critics_profiles/*
+        Rol 2 ─► Rol 3   ml/engine/ completo + sigma0, cold_start_bank, archetypes, models/, minilm_calibrator
+                         → Rol 3 cambia DATA_DIR a data/artifacts (Gate 4)
+Día 5   Rol 1 ─► Rol 2   eval/profile, eval/future, holdout_users
+Día 6   Rol 3 ─► Rol 2   reports/pilot.csv
+        Rol 2 ─► Rol 3   reports/benchmarks.json (para el pitch)
+```
+
+---
+
+## 4. Contratos de artefactos
+
+Formato de cada ficha: **dueño → consumidor · día de entrega · referencia**.
+
+### 4.1 Entregables del Rol 1 (Franco)
+
+#### `data/artifacts/catalog_base.parquet` 🔒 ➕
+**Rol 1 → Rol 2 · v0 Día 1 (IMDb + links), v1 Día 2 (+TMDB/Wiki), final Día 3 · §3.1** — sale de `pipeline/01` a `03`
+
+Una fila por película (`titleType == 'movie'`, `numVotes >= 5000`, ~15k filas).
+
+| Columna | Tipo | Null | Notas |
+| --- | --- | --- | --- |
+| `tconst` | str | no | PK |
+| `movie_id` | int32 | sí | MovieLens; nulo para post-2019 |
+| `tmdb_id` | int32 | sí | |
+| `title` / `original_title` | str | no | |
+| `year` | int16 | no | |
+| `runtime_minutes` | int16 | sí | |
+| `genres` | list[str] | no | hasta 3, IMDb |
+| `director_ids` / `director_names` | list[str] | no | `nm…` y nombres, mismo orden |
+| `writer_ids` | list[str] | no | |
+| `average_rating` | float32 | no | IMDb |
+| `num_votes` | int32 | no | |
+| `imdb_z` | float32 | no | Z-score del rating bayesiano ponderado sobre el catálogo (entrada de σ(·) en §4.3) |
+| `num_votes_quartile` | int8 | no | 1–4 dentro del catálogo (carril *Fuera de tu Radar*, §4.4) |
+| `original_language` | str | sí | TMDB |
+| `budget_usd_adj` | float32 | sí | ajustado por inflación |
+| `cast_size` | int16 | sí | |
+| `overview` | str | sí | TMDB (lo usa el grounding del copiloto, §5.2) |
+| `tmdb_keywords` | list[str] | no | puede ser lista vacía |
+| `poster_path` | str | sí | ruta TMDB (`/abc.jpg`) |
+| `providers` | list[str] | no | streaming providers TMDB (filtro de inventario) |
+| `has_genome` / `has_wiki` | bool | no | |
+| `doc_text` | str | no | **Documento Descriptivo Unificado** (formato §3.1) |
+
+Invariantes: `tconst` único; `doc_text` no vacío; `has_genome ⇒ movie_id no nulo`.
+
+#### `data/artifacts/genome_pre2019.parquet` + `genome_tags.csv` ➕
+**Rol 1 → Rol 2 · Día 3 · §3.2 Capa 2**
+
+- Parquet *wide*: `tconst` + una columna `g_<tagId>` (float32, `[0,1]`) por cada uno de los 1.128 tags. Solo las filas con `has_genome == True`.
+- `genome_tags.csv`: `tag_id,tag`. La selección de los ~60 tags la hace el **Rol 2** (`ml/offline/genome_imputer.py`).
+
+#### `data/artifacts/item_knn_top50.npz` + `item_knn_index.json`
+**Rol 1 → Rol 2 (`hybrid_scorer`, eval) · Día 3 · §4.3 término w₂, §7.2** — sale de `pipeline/04_build_item_knn.py`
+
+- `scipy.sparse.csr_matrix` de shape `(N, N)`, con a lo sumo 50 valores no nulos por fila, **ya normalizados a `[-1, 1]` con `tanh`**.
+- `item_knn_index.json`: lista de `tconst`; la posición `i` corresponde a la fila/columna `i`.
+- Solo incluye películas con `movie_id`. **Se calcula excluyendo a los 2.000 usuarios hold-out.** Tamaño < 50 MB.
+
+#### `data/artifacts/title_lookup.parquet` ➕
+**Rol 1 → Rol 2 (`letterboxd_parser`, críticos) · Día 3**
+
+El export de Letterboxd trae `Name` + `Year`, no `tconst`. Este archivo hace la traducción.
+
+| `title_norm` (str: minúsculas, sin acentos ni puntuación) | `year` (int16) | `tconst` (str) | `source` (`primary`/`original`/`aka`) |
+
+Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` → si no, se descarta como *unmatched*.
+
+#### `data/eval/` ➕
+**Rol 1 → Rol 2 · Día 3 (`ml_ratings_train`), Día 5 (resto) · §7.2** — el split se hace en `pipeline/01_ingest_imdb_ml.py`
+
+| Archivo | Contenido |
+| --- | --- |
+| `holdout_users.parquet` | `user_id` — 2.000 usuarios con ≥ 80 ratings |
+| `ml_ratings_train.parquet` | ratings de MovieLens **sin** los hold-out: `user_id, movie_id, tconst, rating, timestamp`. Lo usan Σ₀, el GMM y el baseline SVD |
+| `profile.parquet` | 80% del historial de cada hold-out (mismas columnas) |
+| `future.parquet` | 20% restante |
+
+Partición **temporal por usuario** (el 20% más reciente va a `future`). Solo se incluyen ratings cuyo `tconst` está en el catálogo.
+
+#### `data/curated/critics_profiles/<slug>/`
+**Rol 1 → Rol 2 · Día 4 · §7.3**
+
+4 críticos, con **el mismo formato que una exportación de Letterboxd**, para que pasen por el mismo `letterboxd_parser`:
+- `ratings.csv`: `Date,Name,Year,Letterboxd URI,Rating`, con `Rating` **ya normalizado a `[0.5, 5]`** (equivale a `[1,10]` tras `R' = 2R`).
+- `reviews.csv`: `Date,Name,Year,Letterboxd URI,Rating,Review`.
+- `favorites.csv`: `Name,Year,tconst`. Es el hold-out: **no debe aparecer en `ratings.csv`**.
+- `meta.json`: `{slug, name, sensibility, source_urls[]}`.
+
+### 4.2 Entregables del Rol 2 (Tomás)
+
+#### `data/curated/anchors_14.yaml` 🔒
+**Rol 2 → Rol 1 (contexto), Rol 3 (etiquetas UI), `ml/` · Día 1 · §3.2 Capa 1, §4.1.3**
+
+```yaml
+version: 1.0.0
+axes:
+  artifice:
+    pos: {label: "Artificio Estético", en: "…", es: "…"}
+    neg: {label: "Naturalismo Observacional", en: "…", es: "…"}
+  # … las 7 claves de §2.1
+```
+Los textos no nombran películas. Los `label` son los que muestra la UI en las barras divergentes.
+
+#### `data/curated/gold_standard_250.csv`
+**Rol 2 → Rol 3 (mocks realistas) · Día 2 · §3.2 Capa 3**
+
+`tconst,title,year,stratum,ax_artifice,…,ax_epic,notes` — N = 250.
+
+#### `data/artifacts/catalog_7axes.parquet` 🔒 (esquema) — **artefacto central**
+**Rol 2 → Rol 3, Rol 1 · Día 3 (Gate 3) · §3.2, §6.1** — sale de `ml/offline/train_axes_ridge.py`
+
+Es **un superconjunto de `catalog_base`** (todas sus columnas menos `doc_text`) más:
+
+| Columna | Tipo | Notas |
+| --- | --- | --- |
+| `ax_artifice` … `ax_epic` | float32 | `[-1, 1]`, salida Ridge + tanh |
+| `polarization` | float32 | `‖m‖₂ / √7` ∈ `[0, 1]` (término w₄, §4.3) |
+| `axes_source` | str | `genome` \| `imputed` (régimen pre/post-2019) |
+
+Invariantes (las verifica `ml/offline/audit_geometry.py` antes de publicar): sin nulos en los ejes; `|r_ab| < 0.70` entre pares; ρ OOF ≥ 0.65 por eje y media ≥ 0.72.
+
+#### `data/artifacts/axes_report.json` ➕
+**Rol 2 → todos (evidencia del Gate 3) · Día 3 · §7.1**
+
+`{per_axis: {artifice: {rho, rmse}, …}, rho_mean, corr_matrix: [[7×7]], pca_explained_variance: [7], imputation_r2}`
+
+#### `data/artifacts/sigma0.npy` ➕
+**Rol 2 → `ml/engine/cold_start_bayes` · Día 4 · §4.2**
+
+Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios hold-out**.
+
+#### `data/artifacts/cold_start_bank.parquet`
+**Rol 2 → `ml/engine` · Día 3 preliminar, Día 4 final · §4.2**
+
+| `pair_id` (str) | `target_axis` (str, clave §2.1) | `tconst_a` | `tconst_b` | `separation` (float, > 1.2) | `off_axis_dist` (float) |
+
+Ambas películas con `num_votes >= 100000`. Al menos 4 pares por eje, para tener sustitutos cuando el usuario elige *"No vi ninguna"*.
+
+#### `data/artifacts/archetypes_gmm.json`
+**Rol 2 → Rol 3 · Día 4 · §2.3, §6.2.2** — sale de `ml/offline/cluster_archetypes.py`
+
+```json
+{
+  "version": "1.0.0",
+  "k": 10,
+  "archetypes": [
+    {"id": "a3", "name": "…", "description": "…", "weight": 0.12,
+     "mean": [7 floats], "cov": [[7×7]], "exemplar_tconsts": ["tt…"]}
+  ],
+  "critics": [{"slug": "…", "name": "…", "u": [7 floats]}]
+}
+```
+
+#### `data/artifacts/models/` ➕
+**Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3, §6.3**
+
+- `review_encoder.onnx` (exportación int8 de `paraphrase-multilingual-MiniLM-L12-v2`; **multilingüe**, para que las reseñas en español proyecten bien) + `tokenizer/`
+- `anchors_minilm.npy`: shape `(7, 2, 384)` = `[eje, (pos, neg), dim]`, embeddings de las anclas `es`+`en` promediados.
+
+#### `data/artifacts/minilm_calibrator.json` ➕
+**Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3** — sale de `ml/offline/calibrate_minilm.py`
+
+Las proyecciones crudas de MiniLM contra las anclas no están en la escala de los `m_j` (que salen de bge-large + Ridge). Para alinearlas se usa el Gold Standard como puente: se codifican sus `doc_text` con MiniLM, se obtienen las proyecciones crudas `z_k` y, para cada eje, se ajusta `z_k ↦ m_gold_k`.
+
+```json
+{"version": "1.0.0", "method": "linear",
+ "axes": {"artifice": {"a": 1.8, "b": -0.05}, "…": {}}, "clip": [-1, 1],
+ "fit": {"artifice": {"r2": 0.0, "spearman": 0.0}}}
+```
+En línea: `p̂_k = clip(a_k · z_k + b_k, -1, 1)`, antes de promediar en `u_texto`. Si algún eje muestra saturación no lineal en los extremos, se puede pasar a `"method": "isotonic"`, guardando los puntos del ajuste en vez de `a`/`b`.
+
+#### `reports/benchmarks.json` + `reports/figures/`
+**Rol 2 → Rol 3 (pitch) · Día 5–6 · §7.2, §7.3** — sale de `ml/eval/*`
+
+`{models: {hybrid|popularity|tfidf|svd: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: [8], critics: {slug: {recall50, mean_rank_pct}}}`
+
+### 4.3 Entregables del Rol 3 (Ian)
+
+#### `contracts/schemas.py` + `data/mocks/` 🔒
+**Rol 3 → todos · Día 1 (Gate 1) · §8.1**
+
+- `schemas.py` implementa exactamente los modelos de la [§6](#6-contrato-de-la-api-http) más `AXES`.
+- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy` y `minilm_calibrator.json` (con `a=1, b=0`). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
+
+#### `reports/pilot.csv` ➕
+**Rol 3 → Rol 2 · Día 6 · §7.4**
+
+`participant_id,mode(import|coldstart),face_validity(1-5),archetype_ok(bool),lane,tconst,want_to_watch(bool)`. Sin PII.
+
+---
+
+## 5. Contrato de `ml/engine/` (Python, dueño Rol 2)
+
+`ml/engine/` lo importan **tanto `backend/` como `ml/eval/`**. Así el benchmark mide exactamente el mismo código que se sirve en la demo. El backend **no reimplementa nada de matemática**: solo valida, llama al engine y serializa.
+
+Las firmas públicas quedan congeladas en el Gate 1. Hasta el Día 4, el Rol 2 entrega *stubs* que devuelven datos coherentes leyendo `DATA_DIR`, para que el Rol 3 integre desde el principio.
+
+```python
+# ml/engine/catalog.py
+@dataclass
+class Catalog:
+    df: pl.DataFrame               # catalog_7axes
+    M: np.ndarray                  # (N, 7) float32, filas en el orden de df
+    idx: dict[str, int]            # tconst -> fila
+    knn: scipy.sparse.csr_matrix   # reindexada al orden de df
+def load_catalog(data_dir: Path) -> Catalog: ...    # el backend la llama una vez al iniciar
+
+# ml/engine/types.py (o dentro de contracts/schemas.py, ver §8)
+@dataclass
+class HistoryItem:
+    tconst: str
+    rating: float | None           # [0.5, 5]; None = visto sin calificar
+    watched_date: date | None
+    tags: list[str]
+    review: str | None
+
+# letterboxd_parser.py · §4.1
+def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[str], ParseStats]  # (historial, watchlist, stats)
+def user_from_history(items: list[HistoryItem], watchlist: list[str], cat: Catalog) -> UserVector
+
+# text_encoder_onnx.py · §4.1.3
+def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), ya calibrado con minilm_calibrator.json
+
+# cold_start_bayes.py · §4.2
+def cold_start_init() -> BayesState
+def cold_start_next(state: BayesState, cat: Catalog) -> str | None      # pair_id; None = terminado
+def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "skip"], cat: Catalog) -> BayesState
+def cold_start_result(state: BayesState) -> UserVector
+
+# hybrid_scorer.py · §4.3
+WEIGHTS = {"w1": 0.55, "w2": 0.25, "w3": 0.12, "w4": 0.08}
+def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.ndarray   # (N,); mask = filtros duros
+
+# reranker_explainer.py · §4.4, §5.1
+def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
+def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
+
+# archetypes (en reranker_explainer.py o en un archetypes.py aparte)
+def profile_view(user: UserVector) -> ProfileView    # arquetipo + afinidad con críticos
+```
+
+Reglas:
+- Funciones **puras**: sin I/O ni estado global, salvo `load_catalog`. El zip nunca se escribe a disco.
+- Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
+- Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
+- `tests/test_math_bounds.py` verifica que `u`, `m_j` y `clip(u + δ)` nunca salgan de `[-1, 1]^7`.
+
+---
+
+## 6. Contrato de la API HTTP
+
+La API es **stateless** (§6.2.1): el cliente guarda `BayesState` y `UserVector` en `localStorage` y los reenvía en cada request. Ningún endpoint persiste datos del usuario. Todos los modelos viven en `contracts/schemas.py`, y `frontend/src/lib/api.ts` los replica en TypeScript.
+
+### Modelos (`contracts/schemas.py`)
+
+```python
+AXES = ("artifice", "myth", "traction", "opacity", "catharsis", "ludic", "epic")
+Vec7 = Annotated[list[float], Len(7, 7)]   # orden AXES, cada valor en [-1, 1]
+
+class FilmCard(BaseModel):
+    tconst: str; title: str; year: int; runtime_minutes: int | None
+    genres: list[str]; director_names: list[str]
+    poster_url: str | None; average_rating: float; num_votes: int
+    m: Vec7
+
+class Filters(BaseModel):
+    runtime_min: int | None = None; runtime_max: int | None = None
+    year_min: int | None = None;    year_max: int | None = None
+    genres_include: list[str] = []; providers: list[str] = []
+
+class UserVector(BaseModel):            # lo que guarda el cliente
+    u: Vec7
+    source: Literal["import", "coldstart"]
+    anchors_pool: list[str]             # tconsts con Δ > 0.5 (import) o elegidas en duelos (coldstart)
+    seen: list[str]
+    watchlist: list[str] = []
+
+class BayesState(BaseModel):
+    mu: Vec7
+    sigma: list[list[float]]            # 7×7
+    asked: list[str]                    # pair_ids mostrados (incluye los saltados)
+    liked: list[str]                    # tconsts elegidas
+
+class DuelPair(BaseModel):
+    pair_id: str; target_axis: str; a: FilmCard; b: FilmCard; step: int; total: int
+
+class ArchetypeMatch(BaseModel):
+    id: str; name: str; description: str; membership: dict[str, float]
+
+class CriticMatch(BaseModel):
+    slug: str; name: str; similarity: float; divergent_axis: str; u: Vec7
+
+class ProfileView(BaseModel):           # Tarjeta de Identidad
+    user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
+
+class Explanation(BaseModel):
+    contributions: dict[str, float]     # clave de eje -> % (suman ~100), §5.1
+    anchors: list[FilmCard]             # hasta 3
+    consensus_deviation: bool           # IMDb < 7.2 y alta alineación
+
+class RecommendationCard(BaseModel):
+    film: FilmCard; score: float; explanation: Explanation
+
+class Lanes(BaseModel):
+    optimal: list[RecommendationCard]    # En tu Zona Óptima
+    off_radar: list[RecommendationCard]  # Fuera de tu Radar
+    third: list[RecommendationCard]      # Watchlist ordenada (import) / Exploración guiada (coldstart)
+    third_mode: Literal["watchlist", "explore"]
+
+class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
+    delta: Vec7                         # cada valor en [-1, 1]
+    filters: Filters
+```
+
+### Endpoints
+
+| Método y ruta | Request | Response | Notas |
+| --- | --- | --- | --- |
+| `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
+| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"skip"} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
+| `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s |
+| `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
+| `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
+| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = clip(u + δ, -1, 1)`. Si el LLM falla: `fallback = true`, `δ = 0` y carriles deterministas (§8.4) |
+| `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
+
+Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+
+---
+
+## 7. Checklist de Gates (qué se entrega y a quién)
+
+**Deadline: jueves 17/12** (Gate 7: entrega y defensa). Día 1 = viernes 11/12.
+
+| Gate | Rol 1 (Franco) | Rol 2 (Tomás) | Rol 3 (Ian) |
+| --- | --- | --- | --- |
+| **G1 · Día 1** · Vie 11/12 | `catalog_base` v0 (IMDb + links, ~15k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
+| **G2 · Día 2** · Sáb 12/12 | `catalog_base` v1 (TMDB + Wiki, `doc_text` al 100%) | `gold_standard_250.csv` | `BinaryDuelCard` + `DivergingBarChart` contra mocks |
+| **G3 · Día 3** · Dom 13/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
+| **G4 · Día 4** · Lun 14/12 | `critics_profiles/*` | `ml/engine/` real, `sigma0.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
+| **G5 · Día 5** · Mar 15/12 | `eval/profile`, `eval/future`, `holdout_users` | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback |
+| **G6 · Día 6** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | sanity check de críticos en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
+| **G7 · Día 7** · Jue 17/12 | README del pipeline reproducible | conclusiones y figuras | pitch + demo grabada |
+
+---
+
+## 8. Decisiones
+
+### Tomadas
+
+1. **Nombre: `film-axes`** en código, carpetas, paquetes y docs (coincide con el repo). Si hace falta una marca para la demo, `FilmAxes`.
+2. **`archetypes_gmm.json` y `sigma0.npy` son del Rol 2** (`ml/offline/cluster_archetypes.py`). El Rol 1 aporta `ml_ratings_train`. Ya está corregido el Día 4 de §8.3.
+3. **Scoring y MMR viven en `ml/engine/` (Rol 2)** y son la única fuente de verdad: la API y `ml/eval/` importan la misma `rank_candidates(...)`. Su firma queda fija desde el Día 1. **Contingencia:** si el Día 4 el Rol 2 viene justo con la evaluación, Ian implementa `hybrid_scorer.py` y `reranker_explainer.py` respetando esa firma.
+4. **Se agregan los artefactos marcados con ➕:** `sigma0.npy`, `title_lookup.parquet`, `review_encoder.onnx` + tokenizer, splits de `data/eval/` y `minilm_calibrator.json`. Ya están incorporados en el diagrama de §6.1.
+5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
+6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
+7. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
+
+### Propuestas (si nadie objeta, quedan así)
+
+1. **Los tipos `HistoryItem`, `BayesState` y `UserVector` viven en `contracts/schemas.py`** y el engine los importa de ahí. Así hay una sola definición.
+2. **Priors autorales (§3.2 Capa 2):** el doc habla de "toda su filmografía registrada en IMDb", pero las películas fuera del catálogo no tienen `doc_text` ni proyección. Se calculan solo sobre la filmografía que está dentro del catálogo de ~15k.
+3. **Partición 80/20 (§7.2): temporal por usuario.**
+
+---
+
+## 9. Protocolo de cambios
+
+Esto es una guía, no un trámite. **Cualquier cambio justificado es bienvenido**: si algo de acá no cierra, se cambia. La única condición es que nadie se entere tarde.
+
+- Si el cambio **no rompe nada** (columna o campo nuevo, endpoint extra), hacelo y actualizá este doc.
+- Si el cambio **rompe a otro rol** (renombrar, quitar algo, cambiar un tipo, una escala o el orden de los ejes), avisale antes y actualizá en el mismo commit este doc, `contracts/schemas.py` y los mocks afectados.
+- Si un artefacto real todavía no está listo o no cumple lo esperado, seguí con la versión anterior o con el mock. Nadie se queda bloqueado esperando (§8.4).
+
+El flujo de Git (ramas, PRs chicos, quién aprueba qué) está en [`AGENTS.md`](AGENTS.md).
