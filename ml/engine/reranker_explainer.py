@@ -1,5 +1,7 @@
 """STUB (doc 4 §4.4, doc 5 §5.1): real hard filters and lanes; no MMR and no theme filter yet."""
 
+from typing import Literal
+
 import numpy as np
 import polars as pl
 
@@ -42,12 +44,16 @@ def _recency(user: UserVector) -> dict[str, float]:
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     m = cat.M[cat.idx[tconst]]
     match = np.maximum(np.array(user.u) * m, 0)
-    share = match / match.sum() if match.sum() > 0 else np.full(7, 1 / 7)
+    share = match / match.sum() if match.sum() > 0 else np.zeros(7)
+    u = np.array(user.u)
+    product = u * m
+    clashes = (product < 0) & (np.abs(u) >= 0.3) & (np.abs(m) >= 0.3)
     aligned = float(np.dot(user.u, m)) / 7 > 0.25
     return Explanation(
         contributions={axis: float(100 * s) for axis, s in zip(AXES, share)},
         anchors=[cat.card(t) for t in _nearest_anchors(user, cat, tconst)],
         consensus_deviation=aligned and cat.df["average_rating"][cat.idx[tconst]] < 7.2,
+        contrasts=[AXES[k] for k in np.argsort(product, kind="stable") if clashes[k]],
     )
 
 
@@ -61,24 +67,30 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     scores = score(user, cat, mask)
     order = [int(i) for i in np.argsort(-scores, kind="stable") if mask[i]]
     quartile = cat.df["num_votes_quartile"].to_numpy()
-    optimal = order[:k]
-    off_radar = [i for i in order if quartile[i] <= 2 and i not in optimal][:k]
-    if user.source == "import":
-        mode = "watchlist"
-        bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
-        third = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
-    else:
-        mode = "explore"
-        used = set(optimal) | set(off_radar)
-        third = [i for i in order if i not in used][:k]
+    # sequential exclusion: watchlist, then optimal, off_radar and stretch; no film shows up twice
+    bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
+    watchlist = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
+    shown = set(watchlist)
+    optimal = [i for i in order if i not in shown][:k]
+    shown.update(optimal)
+    off_radar = [i for i in order if quartile[i] <= 2 and i not in shown][:k]
+    shown.update(off_radar)
+    # stub: next best; the real engine applies the "one step out" rule (doc 4 §4.4)
+    stretch = [i for i in order if i not in shown][:k]
     lanes = {name: [_card(user, cat, i, scores) for i in rows]
-             for name, rows in (("optimal", optimal), ("off_radar", off_radar), ("third", third))}
-    return Lanes(third_mode=mode, **lanes)
+             for name, rows in (("optimal", optimal), ("off_radar", off_radar),
+                                ("stretch", stretch), ("watchlist", watchlist))}
+    return Lanes(**lanes)
 
 
 def surprise(
-    user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None
+    user: UserVector,
+    cat: Catalog,
+    filters: Filters | None = None,
+    seed: int | None = None,
+    mode: Literal["affine", "stretch"] = "affine",
 ) -> RecommendationCard | None:
+    # stub: top 20 without director/decade caps, and "stretch" behaves as "affine" (doc 4 §4.4)
     lanes = rank_candidates(user, cat, filters, k=20)
     pool = lanes.off_radar or lanes.optimal
     if not pool:

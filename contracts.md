@@ -327,6 +327,7 @@ class HistoryItem:
     rating: float | None           # [0.5, 5]; None = visto sin calificar
     watched_date: date | None
     review: str | None
+    liked: bool = False            # corazón (likes/films.csv), doc 4 §4.1
 
 # letterboxd_parser.py · §4.1
 def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[WatchlistItem], ParseStats]  # (historial, watchlist, stats)
@@ -355,9 +356,11 @@ def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
-def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None) -> RecommendationCard | None
-    # sorteo entre los 20 mejores de off_radar con p ∝ softmax(score / 0.1) (funciona con scores negativos)
-    # si off_radar queda vacío, sortea en optimal; si también está vacío, None. seed fija = reproducible (tests)
+def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None,
+             mode: Literal["affine", "stretch"] = "affine") -> RecommendationCard | None
+    # sorteo entre las 200 mejores con p ∝ softmax(score / 0.1) (funciona con scores negativos), máx. 2 por director y 50 por década
+    # affine: de off_radar, o de optimal si queda vacío; stretch: contradice un eje fuerte (doc 4 §4.4)
+    # sin candidatos, None. seed fija = reproducible (tests)
 
 # copilot_session.py · §5.2 (doc 5)
 def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
@@ -374,7 +377,8 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. El carril watchlist no se filtra por tema.
+- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema.
+- **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
@@ -419,7 +423,7 @@ class WatchlistItem(BaseModel):
 class UserVector(BaseModel):            # lo que guarda el cliente
     u: Vec7
     source: Literal["import", "coldstart"]
-    anchors_pool: list[str]             # tconsts con Δ > 0.5 (import) o elegidas en duelos (coldstart)
+    anchors_pool: list[str]             # tconsts con Δ > 0.5 o, con solo corazones, las marcadas (import); o elegidas en duelos (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
 
@@ -444,9 +448,10 @@ class ProfileView(BaseModel):           # Tarjeta de Identidad
     user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
 
 class Explanation(BaseModel):
-    contributions: dict[str, float]     # clave de eje -> % (suman ~100), §5.1
+    contributions: dict[str, float]     # clave de eje -> % (suman ~100; todas 0 si ningún eje coincide), §5.1
     anchors: list[FilmCard]             # hasta 3
     consensus_deviation: bool           # IMDb < 7.2 y alta alineación
+    contrasts: list[str] = []           # claves de eje en las que rompe con el perfil, la más fuerte primero (§5.1 del doc 5)
 
 class RecommendationCard(BaseModel):
     film: FilmCard; score: float; explanation: Explanation
@@ -454,8 +459,8 @@ class RecommendationCard(BaseModel):
 class Lanes(BaseModel):
     optimal: list[RecommendationCard]    # En tu Zona Óptima
     off_radar: list[RecommendationCard]  # Fuera de tu Radar
-    third: list[RecommendationCard]      # Watchlist ordenada (import) / Exploración guiada (coldstart)
-    third_mode: Literal["watchlist", "explore"]
+    stretch: list[RecommendationCard]    # Un Paso Afuera (doc 4 §4.4)
+    watchlist: list[RecommendationCard] = []  # Tu Watchlist ordenada; vacía si no hay watchlist
 
 class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
     delta: Vec7                         # cada valor en [-1, 1]
@@ -474,10 +479,10 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
-| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`. `404 no_candidates` si los filtros no dejan nada |
+| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros, ya mostradas o, en `stretch`, la condición de contraste y el piso de calidad) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
-Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import no tiene con qué armar el perfil (doc 4 §4.1). El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 
 ---
 
@@ -508,7 +513,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
 7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
-8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en el tercer carril, con más peso a lo agregado hace poco (§5). Los **tags** no se usan: que alguien puntúe más bajo lo que ve acompañado no es un patrón general, y cada uno los usa a su manera.
+8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en su propia lista, con más peso a lo agregado hace poco (§5). Los **tags** no se usan: que alguien puntúe más bajo lo que ve acompañado no es un patrón general, y cada uno los usa a su manera.
 9. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
 
 ### Propuestas (si nadie objeta, quedan así)

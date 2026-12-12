@@ -21,6 +21,7 @@ class HistoryItem:
     rating: float | None  # [0.5, 5]; None = watched but not rated
     watched_date: date | None
     review: str | None
+    liked: bool = False  # Letterboxd heart
 
 
 @dataclass
@@ -62,7 +63,7 @@ class WatchlistItem(BaseModel):
 class UserVector(BaseModel):
     u: Vec7
     source: Literal["import", "coldstart"]
-    anchors_pool: list[str]  # tconsts with delta > 0.5 (import) or picked in duels (coldstart)
+    anchors_pool: list[str]  # tconsts with delta > 0.5, or hearted ones (import); or picked in duels (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
 
@@ -107,9 +108,10 @@ class ProfileView(BaseModel):
 
 
 class Explanation(BaseModel):
-    contributions: dict[str, float]  # axis key -> % (adds up to ~100)
+    contributions: dict[str, float]  # axis key -> % (adds up to ~100; all 0 if none matches)
     anchors: list[FilmCard]  # up to 3
     consensus_deviation: bool  # IMDb < 7.2 and high alignment
+    contrasts: list[str] = []  # axis keys that clash with the profile, strongest first
 
 
 class RecommendationCard(BaseModel):
@@ -121,8 +123,8 @@ class RecommendationCard(BaseModel):
 class Lanes(BaseModel):
     optimal: list[RecommendationCard]
     off_radar: list[RecommendationCard]
-    third: list[RecommendationCard]  # watchlist (import) / guided exploration (coldstart)
-    third_mode: Literal["watchlist", "explore"]
+    stretch: list[RecommendationCard]  # one step out
+    watchlist: list[RecommendationCard] = []  # empty without a watchlist
 
 
 class CopilotDelta(BaseModel):
