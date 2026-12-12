@@ -1,0 +1,141 @@
+# Rúbrica del Gold Standard (N = 250)
+
+Cómo se puntúan las películas de `gold_standard_250.csv` (doc 3 §3.2 Capa 3). Definiciones de los ejes: doc 2 §2.2.
+
+## Escala
+
+De `-1.0` a `+1.0` en pasos de `0.25`.
+
+| Valor | Significado |
+| --- | --- |
+| `±1.0` | El rasgo define la obra; es un ejemplo de manual |
+| `±0.75` | Claramente en ese polo |
+| `±0.5` | El polo predomina, con contrapesos visibles |
+| `±0.25` | Inclinación leve |
+| `0.0` | Equilibrio, o ambos polos en tensión. No significa "no sé" |
+
+## Referencias por eje
+
+Son la vara de medir: solo valen películas que quien audita haya visto y ponga en ese valor sin dudar. **Estos puntajes son un borrador hasta que se auditen.**
+
+### Extremos (`±1.0`)
+
+| Eje | `+1` | `-1` | Pregunta que decide |
+| --- | --- | --- | --- |
+| `artifice` | Vertigo, Suspiria (1977) | The Florida Project, Before Sunrise | ¿Se nota la puesta en escena? |
+| `myth` | The Exorcist, Pan's Labyrinth | House of Games, Nightcrawler | ¿Se juega algo trascendente, o intereses y sistemas? |
+| `traction` | Double Indemnity, Memento | Perfect Days, Frances Ha | ¿Mueve la causalidad o el clima? |
+| `opacity` | Red Rooms, Last Year at Marienbad | Inception, Barbie | ¿La película explica su sentido? |
+| `catharsis` | Cinema Paradiso, Paddington 2 | The Killer (2023), Videodrome | ¿Pide sentir con alguien o examinarlo? |
+| `ludic` | Shaun of the Dead, Snatch | The Pianist, Fearless (1993) | ¿Hay humor o ironía en el tono? |
+| `epic` | Babylon, Star Wars | Locke, Rear Window | ¿Cuánto mundo y despliegue hay en pantalla? |
+
+### Intermedias
+
+| Eje | `+0.5` | `0.0` | `-0.5` |
+| --- | --- | --- | --- |
+| `artifice` | Blow Out | Good Will Hunting | Juror #2 |
+| `myth` | The Truman Show | Children of Men | Killers of the Flower Moon |
+| `traction` | Prisoners | Decision To Leave | Past Lives |
+| `opacity` | La Chimera | Blade Runner | The Social Network |
+| `catharsis` | Fabelmans | Silence | There Will Be Blood |
+| `ludic` | Birdman | The Purple Rose of Cairo | Anatomy of a Fall |
+| `epic` | The Brutalist | Nueve Reinas | The Apartment |
+
+### Películas puntuadas en los 7 ejes
+
+Muestran cómo separar los ejes dentro de una misma obra.
+
+| Película | `artifice` | `myth` | `traction` | `opacity` | `catharsis` | `ludic` | `epic` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Aftersun (2022) | 0.25 | 0.0 | -0.75 | 0.75 | 0.75 | -0.5 | -0.75 |
+| Everything Everywhere All at Once (2022) | 1.0 | 0.5 | 0.5 | -0.75 | 0.75 | 1.0 | 0.5 |
+| Mad Max: Fury Road (2015) | 0.75 | 0.5 | 0.75 | -0.25 | 0.25 | -0.5 | 1.0 |
+| Oppenheimer (2023) | 0.5 | 0.25 | 0.5 | -0.75 | -0.5 | -0.75 | 0.75 |
+| Whiplash (2014) | 0.25 | 0.25 | 0.75 | -0.5 | 0.25 | -0.5 | -0.5 |
+| La La Land (2016) | 0.75 | 0.25 | 0.25 | -0.25 | 0.75 | 0.25 | -0.25 |
+| Marty Supreme (2025) | 0.25 | -0.5 | 0.5 | -0.25 | -0.25 | 0.5 | 0.25 |
+| The Social Network (2010) | -0.5 | -1.0 | 0.5 | -0.5 | -0.25 | -0.25 | -0.25 |
+
+## Ejes que se confunden
+
+- **`myth` / `ludic` / `catharsis`:** `myth` es la cosmovisión, `ludic` el tono y `catharsis` el vínculo afectivo. Una comedia puede ser mítica y fría.
+- **`artifice` / `epic`:** una superproducción puede tener una puesta transparente, y una obra de cámara puede ser muy artificiosa.
+- **`traction` / `opacity`:** `traction` es qué hace avanzar el relato; `opacity`, cuánto se explica. Un thriller puede tener mucha tracción y final ambiguo.
+
+## Reglas
+
+1. Se puntúa la película, no cuánto gusta, ni su calidad, fama o género.
+2. Cada eje se decide por separado. Una película extrema en casi todos es motivo para revisarla.
+3. Se puntúa la obra completa, no su escena más recordada.
+4. En documentales y animación, los ejes significan lo mismo.
+5. Si no se conoce la película lo suficiente, se reemplaza por otra del mismo estrato.
+
+## Muestra
+
+La muestra se arma por cupos, no por lo que haya visto quien audita.
+
+| Criterio | Cupo |
+| --- | --- |
+| Época | ~80 anteriores a 1980, ~85 de 1980 a 2019, ~85 de 2020 a 2026 |
+| Votos IMDb | ~100 (40 %) con 100.000 o más, ~100 (40 %) de 20.000 a 99.999, ~50 (20 %) de 5.000 a 19.999 |
+| Calidad | al menos 25 con `averageRating < 6.0` |
+| Idioma | al menos 60 no habladas en inglés |
+| Tops | máximo 60 tomadas de los top 250 de IMDb y Letterboxd |
+| Polos | al menos 15 películas con `\|valor\| >= 0.75` en cada uno de los 14 |
+| Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo |
+| Directores | máximo 3 películas por director (la validación agrupa por director) |
+| Elegibilidad | `titleType = movie`, `numVotes >= 5000` |
+
+La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster` u `other`.
+
+## Proceso
+
+1. Auditar las referencias de arriba antes de anotar: cambiarlas después obliga a revisar todo.
+2. Armar la lista de 250 y verificar cada `tconst` contra los TSV de IMDb.
+3. Anotación asistida por LLM con esta rúbrica, en lotes de 25; `notes` justifica los valores `±0.75` o más.
+4. Auditoría manual (Tomás): las filas dudosas y una muestra al azar de al menos 50. Las que no haya visto se reparten con Franco e Ian.
+5. Registro: guardar junto al CSV el modelo, el prompt, la fecha y las etiquetas originales del LLM, antes de las correcciones de la auditoría.
+6. Control final: cupos cumplidos y correlación entre ejes `|r| < 0.70`. Si la correlación no pasa, se cambia la muestra (sumar películas que separen esos dos ejes), nunca los puntajes.
+
+## Validación contra personas
+
+Los puntajes del LLM son sintéticos, así que se contrastan con personas.
+
+- **Doble pasada:** las 250 se anotan dos veces por separado. Las filas que difieran en 0.5 o más en algún eje se marcan como dudosas.
+- **Comparaciones de a dos:** las personas no puntúan; eligen cuál de dos películas tiene más de un rasgo, o responden "parecidas / no sé". Con eso se comparan **anclas solas** (parecido con las anclas, normalizado sobre el catálogo; modelo base) y **Gold Standard + Ridge**.
+
+### Preguntas
+
+Todas apuntan al polo `+1`.
+
+| Eje | Pregunta |
+| --- | --- |
+| `artifice` | ¿En cuál se nota más el estilo del director, la cámara o el montaje (en vez de parecer filmada como la vida real)? |
+| `myth` | ¿Cuál se siente más como una fábula sobre el destino, la culpa o lo simbólico (en vez de mostrar sin ilusiones cómo funcionan el dinero, el poder y la sociedad)? |
+| `traction` | ¿En cuál importa más "qué va a pasar después" o resolver un problema o enigma (en vez de dejarse llevar por el clima y las escenas)? |
+| `opacity` | ¿Cuál deja más cosas abiertas a interpretación o sin explicar (en vez de dejar bien claros su mensaje y sus reglas)? |
+| `catharsis` | ¿Cuál busca emocionarte más directamente con los personajes (en vez de observarlos con distancia fría o analítica)? |
+| `ludic` | ¿Cuál tiene más humor, ironía o absurdo (en vez de ser completamente seria de principio a fin)? |
+| `epic` | ¿Cuál tiene una escala más grande y espectacular (mundos, acción, épica) en vez de enfocarse en pocas personas en espacios chicos? |
+
+### Pares
+
+- 30 por eje (210 en total), tomados de una lista de ~150 películas muy vistas (`numVotes >= 100000`).
+- Unos 10 por eje claros, para verificar el acuerdo entre personas, y unos 20 más parejos o de géneros distintos.
+- Se eligen **antes de ver los puntajes de cualquiera de los dos modelos**, para no favorecer a ninguno.
+- Ninguna de las ~150 entra en las 250 de entrenamiento ni figura en las referencias de esta rúbrica.
+- Al menos 5 pares por eje (35) los responden dos personas. Su coincidencia es el acuerdo entre personas, que sirve de techo de referencia. Un eje con poco acuerdo está mal definido.
+
+### Métrica y decisión
+
+- **Métrica:** proporción de pares en los que el modelo ordena igual que la persona, por eje y global, sin contar los "parecidas / no sé". Al azar da 50 %.
+- **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto (`p < 0.05`). Si la diferencia no es significativa, se usan las anclas solas.
+- **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, con la misma normalización que la salida del Ridge (Z-score + `tanh`) para que la escala sea comparable. La regularización `α` no se reajusta con estos pares. Con 30 pares por eje esto es indicativo, sin significancia estadística.
+- **Al reportar:** si se elige por eje con estos mismos pares, la precisión de la combinación queda optimista y hay que aclararlo.
+
+## Al auditar
+
+- Mirar un eje por vez.
+- En una parte de las filas, puntuar antes de ver el valor del LLM, para no quedar anclado.
+- Si las correcciones van siempre al mismo eje y para el mismo lado, ajustar la rúbrica y volver a anotar en vez de arreglar fila por fila.
