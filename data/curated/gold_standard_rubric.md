@@ -192,10 +192,10 @@ Todas apuntan al polo `+1`.
 - 30 por eje (210 en total), tomados de ~150 películas **que vio quien responde**, según su export de Letterboxd (`python -m ml.offline.build_pairs <zip>`), estrenadas hasta 2024. Con una lista armada solo por votos, en 34 de las primeras 43 respuestas faltaba haber visto una o las dos.
 - Se responde solo si se vieron las dos; lo que se sabe de oídas no cuenta.
 - Como salen de lo que vio una persona, quedan inclinadas a sus gustos. Solo evalúan, no entrenan.
-- Unos 10 por eje claros, para verificar el acuerdo entre personas, y unos 20 más parejos o de géneros distintos.
+- Unos 10 por eje claros y unos 20 más parejos o de géneros distintos.
 - Se eligen **antes de ver los puntajes de cualquiera de los modelos** (incluido el LLM), para no favorecer a ninguno.
 - Ninguna de las ~150 entra en las 250 de entrenamiento ni figura en las referencias de esta rúbrica.
-- Al menos 5 pares por eje (35) los responden dos personas. Su coincidencia es el acuerdo entre personas, que sirve de techo de referencia. Un eje con poco acuerdo está mal definido.
+- Los responde **una sola persona**, así que la validación mide acuerdo con su criterio, no con "las personas": no hay acuerdo entre personas ni techo de referencia, y un eje mal definido no se distingue de un modelo que falla. Hay que aclararlo al reportar.
 
 ### Respuestas
 

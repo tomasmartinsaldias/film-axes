@@ -68,6 +68,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-37 | 12/12 | En las 250, como máximo 5 películas por país y época, sin contar Estados Unidos ni Reino Unido | El cupo de no inglesas, sorteado por votos, había puesto 16 indias entre las 24 de 2020-2024 | rúbrica, `ml/offline/check_gemini_knowledge.py` |
 | D-38 | 12/12 | Al menos 60 de las 250 con nota de 6,0 a 6,9 | Eran el 17% de la muestra contra el 37% de las elegibles, y las clásicas eran casi todas consagradas | rúbrica, `ml/offline/check_gemini_knowledge.py` |
 | D-39 | 12/12 | El año y la nota no son features del Ridge; se revisa el error por década y por nota después de entrenar | Un eje no debe depender de cuándo se estrenó la película ni de cuánto gusta | doc 3 §3.2 |
+| D-40 | 12/12 | Los pares los responde una sola persona; no se mide acuerdo entre personas (reemplaza esa parte de D-24) | No hay una segunda persona disponible que haya visto las películas | rúbrica, doc 7 §7.1 |
 
 ## Probado o propuesto y descartado
 
