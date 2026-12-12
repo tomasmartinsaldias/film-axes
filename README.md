@@ -24,7 +24,7 @@
 Resultado: el usuario recorre grillas sin encontrar nada, abandona la sesión y, a la larga, cancela (*churn*).
 
 **La propuesta.** Una API **SaaS white-label** que proyecta el catálogo licenciado del cliente y a sus usuarios en **7 ejes interpretables** (en la línea de los tests *8values* / *12 Axes*):
-- **Onboarding en ~30 s** para cualquier usuario nuevo: 7–8 duelos "¿cuál preferís?" (*Cold Start*).
+- **Onboarding en ~30 s** para cualquier usuario nuevo: 6 a 10 duelos adaptativos "¿con cuál te quedás?" (*Cold Start*).
 - **Import opcional de Letterboxd** para cinéfilos: ratings + reseñas → perfil preciso desde el primer segundo (*Warm Start*).
 - **Explicaciones reales:** "te la recomendamos un 42% por Artificio y un 31% por Opacidad, porque te gustaron *X*, *Y* y *Z*".
 
@@ -90,7 +90,7 @@ Objetivo de calidad: correlación de Spearman ρ ≥ 0.65 por eje y ≥ 0.72 de 
 ### 4.2 Online: construir el vector del usuario `u` (Rol 2, *[doc 4](<4. Motor de Recomendación Híbrido.md>)*)
 
 - **Warm Start (import de Letterboxd):** lo que define tu gusto es **dónde te desviás del consenso**. Para cada película se calcula el residuo `Δ_i` (tu nota vs. IMDb, ambos en Z-score). Se pondera por recencia y se promedian los `m_i`. Las reseñas se proyectan con MiniLM multilingüe (ONNX en CPU, calibrado a la escala del catálogo) y se fusionan con lo numérico.
-- **Cold Start:** 7–8 duelos entre películas muy conocidas que difieren sobre todo en un eje. Una actualización bayesiana `N(μ, Σ)` elige cada vez el duelo más informativo.
+- **Cold Start:** 6 a 10 duelos entre películas muy conocidas que difieren sobre todo en un eje. Cada respuesta (A, B o empate: *las dos* / *ninguna*) actualiza una normal `N(μ, Σ)` como en TrueSkill, y el próximo duelo es el más informativo.
 
 ### 4.3 Online: recomendar (*[doc 4](<4. Motor de Recomendación Híbrido.md>)* §4.3–4.4)
 
