@@ -237,7 +237,7 @@ Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios ho
 
 | `pair_id` (str) | `target_axis` (str, clave §2.1) | `tconst_a` | `tconst_b` | `separation` (float, > 1.2) | `off_axis_dist` (float) |
 
-Ambas películas con `num_votes >= 100000`. Al menos 4 pares por eje, para tener sustitutos cuando el usuario elige *"No vi ninguna"*.
+Ambas películas con `num_votes >= 100000`. Al menos 4 pares por eje, para que la selección adaptativa tenga opciones y haya reemplazos cuando el usuario salta un duelo (§5).
 
 #### `data/artifacts/archetypes_gmm.json`
 **Rol 2 → Rol 3 · Día 4 · §2.3, §6.2.2** — sale de `ml/offline/cluster_archetypes.py`
@@ -280,7 +280,7 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5–6 · §7.2, §7.3** — sale de `ml/eval/*`
 
-`{models: {hybrid|popularity|tfidf|svd: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: [8], critics: {slug: {recall50, mean_rank_pct}}}`
+`{models: {hybrid|popularity|tfidf|svd: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: {adaptive: [10], fixed: [10]}, coldstart_pilot: {n, sign_agreement, cosine, rmse}, critics: {slug: {recall50, mean_rank_pct}}}`
 
 ### 4.3 Entregables del Rol 3 (Ian)
 
@@ -294,6 +294,8 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 **Rol 3 → Rol 2 · Día 6 · §7.4**
 
 `participant_id,mode(import|coldstart),face_validity(1-5),archetype_ok(bool),lane,tconst,want_to_watch(bool)`. Sin PII.
+
+`reports/pilot_vectors.csv`: `participant_id,source(coldstart|import),artifice,myth,traction,opacity,catharsis,ludic,epic`. Para los participantes con Letterboxd, una fila por cada camino (§7.4). Sin PII. En `pilot.csv`, esos participantes van con `mode = import`, porque las recomendaciones que evalúan salen del import.
 
 ---
 
@@ -335,8 +337,13 @@ def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts
 # cold_start_bayes.py · §4.2
 def cold_start_init() -> BayesState
 def cold_start_next(state: BayesState, cat: Catalog) -> str | None      # pair_id; None = terminado
-def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "skip"], cat: Catalog) -> BayesState
-def cold_start_result(state: BayesState) -> UserVector
+    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los 10 respondidos,
+    # o desde el 6.º si trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2)
+def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "both", "neither", "skip"],
+                      seen: list[str], cat: Catalog) -> BayesState
+    # a/b = gana un polo; both/neither = empate (indiferencia en d); skip = sin actualización. Modelo en doc 4 §4.2
+    # seen = tconsts marcados "Ya la vi": se acumulan en state.seen, no cambian μ ni Σ
+def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): la media de la ADF puede salir del rango
 
 # hybrid_scorer.py · §4.3
 WEIGHTS = {"w1": 0.55, "w2": 0.25, "w3": 0.12, "w4": 0.08}
@@ -409,11 +416,13 @@ class UserVector(BaseModel):            # lo que guarda el cliente
 class BayesState(BaseModel):
     mu: Vec7
     sigma: list[list[float]]            # 7×7
-    asked: list[str]                    # pair_ids mostrados (incluye los saltados)
-    liked: list[str]                    # tconsts elegidas
+    asked: list[str]                    # pair_ids respondidos (a/b/both/neither)
+    skipped: list[str] = []             # pair_ids saltados; no se vuelven a mostrar
+    liked: list[str]                    # tconsts elegidas (a/b: una; both: las dos; neither: ninguna)
+    seen: list[str] = []                # marcadas "Ya la vi"; pasan a UserVector.seen
 
 class DuelPair(BaseModel):
-    pair_id: str; target_axis: str; a: FilmCard; b: FilmCard; step: int; total: int
+    pair_id: str; target_axis: str; a: FilmCard; b: FilmCard; step: int; total: int   # total = máximo (10); puede terminar antes
 
 class ArchetypeMatch(BaseModel):
     id: str; name: str; description: str; membership: dict[str, float]
@@ -450,7 +459,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | Método y ruta | Request | Response | Notas |
 | --- | --- | --- | --- |
 | `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
-| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"skip"} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
+| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
