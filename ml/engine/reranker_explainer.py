@@ -44,12 +44,16 @@ def _recency(user: UserVector) -> dict[str, float]:
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     m = cat.M[cat.idx[tconst]]
     match = np.maximum(np.array(user.u) * m, 0)
-    share = match / match.sum() if match.sum() > 0 else np.full(7, 1 / 7)
+    share = match / match.sum() if match.sum() > 0 else np.zeros(7)
+    u = np.array(user.u)
+    product = u * m
+    clashes = (product < 0) & (np.abs(u) >= 0.3) & (np.abs(m) >= 0.3)
     aligned = float(np.dot(user.u, m)) / 7 > 0.25
     return Explanation(
         contributions={axis: float(100 * s) for axis, s in zip(AXES, share)},
         anchors=[cat.card(t) for t in _nearest_anchors(user, cat, tconst)],
         consensus_deviation=aligned and cat.df["average_rating"][cat.idx[tconst]] < 7.2,
+        contrasts=[AXES[k] for k in np.argsort(product, kind="stable") if clashes[k]],
     )
 
 
@@ -85,7 +89,7 @@ def surprise(
     seed: int | None = None,
     mode: Literal["affine", "stretch"] = "affine",
 ) -> RecommendationCard | None:
-    # stub: "stretch" behaves as "affine" until the real engine (doc 4 §4.4)
+    # stub: top 20 without director/decade caps, and "stretch" behaves as "affine" (doc 4 §4.4)
     lanes = rank_candidates(user, cat, filters, k=20)
     pool = lanes.off_radar or lanes.optimal
     if not pool:

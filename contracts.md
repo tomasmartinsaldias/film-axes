@@ -422,7 +422,7 @@ class WatchlistItem(BaseModel):
 class UserVector(BaseModel):            # lo que guarda el cliente
     u: Vec7
     source: Literal["import", "coldstart"]
-    anchors_pool: list[str]             # tconsts con Δ > 0.5 (import) o elegidas en duelos (coldstart)
+    anchors_pool: list[str]             # tconsts con Δ > 0.5 o, con solo corazones, las marcadas (import); o elegidas en duelos (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
 
@@ -447,7 +447,7 @@ class ProfileView(BaseModel):           # Tarjeta de Identidad
     user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
 
 class Explanation(BaseModel):
-    contributions: dict[str, float]     # clave de eje -> % (suman ~100), §5.1
+    contributions: dict[str, float]     # clave de eje -> % (suman ~100; todas 0 si ningún eje coincide), §5.1
     anchors: list[FilmCard]             # hasta 3
     consensus_deviation: bool           # IMDb < 7.2 y alta alineación
     contrasts: list[str] = []           # claves de eje en las que rompe con el perfil, la más fuerte primero (§5.1 del doc 5)
@@ -478,10 +478,10 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
-| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si los filtros no dejan nada |
+| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros, ya mostradas o, en `stretch`, la condición de contraste y el piso de calidad) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
-Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import no tiene con qué armar el perfil (doc 4 §4.1). El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 
 ---
 
