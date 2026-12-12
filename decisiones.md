@@ -21,6 +21,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-05 | 12/12 | El frontend se diseña con Impeccable; `DESIGN.md` no fija una estética y el tema de la demo es solo una sugerencia | Evitar estética genérica y permitir white-label | #5, AGENTS §5 |
 | D-06 | 12/12 | Scoring y MMR viven solo en `ml/engine/`, con firma fija de `rank_candidates` | Una sola fuente de verdad para la API y la evaluación | contracts §8 |
 | D-07 | 12/12 | Los mocks van en `data/mocks/`, con los nombres y esquemas de `data/artifacts/` | Cambiar `DATA_DIR` alcanza para pasar a datos reales | contracts §8 |
+| D-36 | 12/12 | Toda decisión se anota en `decisiones.md`, y si cambia cómo funciona algo se actualiza en el mismo PR el doc `1.` a `8.` que lo explica | Auditar el porqué sin que los docs queden atrasados: las decisiones solas no alcanzan para explicar la app | AGENTS §6 |
 
 ## Producto y motor
 
