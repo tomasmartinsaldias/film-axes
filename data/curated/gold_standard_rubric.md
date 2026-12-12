@@ -40,7 +40,7 @@ Son la vara de medir: solo valen películas que quien audita haya visto y ponga 
 | `opacity` | La Chimera | Blade Runner | The Social Network |
 | `catharsis` | Fabelmans | Silence | There Will Be Blood |
 | `ludic` | Birdman | The Purple Rose of Cairo | Anatomy of a Fall |
-| `epic` | The Brutalist | Nueve Reinas | The Apartment |
+| `epic` | The Brutalist | Jaws | The Apartment |
 
 ### Películas puntuadas en los 7 ejes
 
