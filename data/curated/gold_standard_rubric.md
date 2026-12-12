@@ -93,16 +93,39 @@ La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `
 
 1. Auditar las referencias de arriba antes de anotar: cambiarlas después obliga a revisar todo.
 2. Armar la lista de 250 y verificar cada `tconst` contra los TSV de IMDb.
-3. Anotación asistida por LLM con esta rúbrica, en lotes de 25; `notes` justifica los valores `±0.75` o más.
-4. Auditoría manual (Tomás): las filas dudosas y una muestra al azar de al menos 50. Las que no haya visto se reparten con Franco e Ian.
+3. Anotación asistida por LLM con esta rúbrica, por los dos métodos de [Métodos de anotación](#métodos-de-anotación); `notes` justifica los valores `±0.75` o más.
+4. Auditoría manual (Tomás), sobre los valores que se van a usar para entrenar: las filas dudosas y una muestra al azar de al menos 50. Las que no haya visto se reparten con Franco e Ian.
 5. Registro: guardar junto al CSV el modelo, el prompt, la fecha y las etiquetas originales del LLM, antes de las correcciones de la auditoría.
 6. Control final: cupos cumplidos y correlación entre ejes `|r| < 0.70`. Si la correlación no pasa, se cambia la muestra (sumar películas que separen esos dos ejes), nunca los puntajes.
+
+## Métodos de anotación
+
+Se anota de dos formas y se elige con datos propios. Las dos usan el mismo modelo.
+
+**Puntaje directo**
+
+- El LLM puntúa cada película en la escala de arriba, en lotes de 25.
+- Tres pasadas separadas, con temperatura mayor que 0. El valor es el promedio, así que puede no caer en un múltiplo de `0.25`.
+- Las filas en las que dos pasadas difieran en 0.5 o más en algún eje se marcan como dudosas.
+- Después de los dos primeros lotes se mira el histograma de cada eje. Si casi todo cae en dos o tres valores, se ajusta el prompt y se vuelve a empezar.
+
+**Mejor-peor** (*best-worst scaling*)
+
+- El LLM ve 4 películas y elige, por eje, cuál tiene más y cuál menos del polo `+1`.
+- Unos `2N` grupos (~500 para las 250), armados al azar de modo que cada película aparezca la misma cantidad de veces (8) y cambiando el orden dentro del grupo. Se piden varios grupos y los 7 ejes por llamada.
+- El puntaje es `(veces "más" − veces "menos") / apariciones`, que queda en `[-1, 1]`.
+- Es relativo a la muestra: `0.0` significa "a mitad de la muestra", no "equilibrio".
+
+**Elección**
+
+- Las ~150 películas de los pares se anotan por los dos métodos (mejor-peor con ~300 grupos propios). Gana, por eje, el que más coincida con las respuestas humanas; ante un empate queda el puntaje directo.
+- La elección se hace antes de entrenar. Como usa las comparaciones humanas, la precisión que se reporte después sobre esos mismos pares queda algo optimista y hay que aclararlo.
 
 ## Validación contra personas
 
 Los puntajes del LLM son sintéticos, así que se contrastan con personas.
 
-- **Doble pasada:** las 250 se anotan dos veces por separado. Las filas que difieran en 0.5 o más en algún eje se marcan como dudosas.
+- **Consistencia del LLM:** las tres pasadas del puntaje directo. Miden si repite, no si acierta.
 - **Comparaciones de a dos:** las personas no puntúan; eligen cuál de dos películas tiene más de un rasgo, o responden "parecidas / no sé". Con eso se comparan **anclas solas** (parecido con las anclas, normalizado sobre el catálogo; modelo base) y **Gold Standard + Ridge**.
 
 ### Preguntas
@@ -138,7 +161,7 @@ Todas apuntan al polo `+1`.
 
 Mide cuánto valen las etiquetas. No cambia la decisión entre anclas y Ridge.
 
-- El LLM puntúa las ~150 películas de los pares con el mismo modelo, prompt y rúbrica que las 250, en una sola pasada y sin correcciones manuales. Se guardan aparte y no entran al entrenamiento.
+- Las ~150 películas de los pares se anotan con el mismo modelo, prompts y rúbrica que las 250, sin correcciones manuales. Se guardan aparte y no entran al entrenamiento.
 - Se le aplica la misma métrica contra las mismas respuestas, por eje y global. Si le da el mismo puntaje a las dos películas de un par, cuenta como medio acierto.
 - Sirve de referencia de hasta dónde puede llegar el Ridge. Un eje donde el LLM acierta poco tiene etiquetas flojas, aunque el Ridge las imite bien.
 
