@@ -12,7 +12,7 @@ Si tu herramienta no puede lanzar subagentes, hacé la auditoría vos mismo en u
 
 ## Cuándo no se audita
 
-Si `gh pr diff <N> --name-only` lista solo archivos `.md` y ninguno es `contracts.md`, no hay nada que auditar: terminá sin publicar comentario e informá "PR solo de docs, auditoría omitida". Quien abre el PR puede chequearlo antes y no lanzar al auditor.
+Si `gh pr diff <N> --name-only` lista solo archivos `.md` y ninguno es `contracts.md`, o si el PR cambia menos de ~50 líneas (agregadas más borradas) y es de config o housekeeping (`.gitignore`, `.github/`, typos, renombres) sin tocar `contracts.md`, `contracts/`, `ml/engine/` ni `backend/`, no hay nada que auditar: terminá sin publicar comentario e informá "PR de docs o chico, auditoría omitida". Quien abre el PR puede chequearlo antes y no lanzar al auditor.
 
 ## Entrada
 

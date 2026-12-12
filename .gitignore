@@ -1,0 +1,38 @@
+# Datos que van por Drive (AGENTS.md §2). data/curated/ y data/mocks/ SÍ se commitean.
+data/raw/
+data/cache/
+data/artifacts/
+data/eval/
+
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Modelos y archivos pesados
+*.onnx
+*.pt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Node / frontend
+node_modules/
+dist/
+.next/
+
+# Archivos personales de agentes
+PLAN.md
+CLAUDE.local.md
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
