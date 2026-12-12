@@ -72,6 +72,7 @@ data/artifacts/                # gitignored · se comparten por Drive
   catalog_7axes.parquet        # Rol 2
   axes_report.json             # ➕ Rol 2
   sigma0.npy                   # ➕ Rol 2
+  pop_mean.npy                 # ➕ Rol 2
   cold_start_bank.parquet      # Rol 2
   archetypes_gmm.json          # Rol 2
   models/                      # ➕ Rol 2 (ONNX + tokenizer + anclas MiniLM)
@@ -232,6 +233,11 @@ Invariantes (las verifica `ml/offline/audit_geometry.py` antes de publicar): sin
 
 Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios hold-out**.
 
+#### `data/artifacts/pop_mean.npy` ➕
+**Rol 2 → `ml/engine/letterboxd_parser` · Día 4 · doc 4 §4.1**
+
+Vector `(7,)` `float32`: promedio de `m` sobre las calificaciones de `ml_ratings_train` (**sin los usuarios hold-out**). Es el punto de comparación de la señal de elección. En los mocks va en ceros.
+
 #### `data/artifacts/cold_start_bank.parquet`
 **Rol 2 → `ml/engine` · Día 3 preliminar, Día 4 final · §4.2**
 
@@ -317,6 +323,7 @@ class Catalog:
     D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
     bank: pl.DataFrame             # cold_start_bank
     sigma0: np.ndarray             # (7, 7)
+    pop_mean: np.ndarray           # (7,), pop_mean.npy
     archetypes: dict | None        # archetypes_gmm.json
 def load_catalog(data_dir: Path) -> Catalog: ...    # el backend la llama una vez al iniciar
 
@@ -482,7 +489,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros, ya mostradas o, en `stretch`, la condición de contraste y el piso de calidad) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
-Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import no tiene con qué armar el perfil (doc 4 §4.1). El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1). El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 
 ---
 
