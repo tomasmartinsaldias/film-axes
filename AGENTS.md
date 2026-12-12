@@ -140,5 +140,6 @@ Toda decisión queda en [`decisiones.md`](decisiones.md), para poder auditarla y
 
 - **Qué se anota:** lo que cambia cómo funciona el producto, los datos, la evaluación o la forma de trabajo, y las alternativas que se probaron y se descartaron. No van los arreglos de bugs ni los detalles que se entienden leyendo el código.
 - **Cuándo:** en el mismo PR que la aplica. Si se decidió en una charla y todavía no hay código, se anota igual.
+- **Docs al día:** los docs `1.` a `8.` describen cómo funciona hoy y `decisiones.md`, por qué cambió. Si una decisión cambia cómo funciona algo, en el mismo PR se actualiza el doc que lo explica, y la fila lo cita.
 - **Cómo:** una fila con id (`D-NN`), fecha, decisión, por qué y dónde quedó. No se reescriben las filas viejas: se agrega la nueva y la anterior se marca como reemplazada.
 - **Agentes:** antes de proponer un cambio de diseño, leé `decisiones.md` para no volver sobre algo ya resuelto. Cuando el usuario decida o confirme algo, anotalo.
