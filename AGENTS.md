@@ -35,7 +35,7 @@ Guía para los tres integrantes y para cualquier agente de código. El objetivo 
 
 **Auditoría:** apenas se abre un PR, **el agente que lo abrió lanza un subagente auditor** con contexto limpio. El auditor sigue [`.github/pr-audit.md`](.github/pr-audit.md) y publica un comentario en el PR con `gh`. No hay API keys ni servicios externos: corre con la herramienta y la cuenta de quien abre el PR.
 
-**Excepción:** si el PR solo cambia archivos `.md` (docs, README, guías), no se lanza auditoría. Sí se audita si entre esos archivos está `contracts.md`, porque ahí viven esquemas y firmas que después se implementan.
+**Excepciones:** no se lanza auditoría si el PR (a) solo cambia archivos `.md` (docs, README, guías), o (b) es chico (menos de ~50 líneas cambiadas) y de config o housekeeping (`.gitignore`, `.github/`, typos, renombres). En ambos casos sí se audita si el PR toca `contracts.md`, `contracts/`, `ml/engine/` o `backend/`, porque ahí viven esquemas, firmas y matemática que rompen la demo.
 
 | Herramienta | Cómo se lanza |
 | --- | --- |
@@ -93,7 +93,7 @@ Si sos un agente trabajando en este repo:
 2. **Trabajá en las carpetas del rol de quien te lo pidió** (tabla de arriba). Los cambios chicos y que no cambian comportamiento en carpetas de otro rol (un `.gitignore`, un typo, un import, un fix de una línea, un test) se pueden hacer directo: mencionalo en la descripción del PR y listo. Lo que sí hay que avisar antes en el grupo es lo grande o lo que cambia lógica de otro rol, y todo lo que toque esquemas, firmas o endpoints (`contracts/`, `contracts.md`, ver [§9 de contracts](contracts.md#9-protocolo-de-cambios)). Ante la duda, hacelo y avisá; es más barato que frenarse.
 3. **Nunca pushees a `main`** ni hagas `push --force` sobre ramas ajenas. Creá una rama con el prefijo del rol y abrí el PR con `gh pr create`.
 4. **Cambios chicos:** un PR por tarea, siguiendo el tamaño de §1. Completá la plantilla del PR, sobre todo *qué queda pendiente*.
-5. **Después de abrir un PR, lanzá la auditoría** en un subagente (ver §1, *Merge*), salvo que el PR solo cambie `.md` distintos de `contracts.md`. Si encuentra algo que rompe (❌), corregilo en la misma rama antes de dar la tarea por terminada.
+5. **Después de abrir un PR, lanzá la auditoría** en un subagente (ver §1, *Merge*), salvo que aplique alguna de las excepciones de §1 (solo `.md` distintos de `contracts.md`, o PR chico de config). Si encuentra algo que rompe (❌), corregilo en la misma rama antes de dar la tarea por terminada.
 6. **Constantes compartidas:** importá `AXES` y los modelos desde `contracts/schemas.py`; no los redefinas. Son **7 ejes**, en el orden de `contracts.md` §2.1.
 7. **La matemática vive en `ml/engine/`.** El backend valida, llama al engine y serializa; no reimplementa fórmulas.
 8. **No inventes datos ni métricas.** Si un artefacto real no existe todavía, usá `data/mocks/` (`DATA_DIR=data/mocks`) y decilo. Los números de evaluación salen de correr `ml/eval/`, nunca de estimaciones.
