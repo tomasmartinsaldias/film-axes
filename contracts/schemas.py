@@ -29,6 +29,7 @@ class ParseStats:
     matched: int
     unmatched: int
     unmatched_sample: list[str] = field(default_factory=list)
+    unmatched_watchlist: list[str] = field(default_factory=list)  # "Name (Year)" of watchlist films not in the catalog
 
 
 class FilmCard(BaseModel):
