@@ -28,7 +28,7 @@ El número de PR. Si no te lo pasaron, usá `gh pr view --json number -q .number
    - Si hace falta entender el porqué de una fórmula, el doc correspondiente (`1.` a `8.` en la raíz).
 2. **Evaluar, en este orden:**
    1. **Qué resuelve:** ¿el diff hace lo que dice la descripción? ¿A qué Gate o tarea del doc 8 corresponde?
-   2. **Completitud:** TODOs, stubs o mocks no declarados como pendientes, casos borde sin cubrir (estrenos post-2019 sin `movie_id`, usuarios sin reseñas, varianza ~0, zip vacío o mal formado, etc.), tests que faltan.
+   2. **Completitud:** TODOs, stubs o mocks no declarados como pendientes, casos borde sin cubrir (estrenos post-2023 sin `movie_id`, usuarios sin reseñas, varianza ~0, zip vacío o mal formado, etc.), tests que faltan.
    3. **Optimalidad:** ¿hay una forma claramente más simple, más eficiente o más alineada con el diseño? Solo si la mejora es real; nada de refactors cosméticos.
    4. **Contratos:** nombres de archivos y columnas, firmas, orden de `AXES` (7 ejes), rangos `[-1, 1]`, matemática fuera de `ml/engine/`, cambios a `contracts/` sin actualizar `contracts.md` y los mocks.
    5. **Alcance e higiene:** ¿toca carpetas de otro rol? ¿es demasiado grande para un PR? ¿se coló algo de `data/raw`, `data/artifacts`, `.env`, modelos o archivos grandes?
