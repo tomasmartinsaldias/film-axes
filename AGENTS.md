@@ -7,7 +7,7 @@ Guía para los tres integrantes y para cualquier agente de código. El objetivo 
 > **Este archivo es la única fuente de reglas para agentes.** Antigravity, Codex y Cursor leen `AGENTS.md` de forma nativa; Claude Code lo carga a través de `CLAUDE.md` (que solo contiene `@AGENTS.md`). No crees `GEMINI.md`, `.agents/rules/` ni otros archivos de reglas con contenido propio: si una herramienta necesita su propio archivo, que solo apunte acá. (Excepciones: `.claude/agents/pr-auditor.md` y `.agents/workflows/pr-audit.md`, que solo apuntan a `.github/pr-audit.md`, y la skill de diseño Impeccable de §5, que es una herramienta y no reglas del repo.)
 
 - **Qué hace cada rol y qué se entregan entre sí:** [`contracts.md`](contracts.md)
-- **Por qué el sistema es como es:** docs `1.` a `8.` (el plan de 7 días está en el doc 8)
+- **Por qué el sistema es como es:** docs `1.` a `8.` (el plan de 6 días está en el doc 8)
 
 | Rol | Persona | Prefijo de rama | Carpetas propias |
 | --- | --- | --- | --- |
@@ -124,7 +124,7 @@ Todo el trabajo en `frontend/` se hace con **[Impeccable](https://impeccable.sty
 | Para construirlo | `/impeccable craft <pantalla>` |
 | **Antes de abrir cada PR de frontend** | `/impeccable critique` y `/impeccable audit` sobre lo que cambió. Corregir lo importante y mencionar en el PR lo que quede |
 | Después de cambiar colores, tipografía o componentes base | `/impeccable document`, para mantener `DESIGN.md` al día |
-| **Antes del freeze del Día 6** | `/impeccable polish` y `/impeccable harden` sobre las pantallas de la demo |
+| **Antes del freeze del Día 5** | `/impeccable polish` y `/impeccable harden` sobre las pantallas de la demo |
 
 Reglas:
 - Si una decisión de diseño contradice `DESIGN.md`, se cambia primero `DESIGN.md` (en el mismo PR) y después el código.

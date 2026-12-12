@@ -2,7 +2,7 @@
 
 **Motor de recomendación de películas B2B que ubica al catálogo y a cada espectador en un espacio de 7 ejes estéticos y narrativos, y recomienda por sensibilidad en lugar de por popularidad o género.**
 
-> **Deadline: jueves 17/12/2026.** Sprint de 7 días: Día 1 = viernes 11/12.
+> **Deadline: jueves 17/12/2026.** Sprint de 6 días: Día 1 = sábado 12/12.
 > Antes de escribir código, leé [`AGENTS.md`](AGENTS.md) (cómo trabajamos) y tu parte de [`contracts.md`](contracts.md) (qué te toca entregar y en qué formato).
 
 | Rol | Persona | Foco |
