@@ -77,15 +77,25 @@ La muestra se arma por cupos, no por lo que haya visto quien audita.
 
 | Criterio | Cupo |
 | --- | --- |
-| Época | ~80 anteriores a 1980, ~85 de 1980 a 2019, ~85 de 2020 a 2026 |
-| Votos IMDb | ~100 (40 %) con 100.000 o más, ~100 (40 %) de 20.000 a 99.999, ~50 (20 %) de 5.000 a 19.999 |
-| Calidad | al menos 25 con `averageRating < 6.0` |
+| Época y votos | tabla de abajo |
+| Calidad | al menos 35 con `averageRating < 6.0`, todas con 20.000 votos o más |
 | Idioma | al menos 60 no habladas en inglés |
 | Tops | máximo 60 tomadas de los top 250 de IMDb y Letterboxd |
 | Polos | al menos 15 películas con `\|valor\| >= 0.75` en cada uno de los 14 |
 | Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo |
 | Directores | máximo 3 películas por director (la validación agrupa por director) |
 | Elegibilidad | `titleType = movie`, `numVotes >= 5000` |
+
+Cupos cruzados por época y votos de IMDb (aproximados, ±5 por celda):
+
+| Época | 5.000 a 19.999 | 20.000 a 99.999 | 100.000 o más | Total |
+| --- | --- | --- | --- | --- |
+| Antes de 1980 | 10 | 25 | 30 | 65 |
+| 1980 a 2019 | 20 | 45 | 40 | 105 |
+| 2020 a 2026 | 10 | 30 | 40 | 80 |
+| **Total** | **40** | **100** | **110** | **250** |
+
+Se priorizan películas que el LLM y quien audita puedan conocer bien. La franja de 5.000 a 19.999 no se elimina porque es más de la mitad del catálogo que puntúa el Ridge.
 
 La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster` u `other`.
 
