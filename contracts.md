@@ -295,7 +295,7 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 
 `participant_id,mode(import|coldstart),face_validity(1-5),archetype_ok(bool),lane,tconst,want_to_watch(bool)`. Sin PII.
 
-`reports/pilot_vectors.csv`: `participant_id,source(coldstart|import),artifice,myth,traction,opacity,catharsis,ludic,epic`. Para los participantes con Letterboxd, una fila por cada camino (§7.4). Sin PII.
+`reports/pilot_vectors.csv`: `participant_id,source(coldstart|import),artifice,myth,traction,opacity,catharsis,ludic,epic`. Para los participantes con Letterboxd, una fila por cada camino (§7.4). Sin PII. En `pilot.csv`, esos participantes van con `mode = import`, porque las recomendaciones que evalúan salen del import.
 
 ---
 
@@ -343,7 +343,7 @@ def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b",
                       seen: list[str], cat: Catalog) -> BayesState
     # a/b = gana un polo; both/neither = empate (indiferencia en d); skip = sin actualización. Modelo en doc 4 §4.2
     # seen = tconsts marcados "Ya la vi": se acumulan en state.seen, no cambian μ ni Σ
-def cold_start_result(state: BayesState) -> UserVector
+def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): la media de la ADF puede salir del rango
 
 # hybrid_scorer.py · §4.3
 WEIGHTS = {"w1": 0.55, "w2": 0.25, "w3": 0.12, "w4": 0.08}
