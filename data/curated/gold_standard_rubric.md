@@ -79,13 +79,15 @@ La muestra se arma por cupos, no por lo que haya visto quien audita.
 | --- | --- |
 | Época y votos | tabla de abajo |
 | Calidad | al menos 35 con `averageRating < 6.0`, todas con 20.000 votos o más |
+| Nota media | al menos 60 con `averageRating` de 6.0 a 6.9: son el grueso del catálogo y el sorteo casi no las traía |
 | Idioma | al menos 60 no habladas en inglés |
-| Tops | máximo 60 tomadas de los top 250 de IMDb y de Letterboxd por puntaje (la lista por cantidad de fans no cuenta) |
+| País | como máximo 5 por país en cada época, sin contar Estados Unidos ni Reino Unido; de cada país y época quedan primero las que cubren un tipo o cruce y después las más votadas |
+| Tops | entre 55 y 60 tomadas de los top 250 de IMDb y de Letterboxd por puntaje (la lista por cantidad de fans no cuenta) |
 | Polos | al menos 15 películas con `\|valor\| >= 0.75` en cada uno de los 14 |
 | Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo. De los documentales, al menos 4 con `artifice >= 0.5` (p. ej. *Moonage Daydream*) y al menos 4 con `artifice <= -0.5` |
 | Cruces | al menos 8 de cada uno (tabla de abajo) |
 | Directores | máximo 3 películas por director (la validación agrupa por director) |
-| Elegibilidad | `titleType = movie`, `numVotes >= 5000` |
+| Elegibilidad | `titleType = movie`, `numVotes >= 5000`, estrenada hasta 2024, y que no esté entre las referencias de esta rúbrica |
 
 Cupos cruzados por época y votos de IMDb (aproximados, ±5 por celda):
 
@@ -93,7 +95,7 @@ Cupos cruzados por época y votos de IMDb (aproximados, ±5 por celda):
 | --- | --- | --- | --- | --- |
 | Antes de 1980 | 10 | 25 | 30 | 65 |
 | 1980 a 2019 | 20 | 45 | 40 | 105 |
-| 2020 a 2026 | 10 | 30 | 40 | 80 |
+| 2020 a 2024 | 10 | 30 | 40 | 80 |
 | **Total** | **40** | **100** | **110** | **250** |
 
 Se priorizan películas que el LLM y quien audita puedan conocer bien. La franja de 5.000 a 19.999 no se elimina porque es más de la mitad del catálogo que puntúa el Ridge.
@@ -112,6 +114,12 @@ Cada película lleva un solo tipo, así que híbridos y cruces suman unas 92 de 
 La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster`, `stylized_chamber`, `naturalist_epic`, `mythic_comedy`, `open_thriller` u `other`.
 
 Para que ningún género falte, el código que arma la muestra pone un piso por género (documental, animación, terror, comedia, musical, western, etc.).
+
+### Qué conoce el LLM
+
+- Dentro de cada celda, el sorteo favorece a las **conocidas**: están en el top 250 de IMDb o de Letterboxd por puntaje, o tienen 50.000 votos o más, o quien las dirige suma 200.000 votos en otras películas.
+- La fama no alcanza para saber qué conoce el modelo, así que se le pregunta quién dirige cada película. Las que no sabe se reemplazan por otra de la misma época, franja de votos y tipo que sí conozca, sin volver a sortear el resto. Queda registrado en `gold_replacements.csv`.
+- No entran estrenos de 2025 en adelante: en una prueba con `gemini-3.5-flash` y `gemini-3.8-flash` (12/12, 16 películas de 2025 y 2026), los dos declararon no haber visto ninguna y marcaron dudosos los 7 ejes.
 
 ## Muestra de control (menos de 5.000 votos)
 
@@ -134,6 +142,10 @@ Las 250 solo tienen películas con 5.000 votos o más, pero casi la mitad del ca
 ## Métodos de anotación
 
 Se anota de dos formas y se elige con datos propios. Las dos usan el mismo modelo.
+
+**Qué ve el LLM:** la rúbrica y, de cada película, título, año y dirección. No se le pasan sinopsis, palabras clave, géneros ni el `stratum`: pueden sesgar el puntaje, y el Ridge aprende de ese mismo texto, así que la evaluación quedaría inflada.
+
+**Duda declarada:** además del puntaje, el LLM marca los ejes que no puede ubicar con seguridad. Esas filas cuentan como dudosas y van a la auditoría manual.
 
 **Puntaje directo**
 
@@ -177,11 +189,17 @@ Todas apuntan al polo `+1`.
 
 ### Pares
 
-- 30 por eje (210 en total), tomados de una lista de ~150 películas muy vistas (`numVotes >= 100000`).
-- Unos 10 por eje claros, para verificar el acuerdo entre personas, y unos 20 más parejos o de géneros distintos.
+- 30 por eje (210 en total), tomados de ~150 películas **que vio quien responde**, según su export de Letterboxd (`python -m ml.offline.build_pairs <zip>`), estrenadas hasta 2024. Con una lista armada solo por votos, en 34 de las primeras 43 respuestas faltaba haber visto una o las dos.
+- Se responde solo si se vieron las dos; lo que se sabe de oídas no cuenta.
+- Como salen de lo que vio una persona, quedan inclinadas a sus gustos. Solo evalúan, no entrenan.
+- Unos 10 por eje claros y unos 20 más parejos o de géneros distintos.
 - Se eligen **antes de ver los puntajes de cualquiera de los modelos** (incluido el LLM), para no favorecer a ninguno.
 - Ninguna de las ~150 entra en las 250 de entrenamiento ni figura en las referencias de esta rúbrica.
-- Al menos 5 pares por eje (35) los responden dos personas. Su coincidencia es el acuerdo entre personas, que sirve de techo de referencia. Un eje con poco acuerdo está mal definido.
+- Los responde **una sola persona**, así que la validación mide acuerdo con su criterio, no con "las personas": no hay acuerdo entre personas ni techo de referencia, y un eje mal definido no se distingue de un modelo que falla. Hay que aclararlo al reportar.
+
+### Respuestas
+
+Se responden con `python -m ml.offline.label_pairs`, que no muestra puntajes ni si el par era claro o parejo. En el CSV: `a` o `b`; `=` si son parecidas o no se puede decidir; `na`, `nb` o `n` si no se vio la película A, la B o ninguna. Solo `a` y `b` entran en la métrica.
 
 ### Métrica y decisión
 

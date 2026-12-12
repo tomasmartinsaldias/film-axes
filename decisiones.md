@@ -53,7 +53,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-21 | 12/12 | Validación cruzada anidada para el Ridge | Elegir y reportar con las mismas particiones infla ρ | #14 |
 | D-22 | 12/12 | `0.0` es equilibrio entre polos, no el promedio del catálogo | La escala tiene que significar lo mismo en todos lados | #16 |
 | D-23 | 12/12 | Se anota por puntaje directo (3 pasadas) y por mejor-peor, y se elige por eje contra comparaciones humanas | Elegir el método con datos propios | #15 |
-| D-24 | 12/12 | El Ridge se compara contra anclas solas con 210 comparaciones de a dos respondidas por personas; se mide además el LLM contra personas y la curva de aprendizaje | Las etiquetas del LLM son sintéticas y hay que contrastarlas | #9, #13 |
+| D-24 | 12/12 | El Ridge se compara contra anclas solas con 210 comparaciones de a dos respondidas por personas; se mide además el LLM contra personas y la curva de aprendizaje *(el acuerdo entre personas, reemplazado por D-40)* | Las etiquetas del LLM son sintéticas y hay que contrastarlas | #9, #13 |
 | D-25 | 12/12 | Muestra de control de 30 películas con menos de 5.000 votos, puntuadas a mano y fuera del entrenamiento | Medir el error donde el Gold Standard no llega | #23 |
 | D-26 | 12/12 | Las 250 se arman por cupos cruzados de época y votos, más cruces de ejes | Cubrir el espacio y separar ejes que van juntos | #21, #23, #24 |
 | D-27 | 12/12 | Al menos 4 documentales con `artifice` alto y 4 con bajo; piso por género y control género × eje después de anotar | Un género no puede quedar entero de un lado solo por el sorteo | #25 |
@@ -65,6 +65,10 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-33 | 12/12 | Las referencias de la rúbrica no entran en las 250 ni en los pares | El LLM las ve ya puntuadas | rúbrica |
 | D-34 | 12/12 | Los pares distinguen "parecidas / no puedo decidir" de "no vi" (A, B o ninguna) | La segunda permite detectar películas que conviene cambiar | rúbrica, `ml/offline/label_pairs.py` |
 | D-35 | 12/12 | Los pares salen de películas que vio quien responde (export de Letterboxd), y no se contesta de oídas | Con la lista por votos faltaba haber visto una o las dos en 34 de 43 respuestas | rúbrica, `ml/offline/build_pairs.py` |
+| D-37 | 12/12 | En las 250, como máximo 5 películas por país y época, sin contar Estados Unidos ni Reino Unido | El cupo de no inglesas, sorteado por votos, había puesto 16 indias entre las 24 de 2020-2024 | rúbrica, `ml/offline/check_gemini_knowledge.py` |
+| D-38 | 12/12 | Al menos 60 de las 250 con nota de 6,0 a 6,9 | Eran el 17% de la muestra contra el 37% de las elegibles, y las clásicas eran casi todas consagradas | rúbrica, `ml/offline/check_gemini_knowledge.py` |
+| D-39 | 12/12 | El año y la nota no son features del Ridge; se revisa el error por década y por nota después de entrenar | Un eje no debe depender de cuándo se estrenó la película ni de cuánto gusta | doc 3 §3.2 |
+| D-40 | 12/12 | Los pares los responde una sola persona; no se mide acuerdo entre personas (reemplaza esa parte de D-24) | No hay una segunda persona disponible que haya visto las películas | rúbrica, doc 7 §7.1 |
 
 ## Probado o propuesto y descartado
 
@@ -80,3 +84,4 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 
 - Qué modelo de Gemini anota: 3.5 y 3.8 Flash casi no difieren (Spearman 0,92 a 0,95 por eje en 25 películas).
 - Puerta de catálogo por cinematografía nacional (necesita TMDB).
+- Quién escribe la justificación del copiloto (`narrative`). D-08 dice una sola llamada, pero doc 5 §5.2 y doc 6 describen que el LLM la redacta. Opción a favor: plantilla como base y el LLM le da el toque en una segunda llamada; si falla, queda la plantilla.

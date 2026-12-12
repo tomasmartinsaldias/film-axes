@@ -1,0 +1,320 @@
+group,title,year
+reference,Vertigo,1958
+reference,Suspiria,1977
+reference,The Florida Project,2017
+reference,Before Sunrise,1995
+reference,The Exorcist,1973
+reference,Pan's Labyrinth,2006
+reference,House of Games,1987
+reference,Nightcrawler,2014
+reference,Double Indemnity,1944
+reference,Memento,2000
+reference,Perfect Days,2023
+reference,Frances Ha,2012
+reference,Red Rooms,2023
+reference,Last Year at Marienbad,1961
+reference,Inception,2010
+reference,Barbie,2023
+reference,Cinema Paradiso,1988
+reference,Paddington 2,2017
+reference,The Killer,2023
+reference,Videodrome,1983
+reference,Shaun of the Dead,2004
+reference,Snatch,2000
+reference,The Pianist,2002
+reference,Fearless,1993
+reference,Babylon,2022
+reference,Star Wars: Episode IV - A New Hope,1977
+reference,Locke,2013
+reference,Rear Window,1954
+reference,Blow Out,1981
+reference,In a Lonely Place,1950
+reference,Juror #2,2024
+reference,The Truman Show,1998
+reference,Children of Men,2006
+reference,Killers of the Flower Moon,2023
+reference,Prisoners,2013
+reference,Decision to Leave,2022
+reference,Past Lives,2023
+reference,La Chimera,2023
+reference,Blade Runner,1982
+reference,The Social Network,2010
+reference,The Fabelmans,2022
+reference,Silence,2016
+reference,There Will Be Blood,2007
+reference,Birdman or (The Unexpected Virtue of Ignorance),2014
+reference,The Purple Rose of Cairo,1985
+reference,Anatomy of a Fall,2023
+reference,The Brutalist,2024
+reference,Jaws,1975
+reference,The Apartment,1960
+reference,Aftersun,2022
+reference,Everything Everywhere All at Once,2022
+reference,Mad Max: Fury Road,2015
+reference,Oppenheimer,2023
+reference,Whiplash,2014
+reference,La La Land,2016
+reference,Marty Supreme,2025
+absurd_comedy,Monty Python and the Holy Grail,1975
+absurd_comedy,Airplane!,1980
+absurd_comedy,Duck Soup,1933
+absurd_comedy,Dumb and Dumber,1994
+absurd_comedy,What We Do in the Shadows,2014
+absurd_comedy,Anchorman: The Legend of Ron Burgundy,2004
+absurd_comedy,Top Secret!,1984
+absurd_comedy,Popstar: Never Stop Never Stopping,2016
+absurd_comedy,Hundreds of Beavers,2022
+absurd_comedy,Daisies,1966
+absurd_comedy,Zoolander,2001
+absurd_comedy,Hot Rod,2007
+absurd_comedy,Being John Malkovich,1999
+absurd_comedy,Bottoms,2023
+clockwork_thriller,Rififi,1955
+clockwork_thriller,The Killing,1956
+clockwork_thriller,Die Hard,1988
+clockwork_thriller,Speed,1994
+clockwork_thriller,Source Code,2011
+clockwork_thriller,Run Lola Run,1998
+clockwork_thriller,Phone Booth,2002
+clockwork_thriller,Searching,2018
+clockwork_thriller,Buried,2010
+clockwork_thriller,Nine Queens,2000
+clockwork_thriller,The Day of the Jackal,1973
+clockwork_thriller,The Taking of Pelham One Two Three,1974
+clockwork_thriller,Dial M for Murder,1954
+contemplative,Stalker,1979
+contemplative,"Jeanne Dielman, 23, quai du Commerce, 1080 Bruxelles",1975
+contemplative,Paterson,2016
+contemplative,Tokyo Story,1953
+contemplative,Uncle Boonmee Who Can Recall His Past Lives,2010
+contemplative,Nomadland,2020
+contemplative,First Cow,2019
+contemplative,"Paris, Texas",1984
+contemplative,La Cienaga,2001
+contemplative,Still Walking,2008
+contemplative,The Mirror,1975
+contemplative,Gerry,2002
+contemplative,Columbus,2017
+contemplative,Drive My Car,2021
+classic_melodrama,All That Heaven Allows,1955
+classic_melodrama,Imitation of Life,1959
+classic_melodrama,Written on the Wind,1956
+classic_melodrama,Brief Encounter,1945
+classic_melodrama,Letter from an Unknown Woman,1948
+classic_melodrama,"Now, Voyager",1942
+classic_melodrama,Stella Dallas,1937
+classic_melodrama,Mildred Pierce,1945
+classic_melodrama,An Affair to Remember,1957
+classic_melodrama,Splendor in the Grass,1961
+classic_melodrama,Random Harvest,1942
+classic_melodrama,Dark Victory,1939
+classic_melodrama,Waterloo Bridge,1940
+documentary,Moonage Daydream,2022
+documentary,The Act of Killing,2012
+documentary,Waltz with Bashir,2008
+documentary,Samsara,2011
+documentary,Koyaanisqatsi,1982
+documentary,Man with a Movie Camera,1929
+documentary,The Thin Blue Line,1988
+documentary,Hoop Dreams,1994
+documentary,Free Solo,2018
+documentary,Grey Gardens,1975
+documentary,Minding the Gap,2018
+documentary,Honeyland,2019
+documentary,Amy,2015
+documentary,For Sama,2019
+expository_blockbuster,Don't Look Up,2021
+expository_blockbuster,Avatar,2009
+expository_blockbuster,The Day After Tomorrow,2004
+expository_blockbuster,Jurassic World,2015
+expository_blockbuster,Black Panther,2018
+expository_blockbuster,Armageddon,1998
+expository_blockbuster,Independence Day,1996
+expository_blockbuster,Avengers: Infinity War,2018
+expository_blockbuster,The Da Vinci Code,2006
+expository_blockbuster,Elysium,2013
+expository_blockbuster,Transformers,2007
+expository_blockbuster,Interstellar,2014
+expository_blockbuster,"I, Robot",2004
+stylized_chamber,Rope,1948
+stylized_chamber,Dogville,2003
+stylized_chamber,The Lighthouse,2019
+stylized_chamber,Persona,1966
+stylized_chamber,In the Mood for Love,2000
+stylized_chamber,The Father,2020
+stylized_chamber,Delicatessen,1991
+stylized_chamber,Cube,1997
+stylized_chamber,The Bitter Tears of Petra von Kant,1972
+stylized_chamber,Repulsion,1965
+stylized_chamber,Asteroid City,2023
+stylized_chamber,The Cabinet of Dr. Caligari,1920
+stylized_chamber,Climax,2018
+naturalist_epic,Come and See,1985
+naturalist_epic,The Battle of Algiers,1966
+naturalist_epic,Master and Commander: The Far Side of the World,2003
+naturalist_epic,"Aguirre, the Wrath of God",1972
+naturalist_epic,Fitzcarraldo,1982
+naturalist_epic,Sorcerer,1977
+naturalist_epic,The Wages of Fear,1953
+naturalist_epic,Seven Samurai,1954
+naturalist_epic,Zero Dark Thirty,2012
+naturalist_epic,Black Hawk Down,2001
+naturalist_epic,All Quiet on the Western Front,2022
+naturalist_epic,Society of the Snow,2023
+naturalist_epic,Lawrence of Arabia,1962
+mythic_comedy,Monty Python's Life of Brian,1979
+mythic_comedy,Groundhog Day,1993
+mythic_comedy,A Serious Man,2009
+mythic_comedy,Defending Your Life,1991
+mythic_comedy,It's a Wonderful Life,1946
+mythic_comedy,Beetlejuice,1988
+mythic_comedy,Bruce Almighty,2003
+mythic_comedy,Dogma,1999
+mythic_comedy,After Life,1998
+mythic_comedy,Ghostbusters,1984
+mythic_comedy,Time Bandits,1981
+mythic_comedy,Big Fish,2003
+mythic_comedy,Soul,2020
+open_thriller,Cure,1997
+open_thriller,Memories of Murder,2003
+open_thriller,Zodiac,2007
+open_thriller,Burning,2018
+open_thriller,Cache,2005
+open_thriller,Enemy,2013
+open_thriller,No Country for Old Men,2007
+open_thriller,Blow-Up,1966
+open_thriller,The Conversation,1974
+open_thriller,Mulholland Drive,2001
+open_thriller,Picnic at Hanging Rock,1975
+open_thriller,The Wailing,2016
+extra_myth_pos,The Night of the Hunter,1955
+extra_myth_pos,Ordet,1955
+extra_myth_pos,Andrei Rublev,1966
+extra_myth_pos,The Tree of Life,2011
+extra_myth_pos,First Reformed,2017
+extra_myth_pos,Fanny and Alexander,1982
+extra_myth_pos,The Green Knight,2021
+extra_myth_pos,Excalibur,1981
+extra_myth_neg,Network,1976
+extra_myth_neg,Bicycle Thieves,1948
+extra_myth_neg,The Big Short,2015
+extra_myth_neg,Margin Call,2011
+extra_myth_neg,"Two Days, One Night",2014
+extra_myth_neg,"I, Daniel Blake",2016
+extra_myth_neg,Gomorrah,2008
+extra_myth_neg,Michael Clayton,2007
+extra_opacity_pos,2001: A Space Odyssey,1968
+extra_opacity_pos,Donnie Darko,2001
+extra_opacity_pos,Holy Motors,2012
+extra_opacity_pos,"Synecdoche, New York",2008
+extra_opacity_pos,Eraserhead,1977
+extra_opacity_pos,The Master,2012
+extra_opacity_pos,Annihilation,2018
+extra_opacity_pos,I'm Thinking of Ending Things,2020
+extra_catharsis_neg,A Clockwork Orange,1971
+extra_catharsis_neg,The Zone of Interest,2023
+extra_catharsis_neg,Elephant,2003
+extra_catharsis_neg,The White Ribbon,2009
+extra_catharsis_neg,Funny Games,1997
+extra_catharsis_neg,Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb,1964
+extra_catharsis_neg,American Psycho,2000
+extra_catharsis_neg,Under the Skin,2013
+pair_artifice_pos,The Grand Budapest Hotel,2014
+pair_artifice_pos,Amelie,2001
+pair_artifice_pos,Sin City,2005
+pair_artifice_pos,Moulin Rouge!,2001
+pair_artifice_pos,Kill Bill: Vol. 1,2003
+pair_artifice_pos,Scott Pilgrim vs. the World,2010
+pair_artifice_pos,Black Swan,2010
+pair_artifice_pos,The Shining,1980
+pair_artifice_neg,Boyhood,2014
+pair_artifice_neg,Manchester by the Sea,2016
+pair_artifice_neg,Marriage Story,2019
+pair_artifice_neg,Spotlight,2015
+pair_artifice_neg,Lady Bird,2017
+pair_artifice_neg,Winter's Bone,2010
+pair_artifice_neg,Captain Phillips,2013
+pair_artifice_neg,Sound of Metal,2019
+pair_myth_pos,The Seventh Seal,1957
+pair_myth_pos,Se7en,1995
+pair_myth_pos,The Lord of the Rings: The Fellowship of the Ring,2001
+pair_myth_pos,The Green Mile,1999
+pair_myth_pos,Apocalypse Now,1979
+pair_myth_pos,Constantine,2005
+pair_myth_neg,The Wolf of Wall Street,2013
+pair_myth_neg,Parasite,2019
+pair_myth_neg,Moneyball,2011
+pair_myth_neg,Sicario,2015
+pair_myth_neg,Thank You for Smoking,2005
+pair_myth_neg,Uncut Gems,2019
+pair_traction_pos,Mission: Impossible - Fallout,2018
+pair_traction_pos,The Fugitive,1993
+pair_traction_pos,Gone Girl,2014
+pair_traction_pos,Argo,2012
+pair_traction_pos,Knives Out,2019
+pair_traction_pos,The Prestige,2006
+pair_traction_pos,Baby Driver,2017
+pair_traction_neg,Call Me by Your Name,2017
+pair_traction_neg,Her,2013
+pair_traction_neg,Dazed and Confused,1993
+pair_traction_neg,Roma,2018
+pair_traction_neg,Licorice Pizza,2021
+pair_traction_neg,Moonlight,2016
+pair_traction_neg,Once Upon a Time in Hollywood,2019
+pair_opacity_pos,mother!,2017
+pair_opacity_pos,Tar,2022
+pair_opacity_pos,Taxi Driver,1976
+pair_opacity_pos,Jacob's Ladder,1990
+pair_opacity_pos,Lost Highway,1997
+pair_opacity_pos,Nope,2022
+pair_opacity_pos,The Banshees of Inisherin,2022
+pair_opacity_neg,WALL·E,2008
+pair_opacity_neg,A Few Good Men,1992
+pair_opacity_neg,V for Vendetta,2005
+pair_opacity_neg,Dead Poets Society,1989
+pair_opacity_neg,Zootopia,2016
+pair_opacity_neg,Green Book,2018
+pair_opacity_neg,The Shawshank Redemption,1994
+pair_catharsis_pos,Coco,2017
+pair_catharsis_pos,Forrest Gump,1994
+pair_catharsis_pos,The Notebook,2004
+pair_catharsis_pos,Hachi: A Dog's Tale,2009
+pair_catharsis_pos,Up,2009
+pair_catharsis_pos,Life Is Beautiful,1997
+pair_catharsis_pos,The Intouchables,2011
+pair_catharsis_pos,CODA,2021
+pair_catharsis_neg,Full Metal Jacket,1987
+pair_catharsis_neg,The Favourite,2018
+pair_catharsis_neg,Foxcatcher,2014
+pair_catharsis_neg,The Menu,2022
+pair_catharsis_neg,Ex Machina,2014
+pair_catharsis_neg,Barry Lyndon,1975
+pair_ludic_pos,The Big Lebowski,1998
+pair_ludic_pos,Superbad,2007
+pair_ludic_pos,In Bruges,2008
+pair_ludic_pos,Hot Fuzz,2007
+pair_ludic_pos,Deadpool,2016
+pair_ludic_pos,Jojo Rabbit,2019
+pair_ludic_pos,Fargo,1996
+pair_ludic_pos,The Nice Guys,2016
+pair_ludic_neg,Schindler's List,1993
+pair_ludic_neg,Requiem for a Dream,2000
+pair_ludic_neg,12 Years a Slave,2013
+pair_ludic_neg,The Revenant,2015
+pair_ludic_neg,Hereditary,2018
+pair_ludic_neg,Mystic River,2003
+pair_ludic_neg,Grave of the Fireflies,1988
+pair_ludic_neg,Incendies,2010
+pair_epic_pos,Avengers: Endgame,2019
+pair_epic_pos,Gladiator,2000
+pair_epic_pos,Dune,2021
+pair_epic_pos,Titanic,1997
+pair_epic_pos,Braveheart,1995
+pair_epic_pos,Ben-Hur,1959
+pair_epic_pos,Kingdom of Heaven,2005
+pair_epic_neg,12 Angry Men,1957
+pair_epic_neg,Reservoir Dogs,1992
+pair_epic_neg,Carnage,2011
+pair_epic_neg,The Whale,2022
+pair_epic_neg,Room,2015
+pair_epic_neg,Moon,2009
