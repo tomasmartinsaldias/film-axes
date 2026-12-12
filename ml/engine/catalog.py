@@ -35,6 +35,7 @@ class Catalog:
     bank: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_BANK_SCHEMA))
     sigma0: np.ndarray = field(default_factory=lambda: np.eye(7))
     archetypes: dict | None = None
+    pop_mean: np.ndarray | None = None
 
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]
@@ -88,6 +89,8 @@ def load_catalog(data_dir: Path) -> Catalog:
         cat.bank = pl.read_parquet(path)
     if (path := data_dir / "sigma0.npy").exists():
         cat.sigma0 = np.load(path)
+    if (path := data_dir / "pop_mean.npy").exists():
+        cat.pop_mean = np.load(path)
     if (path := data_dir / "archetypes_gmm.json").exists():
         cat.archetypes = json.loads(path.read_text("utf-8"))
     return cat
