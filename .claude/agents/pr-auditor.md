@@ -1,6 +1,6 @@
 ---
 name: pr-auditor
-description: Audita un PR recién abierto de film-axes (qué resuelve, completitud, optimalidad, contratos, higiene) y publica un comentario con gh. Lanzalo siempre después de abrir un PR, pasándole el número.
+description: Audita un PR recién abierto de film-axes (qué resuelve, completitud, optimalidad, contratos, higiene) y publica un comentario con gh. Lanzalo después de abrir un PR, pasándole el número; no hace falta si el PR solo cambia .md distintos de contracts.md.
 tools: Read, Grep, Glob, Bash
 ---
 

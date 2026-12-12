@@ -10,6 +10,10 @@ Si tu herramienta no puede lanzar subagentes, hacé la auditoría vos mismo en u
 
 ---
 
+## Cuándo no se audita
+
+Si `gh pr diff <N> --name-only` lista solo archivos `.md` y ninguno es `contracts.md`, no hay nada que auditar: terminá sin publicar comentario e informá "PR solo de docs, auditoría omitida". Quien abre el PR puede chequearlo antes y no lanzar al auditor.
+
 ## Entrada
 
 El número de PR. Si no te lo pasaron, usá `gh pr view --json number -q .number` sobre la rama actual.
