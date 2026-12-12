@@ -123,7 +123,7 @@ Todas apuntan al polo `+1`.
 
 - 30 por eje (210 en total), tomados de una lista de ~150 películas muy vistas (`numVotes >= 100000`).
 - Unos 10 por eje claros, para verificar el acuerdo entre personas, y unos 20 más parejos o de géneros distintos.
-- Se eligen **antes de ver los puntajes de cualquiera de los dos modelos**, para no favorecer a ninguno.
+- Se eligen **antes de ver los puntajes de cualquiera de los modelos** (incluido el LLM), para no favorecer a ninguno.
 - Ninguna de las ~150 entra en las 250 de entrenamiento ni figura en las referencias de esta rúbrica.
 - Al menos 5 pares por eje (35) los responden dos personas. Su coincidencia es el acuerdo entre personas, que sirve de techo de referencia. Un eje con poco acuerdo está mal definido.
 
@@ -133,6 +133,22 @@ Todas apuntan al polo `+1`.
 - **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto (`p < 0.05`). Si la diferencia no es significativa, se usan las anclas solas.
 - **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, con la misma normalización que la salida del Ridge (Z-score + `tanh`) para que la escala sea comparable. La regularización `α` no se reajusta con estos pares. Con 30 pares por eje esto es indicativo, sin significancia estadística.
 - **Al reportar:** si se elige por eje con estos mismos pares, la precisión de la combinación queda optimista y hay que aclararlo.
+
+### LLM contra personas
+
+Mide cuánto valen las etiquetas. No cambia la decisión entre anclas y Ridge.
+
+- El LLM puntúa las ~150 películas de los pares con el mismo modelo, prompt y rúbrica que las 250, en una sola pasada y sin correcciones manuales. Se guardan aparte y no entran al entrenamiento.
+- Se le aplica la misma métrica contra las mismas respuestas, por eje y global. Si le da el mismo puntaje a las dos películas de un par, cuenta como medio acierto.
+- Sirve de referencia de hasta dónde puede llegar el Ridge. Un eje donde el LLM acierta poco tiene etiquetas flojas, aunque el Ridge las imite bien.
+
+## Curva de aprendizaje
+
+Responde si N = 250 alcanza.
+
+- Con las mismas particiones `GroupKFold`, se entrena con 50, 100, 150 y todas las películas disponibles en cada partición (~200), tomando los subconjuntos al azar y repitiendo con varias semillas.
+- Se reporta el ρ fuera de muestra (media y dispersión) para cada tamaño, por eje y global.
+- Si la curva ya se aplanó, 250 alcanzan; si sigue subiendo con fuerza, conviene anotar otra tanda. No requiere anotaciones extra.
 
 ## Al auditar
 
