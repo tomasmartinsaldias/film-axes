@@ -122,7 +122,7 @@ Una fila por película (`titleType == 'movie'`, `numVotes >= 5000`, ~15k filas).
 | Columna | Tipo | Null | Notas |
 | --- | --- | --- | --- |
 | `tconst` | str | no | PK |
-| `movie_id` | int32 | sí | MovieLens; nulo si no está en 32M (estrenos post-2023) |
+| `movie_id` | int32 | sí | MovieLens; nulo si no está en 32M (p. ej., estrenos post-2023) |
 | `tmdb_id` | int32 | sí | |
 | `title` / `original_title` | str | no | |
 | `year` | int16 | no | |
