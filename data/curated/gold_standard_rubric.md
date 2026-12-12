@@ -34,7 +34,7 @@ Son la vara de medir: solo valen películas que quien audita haya visto y ponga 
 
 | Eje | `+0.5` | `0.0` | `-0.5` |
 | --- | --- | --- | --- |
-| `artifice` | Blow Out | Good Will Hunting | Juror #2 |
+| `artifice` | Blow Out | In a Lonely Place | Juror #2 |
 | `myth` | The Truman Show | Children of Men | Killers of the Flower Moon |
 | `traction` | Prisoners | Decision To Leave | Past Lives |
 | `opacity` | La Chimera | Blade Runner | The Social Network |
