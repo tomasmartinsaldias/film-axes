@@ -76,6 +76,7 @@ data/artifacts/                # gitignored · se comparten por Drive
   archetypes_gmm.json          # Rol 2
   models/                      # ➕ Rol 2 (ONNX + tokenizer + anclas MiniLM)
   minilm_calibrator.json       # ➕ Rol 2 (calibración afín MiniLM → escala de m_j)
+  doc_minilm.npy               # ➕ Rol 2 (doc_text codificado con MiniLM: filtro por tema)
 data/mocks/                    # Rol 3 · mismos nombres y esquemas que data/artifacts/
 data/eval/                     # ➕ Rol 1 · gitignored (splits hold-out)
 reports/                       # ➕ Rol 2 (benchmarks, figuras) + Rol 3 (pilot.csv)
@@ -98,7 +99,7 @@ Día 3   Rol 1 ─► Rol 2   genome_pre2019, title_lookup, eval/ml_ratings_trai
         Rol 1 ─► Rol 2   item_knn_top50 (lo consume ml/engine/hybrid_scorer)
         Rol 2 ─► Rol 3   catalog_7axes + axes_report (Gate 3)
 Día 4   Rol 1 ─► Rol 2   critics_profiles/*
-        Rol 2 ─► Rol 3   ml/engine/ completo + sigma0, cold_start_bank, archetypes, models/, minilm_calibrator
+        Rol 2 ─► Rol 3   ml/engine/ completo + sigma0, cold_start_bank, archetypes, models/, minilm_calibrator, doc_minilm
                          → Rol 3 cambia DATA_DIR a data/artifacts (Gate 4)
 Día 5   Rol 1 ─► Rol 2   eval/profile, eval/future, holdout_users
 Día 6   Rol 3 ─► Rol 2   reports/pilot.csv
@@ -329,7 +330,8 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
     # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
 
 # text_encoder_onnx.py · §4.1.3
-def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), ya calibrado con minilm_calibrator.json
+def encode_texts(texts: list[str]) -> np.ndarray      # (n, 384) float32, normalizado L2, crudo (sin calibrar)
+def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts y calibra con minilm_calibrator.json
 
 # cold_start_bayes.py · §4.2
 def cold_start_init() -> BayesState
@@ -344,8 +346,9 @@ def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
-def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None) -> RecommendationCard
-    # sorteo ponderado por score entre los 20 mejores candidatos de off_radar; seed fija = resultado reproducible (tests)
+def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None) -> RecommendationCard | None
+    # sorteo entre los 20 mejores de off_radar con p ∝ softmax(score / 0.1) (funciona con scores negativos)
+    # si off_radar queda vacío, sortea en optimal; si también está vacío, None. seed fija = reproducible (tests)
 
 # copilot_session.py · §5.2 (doc 5)
 def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
@@ -362,8 +365,8 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` codifica el texto con MiniLM, se queda con las 300 películas de mayor coseno contra `cat.D` (después de los demás filtros) y entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*.
-- **Carril watchlist:** el score de cada pendiente se multiplica por `0.6 + 0.4 · 2^(−meses_desde_added / 12)`: lo agregado hace poco pesa más y lo viejo nunca baja del 60%. Sin `added`, factor 0.6.
+- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. El carril watchlist no se filtra por tema.
+- **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
 ---
@@ -453,7 +456,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
-| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen` |
+| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`. `404 no_candidates` si los filtros no dejan nada |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
@@ -483,7 +486,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 1. **Nombre: `film-axes`** en código, carpetas, paquetes y docs (coincide con el repo). Si hace falta una marca para la demo, `FilmAxes`.
 2. **`archetypes_gmm.json` y `sigma0.npy` son del Rol 2** (`ml/offline/cluster_archetypes.py`). El Rol 1 aporta `ml_ratings_train`. Ya está corregido el Día 4 de §8.3.
 3. **Scoring y MMR viven en `ml/engine/` (Rol 2)** y son la única fuente de verdad: la API y `ml/eval/` importan la misma `rank_candidates(...)`. Su firma queda fija desde el Día 1. **Contingencia:** si el Día 4 el Rol 2 viene justo con la evaluación, Ian implementa `hybrid_scorer.py` y `reranker_explainer.py` respetando esa firma.
-4. **Se agregan los artefactos marcados con ➕:** `sigma0.npy`, `title_lookup.parquet`, `review_encoder.onnx` + tokenizer, splits de `data/eval/` y `minilm_calibrator.json`. Ya están incorporados en el diagrama de §6.1.
+4. **Se agregan los artefactos marcados con ➕:** `sigma0.npy`, `title_lookup.parquet`, `review_encoder.onnx` + tokenizer, splits de `data/eval/`, `minilm_calibrator.json` y `doc_minilm.npy`. Ya están incorporados en el diagrama de §6.1.
 5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
 7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
