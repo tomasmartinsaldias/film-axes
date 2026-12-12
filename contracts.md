@@ -118,7 +118,7 @@ Formato de cada ficha: **dueño → consumidor · día de entrega · referencia*
 #### `data/artifacts/catalog_base.parquet` 🔒 ➕
 **Rol 1 → Rol 2 · v0 Día 1 (IMDb + links), v1 Día 2 (+TMDB/Wiki), final Día 3 · §3.1** — sale de `pipeline/01` a `03`
 
-Una fila por película (`titleType == 'movie'`, `numVotes >= 5000`, ~15k filas).
+Una fila por película (`titleType == 'movie'`, `numVotes >= 5000`, ~19k filas al 12/12).
 
 | Columna | Tipo | Null | Notas |
 | --- | --- | --- | --- |

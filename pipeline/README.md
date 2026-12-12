@@ -19,6 +19,16 @@ Cada versión va en su carpeta (`data/raw/ml-32m/`, `data/raw/ml-25m/`), porque 
 
 **Para desarrollar**, [`ml-latest-small`](https://grouplens.org/datasets/movielens/latest/) (100 mil ratings, 1 MB) tiene `ratings.csv` y `links.csv` y corre en segundos. Sirve para probar que el código funciona e iterar cuando algo falla, **no para sacar números**: GroupLens avisa que no es apto para reportar resultados. No trae genome y la página dice que se actualizó en 9/2018, así que tampoco prueba la cobertura 2019–2023. Como tiene unos 600 usuarios, los umbrales del pipeline (2.000 usuarios hold-out, 80 ratings) tienen que ser parámetros.
 
+## `catalog_base` v0
+
+```
+python pipeline/01_ingest_imdb_ml.py
+```
+
+Necesita la descarga de IMDb y `data/raw/ml-32m/links.csv`. Deja `data/artifacts/catalog_base.parquet` con las columnas que salen de IMDb y MovieLens; las de TMDB, Wikipedia y `doc_text` se suman después. Al 12/12 son 19.361 películas, 17.055 con `movie_id`.
+
+`imdb_z` es el Z-score de `v/(v+m)·R + m/(v+m)·C`, con `m = 5000` y `C` la media del catálogo.
+
 ## Pendiente: API key de TMDB
 
 IMDb no trae el idioma original, y hace falta para el cupo de películas no habladas en inglés del Gold Standard. También salen de TMDB `overview`, `keywords`, pósters y proveedores (`catalog_base`, contracts §4.1).
