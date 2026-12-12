@@ -321,7 +321,6 @@ class HistoryItem:
     tconst: str
     rating: float | None           # [0.5, 5]; None = visto sin calificar
     watched_date: date | None
-    tags: list[str]
     review: str | None
 
 # letterboxd_parser.py · §4.1
@@ -490,7 +489,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
 7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
-8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en el tercer carril, con más peso a lo agregado hace poco (§5). Los **tags** se usan solo si coinciden con la lista por defecto del doc 4 §2; no hay pantalla para elegirlos porque la mayoría no los usa.
+8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en el tercer carril, con más peso a lo agregado hace poco (§5). Los **tags** no se usan: que alguien puntúe más bajo lo que ve acompañado no es un patrón general, y cada uno los usa a su manera.
 9. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
 
 ### Propuestas (si nadie objeta, quedan así)
