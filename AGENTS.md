@@ -90,7 +90,7 @@ Para que la auditoría sirva, completá la plantilla del PR (`.github/pull_reque
 Si sos un agente trabajando en este repo:
 
 1. **Leé [`contracts.md`](contracts.md) antes de escribir código.** Los nombres de archivos, columnas, firmas y endpoints salen de ahí; no inventes variantes.
-2. **Trabajá solo en las carpetas del rol de quien te lo pidió** (tabla de arriba). Si necesitás cambiar algo de otro rol o de `contracts/`, decilo y proponé el cambio en vez de hacerlo.
+2. **Trabajá en las carpetas del rol de quien te lo pidió** (tabla de arriba). Los cambios chicos y que no cambian comportamiento en carpetas de otro rol (un `.gitignore`, un typo, un import, un fix de una línea, un test) se pueden hacer directo: mencionalo en la descripción del PR y listo. Lo que sí hay que avisar antes en el grupo es lo grande o lo que cambia lógica de otro rol, y todo lo que toque esquemas, firmas o endpoints (`contracts/`, `contracts.md`, ver [§9 de contracts](contracts.md#9-protocolo-de-cambios)). Ante la duda, hacelo y avisá; es más barato que frenarse.
 3. **Nunca pushees a `main`** ni hagas `push --force` sobre ramas ajenas. Creá una rama con el prefijo del rol y abrí el PR con `gh pr create`.
 4. **Cambios chicos:** un PR por tarea, siguiendo el tamaño de §1. Completá la plantilla del PR, sobre todo *qué queda pendiente*.
 5. **Después de abrir un PR, lanzá la auditoría** en un subagente (ver §1, *Merge*), salvo que el PR solo cambie `.md` distintos de `contracts.md`. Si encuentra algo que rompe (❌), corregilo en la misma rama antes de dar la tarea por terminada.
