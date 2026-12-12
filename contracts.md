@@ -216,7 +216,7 @@ Es **un superconjunto de `catalog_base`** (todas sus columnas menos `doc_text`) 
 
 | Columna | Tipo | Notas |
 | --- | --- | --- |
-| `ax_artifice` … `ax_epic` | float32 | `[-1, 1]`, salida Ridge + tanh (o anclas solas en un eje, doc 7 §7.1) |
+| `ax_artifice` … `ax_epic` | float32 | `[-1, 1]`, `0.0` = equilibrio entre polos. Salida Ridge estirada alrededor de la media de las etiquetas, sin centrar por catálogo (o anclas solas calibradas en un eje, doc 7 §7.1) · doc 3 §3.2 |
 | `polarization` | float32 | `‖m‖₂ / √7` ∈ `[0, 1]` (término w₄, §4.3) |
 | `axes_source` | str | `genome` \| `imputed` (régimen pre/post-2019) |
 
