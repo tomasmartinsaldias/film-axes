@@ -12,18 +12,19 @@ spec.loader.exec_module(ingest)
 
 def test_build_catalog():
     basics = pl.DataFrame({
-        "tconst": ["tt0000001", "tt0000002", "tt0000003", "tt0000004"],
-        "titleType": ["movie", "movie", "tvSeries", "movie"],
-        "primaryTitle": ["A", "B", "C", "D"],
-        "originalTitle": ["A", "Be", "C", "D"],
-        "startYear": ["1999", "2021", "2000", "2000"],
-        "runtimeMinutes": ["100", None, "50", "90"],
-        "genres": ["Drama,Crime", None, "Drama", "Drama"],
+        "tconst": ["tt0000001", "tt0000002", "tt0000003", "tt0000004", "tt0000005"],
+        "titleType": ["movie", "tvMovie", "tvSeries", "movie", "movie"],
+        "primaryTitle": ["A", "B", "C", "D", "E"],
+        "originalTitle": ["A", "Be", "C", "D", "E"],
+        "startYear": ["1999", "2021", "2000", "2000", "2000"],
+        "runtimeMinutes": ["100", None, "50", "90", "80"],
+        "genres": ["Drama,Crime", None, "Drama", "Drama", "Drama"],
+        "isAdult": ["0", "0", "0", "0", "1"],
     })
     ratings = pl.DataFrame({
         "tconst": basics["tconst"],
-        "averageRating": ["8.0", "5.0", "9.0", "7.0"],
-        "numVotes": ["90000", "6000", "90000", "10"],
+        "averageRating": ["8.0", "5.0", "9.0", "7.0", "7.0"],
+        "numVotes": ["90000", "6000", "90000", "10", "90000"],
     })
     crew = pl.DataFrame({
         "tconst": ["tt0000001"], "directors": ["nm2,nm9,nm1"], "writers": [None],

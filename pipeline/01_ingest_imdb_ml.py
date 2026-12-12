@@ -13,6 +13,7 @@ IMDB = ROOT / "data" / "raw" / "imdb"
 LINKS = ROOT / "data" / "raw" / "ml-32m" / "links.csv"
 OUT = ROOT / "data" / "artifacts" / "catalog_base.parquet"
 MIN_VOTES = 5000  # also the prior weight of the bayesian rating
+TITLE_TYPES = ("movie", "tvMovie")  # Letterboxd lists TV movies too
 
 
 def read_tsv(name: str, columns: list[str]) -> pl.DataFrame:
@@ -41,7 +42,7 @@ def build_catalog(
             num_votes=pl.col("numVotes").cast(pl.Int32),
         )
         .filter(pl.col("num_votes") >= min_votes)
-        .join(basics.filter(pl.col("titleType") == "movie"), on="tconst")
+        .join(basics.filter(pl.col("titleType").is_in(TITLE_TYPES) & (pl.col("isAdult") != "1")), on="tconst")
         .filter(pl.col("startYear").is_not_null())
         .join(crew, on="tconst", how="left")
     )
@@ -97,7 +98,7 @@ def build_catalog(
 def main() -> None:
     catalog = build_catalog(
         read_tsv("title.basics", ["tconst", "titleType", "primaryTitle", "originalTitle",
-                                  "startYear", "runtimeMinutes", "genres"]),
+                                  "startYear", "runtimeMinutes", "genres", "isAdult"]),
         read_tsv("title.ratings", ["tconst", "averageRating", "numVotes"]),
         read_tsv("title.crew", ["tconst", "directors", "writers"]),
         read_tsv("name.basics", ["nconst", "primaryName"]),
