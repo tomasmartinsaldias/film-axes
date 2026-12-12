@@ -45,8 +45,8 @@ axes:
       es: "Película cálida y conmovedora que invita a sentir con sus personajes: amistad, amor, lealtad, pérdida y reconciliación, música emotiva y un clímax catártico."
     neg:
       label: "Lucidez Analítica"
-      en: "A cool, detached film that examines people from a distance: clinical observation, restrained performances, emotional coldness and an analytical study of behavior that calls for judgment over empathy."
-      es: "Película fría y distanciada que examina a las personas desde lejos: observación clínica, actuaciones contenidas, frialdad afectiva y un estudio analítico de la conducta que pide juicio antes que empatía."
+      en: "A cool, detached film that examines people from a distance: clinical observation, restrained performances, emotional coldness and an analytical study of behavior that invites cool-headed judgment."
+      es: "Película fría y distanciada que examina a las personas desde lejos: observación clínica, actuaciones contenidas, frialdad afectiva y un estudio analítico de la conducta que invita a juzgar con la cabeza fría."
   ludic:
     pos:
       label: "Juego e Ironía"

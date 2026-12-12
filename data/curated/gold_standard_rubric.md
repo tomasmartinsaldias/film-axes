@@ -87,7 +87,7 @@ La muestra se arma por cupos, no por lo que haya visto quien audita.
 | Directores | máximo 3 películas por director (la validación agrupa por director) |
 | Elegibilidad | `titleType = movie`, `numVotes >= 5000` |
 
-La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`.
+La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster` u `other`.
 
 ## Proceso
 
@@ -130,8 +130,8 @@ Todas apuntan al polo `+1`.
 ### Métrica y decisión
 
 - **Métrica:** proporción de pares en los que el modelo ordena igual que la persona, por eje y global, sin contar los "parecidas / no sé". Al azar da 50 %.
-- **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto.
-- **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, o se ajusta la regularización `α`. Con 30 pares por eje esto es indicativo, sin significancia estadística.
+- **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto (`p < 0.05`). Si la diferencia no es significativa, se usan las anclas solas.
+- **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, con la misma normalización que la salida del Ridge (Z-score + `tanh`) para que la escala sea comparable. La regularización `α` no se reajusta con estos pares. Con 30 pares por eje esto es indicativo, sin significancia estadística.
 - **Al reportar:** si se elige por eje con estos mismos pares, la precisión de la combinación queda optimista y hay que aclararlo.
 
 ## Al auditar
