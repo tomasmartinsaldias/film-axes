@@ -15,6 +15,7 @@ FILES = (
     "title.crew.tsv.gz",  # director and writer ids
     "name.basics.tsv.gz",  # director names
     "title.akas.tsv.gz",  # alternative titles (title_lookup)
+    "title.principals.tsv.gz",  # cast and composers
 )
 OUT_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "imdb"
 

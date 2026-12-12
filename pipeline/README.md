@@ -14,7 +14,3 @@ IMDb no trae el idioma original, y hace falta para el cupo de películas no habl
 
 1. Crear una cuenta en [themoviedb.org](https://www.themoviedb.org/) y pedir la key en *Settings → API*.
 2. Copiar `.env.example` a `.env` y completar `TMDB_API_KEY`. El `.env` no se commitea.
-
-## Pendiente: `title.principals`
-
-El script no baja `title.principals.tsv.gz` (~795 MB). Hace falta para compositores y elenco (`cast_size`, contracts §4.1): sumarlo a `FILES` al escribir `01_ingest_imdb_ml.py`.
