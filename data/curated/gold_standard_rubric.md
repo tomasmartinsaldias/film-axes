@@ -114,7 +114,7 @@ Se anota de dos formas y se elige con datos propios. Las dos usan el mismo model
 - El LLM ve 4 películas y elige, por eje, cuál tiene más y cuál menos del polo `+1`.
 - Unos `2N` grupos (~500 para las 250), armados al azar de modo que cada película aparezca la misma cantidad de veces (8) y cambiando el orden dentro del grupo. Se piden varios grupos y los 7 ejes por llamada.
 - El puntaje es `(veces "más" − veces "menos") / apariciones`, que queda en `[-1, 1]`.
-- Es relativo a la muestra, así que su cero no es el de la escala. Si se elige para un eje, sobre las 250 se corre ese eje para que su media coincida con la del puntaje directo, y se recorta a `[-1, 1]`.
+- Es relativo a la muestra, así que su cero no es el de la escala. Si se elige para un eje, sobre las 250 se lleva ese eje a la media y el desvío del puntaje directo, y se recorta a `[-1, 1]`.
 
 **Elección**
 
@@ -154,7 +154,7 @@ Todas apuntan al polo `+1`.
 
 - **Métrica:** proporción de pares en los que el modelo ordena igual que la persona, por eje y global, sin contar los "parecidas / no sé". Al azar da 50 %.
 - **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto (`p < 0.05`). Si la diferencia no es significativa, se usan las anclas solas.
-- **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, llevadas a la escala de la rúbrica con una recta por eje, `clip(a·x + b, -1, 1)`, ajustada sobre el Gold Standard (`a > 0`, así no cambia el orden). La regularización `α` no se reajusta con estos pares. Con 30 pares por eje esto es indicativo, sin significancia estadística.
+- **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, llevadas a la escala de la rúbrica con una recta por eje, `clip(a·x + b, -1, 1)`, que iguala media y desvío con el Gold Standard: `a = desvío(y) / desvío(x)`, `b = media(y) − a · media(x)`. Así `a > 0` y no cambia el orden. Si en un eje las anclas no correlacionan con las etiquetas (`ρ ≤ 0`), ese eje no se calibra y se da por fallido. Los pares se comparan antes de recortar. La regularización `α` no se reajusta con estos pares. Con 30 pares por eje esto es indicativo, sin significancia estadística.
 - **Al reportar:** si se elige por eje con estos mismos pares, la precisión de la combinación queda optimista y hay que aclararlo.
 
 ### LLM contra personas
