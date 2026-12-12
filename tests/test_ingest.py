@@ -75,3 +75,26 @@ def test_director_and_extra_doors():
     out = ingest.build_catalog(basics, ratings, crew, names, links, extra=[ids[6]])
 
     assert out["tconst"].to_list() == [ids[0], ids[1], ids[2], ids[3], ids[6]]
+
+
+def test_rating_door():
+    ids = [f"tt000000{i}" for i in range(1, 4)]
+    basics = pl.DataFrame({
+        "tconst": ids,
+        "titleType": ["movie"] * 3,
+        "primaryTitle": ids,
+        "originalTitle": ids,
+        "startYear": ["2000"] * 3,
+        "runtimeMinutes": ["90"] * 3,
+        "genres": ["Drama"] * 3,
+        "isAdult": ["0"] * 3,
+    })
+    ratings = pl.DataFrame({"tconst": ids, "averageRating": ["7.0", "6.9", "9.0"], "numVotes": ["2500", "2500", "2499"]})
+    crew = pl.DataFrame({"tconst": ids, "directors": [None] * 3, "writers": [None] * 3},
+                        schema_overrides={"directors": pl.String, "writers": pl.String})
+    names = pl.DataFrame({"nconst": ["nm1"], "primaryName": ["One"]})
+    links = pl.DataFrame({"movieId": ["1"], "imdbId": ["0000001"], "tmdbId": ["1"]})
+
+    out = ingest.build_catalog(basics, ratings, crew, names, links)
+
+    assert out["tconst"].to_list() == [ids[0]]

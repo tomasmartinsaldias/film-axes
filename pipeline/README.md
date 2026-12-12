@@ -25,7 +25,7 @@ Cada versión va en su carpeta (`data/raw/ml-32m/`, `data/raw/ml-25m/`), porque 
 python pipeline/01_ingest_imdb_ml.py
 ```
 
-Necesita la descarga de IMDb y `data/raw/ml-32m/links.csv`. Deja `data/artifacts/catalog_base.parquet` con las columnas que salen de IMDb y MovieLens; las de TMDB, Wikipedia y `doc_text` se suman después. Al 12/12 son 33.990 películas, 26.382 con `movie_id`. Además de IMDb y MovieLens lee `data/curated/catalog_extra.csv`; las puertas de entrada están en contracts §4.1.
+Necesita la descarga de IMDb y `data/raw/ml-32m/links.csv`. Deja `data/artifacts/catalog_base.parquet` con las columnas que salen de IMDb y MovieLens; las de TMDB, Wikipedia y `doc_text` se suman después. Al 12/12 son 36.047 películas, 27.884 con `movie_id`. Además de IMDb y MovieLens lee `data/curated/catalog_extra.csv`; las puertas de entrada están en contracts §4.1.
 
 `imdb_z` es el Z-score de `v/(v+m)·R + m/(v+m)·C`, con `m = 5000` y `C` la media del catálogo.
 

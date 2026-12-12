@@ -17,6 +17,9 @@ MIN_VOTES = 5000  # popularity door; also the prior weight of the bayesian ratin
 # Director door: a lower threshold for directors with enough popular films.
 DIRECTOR_MIN_VOTES = 100
 DIRECTOR_MIN_HITS = 3
+# Rating door: fewer votes are enough for well rated films.
+RATED_MIN_VOTES = 2500
+RATED_MIN_RATING = 7.0
 TITLE_TYPES = ("movie", "tvMovie")  # Letterboxd lists TV movies too
 
 
@@ -42,7 +45,7 @@ def build_catalog(
 ) -> pl.DataFrame:
     """Join the raw tables (all IMDb columns as strings) into one row per eligible movie.
 
-    A film is eligible through any of three doors: popularity, director, or the manual `extra` list.
+    A film is eligible through any of four doors: popularity, director, rating, or the manual `extra` list.
     Listed films still need a rating, a year and an accepted title type.
     """
     rated = (
@@ -68,7 +71,8 @@ def build_catalog(
     by_director = (pl.col("num_votes") >= DIRECTOR_MIN_VOTES) & (
         pl.col("directors").str.split(",").list.eval(pl.element().is_in(known_directors.implode())).list.any()
     )
-    films = rated.filter(popular | by_director.fill_null(False) | pl.col("tconst").is_in(list(extra)))
+    by_rating = (pl.col("num_votes") >= RATED_MIN_VOTES) & (pl.col("average_rating") >= RATED_MIN_RATING)
+    films = rated.filter(popular | by_director.fill_null(False) | by_rating | pl.col("tconst").is_in(list(extra)))
 
     # Director ids and names must keep the same order; ids without a name are dropped from both.
     directors = (
