@@ -49,4 +49,5 @@ Que el espectador encuentre qué ver por **sensibilidad** y no por popularidad o
 
 ## Open questions
 
-- Si el cliente demo tiene marca propia o usamos una marca ficticia neutra.
+- La estética de la demo: hay una propuesta en `design/tema-demo-sugerido.md`, todavía sin elegir.
+- Las dos marcas ficticias para mostrar el cambio de tema en vivo.

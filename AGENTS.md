@@ -108,7 +108,8 @@ Todo el trabajo en `frontend/` se hace con **[Impeccable](https://impeccable.sty
 
 **Contexto de diseño (en la raíz del repo, versionado):**
 - [`PRODUCT.md`](PRODUCT.md): usuarios, propósito, restricciones y terminología.
-- [`DESIGN.md`](DESIGN.md): sistema visual (tokens en el frontmatter, color, tipografía y componentes). Hoy es una **semilla**: cuando exista el frontend, se regenera con `/impeccable document`.
+- [`DESIGN.md`](DESIGN.md): reglas del producto, qué tokens personaliza cada cliente (white-label) y comportamiento de los componentes. **No fija una estética.** Cuando exista el frontend, se regenera con `/impeccable document`.
+- [`design/tema-demo-sugerido.md`](design/tema-demo-sugerido.md): propuesta de estética para la demo. **Es solo una sugerencia**: no se aplica hasta que el equipo la elija.
 
 **Instalación (Rol 3, una sola vez, Día 1):**
 1. Desde la raíz del repo: `npx impeccable skills install` (detecta la herramienta y escribe en `.claude/skills/`, `.cursor/skills/` o `.agents/skills/`). Con Claude Code también sirve `/plugin marketplace add pbakaus/impeccable`.
@@ -127,5 +128,5 @@ Todo el trabajo en `frontend/` se hace con **[Impeccable](https://impeccable.sty
 
 Reglas:
 - Si una decisión de diseño contradice `DESIGN.md`, se cambia primero `DESIGN.md` (en el mismo PR) y después el código.
-- Los colores de marca salen de tokens (white-label): nada de colores hardcodeados en los componentes.
+- Todo valor visual sale de variables CSS del tema del cliente (white-label): nada de colores ni fuentes hardcodeados en los componentes.
 
