@@ -18,3 +18,5 @@ def test_vectors_are_bounded():
 def test_posterior_mean_is_unbounded():
     state = BayesState(mu=[1.5] + [0.0] * 6, sigma=[[0.0] * 7] * 7, asked=[], liked=[])
     assert state.mu[0] == 1.5
+    with pytest.raises(ValidationError):
+        BayesState(mu=[0.0] * 7, sigma=[[1.0]], asked=[], liked=[])

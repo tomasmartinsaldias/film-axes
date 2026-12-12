@@ -385,7 +385,7 @@ La API es **stateless** (§6.2.1): el cliente guarda `BayesState` y `UserVector`
 
 ```python
 AXES = ("artifice", "myth", "traction", "opacity", "catharsis", "ludic", "epic")
-Vec7 = Annotated[list[float], Len(7, 7)]   # orden AXES, cada valor en [-1, 1]
+Vec7 = Annotated[list[Annotated[float, Field(ge=-1, le=1)]], Len(7, 7)]   # orden AXES, valida [-1, 1]
 Mean7 = Annotated[list[float], Len(7, 7)]  # orden AXES, sin cota (media del cold start)
 
 class FilmCard(BaseModel):
@@ -403,6 +403,12 @@ class Filters(BaseModel):
     providers: list[str] = []           # O: disponible en al menos uno
     theme: str | None = None            # trama o tema en texto libre ("un robo planeado", "soledad en la ciudad"), §5
 
+@dataclass
+class ParseStats:                       # resultado del parseo del zip (§5)
+    matched: int
+    unmatched: int
+    unmatched_sample: list[str]
+
 class WatchlistItem(BaseModel):
     tconst: str
     added: date | None = None           # columna Date de watchlist.csv
@@ -416,7 +422,7 @@ class UserVector(BaseModel):            # lo que guarda el cliente
 
 class BayesState(BaseModel):
     mu: Mean7
-    sigma: list[list[float]]            # 7×7
+    sigma: Annotated[list[Mean7], Len(7, 7)]  # 7×7
     asked: list[str]                    # pair_ids respondidos (a/b/both/neither)
     skipped: list[str] = []             # pair_ids saltados; no se vuelven a mostrar
     liked: list[str]                    # tconsts elegidas (a/b: una; both: las dos; neither: ninguna)

@@ -69,7 +69,7 @@ class UserVector(BaseModel):
 
 class BayesState(BaseModel):
     mu: Mean7
-    sigma: list[list[float]]  # 7x7
+    sigma: Annotated[list[Mean7], Len(7, 7)]  # 7x7
     asked: list[str]  # answered pair_ids (a/b/both/neither)
     skipped: list[str] = []
     liked: list[str]  # picked tconsts
