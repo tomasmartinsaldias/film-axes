@@ -271,6 +271,11 @@ Las proyecciones crudas de MiniLM contra las anclas no están en la escala de lo
 ```
 En línea: `p̂_k = clip(a_k · z_k + b_k, -1, 1)`, antes de promediar en `u_texto`. Si algún eje muestra saturación no lineal en los extremos, se puede pasar a `"method": "isotonic"`, guardando los puntos del ajuste en vez de `a`/`b`.
 
+#### `data/artifacts/doc_minilm.npy` ➕
+**Rol 2 → `ml/engine` · Día 4 · doc 5 §5.2** — sale de `ml/offline/encode_docs.py`
+
+Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película codificado con el mismo MiniLM de `models/` (~11 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
+
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5–6 · §7.2, §7.3** — sale de `ml/eval/*`
 
@@ -306,6 +311,7 @@ class Catalog:
     idx: dict[str, int]            # tconst -> fila
     knn: scipy.sparse.csr_matrix   # reindexada al orden de df
     lookup: pl.DataFrame           # title_lookup (§4.1): lo usan parse_letterboxd_zip y resolve_titles
+    D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
 def load_catalog(data_dir: Path) -> Catalog: ...    # el backend la llama una vez al iniciar
 
 # ml/engine/types.py (o dentro de contracts/schemas.py, ver §8)
@@ -318,8 +324,9 @@ class HistoryItem:
     review: str | None
 
 # letterboxd_parser.py · §4.1
-def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[str], ParseStats]  # (historial, watchlist, stats)
-def user_from_history(items: list[HistoryItem], watchlist: list[str], cat: Catalog) -> UserVector
+def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[WatchlistItem], ParseStats]  # (historial, watchlist, stats)
+def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector
+    # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
 
 # text_encoder_onnx.py · §4.1.3
 def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), ya calibrado con minilm_calibrator.json
@@ -337,6 +344,8 @@ def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
+def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None) -> RecommendationCard
+    # sorteo ponderado por score entre los 20 mejores candidatos de off_radar; seed fija = resultado reproducible (tests)
 
 # copilot_session.py · §5.2 (doc 5)
 def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
@@ -353,6 +362,8 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
+- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` codifica el texto con MiniLM, se queda con las 300 películas de mayor coseno contra `cat.D` (después de los demás filtros) y entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*.
+- **Carril watchlist:** el score de cada pendiente se multiplica por `0.6 + 0.4 · 2^(−meses_desde_added / 12)`: lo agregado hace poco pesa más y lo viejo nunca baja del 60%. Sin `added`, factor 0.6.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
 ---
@@ -380,13 +391,18 @@ class Filters(BaseModel):
     genres_include: list[str] = []      # Y: la película tiene TODOS ("acción y romance" = ambos)
     genres_exclude: list[str] = []      # no tiene NINGUNO ("nada de terror")
     providers: list[str] = []           # O: disponible en al menos uno
+    theme: str | None = None            # trama o tema en texto libre ("un robo planeado", "soledad en la ciudad"), §5
+
+class WatchlistItem(BaseModel):
+    tconst: str
+    added: date | None = None           # columna Date de watchlist.csv
 
 class UserVector(BaseModel):            # lo que guarda el cliente
     u: Vec7
     source: Literal["import", "coldstart"]
     anchors_pool: list[str]             # tconsts con Δ > 0.5 (import) o elegidas en duelos (coldstart)
     seen: list[str]
-    watchlist: list[str] = []
+    watchlist: list[WatchlistItem] = []
 
 class BayesState(BaseModel):
     mu: Vec7
@@ -437,6 +453,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
+| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen` |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
@@ -452,8 +469,8 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 | **G1 · Día 1** · Vie 11/12 | `catalog_base` v0 (IMDb + links, ~15k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
 | **G2 · Día 2** · Sáb 12/12 | `catalog_base` v1 (TMDB + Wiki, `doc_text` al 100%) | `gold_standard_250.csv` | `BinaryDuelCard` + `DivergingBarChart` contra mocks |
 | **G3 · Día 3** · Dom 13/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
-| **G4 · Día 4** · Lun 14/12 | `critics_profiles/*` | `ml/engine/` real, `sigma0.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
-| **G5 · Día 5** · Mar 15/12 | `eval/profile`, `eval/future`, `holdout_users` | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback |
+| **G4 · Día 4** · Lun 14/12 | `critics_profiles/*` | `ml/engine/` real, `sigma0.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
+| **G5 · Día 5** · Mar 15/12 | `eval/profile`, `eval/future`, `holdout_users` | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback, botón "Sorprendeme" |
 | **G6 · Día 6** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | sanity check de críticos en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
 | **G7 · Día 7** · Jue 17/12 | README del pipeline reproducible | conclusiones y figuras | pitch + demo grabada |
 
@@ -470,7 +487,8 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
 7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
-8. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
+8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en el tercer carril, con más peso a lo agregado hace poco (§5). Los **tags** se usan solo si coinciden con la lista por defecto del doc 4 §2; no hay pantalla para elegirlos porque la mayoría no los usa.
+9. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
 
 ### Propuestas (si nadie objeta, quedan así)
 
