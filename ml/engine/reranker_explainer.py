@@ -1,5 +1,7 @@
 """STUB (doc 4 §4.4, doc 5 §5.1): real hard filters and lanes; no MMR and no theme filter yet."""
 
+from typing import Literal
+
 import numpy as np
 import polars as pl
 
@@ -77,8 +79,13 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
 
 
 def surprise(
-    user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None
+    user: UserVector,
+    cat: Catalog,
+    filters: Filters | None = None,
+    seed: int | None = None,
+    mode: Literal["affine", "stretch"] = "affine",
 ) -> RecommendationCard | None:
+    # stub: "stretch" behaves as "affine" until the real engine (doc 4 §4.4)
     lanes = rank_candidates(user, cat, filters, k=20)
     pool = lanes.off_radar or lanes.optimal
     if not pool:

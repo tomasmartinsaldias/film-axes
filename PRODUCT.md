@@ -21,7 +21,7 @@ Que el espectador encuentre qué ver por **sensibilidad** y no por popularidad o
 1. **Onboarding:** 7–8 duelos "¿cuál preferís?" o el import del zip.
 2. **Tarjeta de identidad:** barras divergentes de los 7 ejes, arquetipo y críticos afines. Es el momento *Wrapped*: tiene que dar ganas de compartirla.
 3. **Recomendaciones:** 3 carriles ("En tu Zona Óptima", "Fuera de tu Radar", "Tu Watchlist" / "Exploración guiada"), cada película con su explicación por ejes y anclas.
-4. **Copiloto:** pedidos en lenguaje natural ("algo de acción y romance, como Drive pero más lento") y el botón "Sorprendeme".
+4. **Copiloto:** pedidos en lenguaje natural ("algo de acción y romance, como Drive pero más lento") y el botón "Sorprendeme" (*Algo para mí* o *Sacame de mi zona*).
 
 ## Constraints
 

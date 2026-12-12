@@ -327,6 +327,7 @@ class HistoryItem:
     rating: float | None           # [0.5, 5]; None = visto sin calificar
     watched_date: date | None
     review: str | None
+    liked: bool = False            # corazón (likes/films.csv), doc 4 §4.1
 
 # letterboxd_parser.py · §4.1
 def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[WatchlistItem], ParseStats]  # (historial, watchlist, stats)
@@ -355,9 +356,11 @@ def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
-def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None) -> RecommendationCard | None
-    # sorteo entre los 20 mejores de off_radar con p ∝ softmax(score / 0.1) (funciona con scores negativos)
-    # si off_radar queda vacío, sortea en optimal; si también está vacío, None. seed fija = reproducible (tests)
+def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None,
+             mode: Literal["affine", "stretch"] = "affine") -> RecommendationCard | None
+    # sorteo entre las 200 mejores con p ∝ softmax(score / 0.1) (funciona con scores negativos), máx. 2 por director y 50 por década
+    # affine: de off_radar, o de optimal si queda vacío; stretch: contradice un eje fuerte (doc 4 §4.4)
+    # sin candidatos, None. seed fija = reproducible (tests)
 
 # copilot_session.py · §5.2 (doc 5)
 def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
@@ -447,6 +450,7 @@ class Explanation(BaseModel):
     contributions: dict[str, float]     # clave de eje -> % (suman ~100), §5.1
     anchors: list[FilmCard]             # hasta 3
     consensus_deviation: bool           # IMDb < 7.2 y alta alineación
+    contrasts: list[str] = []           # claves de eje en las que rompe con el perfil, la más fuerte primero (§5.1 del doc 5)
 
 class RecommendationCard(BaseModel):
     film: FilmCard; score: float; explanation: Explanation
@@ -474,7 +478,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
-| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`. `404 no_candidates` si los filtros no dejan nada |
+| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si los filtros no dejan nada |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.

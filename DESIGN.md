@@ -56,4 +56,4 @@ El contexto de producto está en [`PRODUCT.md`](PRODUCT.md). Cuando exista el fr
 | `RecommendationCard` / explicación | Porcentajes por eje en orden, películas ancla como miniaturas y la marca de "desvío del consenso" cuando corresponde. |
 | `ZipDropzone` | Instrucciones de cómo exportar desde Letterboxd, estado de carga (1.5–3 s) y el resultado `matched / unmatched` dicho con honestidad. |
 | `CopilotDrawer` | Muestra qué entendió el copiloto (filtros, tema, películas de referencia) como chips editables antes de los resultados. Si cae al fallback, lo dice. |
-| Botón "Sorprendeme" | Secundario pero siempre a mano. Revela una sola película grande, con su explicación. |
+| Botón "Sorprendeme" | Secundario pero siempre a mano. Ofrece *Algo para mí* y *Sacame de mi zona*. Revela una sola película grande, con su explicación. |

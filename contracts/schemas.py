@@ -21,6 +21,7 @@ class HistoryItem:
     rating: float | None  # [0.5, 5]; None = watched but not rated
     watched_date: date | None
     review: str | None
+    liked: bool = False  # Letterboxd heart
 
 
 @dataclass
@@ -110,6 +111,7 @@ class Explanation(BaseModel):
     contributions: dict[str, float]  # axis key -> % (adds up to ~100)
     anchors: list[FilmCard]  # up to 3
     consensus_deviation: bool  # IMDb < 7.2 and high alignment
+    contrasts: list[str] = []  # axis keys that clash with the profile, strongest first
 
 
 class RecommendationCard(BaseModel):
