@@ -1,0 +1,41 @@
+out_tconst,out_title,out_year,in_tconst,in_title,in_year,reason,gemini_answer,model
+tt34385135,Colony,2026,tt17009348,DogMan,2023,release_year,"",gemini-3.5-flash
+tt32820897,Demon Slayer: Kimetsu No Yaiba Infinity Castle,2025,tt33175825,Attack on Titan: The Last Attack,2024,release_year,Haruo Sotozaki,gemini-3.5-flash
+tt14123284,Havoc,2025,tt4978420,Borderlands,2024,release_year,Gareth Evans,gemini-3.5-flash
+tt31036941,Jurassic World: Rebirth,2025,tt11057302,Madame Web,2024,release_year,Gareth Edwards,gemini-3.5-flash
+tt11378946,Michael,2026,tt11563598,A Complete Unknown,2024,release_year,Antoine Fuqua,gemini-3.5-flash
+tt34965515,Mr. Nobody Against Putin,2025,tt13446168,The Medium,2021,release_year,"",gemini-3.5-flash
+tt29567915,Nuremberg,2025,tt11214590,House of Gucci,2021,release_year,James Vanderbilt,gemini-3.5-flash
+tt15574124,Peaky Blinders: The Immortal Man,2026,tt2560078,Boston Strangler,2023,release_year,Tom Harper,gemini-3.5-flash
+tt32588798,Practical Magic 2,2026,tt10155932,Cinderella,2021,release_year,"",gemini-3.5-flash
+tt36463894,Predator: Killer of Killers,2025,tt3215824,Those Who Wish Me Dead,2021,release_year,"",gemini-3.5-flash
+tt12042730,Project Hail Mary,2026,tt29623480,The Wild Robot,2024,release_year,Phil Lord and Christopher Miller,gemini-3.5-flash
+tt28037987,Saiyaara,2025,tt29439114,The Room Next Door,2024,release_year,"",gemini-3.5-flash
+tt6208148,Snow White,2025,tt4589218,Five Nights at Freddy's,2023,release_year,Marc Webb,gemini-3.5-flash
+tt8814476,Supergirl,2026,tt0993840,Army of the Dead,2021,release_year,Craig Gillespie,gemini-3.5-flash
+tt15509506,The 100,2025,tt4139928,The Legend of Maula Jatt,2022,release_year,"",gemini-3.5-flash
+tt14723224,The Cost of Deception,2021,tt11116912,Troll,2022,unknown_to_llm,Keith Sutliff,gemini-3.5-flash
+tt32565993,The Sheep Detectives,2026,tt2953050,Encanto,2021,release_year,Kyle Balda,gemini-3.5-flash
+tt10280276,Coolie No. 1,2020,tt27729779,The Platform 2,2024,country_cap,David Dhawan,gemini-3.5-flash
+tt15501640,Drishyam 2,2022,tt10236164,The Girl with the Needle,2024,country_cap,Abhishek Pathak,gemini-3.5-flash
+tt15979666,The Archies,2023,tt14400246,Bird Box: Barcelona,2023,country_cap,Zoya Akhtar,gemini-3.5-flash
+tt0049902,A Man Escaped,1956,tt0046478,Ugetsu,1953,country_cap,Robert Bresson,gemini-3.5-flash
+tt26758372,Meiyazhagan,2024,tt23736044,Monster,2023,country_cap,C. Prem Kumar,gemini-3.5-flash
+tt14339846,Mrs Undercover,2023,tt12792418,Night in Paradise,2020,country_cap,Anushree Mehta,gemini-3.5-flash
+tt4682266,The New Mutants,2020,tt2463208,The Adam Project,2022,rating_quota,Josh Boone,gemini-3.5-flash
+tt0462519,School for Scoundrels,2006,tt0116778,Kingpin,1996,rating_quota,Todd Phillips,gemini-3.5-flash
+tt10886166,365 Days,2020,tt14846026,Sisu,2022,rating_quota,Barbara Białowąs,gemini-3.5-flash
+tt4765284,Pitch Perfect 3,2017,tt0110167,It Could Happen to You,1994,rating_quota,Trish Sie,gemini-3.5-flash
+tt0881320,Sanctum,2011,tt1020558,Centurion,2010,rating_quota,Alister Grierson,gemini-3.5-flash
+tt5433140,Fast X,2023,tt10648342,Thor: Love and Thunder,2022,rating_quota,Louis Leterrier,gemini-3.5-flash
+tt2403029,The Starving Games,2013,tt0112401,Assassins,1995,rating_quota,"Jason Friedberg, Aaron Seltzer",gemini-3.5-flash
+tt10189514,Soorarai Pottru,2020,tt15354916,Jawan,2023,rating_quota,Sudha Kongara,gemini-3.5-flash
+tt8110330,Dil Bechara,2020,tt13143964,Borat Subsequent Moviefilm,2020,rating_quota,Mukesh Chhabra,gemini-3.5-flash
+tt15327088,Kantara,2022,tt9777666,The Tomorrow War,2021,rating_quota,Rishab Shetty,gemini-3.5-flash
+tt12801262,Luca,2021,tt4123432,Fantastic Beasts: The Secrets of Dumbledore,2022,rating_quota,Enrico Casarosa,gemini-3.5-flash
+tt0120199,Space Truckers,1996,tt0108526,We're Back! A Dinosaur's Story,1993,rating_quota,Stuart Gordon,gemini-3.5-flash
+tt14867006,V/H/S/94,2021,tt13430858,What's Love Got to Do with It?,2022,rating_quota,"Jennifer Reeder, Chloe Okuno, Simon Barrett, Timo Tjahjanto, Ryan Prows",gemini-3.5-flash
+tt13651628,Belle,2021,tt13510660,Dhamaka,2021,rating_quota,Mamoru Hosoda,gemini-3.5-flash
+tt1972663,Into the Abyss,2011,tt0382810,Little Fish,2005,rating_quota,Werner Herzog,gemini-3.5-flash
+tt25471950,Flora and Son,2023,tt3979300,Magic Camp,2020,rating_quota,John Carney,gemini-3.5-flash
+tt5275828,Lo and Behold: Reveries of the Connected World,2016,tt1152822,Freakonomics,2010,rating_quota,Werner Herzog,gemini-3.5-flash

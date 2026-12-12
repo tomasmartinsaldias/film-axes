@@ -1,0 +1,147 @@
+group,title,year
+pair_artifice_pos,Kill Bill: Vol. 1,2003
+pair_artifice_pos,Scott Pilgrim vs. the World,2010
+pair_artifice_pos,Moulin Rouge!,2001
+pair_artifice_pos,Dune,2021
+pair_artifice_pos,Fantastic Mr. Fox,2009
+pair_artifice_pos,Spider-Man: Into the Spider-Verse,2018
+pair_artifice_pos,Brazil,1985
+pair_artifice_pos,Speed Racer,2008
+pair_artifice_pos,Punch-Drunk Love,2002
+pair_artifice_pos,The Great Gatsby,2013
+pair_artifice_pos,Blue Velvet,1986
+pair_artifice_neg,Marriage Story,2019
+pair_artifice_neg,Sound of Metal,2019
+pair_artifice_neg,Patriots Day,2016
+pair_artifice_neg,Boiling Point,2021
+pair_artifice_neg,The Holdovers,2023
+pair_artifice_neg,A Real Pain,2024
+pair_artifice_neg,Deepwater Horizon,2016
+pair_artifice_neg,End of Watch,2012
+pair_artifice_neg,Sully,2016
+pair_artifice_neg,Up in the Air,2009
+pair_artifice_neg,Another Round,2020
+pair_myth_pos,The Lord of the Rings: The Return of the King,2003
+pair_myth_pos,Seven,1995
+pair_myth_pos,Unbreakable,2000
+pair_myth_pos,The Passion of the Christ,2004
+pair_myth_pos,Constantine,2005
+pair_myth_pos,Signs,2002
+pair_myth_pos,Life of Pi,2012
+pair_myth_pos,Hereditary,2018
+pair_myth_pos,A.I. Artificial Intelligence,2001
+pair_myth_pos,Star Wars: Episode III - Revenge of the Sith,2005
+pair_myth_neg,Sicario,2015
+pair_myth_neg,Air,2023
+pair_myth_neg,BlackBerry,2023
+pair_myth_neg,Molly's Game,2017
+pair_myth_neg,Contagion,2011
+pair_myth_neg,Up in the Air,2009
+pair_myth_neg,The Devil Wears Prada,2006
+pair_myth_neg,Rush,2013
+pair_myth_neg,Tetris,2023
+pair_myth_neg,Hidden Figures,2016
+pair_traction_pos,Mission: Impossible - Fallout,2018
+pair_traction_pos,Knives Out,2019
+pair_traction_pos,The Prestige,2006
+pair_traction_pos,The Usual Suspects,1995
+pair_traction_pos,Searching,2018
+pair_traction_pos,Inside Man,2006
+pair_traction_pos,Panic Room,2002
+pair_traction_pos,The Invisible Guest,2016
+pair_traction_pos,Ocean's Eleven,2001
+pair_traction_pos,Baby Driver,2017
+pair_traction_pos,The Commuter,2018
+pair_traction_neg,Licorice Pizza,2021
+pair_traction_neg,Once Upon a Time in... Hollywood,2019
+pair_traction_neg,A Real Pain,2024
+pair_traction_neg,Another Round,2020
+pair_traction_neg,Almost Famous,2000
+pair_traction_neg,Stand by Me,1986
+pair_traction_neg,The Holdovers,2023
+pair_traction_neg,Annie Hall,1977
+pair_traction_neg,Captain Fantastic,2016
+pair_traction_neg,Rushmore,1998
+pair_opacity_pos,Donnie Darko,2001
+pair_opacity_pos,Nope,2022
+pair_opacity_pos,Tenet,2020
+pair_opacity_pos,The Banshees of Inisherin,2022
+pair_opacity_pos,Blue Velvet,1986
+pair_opacity_pos,Twin Peaks: Fire Walk with Me,1992
+pair_opacity_pos,Primer,2004
+pair_opacity_pos,Adaptation.,2002
+pair_opacity_pos,Us,2019
+pair_opacity_pos,Longlegs,2024
+pair_opacity_pos,Le Samouraï,1967
+pair_opacity_neg,Zootopia,2016
+pair_opacity_neg,Dead Poets Society,1989
+pair_opacity_neg,Hidden Figures,2016
+pair_opacity_neg,Wonder,2017
+pair_opacity_neg,The Day After Tomorrow,2004
+pair_opacity_neg,Black Panther,2018
+pair_opacity_neg,Freedom Writers,2007
+pair_opacity_neg,The Imitation Game,2014
+pair_opacity_neg,Inside Out,2015
+pair_opacity_neg,King Richard,2021
+pair_catharsis_pos,Coco,2017
+pair_catharsis_pos,Up,2009
+pair_catharsis_pos,Hachi: A Dog's Tale,2009
+pair_catharsis_pos,CODA,2021
+pair_catharsis_pos,Wonder,2017
+pair_catharsis_pos,Gifted,2017
+pair_catharsis_pos,The Impossible,2012
+pair_catharsis_pos,Good Will Hunting,1997
+pair_catharsis_pos,Toy Story 3,2010
+pair_catharsis_pos,Philadelphia,1993
+pair_catharsis_pos,Klaus,2019
+pair_catharsis_neg,The Menu,2022
+pair_catharsis_neg,Le Samouraï,1967
+pair_catharsis_neg,Sicario,2015
+pair_catharsis_neg,Contagion,2011
+pair_catharsis_neg,Dunkirk,2017
+pair_catharsis_neg,Tenet,2020
+pair_catharsis_neg,Brazil,1985
+pair_catharsis_neg,Primer,2004
+pair_catharsis_neg,Gattaca,1997
+pair_catharsis_neg,Falling Down,1993
+pair_ludic_pos,Zombieland,2009
+pair_ludic_pos,The Gentlemen,2019
+pair_ludic_pos,Ted,2012
+pair_ludic_pos,Glass Onion,2022
+pair_ludic_pos,The Suicide Squad,2021
+pair_ludic_pos,School of Rock,2003
+pair_ludic_pos,Army of Darkness,1992
+pair_ludic_pos,Jojo Rabbit,2019
+pair_ludic_pos,The Unbearable Weight of Massive Talent,2022
+pair_ludic_pos,Paul Blart: Mall Cop,2009
+pair_ludic_pos,Fantastic Mr. Fox,2009
+pair_ludic_neg,Mystic River,2003
+pair_ludic_neg,Hereditary,2018
+pair_ludic_neg,The Passion of the Christ,2004
+pair_ludic_neg,Grave of the Fireflies,1988
+pair_ludic_neg,Changeling,2008
+pair_ludic_neg,Arrival,2016
+pair_ludic_neg,Wind River,2017
+pair_ludic_neg,The Impossible,2012
+pair_ludic_neg,Sound of Metal,2019
+pair_epic_pos,Avengers: Endgame,2019
+pair_epic_pos,The Lord of the Rings: The Two Towers,2002
+pair_epic_pos,Dune,2021
+pair_epic_pos,RRR,2022
+pair_epic_pos,Avatar: The Way of Water,2022
+pair_epic_pos,Furiosa: A Mad Max Saga,2024
+pair_epic_pos,Godzilla vs. Kong,2021
+pair_epic_pos,Ready Player One,2018
+pair_epic_pos,Dunkirk,2017
+pair_epic_pos,Top Gun: Maverick,2022
+pair_epic_neg,Reservoir Dogs,1992
+pair_epic_neg,10 Cloverfield Lane,2016
+pair_epic_neg,The Guilty,2021
+pair_epic_neg,Hush,2016
+pair_epic_neg,The Outfit,2022
+pair_epic_neg,The Shallows,2016
+pair_epic_neg,Panic Room,2002
+pair_epic_neg,Arctic,2018
+pair_epic_neg,Misery,1990
+pair_epic_neg,Marriage Story,2019
+pair_ludic_neg,1917,2019

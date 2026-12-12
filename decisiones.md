@@ -65,6 +65,9 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-33 | 12/12 | Las referencias de la rúbrica no entran en las 250 ni en los pares | El LLM las ve ya puntuadas | rúbrica |
 | D-34 | 12/12 | Los pares distinguen "parecidas / no puedo decidir" de "no vi" (A, B o ninguna) | La segunda permite detectar películas que conviene cambiar | rúbrica, `ml/offline/label_pairs.py` |
 | D-35 | 12/12 | Los pares salen de películas que vio quien responde (export de Letterboxd), y no se contesta de oídas | Con la lista por votos faltaba haber visto una o las dos en 34 de 43 respuestas | rúbrica, `ml/offline/build_pairs.py` |
+| D-37 | 12/12 | En las 250, como máximo 5 películas por país y época, sin contar Estados Unidos ni Reino Unido | El cupo de no inglesas, sorteado por votos, había puesto 16 indias entre las 24 de 2020-2024 | rúbrica, `ml/offline/check_gemini_knowledge.py` |
+| D-38 | 12/12 | Al menos 60 de las 250 con nota de 6,0 a 6,9 | Eran el 17% de la muestra contra el 37% de las elegibles, y las clásicas eran casi todas consagradas | rúbrica, `ml/offline/check_gemini_knowledge.py` |
+| D-39 | 12/12 | El año y la nota no son features del Ridge; se revisa el error por década y por nota después de entrenar | Un eje no debe depender de cuándo se estrenó la película ni de cuánto gusta | doc 3 §3.2 |
 
 ## Probado o propuesto y descartado
 
@@ -80,3 +83,4 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 
 - Qué modelo de Gemini anota: 3.5 y 3.8 Flash casi no difieren (Spearman 0,92 a 0,95 por eje en 25 películas).
 - Puerta de catálogo por cinematografía nacional (necesita TMDB).
+- Quién escribe la justificación del copiloto (`narrative`). D-08 dice una sola llamada, pero doc 5 §5.2 y doc 6 describen que el LLM la redacta. Opción a favor: plantilla como base y el LLM le da el toque en una segunda llamada; si falla, queda la plantilla.

@@ -1,0 +1,251 @@
+tconst,title,year,stratum,num_votes,average_rating,language,country,genres,in_tops,known
+tt0060959,Daisies,1966,classic:absurd_comedy,18272,7.2,cs,XC,Comedy,0,0
+tt0023969,Duck Soup,1933,classic:absurd_comedy,64801,7.7,en,US,Comedy|Musical,0,1
+tt0071853,Monty Python and the Holy Grail,1975,classic:absurd_comedy,611259,8.1,en,GB,Adventure|Comedy|Fantasy,1,1
+tt0050105,An Affair to Remember,1957,classic:classic_melodrama,36314,7.4,en,US,Drama|Romance,0,0
+tt0037558,Brief Encounter,1945,classic:classic_melodrama,49644,8.0,en,GB,Drama|Romance,1,1
+tt0031210,Dark Victory,1939,classic:classic_melodrama,13724,7.4,en,US,Drama|Romance,0,0
+tt0052918,Imitation of Life,1959,classic:classic_melodrama,20326,7.8,en,US,Drama,0,0
+tt0040536,Letter from an Unknown Woman,1948,classic:classic_melodrama,15193,7.8,en,US,Drama|Romance,0,0
+tt0037913,Mildred Pierce,1945,classic:classic_melodrama,32078,7.9,en,US,Crime|Drama|Film-Noir,0,1
+tt0035140,"Now, Voyager",1942,classic:classic_melodrama,21228,7.8,en,US,Drama|Romance,0,0
+tt0055471,Splendor in the Grass,1961,classic:classic_melodrama,23302,7.7,en,US,Drama|Romance,0,1
+tt0029608,Stella Dallas,1937,classic:classic_melodrama,7203,7.4,en,US,Drama|Romance,0,1
+tt0033238,Waterloo Bridge,1940,classic:classic_melodrama,12136,7.7,en,US,Drama|Romance|War,0,0
+tt0049966,Written on the Wind,1956,classic:classic_melodrama,15496,7.3,en,US,Drama,0,0
+tt0046912,Dial M for Murder,1954,classic:clockwork_thriller,208703,8.1,en,US,Crime|Drama|Mystery,1,1
+tt0048021,Rififi,1955,classic:clockwork_thriller,40017,8.1,fr,FR,Crime|Drama|Thriller,1,1
+tt0069947,The Day of the Jackal,1973,classic:clockwork_thriller,54241,7.8,en,US,Crime|Drama|Thriller,0,1
+tt0049406,The Killing,1956,classic:clockwork_thriller,108494,7.9,en,US,Crime|Drama|Film-Noir,0,1
+tt0072251,The Taking of Pelham One Two Three,1974,classic:clockwork_thriller,42518,7.6,en,US,Action|Crime|Thriller,0,0
+tt0073198,"Jeanne Dielman, 23, quai du Commerce, 1080 Bruxelles",1975,classic:contemplative,18186,7.5,fr,FR,Drama,1,1
+tt0079944,Stalker,1979,classic:contemplative,159549,8.0,ru,SU,Drama|Sci-Fi,1,1
+tt0038650,It's a Wonderful Life,1946,classic:mythic_comedy,565483,8.6,en,US,Drama|Family|Fantasy,1,1
+tt0079470,Monty Python's Life of Brian,1979,classic:mythic_comedy,437332,8.0,en,GB,Comedy,0,1
+tt0056172,Lawrence of Arabia,1962,classic:naturalist_epic,349350,8.3,en,GB,Adventure|Biography|Drama,1,1
+tt0047478,Seven Samurai,1954,classic:naturalist_epic,408685,8.6,ja,JP,Action|Drama,1,1
+tt0076740,Sorcerer,1977,classic:naturalist_epic,38768,7.7,en,US,Adventure|Drama|Thriller,1,1
+tt0046268,The Wages of Fear,1953,classic:naturalist_epic,74990,8.1,fr,FR,Adventure|Drama|Thriller,1,1
+tt0060176,Blow-Up,1966,classic:open_thriller,73923,7.4,en,GB,Drama|Mystery|Thriller,0,1
+tt0073540,Picnic at Hanging Rock,1975,classic:open_thriller,47129,7.3,en,AU,Drama|Mystery,0,1
+tt0071360,The Conversation,1974,classic:open_thriller,138953,7.7,en,US,Drama|Mystery|Thriller,0,1
+tt0062622,2001: A Space Odyssey,1968,classic:other,799199,8.3,en,US,Adventure|Sci-Fi,1,1
+tt0078748,Alien,1979,classic:other,1085721,8.4,en,US,Horror|Sci-Fi,1,1
+tt0040522,Bicycle Thieves,1948,classic:other,194677,8.2,it,IT,Drama,1,1
+tt0054692,Blue Hawaii,1961,classic:other,8617,6.1,en,US,Comedy|Musical,0,1
+tt0034583,Casablanca,1942,classic:other,665554,8.5,en,US,Drama|Romance|War,1,1
+tt0071315,Chinatown,1974,classic:other,383143,8.1,en,US,Drama|Mystery|Thriller,1,1
+tt0033467,Citizen Kane,1941,classic:other,499474,8.2,en,US,Drama|Mystery,1,1
+tt0057012,Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb,1964,classic:other,558041,8.3,en,GB,Comedy|War,1,1
+tt0074486,Eraserhead,1977,classic:other,147167,7.2,en,US,Fantasy|Horror,0,1
+tt0059578,For a Few Dollars More,1965,classic:other,306212,8.2,it,IT,Drama|Western,1,1
+tt0041154,Late Spring,1949,classic:other,22194,8.2,ja,JP,Comedy|Drama,1,1
+tt0017136,Metropolis,1927,classic:other,204577,8.2,de,DE,Drama|Sci-Fi,1,1
+tt0031679,Mr. Smith Goes to Washington,1939,classic:other,131253,8.1,en,US,Comedy|Drama,1,1
+tt0074958,Network,1976,classic:other,189328,8.0,en,US,Drama,1,1
+tt0073486,One Flew Over the Cuckoo's Nest,1975,classic:other,1176193,8.6,en,US,Drama,1,1
+tt0070510,Paper Moon,1973,classic:other,58916,8.1,en,US,Comedy|Crime|Drama,1,1
+tt0048473,Pather Panchali,1955,classic:other,42716,8.2,bn,IN,Drama,1,1
+tt0058888,Red Beard,1965,classic:other,24024,8.3,ja,JP,Drama,1,1
+tt0043983,Royal Wedding,1951,classic:other,6813,6.7,en,US,Comedy|Musical|Romance,0,1
+tt0047445,Sansho the Bailiff,1954,classic:other,20368,8.3,ja,JP,Drama,1,1
+tt0051036,Sweet Smell of Success,1957,classic:other,41197,8.0,en,US,Drama|Film-Noir,1,1
+tt0053198,The 400 Blows,1959,classic:other,136255,8.0,fr,FR,Crime|Drama,1,1
+tt0068646,The Godfather,1972,classic:other,2277580,9.2,en,US,Crime|Drama,1,1
+tt0015864,The Gold Rush,1925,classic:other,129988,8.1,en,US,Adventure|Comedy|Drama,1,1
+tt0032553,The Great Dictator,1940,classic:other,261854,8.4,en,US,Comedy|Drama|War,1,1
+tt0044953,The Naked Spur,1953,classic:other,14301,7.3,en,US,Drama|Thriller|Western,0,0
+tt0048424,The Night of the Hunter,1955,classic:other,110752,7.9,en,US,Crime|Drama|Thriller,1,1
+tt0058450,The Umbrellas of Cherbourg,1964,classic:other,36070,7.8,fr,FR,Drama|Musical|Romance,0,0
+tt0035446,To Be or Not to Be,1942,classic:other,50765,8.1,en,US,Comedy|Romance|War,1,1
+tt0056592,To Kill a Mockingbird,1962,classic:other,355062,8.2,en,US,Crime|Drama,1,1
+tt0046478,Ugetsu,1953,classic:other,28830,8.1,ja,JP,Drama|Fantasy|War,1,1
+tt0060827,Persona,1966,classic:stylized_chamber,143301,8.0,sv,SE,Drama|Thriller,1,1
+tt0059646,Repulsion,1965,classic:stylized_chamber,62328,7.5,en,GB,Drama|Horror|Thriller,0,1
+tt0040746,Rope,1948,classic:stylized_chamber,167747,7.9,en,US,Crime|Drama|Mystery,0,1
+tt0010323,The Cabinet of Dr. Caligari,1920,classic:stylized_chamber,77716,8.0,de,DE,Horror|Mystery|Thriller,0,1
+tt0080339,Airplane!,1980,modern:absurd_comedy,295204,7.7,en,US,Comedy,0,1
+tt0787475,Hot Rod,2007,modern:absurd_comedy,100907,6.7,en,US,Comedy|Sport,0,1
+tt3960412,Popstar: Never Stop Never Stopping,2016,modern:absurd_comedy,75211,6.7,en,US,Comedy|Drama|Music,0,1
+tt0088286,Top Secret!,1984,modern:absurd_comedy,84439,7.2,en,US,Comedy|Crime|Music,0,1
+tt3416742,What We Do in the Shadows,2014,modern:absurd_comedy,217494,7.6,en,NZ,Comedy|Horror|Thriller,0,1
+tt0196229,Zoolander,2001,modern:absurd_comedy,322945,6.5,en,US,Comedy,0,1
+tt1462758,Buried,2010,modern:clockwork_thriller,178300,6.9,en,US,Drama|Mystery|Thriller,0,1
+tt0095016,Die Hard,1988,modern:clockwork_thriller,1048114,8.2,en,US,Action|Thriller,1,1
+tt0247586,Nine Queens,2000,modern:clockwork_thriller,64575,7.9,es,AR,Crime|Drama|Thriller,0,1
+tt0183649,Phone Booth,2002,modern:clockwork_thriller,305689,7.1,en,US,Crime|Thriller,0,1
+tt0945513,Source Code,2011,modern:clockwork_thriller,591935,7.5,en,CA,Action|Drama|Mystery,0,1
+tt0111257,Speed,1994,modern:clockwork_thriller,430784,7.3,en,US,Action|Adventure|Thriller,0,1
+tt5990474,Columbus,2017,modern:contemplative,25201,7.2,en,US,Drama,0,0
+tt9231040,First Cow,2019,modern:contemplative,25110,7.1,en,US,Drama|Western,0,0
+tt0302674,Gerry,2002,modern:contemplative,20953,6.0,en,US,Adventure|Drama|Mystery,0,1
+tt5247022,Paterson,2016,modern:contemplative,97290,7.3,en,US,Comedy|Drama|Romance,0,1
+tt1087578,Still Walking,2008,modern:contemplative,21686,7.9,ja,JP,Drama,1,1
+tt0240419,The Swamp,2001,modern:contemplative,9895,7.0,es,AR,Comedy|Drama,0,0
+tt1588895,Uncle Boonmee Who Can Recall His Past Lives,2010,modern:contemplative,19302,6.7,th,TH,Drama|Fantasy,0,0
+tt2870648,Amy,2015,modern:documentary,58450,7.8,en,GB,Biography|Documentary|Music,0,1
+tt9617456,For Sama,2019,modern:documentary,13972,8.5,en,US,Biography|Documentary|War,0,0
+tt7775622,Free Solo,2018,modern:documentary,89641,8.1,en,US,Adventure|Documentary|Sport,0,1
+tt0110057,Hoop Dreams,1994,modern:documentary,30042,8.3,en,US,Documentary|Drama|Sport,0,0
+tt0085809,Koyaanisqatsi,1982,modern:documentary,45503,8.2,en,US,Documentary|Music,0,0
+tt7476236,Minding the Gap,2018,modern:documentary,11257,8.0,en,US,Documentary|Sport,0,0
+tt0770802,Samsara,2011,modern:documentary,40504,8.4,en,US,Documentary|Music,0,0
+tt2375605,The Act of Killing,2012,modern:documentary,45220,8.2,da,DK,Biography|Crime|Documentary,0,0
+tt0096257,The Thin Blue Line,1988,modern:documentary,26606,7.9,en,US,Crime|Documentary,0,0
+tt1185616,Waltz with Bashir,2008,modern:documentary,63136,8.0,he,IL,Animation|Biography|Documentary,0,1
+tt0120591,Armageddon,1998,modern:expository_blockbuster,486670,6.7,en,US,Action|Adventure|Sci-Fi,0,1
+tt0499549,Avatar,2009,modern:expository_blockbuster,1524077,7.9,en,US,Action|Adventure|Fantasy,0,1
+tt4154756,Avengers: Infinity War,2018,modern:expository_blockbuster,1430734,8.4,en,US,Action|Adventure|Sci-Fi,1,1
+tt1535108,Elysium,2013,modern:expository_blockbuster,497708,6.6,en,US,Action|Drama|Sci-Fi,0,1
+tt0343818,"I, Robot",2004,modern:expository_blockbuster,626847,7.1,en,US,Action|Mystery|Sci-Fi,0,1
+tt0116629,Independence Day,1996,modern:expository_blockbuster,658206,7.0,en,US,Action|Adventure|Sci-Fi,0,1
+tt0816692,Interstellar,2014,modern:expository_blockbuster,2644849,8.7,en,US,Adventure|Sci-Fi,1,1
+tt0369610,Jurassic World,2015,modern:expository_blockbuster,742473,6.9,en,US,Action|Adventure|Sci-Fi,0,1
+tt0382625,The Da Vinci Code,2006,modern:expository_blockbuster,493287,6.7,en,US,Mystery|Thriller,0,1
+tt0418279,Transformers,2007,modern:expository_blockbuster,731706,7.1,en,US,Action|Adventure|Sci-Fi,0,1
+tt0165078,After Life,1998,modern:mythic_comedy,16259,7.6,ja,JP,Drama|Fantasy,0,1
+tt0094721,Beetlejuice,1988,modern:mythic_comedy,427506,7.4,en,US,Comedy|Fantasy,0,1
+tt0101698,Defending Your Life,1991,modern:mythic_comedy,24128,7.2,en,US,Comedy|Drama|Fantasy,0,0
+tt0120655,Dogma,1999,modern:mythic_comedy,245189,7.3,en,US,Adventure|Comedy|Drama,0,1
+tt0107048,Groundhog Day,1993,modern:mythic_comedy,744972,8.0,en,US,Comedy|Drama|Fantasy,0,1
+tt0081633,Time Bandits,1981,modern:mythic_comedy,75488,6.9,en,GB,Adventure|Comedy|Fantasy,0,1
+tt0091251,Come and See,1985,modern:naturalist_epic,128879,8.3,ru,SU,Drama|Thriller|War,1,1
+tt0083946,Fitzcarraldo,1982,modern:naturalist_epic,44202,7.9,de,DE,Adventure|Drama|Music,0,1
+tt1790885,Zero Dark Thirty,2012,modern:naturalist_epic,347256,7.4,en,US,Drama|History|Thriller,0,1
+tt7282468,Burning,2018,modern:open_thriller,88759,7.4,ko,KR,Crime|Drama|Mystery,0,1
+tt0387898,Caché,2005,modern:open_thriller,91653,7.3,fr,FR,Drama|Mystery|Thriller,0,1
+tt0123948,Cure,1997,modern:open_thriller,43370,7.5,ja,JP,Crime|Horror|Mystery,1,1
+tt0353969,Memories of Murder,2003,modern:open_thriller,280310,8.1,ko,KR,Crime|Drama|Mystery,1,1
+tt0166924,Mulholland Drive,2001,modern:open_thriller,438708,7.9,en,US,Drama|Mystery|Thriller,1,1
+tt0443706,Zodiac,2007,modern:open_thriller,700649,7.7,en,US,Crime|Drama|Mystery,0,1
+tt1814621,Admission,2013,modern:other,37386,5.7,en,US,Comedy|Drama|Romance,0,1
+tt3322940,Annabelle,2014,modern:other,201832,5.5,en,US,Horror|Mystery|Thriller,0,1
+tt2798920,Annihilation,2018,modern:other,401588,6.8,en,US,Adventure|Drama|Horror,0,1
+tt0112401,Assassins,1995,modern:other,93621,6.3,en,US,Action|Crime|Thriller,0,1
+tt0215545,Bamboozled,2000,modern:other,13293,6.7,en,US,Comedy|Drama|Music,0,1
+tt0118747,Blues Brothers 2000,1998,modern:other,36617,4.9,en,US,Action|Comedy|Crime,0,1
+tt3707106,By the Sea,2015,modern:other,23984,5.3,en,US,Drama|Romance,0,1
+tt1020558,Centurion,2010,modern:other,90574,6.3,en,GB,Action|Drama|History,0,1
+tt8564902,Death of a Nation,2018,modern:other,7576,4.1,en,US,Documentary|History,0,0
+tt0367652,Deuce Bigalow: European Gigolo,2005,modern:other,57041,4.7,en,US,Comedy,0,1
+tt0112896,Dracula: Dead and Loving It,1995,modern:other,49975,5.9,en,US,Comedy|Fantasy|Horror,0,1
+tt0082348,Excalibur,1981,modern:other,75792,7.3,en,US,Adventure|Drama|Fantasy,0,1
+tt0083922,Fanny and Alexander,1982,modern:other,72291,8.1,sv,SE,Drama,1,1
+tt6053438,First Reformed,2017,modern:other,69034,7.1,en,US,Drama|Mystery|Thriller,0,1
+tt1152822,Freakonomics,2010,modern:other,7449,6.3,en,US,Documentary,0,1
+tt0119167,Funny Games,1997,modern:other,101074,7.5,de,AT,Crime|Drama|Horror,0,1
+tt0929425,Gomorrah,2008,modern:other,53765,7.0,it,BE,Crime|Drama,0,1
+tt0480687,Hall Pass,2011,modern:other,139522,5.9,en,US,Comedy|Romance,0,1
+tt0080855,Heaven's Gate,1980,modern:other,19589,6.7,en,US,Adventure|Drama|Western,0,1
+tt2076220,Holy Motors,2012,modern:other,51956,7.0,fr,FR,Drama|Fantasy,0,1
+tt0119303,Home Alone 3,1997,modern:other,141092,4.7,en,US,Action|Comedy|Crime,0,1
+tt0091225,Howard the Duck,1986,modern:other,55766,4.8,en,US,Action|Adventure|Comedy,0,1
+tt5168192,"I, Daniel Blake",2016,modern:other,69209,7.8,en,GB,Drama,0,1
+tt0110167,It Could Happen to You,1994,modern:other,50181,6.4,en,US,Comedy|Drama|Romance,0,1
+tt0116778,Kingpin,1996,modern:other,98261,6.9,en,US,Comedy|Sport,0,1
+tt1198101,Kites,2010,modern:other,14577,6.0,hi,IN,Action|Drama|Romance,0,1
+tt0382810,Little Fish,2005,modern:other,9694,6.1,en,AU,Crime|Drama|Romance,0,0
+tt0089603,Mishima: A Life in Four Chapters,1985,modern:other,17481,7.9,ja,US,Biography|Drama,1,1
+tt4438848,Neighbors 2: Sorority Rising,2016,modern:other,140033,5.7,en,US,Comedy,0,1
+tt0814255,Percy Jackson & the Olympians: The Lightning Thief,2010,modern:other,219755,5.9,en,US,Adventure|Family|Fantasy,0,1
+tt9134216,Playing with Fire,2019,modern:other,18238,5.2,en,US,Comedy|Family,0,1
+tt2304953,Reasonable Doubt,2014,modern:other,21770,5.7,en,CA,Crime|Drama|Mystery,0,1
+tt1220634,Resident Evil: Afterlife,2010,modern:other,192238,5.8,en,US,Action|Horror|Sci-Fi,0,1
+tt0758053,Saawariya,2007,modern:other,9001,5.2,hi,IN,Drama|Musical|Romance,0,1
+tt4935334,Southbound,2015,modern:other,23520,5.9,en,US,Horror,0,1
+tt0117791,Surviving Picasso,1996,modern:other,8272,6.3,en,US,Biography|Drama|Romance,0,1
+tt1291150,Teenage Mutant Ninja Turtles,2014,modern:other,233277,5.8,en,US,Action|Adventure|Animation,0,1
+tt0424774,The Adventures of Sharkboy and Lavagirl 3-D,2005,modern:other,47706,3.9,en,US,Action|Adventure|Comedy,0,1
+tt0970416,The Day the Earth Stood Still,2008,modern:other,189792,5.5,en,CA,Adventure|Drama|Sci-Fi,0,1
+tt1226766,The Great Gilly Hopkins,2015,modern:other,5850,6.5,en,US,Comedy|Drama|Family,0,1
+tt1107860,The Maiden Heist,2009,modern:other,18880,6.0,en,US,Comedy|Crime,0,1
+tt0304711,The Order,2003,modern:other,19355,5.1,en,US,Horror|Mystery|Thriller,0,1
+tt1259571,The Twilight Saga: New Moon,2009,modern:other,330189,4.8,en,US,Adventure|Drama|Fantasy,0,1
+tt1149362,The White Ribbon,2009,modern:other,82586,7.8,de,DE,Drama|Mystery|Thriller,0,1
+tt0094155,Tin Men,1987,modern:other,10871,6.6,en,US,Comedy|Drama,0,1
+tt2737050,"Two Days, One Night",2014,modern:other,52713,7.3,fr,BE,Drama,0,1
+tt1441395,Under the Skin,2013,modern:other,175182,6.3,en,GB,Drama|Horror|Mystery,0,1
+tt0108526,We're Back! A Dinosaur's Story,1993,modern:other,17530,6.1,en,US,Adventure|Animation|Comedy,0,1
+tt8359848,Climax,2018,modern:stylized_chamber,92323,6.9,fr,FR,Drama|Horror|Music,0,1
+tt0101700,Delicatessen,1991,modern:stylized_chamber,95395,7.5,fr,FR,Comedy|Crime,0,1
+tt0276919,Dogville,2003,modern:stylized_chamber,170054,8.0,en,DK,Crime|Drama,0,1
+tt17527468,Bottoms,2023,recent:absurd_comedy,60593,6.7,en,US,Comedy,0,1
+tt12818328,Hundreds of Beavers,2022,recent:absurd_comedy,18583,7.5,en,US,Action|Adventure|Comedy,0,0
+tt14039582,Drive My Car,2021,recent:contemplative,79033,7.5,ja,JP,Drama,0,1
+tt9770150,Nomadland,2020,recent:contemplative,223937,7.3,en,US,Drama,0,1
+tt9883832,Moonage Daydream,2022,recent:documentary,16840,7.6,en,US,Biography|Documentary|Music,0,0
+tt11286314,Don't Look Up,2021,recent:expository_blockbuster,687979,7.1,en,US,Comedy|Drama|Sci-Fi,0,1
+tt2948372,Soul,2020,recent:mythic_comedy,462622,8.0,en,US,Adventure|Animation|Comedy,0,1
+tt1016150,All Quiet on the Western Front,2022,recent:naturalist_epic,352009,7.8,de,DE,Drama|War,0,1
+tt16277242,Society of the Snow,2023,recent:naturalist_epic,180639,7.8,es,ES,Adventure|Biography|Drama,0,1
+tt10187208,A Boy Called Christmas,2021,recent:other,32014,6.7,en,GB,Adventure|Drama|Family,0,1
+tt17220704,A Christmas Story Christmas,2022,recent:other,22158,6.7,en,US,Comedy|Family,0,1
+tt11563598,A Complete Unknown,2024,recent:other,124810,7.3,en,US,Biography|Drama|Music,0,1
+tt9663764,Aquaman and the Lost Kingdom,2023,recent:other,123858,5.6,en,US,Action|Adventure|Fantasy,0,1
+tt0993840,Army of the Dead,2021,recent:other,204441,5.8,en,US,Action|Adventure|Crime,0,1
+tt33175825,Attack on Titan: The Last Attack,2024,recent:other,42012,8.9,ja,JP,Action|Adventure|Animation,1,1
+tt14400246,Bird Box: Barcelona,2023,recent:other,30367,5.3,es,ES,Horror|Mystery|Sci-Fi,0,0
+tt6402468,Blood Red Sky,2021,recent:other,62196,6.1,de,DE,Action|Drama|Horror,0,1
+tt1634106,Bloodshot,2020,recent:other,92740,5.7,en,US,Action|Adventure|Drama,0,1
+tt13143964,Borat Subsequent Moviefilm,2020,recent:other,168474,6.6,en,US,Comedy,0,1
+tt4978420,Borderlands,2024,recent:other,61847,4.7,en,US,Action|Adventure|Comedy,0,1
+tt2560078,Boston Strangler,2023,recent:other,42648,6.5,en,US,Crime|Drama|History,0,0
+tt6277462,Brahmastra Part One: Shiva,2022,recent:other,117138,5.6,hi,IN,Action|Adventure|Fantasy,0,1
+tt10155932,Cinderella,2021,recent:other,51199,4.4,en,US,Comedy|Family|Fantasy,0,1
+tt11874226,David Byrne's American Utopia,2020,recent:other,6092,8.2,en,US,Documentary|Music|Musical,0,1
+tt13510660,Dhamaka,2021,recent:other,44246,6.7,hi,IN,Action|Crime|Drama,0,0
+tt17009348,DogMan,2023,recent:other,24188,6.8,fr,FR,Action|Crime|Drama,0,1
+tt6673612,Dolittle,2020,recent:other,81199,5.6,en,US,Adventure|Comedy|Family,0,1
+tt15239678,Dune: Part Two,2024,recent:other,814771,8.4,en,US,Action|Adventure|Drama,1,1
+tt2953050,Encanto,2021,recent:other,304600,7.2,en,US,Animation|Comedy|Family,0,1
+tt5433138,F9: The Fast Saga,2021,recent:other,186213,5.2,en,US,Action|Crime|Thriller,0,1
+tt4123432,Fantastic Beasts: The Secrets of Dumbledore,2022,recent:other,197933,6.2,en,US,Adventure|Fantasy,0,1
+tt0983946,Fantasy Island,2020,recent:other,64967,4.9,en,US,Fantasy|Horror|Mystery,0,1
+tt4589218,Five Nights at Freddy's,2023,recent:other,146311,5.4,en,US,Horror|Mystery|Thriller,0,1
+tt8105234,Flamin' Hot,2023,recent:other,22221,6.8,en,US,Biography|Drama|History,0,0
+tt11214590,House of Gucci,2021,recent:other,178591,6.6,en,US,Biography|Crime|Drama,0,1
+tt7939766,I'm Thinking of Ending Things,2020,recent:other,113371,6.5,en,US,Drama|Thriller,0,1
+tt15354916,Jawan,2023,recent:other,113902,6.9,hi,IN,Action|Crime|Drama,0,1
+tt8041270,Jurassic World: Dominion,2022,recent:other,254212,5.6,en,US,Action|Adventure|Sci-Fi,0,1
+tt10298810,Lightyear,2022,recent:other,140210,6.1,en,US,Action|Adventure|Animation,0,1
+tt11057302,Madame Web,2024,recent:other,120473,4.1,en,US,Action|Thriller,0,1
+tt3979300,Magic Camp,2020,recent:other,5241,6.3,en,US,Comedy|Family|Fantasy,0,1
+tt23736044,Monster,2023,recent:other,44846,7.8,ja,JP,Drama|Mystery|Thriller,1,1
+tt12792418,Night in Paradise,2020,recent:other,11203,6.8,ko,KR,Action|Crime|Drama,0,0
+tt10954652,Old,2021,recent:other,189115,5.8,en,US,Drama|Mystery|Thriller,0,1
+tt12731980,Old Henry,2021,recent:other,50373,7.3,en,US,Action|Drama|Western,0,1
+tt14833464,Players,2024,recent:other,13569,5.7,en,US,Comedy|Romance,0,0
+tt8633462,"Quo Vadis, Aida?",2020,recent:other,42712,8.0,sr,BA,Drama|History|War,1,1
+tt14998742,Rebel Moon - Part One: A Child of Fire,2023,recent:other,143634,5.6,en,US,Action|Adventure|Drama,0,1
+tt11365186,Redeeming Love,2022,recent:other,21579,6.8,en,US,Drama|Romance|Western,0,1
+tt14846026,Sisu,2022,recent:other,128236,6.9,fi,FI,Action|Thriller|War,0,1
+tt9531772,Sooryavanshi,2021,recent:other,81900,5.8,hi,IN,Action|Crime|Drama,0,1
+tt9362722,Spider-Man: Across the Spider-Verse,2023,recent:other,566204,8.5,en,US,Action|Adventure|Animation,1,1
+tt10872600,Spider-Man: No Way Home,2021,recent:other,1094590,8.1,en,US,Action|Adventure|Fantasy,1,1
+tt14043966,Terror on the Prairie,2022,recent:other,8148,5.2,en,US,Drama|Thriller|Western,0,0
+tt2463208,The Adam Project,2022,recent:other,265251,6.7,en,US,Action|Adventure|Comedy,0,1
+tt10236164,The Girl with the Needle,2024,recent:other,21581,7.5,da,DK,Crime|Drama|History,0,0
+tt9243804,The Green Knight,2021,recent:other,135540,6.5,en,US,Adventure|Drama|Fantasy,0,1
+tt4139928,The Legend of Maula Jatt,2022,recent:other,11854,8.4,pa,PK,Action|Drama|Fantasy,0,0
+tt10838180,The Matrix Resurrections,2021,recent:other,309491,5.6,en,US,Action|Sci-Fi,0,1
+tt13446168,The Medium,2021,recent:other,19990,6.5,th,TH,Drama|Horror|Mystery,0,0
+tt27729779,The Platform 2,2024,recent:other,50205,4.9,es,ES,Horror|Sci-Fi|Thriller,0,1
+tt10293406,The Power of the Dog,2021,recent:other,246246,6.8,en,AU,Drama|Western,0,1
+tt29439114,The Room Next Door,2024,recent:other,30011,6.7,es,ES,Drama,0,1
+tt6718170,The Super Mario Bros. Movie,2023,recent:other,305490,7.0,en,US,Adventure|Animation|Comedy,0,1
+tt9777666,The Tomorrow War,2021,recent:other,260196,6.6,en,US,Action|Adventure|Drama,0,1
+tt1070874,The Trial of the Chicago 7,2020,recent:other,208737,7.7,en,US,Drama|History|Thriller,0,1
+tt29623480,The Wild Robot,2024,recent:other,244648,8.1,en,US,Adventure|Animation|Family,1,1
+tt8093700,The Woman King,2022,recent:other,84859,6.9,en,US,Action|Drama|History,0,1
+tt7160372,The Zone of Interest,2023,recent:other,195412,7.3,en,US,Drama|History|War,0,1
+tt10648342,Thor: Love and Thunder,2022,recent:other,482837,6.1,en,US,Action|Adventure|Comedy,0,1
+tt3215824,Those Who Wish Me Dead,2021,recent:other,84475,6.0,en,CA,Action|Thriller,0,1
+tt10944760,Titane,2021,recent:other,68596,6.4,fr,FR,Drama|Horror|Sci-Fi,0,1
+tt11116912,Troll,2022,recent:other,60477,5.8,no,NO,Action|Adventure|Drama,0,1
+tt27131358,We Live in Time,2024,recent:other,78142,7.0,en,GB,Drama|Romance,0,1
+tt3581652,West Side Story,2021,recent:other,145844,7.1,en,US,Crime|Drama|Musical,0,1
+tt13430858,What's Love Got to Do with It?,2022,recent:other,12844,6.3,en,IN,Comedy|Drama|Romance,0,1
+tt1262426,Wicked,2024,recent:other,261244,7.3,en,US,Fantasy|Musical|Romance,0,1
+tt5198068,Wolfwalkers,2020,recent:other,46987,8.0,en,IE,Action|Adventure|Animation,1,1
+tt14230388,Asteroid City,2023,recent:stylized_chamber,148429,6.4,en,US,Comedy|Drama|Romance,0,1
+tt10272386,The Father,2020,recent:stylized_chamber,253216,8.2,en,GB,Drama|Mystery,1,1
