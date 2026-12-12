@@ -123,7 +123,7 @@ Una fila por película (`titleType == 'movie'`, `numVotes >= 5000`, ~15k filas).
 | Columna | Tipo | Null | Notas |
 | --- | --- | --- | --- |
 | `tconst` | str | no | PK |
-| `movie_id` | int32 | sí | MovieLens; nulo para post-2019 |
+| `movie_id` | int32 | sí | MovieLens; nulo si no está en 32M (p. ej., estrenos post-2023) |
 | `tmdb_id` | int32 | sí | |
 | `title` / `original_title` | str | no | |
 | `year` | int16 | no | |
@@ -175,7 +175,7 @@ Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` �
 | Archivo | Contenido |
 | --- | --- |
 | `holdout_users.parquet` | `user_id` — 2.000 usuarios con ≥ 80 ratings |
-| `ml_ratings_train.parquet` | ratings de MovieLens **sin** los hold-out: `user_id, movie_id, tconst, rating, timestamp`. Lo usan Σ₀, el GMM y el baseline SVD |
+| `ml_ratings_train.parquet` | ratings de MovieLens 32M **sin** los hold-out: `user_id, movie_id, tconst, rating, timestamp`. Lo usan Σ₀, el GMM y el baseline SVD |
 | `profile.parquet` | 80% del historial de cada hold-out (mismas columnas) |
 | `future.parquet` | 20% restante |
 
