@@ -282,7 +282,7 @@ En línea: `p̂_k = clip(a_k · z_k + b_k, -1, 1)`, antes de promediar en `u_tex
 #### `data/artifacts/doc_minilm.npy` ➕
 **Rol 2 → `ml/engine` · Día 4 · doc 5 §5.2** — sale de `ml/offline/encode_docs.py`
 
-Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película codificado con el mismo MiniLM de `models/` (~11 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
+Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película codificado con el mismo MiniLM de `models/` (~28 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
 
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5 · §7.2, §7.3** — sale de `ml/eval/*`
