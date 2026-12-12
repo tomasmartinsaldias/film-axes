@@ -35,7 +35,7 @@ Guía para los tres integrantes y para cualquier agente de código. El objetivo 
 
 **Auditoría:** apenas se abre un PR, **el agente que lo abrió lanza un subagente auditor** con contexto limpio. El auditor sigue [`.github/pr-audit.md`](.github/pr-audit.md) y publica un comentario en el PR con `gh`. No hay API keys ni servicios externos: corre con la herramienta y la cuenta de quien abre el PR.
 
-**Excepciones:** no se lanza auditoría si el PR (a) solo cambia archivos `.md` (docs, README, guías), o (b) es chico (menos de ~50 líneas cambiadas) y de config o housekeeping (`.gitignore`, `.github/`, typos, renombres). En ambos casos sí se audita si el PR toca `contracts.md`, `contracts/`, `ml/engine/` o `backend/`, porque ahí viven esquemas, firmas y matemática que rompen la demo.
+**Excepciones:** no se lanza auditoría si el PR (a) solo cambia archivos `.md` (docs, README, guías), o (b) es chico (menos de ~50 líneas, sumando agregadas y borradas) y de config o housekeeping (`.gitignore`, `.github/`, typos, renombres). En ambos casos sí se audita si el PR toca `contracts.md`, `contracts/`, `ml/engine/` o `backend/`, porque ahí viven esquemas, firmas y matemática que rompen la demo.
 
 | Herramienta | Cómo se lanza |
 | --- | --- |
