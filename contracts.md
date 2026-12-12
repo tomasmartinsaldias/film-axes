@@ -337,6 +337,11 @@ def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
 
+# copilot_session.py · §5.2 (doc 5)
+def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts; usa title_lookup (§4.1). Sin año → el de más num_votes. No resueltos se descartan
+def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> Vec7
+    # base = u si no hay refs; si hay, promedio de sus m. Devuelve clip(base + delta, -1, 1)
+
 # archetypes (en reranker_explainer.py o en un archetypes.py aparte)
 def profile_view(user: UserVector) -> ProfileView    # arquetipo + afinidad con críticos
 ```
@@ -368,7 +373,9 @@ class FilmCard(BaseModel):
 class Filters(BaseModel):
     runtime_min: int | None = None; runtime_max: int | None = None
     year_min: int | None = None;    year_max: int | None = None
-    genres_include: list[str] = []; providers: list[str] = []
+    genres_include: list[str] = []      # Y: la película tiene TODOS ("acción y romance" = ambos)
+    genres_exclude: list[str] = []      # no tiene NINGUNO ("nada de terror")
+    providers: list[str] = []           # O: disponible en al menos uno
 
 class UserVector(BaseModel):            # lo que guarda el cliente
     u: Vec7
@@ -412,6 +419,8 @@ class Lanes(BaseModel):
 class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
     delta: Vec7                         # cada valor en [-1, 1]
     filters: Filters
+    reference_titles: list[str] = []    # películas que el usuario nombra como referencia, tal cual
+                                        # ("Drive", "Drive (2011)"); las resuelve el engine, nunca el LLM
 ```
 
 ### Endpoints
@@ -423,7 +432,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
-| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = clip(u + δ, -1, 1)`. Si el LLM falla: `fallback = true`, `δ = 0` y carriles deterministas (§8.4) |
+| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Las referencias se excluyen de los carriles. `references` muestra cómo se resolvió cada título (los no resueltos se ignoran). Si el LLM falla: `fallback = true`, `δ = 0` y carriles deterministas (§8.4) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
@@ -456,7 +465,8 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 4. **Se agregan los artefactos marcados con ➕:** `sigma0.npy`, `title_lookup.parquet`, `review_encoder.onnx` + tokenizer, splits de `data/eval/` y `minilm_calibrator.json`. Ya están incorporados en el diagrama de §6.1.
 5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
-7. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
+7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
+8. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
 
 ### Propuestas (si nadie objeta, quedan así)
 

@@ -30,6 +30,8 @@ Resultado: el usuario recorre grillas sin encontrar nada, abandona la sesión y,
 
 **Clientes y KPIs.** Plataformas regionales y de nicho (Qubit, Filmin, festivales) y operadores VOD (Flow, Claro Video). Los KPIs son menos *churn* temprano, más uso del catálogo (*long-tail discovery*), más *watch-time* y más conversión *watchlist → play*. Se cobra por MAU y por volumen de llamadas.
 
+**¿Por qué un agente propio y no uno externo?** Las plataformas grandes ya están cerrando su catálogo a agentes de terceros y armando el suyo: Mercado Libre bloqueó a los agentes de OpenAI, Anthropic y Perplexity y prueba su propio asistente de compras, porque un agente externo no le deja perfilar al usuario ni mostrarle su oferta. Una plataforma de streaming mediana tiene el mismo incentivo pero no el equipo para construirlo. Le vendemos ese agente, sobre su catálogo y sus usuarios. Lo que no se copia está debajo del LLM: los 7 ejes, el scoring determinista y las explicaciones.
+
 **¿Por qué no un LLM directo?** Es caro por consulta, lento, inventa títulos que no existen o que no están licenciados, y no es auditable. Acá la recomendación es **matemática determinista en milisegundos** y el LLM solo traduce pedidos en lenguaje natural a parámetros, sin poder proponer títulos por su cuenta.
 
 ---
