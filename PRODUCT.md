@@ -45,7 +45,7 @@ Que el espectador encuentre qué ver por **sensibilidad** y no por popularidad o
 
 - Docs `1.` a `8.` y `contracts.md` (modelos y endpoints).
 - Mocks en `data/mocks/` para desarrollar sin backend real.
-- Todavía no hay usuarios reales: el piloto es el Día 6 (doc 7 §7.4).
+- Todavía no hay usuarios reales: el piloto es el Día 5 (doc 7 §7.4).
 
 ## Open questions
 

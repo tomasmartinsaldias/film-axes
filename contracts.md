@@ -99,10 +99,10 @@ Día 3   Rol 1 ─► Rol 2   genome_pre2019, title_lookup, eval/ml_ratings_trai
         Rol 1 ─► Rol 2   item_knn_top50 (lo consume ml/engine/hybrid_scorer)
         Rol 2 ─► Rol 3   catalog_7axes + axes_report (Gate 3)
 Día 4   Rol 1 ─► Rol 2   critics_profiles/*
+        Rol 1 ─► Rol 2   eval/profile, eval/future, holdout_users
         Rol 2 ─► Rol 3   ml/engine/ completo + sigma0, cold_start_bank, archetypes, models/, minilm_calibrator, doc_minilm
                          → Rol 3 cambia DATA_DIR a data/artifacts (Gate 4)
-Día 5   Rol 1 ─► Rol 2   eval/profile, eval/future, holdout_users
-Día 6   Rol 3 ─► Rol 2   reports/pilot.csv
+Día 5   Rol 3 ─► Rol 2   reports/pilot.csv
         Rol 2 ─► Rol 3   reports/benchmarks.json (para el pitch)
 ```
 
@@ -169,7 +169,7 @@ El export de Letterboxd trae `Name` + `Year`, no `tconst`. Este archivo hace la 
 Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` → si no, se descarta como *unmatched*.
 
 #### `data/eval/` ➕
-**Rol 1 → Rol 2 · Día 3 (`ml_ratings_train`), Día 5 (resto) · §7.2** — el split se hace en `pipeline/01_ingest_imdb_ml.py`
+**Rol 1 → Rol 2 · Día 3 (`ml_ratings_train`), Día 4 (resto) · §7.2** — el split se hace en `pipeline/01_ingest_imdb_ml.py`
 
 | Archivo | Contenido |
 | --- | --- |
@@ -278,7 +278,7 @@ En línea: `p̂_k = clip(a_k · z_k + b_k, -1, 1)`, antes de promediar en `u_tex
 Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película codificado con el mismo MiniLM de `models/` (~11 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
 
 #### `reports/benchmarks.json` + `reports/figures/`
-**Rol 2 → Rol 3 (pitch) · Día 5–6 · §7.2, §7.3** — sale de `ml/eval/*`
+**Rol 2 → Rol 3 (pitch) · Día 5 · §7.2, §7.3** — sale de `ml/eval/*`
 
 `{models: {hybrid|popularity|tfidf|svd: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: {adaptive: [10], fixed: [10]}, coldstart_pilot: {n, sign_agreement, cosine, rmse}, critics: {slug: {recall50, mean_rank_pct}}}`
 
@@ -291,7 +291,7 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 - `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy` y `minilm_calibrator.json` (con `a=1, b=0`). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
 
 #### `reports/pilot.csv` ➕
-**Rol 3 → Rol 2 · Día 6 · §7.4**
+**Rol 3 → Rol 2 · Día 5 · §7.4**
 
 `participant_id,mode(import|coldstart),face_validity(1-5),archetype_ok(bool),lane,tconst,want_to_watch(bool)`. Sin PII.
 
@@ -473,17 +473,17 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 
 ## 7. Checklist de Gates (qué se entrega y a quién)
 
-**Deadline: jueves 17/12** (Gate 7: entrega y defensa). Día 1 = viernes 11/12.
+**Deadline: jueves 17/12** (Gate 7: entrega y defensa). Día 1 = sábado 12/12.
 
 | Gate | Rol 1 (Franco) | Rol 2 (Tomás) | Rol 3 (Ian) |
 | --- | --- | --- | --- |
-| **G1 · Día 1** · Vie 11/12 | `catalog_base` v0 (IMDb + links, ~15k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
-| **G2 · Día 2** · Sáb 12/12 | `catalog_base` v1 (TMDB + Wiki, `doc_text` al 100%) | `gold_standard_250.csv` | `BinaryDuelCard` + `DivergingBarChart` contra mocks |
-| **G3 · Día 3** · Dom 13/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
-| **G4 · Día 4** · Lun 14/12 | `critics_profiles/*` | `ml/engine/` real, `sigma0.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
-| **G5 · Día 5** · Mar 15/12 | `eval/profile`, `eval/future`, `holdout_users` | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback, botón "Sorprendeme" |
-| **G6 · Día 6** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | sanity check de críticos en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
-| **G7 · Día 7** · Jue 17/12 | README del pipeline reproducible | conclusiones y figuras | pitch + demo grabada |
+| **G1 · Día 1** · Sáb 12/12 | `catalog_base` v0 (IMDb + links, ~15k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
+| **G2 · Día 2** · Dom 13/12 | `catalog_base` v1 (TMDB + Wiki, `doc_text` al 100%) | `gold_standard_250.csv` | `BinaryDuelCard` + `DivergingBarChart` contra mocks |
+| **G3 · Día 3** · Lun 14/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
+| **G4 · Día 4** · Mar 15/12 | `critics_profiles/*`, `eval/profile`, `eval/future`, `holdout_users` | `ml/engine/` real, `sigma0.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
+| **G5 · Día 5** · Mié 16/12 | — | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback, botón "Sorprendeme" |
+| **G6 · Día 5** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | sanity check de críticos en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
+| **G7 · Día 6** · Jue 17/12 | README del pipeline reproducible | conclusiones y figuras | pitch + demo grabada |
 
 ---
 
