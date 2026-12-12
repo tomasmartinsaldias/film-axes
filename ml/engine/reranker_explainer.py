@@ -27,14 +27,26 @@ def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
     return cat.df.select(expr.fill_null(False)).to_series().to_numpy()
 
 
+def _nearest_anchors(user: UserVector, cat: Catalog, tconst: str) -> list[str]:
+    pool = [t for t in dict.fromkeys(user.anchors_pool) if t in cat.idx and t != tconst]
+    distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[cat.idx[tconst]], axis=1)
+    return [pool[i] for i in np.argsort(distance, kind="stable")[:3]]
+
+
+def _recency(user: UserVector) -> dict[str, float]:
+    """r = 2^(-months / 12), counted from the newest watchlist entry (contracts §5)."""
+    newest = max((w.added for w in user.watchlist if w.added), default=None)
+    return {w.tconst: 2 ** (-(newest - w.added).days / 30.44 / 12) if w.added else 0.0 for w in user.watchlist}
+
+
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     m = cat.M[cat.idx[tconst]]
-    match = np.abs(np.array(user.u) * m)
+    match = np.maximum(np.array(user.u) * m, 0)
     share = match / match.sum() if match.sum() > 0 else np.full(7, 1 / 7)
     aligned = float(np.dot(user.u, m)) / 7 > 0.25
     return Explanation(
         contributions={axis: float(100 * s) for axis, s in zip(AXES, share)},
-        anchors=[cat.card(t) for t in user.anchors_pool if t in cat.idx and t != tconst][:3],
+        anchors=[cat.card(t) for t in _nearest_anchors(user, cat, tconst)],
         consensus_deviation=aligned and cat.df["average_rating"][cat.idx[tconst]] < 7.2,
     )
 
@@ -53,8 +65,8 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     off_radar = [i for i in order if quartile[i] <= 2 and i not in optimal][:k]
     if user.source == "import":
         mode = "watchlist"
-        wanted = {cat.idx[w.tconst] for w in user.watchlist if w.tconst in cat.idx}
-        third = [i for i in order if i in wanted][:k]
+        bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
+        third = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
     else:
         mode = "explore"
         used = set(optimal) | set(off_radar)

@@ -164,7 +164,7 @@ Invariantes: `tconst` único; `doc_text` no vacío; `has_genome ⇒ movie_id no 
 
 El export de Letterboxd trae `Name` + `Year`, no `tconst`. Este archivo hace la traducción.
 
-| `title_norm` (str: minúsculas, sin acentos ni puntuación) | `year` (int16) | `tconst` (str) | `source` (`primary`/`original`/`aka`) |
+| `title_norm` (str: minúsculas, sin acentos; los apóstrofos se borran y el resto de la puntuación pasa a espacio, con espacios colapsados: `ml.engine.copilot_session.normalize_title`) | `year` (int16) | `tconst` (str) | `source` (`primary`/`original`/`aka`) |
 
 Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` → si no, se descarta como *unmatched*.
 

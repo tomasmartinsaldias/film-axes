@@ -9,7 +9,7 @@ from contracts.schemas import AXES, Filters
 from ml.engine.archetypes import profile_view
 from ml.engine.catalog import load_catalog
 from ml.engine.cold_start_bayes import cold_start_init, cold_start_next, cold_start_result, cold_start_update
-from ml.engine.copilot_session import resolve_titles, session_vector
+from ml.engine.copilot_session import normalize_title, resolve_titles, session_vector
 from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
 from ml.engine.reranker_explainer import rank_candidates, surprise
 
@@ -79,5 +79,6 @@ def test_session_vector_is_clipped(cat):
     user = cold_start_result(cold_start_init(cat))
     refs = resolve_titles(["Film 3 (1984)", "Unknown"], cat)
     assert refs == ["tt0000003"]
+    assert normalize_title("Schindler's List: Amélie") == "schindlers list amelie"
     for delta in ([1.0] * 7, [-1.0] * 7):
         assert in_bounds(session_vector(user, delta, refs, cat))

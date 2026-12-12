@@ -16,6 +16,7 @@ def normalize_title(title: str) -> str:
     """Lowercase, no accents, no punctuation. title_lookup must be built with this same rule."""
     text = unicodedata.normalize("NFKD", title.lower())
     text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"['\u2019]", "", text)
     return " ".join(re.sub(r"[^\w\s]|_", " ", text).split())
 
 

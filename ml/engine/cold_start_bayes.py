@@ -30,8 +30,12 @@ def cold_start_update(
     seen: list[str],
     cat: Catalog,
 ) -> BayesState:
+    if pair_id not in cat.bank["pair_id"]:
+        raise ValueError(f"unknown pair_id: {pair_id}")
     new = state.model_copy(deep=True)
     new.seen = list(dict.fromkeys(state.seen + seen))
+    if pair_id in state.asked or pair_id in state.skipped:
+        return new
     if choice == "skip":
         new.skipped.append(pair_id)
         return new
