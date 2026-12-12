@@ -61,6 +61,7 @@ data/cache/                    # Rol 1 · gitignored
 data/curated/                  # versionado en Git
   anchors_14.yaml              # Rol 2
   gold_standard_250.csv        # Rol 2
+  catalog_extra.csv            # ➕ Rol 2 (películas sumadas al catálogo a mano)
   critics_profiles/<slug>/     # Rol 1
 data/artifacts/                # gitignored · se comparten por Drive
   catalog_base.parquet         # ➕ Rol 1 (intermedio: metadata + documento unificado)
@@ -118,7 +119,7 @@ Formato de cada ficha: **dueño → consumidor · día de entrega · referencia*
 #### `data/artifacts/catalog_base.parquet` 🔒 ➕
 **Rol 1 → Rol 2 · v0 Día 1 (IMDb + links), v1 Día 2 (+TMDB/Wiki), final Día 3 · §3.1** — sale de `pipeline/01` a `03`
 
-Una fila por película (`titleType` `movie` o `tvMovie`, sin contenido adulto, `numVotes >= 5000`; 19.768 filas al 12/12).
+Una fila por película (`titleType` `movie` o `tvMovie`, sin contenido adulto, `numVotes >= 5000`; o `numVotes >= 100` si su director tiene 3 o más películas de 5.000 votos; o si está en `data/curated/catalog_extra.csv`; ~34k filas al 12/12).
 
 | Columna | Tipo | Null | Notas |
 | --- | --- | --- | --- |
@@ -499,7 +500,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 
 | Gate | Rol 1 (Franco) | Rol 2 (Tomás) | Rol 3 (Ian) |
 | --- | --- | --- | --- |
-| **G1 · Día 1** · Sáb 12/12 | `catalog_base` v0 (IMDb + links, ~20k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
+| **G1 · Día 1** · Sáb 12/12 | `catalog_base` v0 (IMDb + links, ~34k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
 | **G2 · Día 2** · Dom 13/12 | `catalog_base` v1 (TMDB + Wiki, `doc_text` al 100%) | `gold_standard_250.csv` | `BinaryDuelCard` + `DivergingBarChart` contra mocks |
 | **G3 · Día 3** · Lun 14/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
 | **G4 · Día 4** · Mar 15/12 | `critics_profiles/*`, `eval/profile`, `eval/future`, `holdout_users` | `ml/engine/` real, `sigma0.npy`, `pop_mean.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
@@ -526,7 +527,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 ### Propuestas (si nadie objeta, quedan así)
 
 1. **Los tipos `HistoryItem`, `BayesState` y `UserVector` viven en `contracts/schemas.py`** y el engine los importa de ahí. Así hay una sola definición.
-2. **Priors autorales (§3.2 Capa 2):** el doc habla de "toda su filmografía registrada en IMDb", pero las películas fuera del catálogo no tienen `doc_text` ni proyección. Se calculan solo sobre la filmografía que está dentro del catálogo de ~20k.
+2. **Priors autorales (§3.2 Capa 2):** el doc habla de "toda su filmografía registrada en IMDb", pero las películas fuera del catálogo no tienen `doc_text` ni proyección. Se calculan solo sobre la filmografía que está dentro del catálogo de ~34k.
 3. **Partición 80/20 (§7.2): temporal por usuario.**
 
 ---

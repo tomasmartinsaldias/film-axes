@@ -11,8 +11,12 @@ import polars as pl
 ROOT = Path(__file__).resolve().parents[1]
 IMDB = ROOT / "data" / "raw" / "imdb"
 LINKS = ROOT / "data" / "raw" / "ml-32m" / "links.csv"
+EXTRA = ROOT / "data" / "curated" / "catalog_extra.csv"
 OUT = ROOT / "data" / "artifacts" / "catalog_base.parquet"
-MIN_VOTES = 5000  # also the prior weight of the bayesian rating
+MIN_VOTES = 5000  # popularity door; also the prior weight of the bayesian rating
+# Director door: a lower threshold for directors with enough popular films.
+DIRECTOR_MIN_VOTES = 100
+DIRECTOR_MIN_HITS = 3
 TITLE_TYPES = ("movie", "tvMovie")  # Letterboxd lists TV movies too
 
 
@@ -33,19 +37,38 @@ def build_catalog(
     crew: pl.DataFrame,
     names: pl.DataFrame,
     links: pl.DataFrame,
+    extra: list[str] | tuple = (),
     min_votes: int = MIN_VOTES,
 ) -> pl.DataFrame:
-    """Join the raw tables (all IMDb columns as strings) into one row per eligible movie."""
-    films = (
+    """Join the raw tables (all IMDb columns as strings) into one row per eligible movie.
+
+    A film is eligible through any of three doors: popularity, director, or the manual `extra` list.
+    Listed films still need a rating, a year and an accepted title type.
+    """
+    rated = (
         ratings.with_columns(
             average_rating=pl.col("averageRating").cast(pl.Float32),
             num_votes=pl.col("numVotes").cast(pl.Int32),
         )
-        .filter(pl.col("num_votes") >= min_votes)
         .join(basics.filter(pl.col("titleType").is_in(TITLE_TYPES) & (pl.col("isAdult") != "1")), on="tconst")
         .filter(pl.col("startYear").is_not_null())
         .join(crew, on="tconst", how="left")
     )
+
+    popular = pl.col("num_votes") >= min_votes
+    known_directors = (
+        rated.filter(popular)
+        .select(nconst=pl.col("directors").str.split(","))
+        .explode("nconst")
+        .drop_nulls()
+        .group_by("nconst")
+        .len()
+        .filter(pl.col("len") >= DIRECTOR_MIN_HITS)["nconst"]
+    )
+    by_director = (pl.col("num_votes") >= DIRECTOR_MIN_VOTES) & (
+        pl.col("directors").str.split(",").list.eval(pl.element().is_in(known_directors.implode())).list.any()
+    )
+    films = rated.filter(popular | by_director.fill_null(False) | pl.col("tconst").is_in(list(extra)))
 
     # Director ids and names must keep the same order; ids without a name are dropped from both.
     directors = (
@@ -96,6 +119,7 @@ def build_catalog(
 
 
 def main() -> None:
+    extra = pl.read_csv(EXTRA)["tconst"].to_list()
     catalog = build_catalog(
         read_tsv("title.basics", ["tconst", "titleType", "primaryTitle", "originalTitle",
                                   "startYear", "runtimeMinutes", "genres", "isAdult"]),
@@ -103,7 +127,11 @@ def main() -> None:
         read_tsv("title.crew", ["tconst", "directors", "writers"]),
         read_tsv("name.basics", ["nconst", "primaryName"]),
         pl.read_csv(LINKS, infer_schema=False),
+        extra,
     )
+    missing = sorted(set(extra) - set(catalog["tconst"]))
+    if missing:
+        print(f"not eligible from catalog_extra.csv: {missing}")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     catalog.write_parquet(OUT)
     linked = catalog["movie_id"].drop_nulls().len()

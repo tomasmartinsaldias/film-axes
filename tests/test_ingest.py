@@ -43,3 +43,35 @@ def test_build_catalog():
     assert second["director_ids"] == [] and second["genres"] == [] and second["writer_ids"] == []
     assert first["imdb_z"] > second["imdb_z"]
     assert (second["num_votes_quartile"], first["num_votes_quartile"]) == (1, 3)
+
+
+def test_director_and_extra_doors():
+    ids = [f"tt000000{i}" for i in range(1, 8)]
+    basics = pl.DataFrame({
+        "tconst": ids,
+        "titleType": ["movie"] * 7,
+        "primaryTitle": ids,
+        "originalTitle": ids,
+        "startYear": ["2000"] * 7,
+        "runtimeMinutes": ["90"] * 7,
+        "genres": ["Drama"] * 7,
+        "isAdult": ["0"] * 7,
+    })
+    # 1-3 make nm1 a known director; 4 enters by director, 5 is below the floor,
+    # 6 has an unknown director, 7 is only in the manual list.
+    ratings = pl.DataFrame({
+        "tconst": ids,
+        "averageRating": ["7.0"] * 7,
+        "numVotes": ["9000", "9000", "9000", "100", "99", "4000", "5"],
+    })
+    crew = pl.DataFrame({
+        "tconst": ids,
+        "directors": ["nm1", "nm1", "nm1,nm2", "nm2,nm1", "nm1", "nm2", None],
+        "writers": [None] * 7,
+    }, schema_overrides={"writers": pl.String})
+    names = pl.DataFrame({"nconst": ["nm1"], "primaryName": ["One"]})
+    links = pl.DataFrame({"movieId": ["1"], "imdbId": ["0000001"], "tmdbId": ["1"]})
+
+    out = ingest.build_catalog(basics, ratings, crew, names, links, extra=[ids[6]])
+
+    assert out["tconst"].to_list() == [ids[0], ids[1], ids[2], ids[3], ids[6]]
