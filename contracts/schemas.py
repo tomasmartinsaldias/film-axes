@@ -123,7 +123,7 @@ class RecommendationCard(BaseModel):
 class Lanes(BaseModel):
     optimal: list[RecommendationCard]
     off_radar: list[RecommendationCard]
-    third: list[RecommendationCard]  # watchlist (import) / guided exploration (coldstart)
+    third: list[RecommendationCard]  # watchlist, or guided exploration if there is none
     third_mode: Literal["watchlist", "explore"]
 
 

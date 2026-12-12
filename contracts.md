@@ -458,7 +458,7 @@ class RecommendationCard(BaseModel):
 class Lanes(BaseModel):
     optimal: list[RecommendationCard]    # En tu Zona Óptima
     off_radar: list[RecommendationCard]  # Fuera de tu Radar
-    third: list[RecommendationCard]      # Watchlist ordenada (import) / Exploración guiada (coldstart)
+    third: list[RecommendationCard]      # Watchlist ordenada / Exploración guiada si no hay watchlist (doc 4 §4.4)
     third_mode: Literal["watchlist", "explore"]
 
 class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
