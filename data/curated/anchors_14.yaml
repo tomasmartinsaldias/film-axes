@@ -1,0 +1,67 @@
+# 14 polar anchors (7 axes x 2 poles). Axis order and keys: contracts.md §2.1.
+# Texts never name films and describe each pole affirmatively (embeddings handle negation poorly).
+version: 1.0.0
+axes:
+  artifice:
+    pos:
+      label: "Artificio Estético"
+      en: "Highly stylized, self-conscious filmmaking that shows its own craft: theatrical staging, symmetrical or baroque compositions, expressive editing, saturated or artificial lighting, mirrors and choreographed camera movement."
+      es: "Puesta en escena estilizada y autoconsciente que exhibe su propio artificio: teatralidad, composiciones simétricas o barrocas, montaje expresivo, iluminación artificial o saturada, espejos y movimientos de cámara coreografiados."
+    neg:
+      label: "Naturalismo Observacional"
+      en: "Unobtrusive, transparent filmmaking that hides its own craft: observational realism, natural light, real locations, invisible editing and functional framing at the service of everyday life and performances."
+      es: "Realización discreta y transparente que oculta su propio artificio: realismo observacional, luz natural, locaciones reales, montaje invisible y encuadre funcional al servicio de la vida cotidiana y las actuaciones."
+  myth:
+    pos:
+      label: "Gravedad Mítica"
+      en: "A mythic and metaphysical story about the sacred and the eternal: descent into hell, the double, sacrifice and redemption, guilt, fate against free will, good and evil as cosmic forces, faith and transcendence."
+      es: "Relato mítico y metafísico sobre lo sagrado y lo eterno: descenso al infierno, el doble, sacrificio y redención, culpa, destino frente a libre albedrío, el bien y el mal como fuerzas cósmicas, fe y trascendencia."
+    neg:
+      label: "Materialismo Escéptico"
+      en: "A disenchanted, sociological view of the world: money, class, power, bureaucracy, institutions and blind chance decide what happens, and human behavior is explained by interests and systems."
+      es: "Mirada desencantada y sociológica del mundo: el dinero, la clase, el poder, la burocracia, las instituciones y el azar ciego deciden lo que pasa, y la conducta humana se explica por intereses y sistemas."
+  traction:
+    pos:
+      label: "Tracción Narrativa"
+      en: "A tightly engineered plot driven by relentless cause and effect: an active protagonist pursuing an urgent goal, investigation, puzzle or heist, ticking clocks, escalating obstacles and early setups that pay off."
+      es: "Trama de relojería movida por una causalidad implacable: protagonista activo que persigue un objetivo urgente, investigación, enigma o golpe, cuentas regresivas, obstáculos crecientes y detalles sembrados que luego se activan."
+    neg:
+      label: "Deriva Atmosférica"
+      en: "A drifting, episodic film built on mood and duration: unhurried pacing, long quiet stretches, wandering characters, daily routines, sensory immersion and contemplative stillness."
+      es: "Película episódica y a la deriva, hecha de clima y duración: ritmo pausado, tiempos muertos, personajes errantes, rutinas diarias, inmersión sensorial y quietud contemplativa."
+  opacity:
+    pos:
+      label: "Sugerencia y Opacidad"
+      en: "An enigmatic, elliptical film that leaves meaning open: ambiguity, open symbols, gaps in the story, unexplained events, heavy subtext and an ending that invites conflicting interpretations."
+      es: "Película enigmática y elíptica que deja el sentido abierto: ambigüedad, símbolos sin clave, huecos en el relato, hechos sin explicación, mucho subtexto y un final que admite lecturas enfrentadas."
+    neg:
+      label: "Claridad Explícita"
+      en: "A clear, articulate film that states its ideas and rules out loud: sharp argumentative dialogue, explicit exposition, a clear thematic thesis, unambiguous motivations and full resolution of plot questions."
+      es: "Película clara y articulada que dice sus ideas y reglas en voz alta: diálogo argumentativo y preciso, exposición explícita, una tesis temática clara, motivaciones inequívocas y resolución completa de las incógnitas."
+  catharsis:
+    pos:
+      label: "Catarsis Emocional"
+      en: "A warm, deeply moving film that asks the viewer to feel with its characters: friendship, love, loyalty, loss and reconciliation, emotional music and a cathartic climax."
+      es: "Película cálida y conmovedora que invita a sentir con sus personajes: amistad, amor, lealtad, pérdida y reconciliación, música emotiva y un clímax catártico."
+    neg:
+      label: "Lucidez Analítica"
+      en: "A cool, detached film that examines people from a distance: clinical observation, restrained performances, emotional coldness and an analytical study of behavior that calls for judgment over empathy."
+      es: "Película fría y distanciada que examina a las personas desde lejos: observación clínica, actuaciones contenidas, frialdad afectiva y un estudio analítico de la conducta que pide juicio antes que empatía."
+  ludic:
+    pos:
+      label: "Juego e Ironía"
+      en: "A playful, funny, ironic tone: comedy, satire, black humor, absurd situations, witty banter, parody and a knowing enjoyment of genre conventions, even around dark subjects."
+      es: "Tono lúdico, gracioso e irónico: comedia, sátira, humor negro, situaciones absurdas, diálogos ingeniosos, parodia y disfrute cómplice de las convenciones del género, incluso con temas oscuros."
+    neg:
+      label: "Solemnidad y Gravedad"
+      en: "A solemn, grave and austere tone sustained from start to finish: tragedy, suffering, moral weight, dread and complete seriousness."
+      es: "Tono solemne, grave y austero sostenido de principio a fin: tragedia, sufrimiento, peso moral, angustia y seriedad absoluta."
+  epic:
+    pos:
+      label: "Escala Épica"
+      en: "A large-scale spectacle: vast landscapes, sprawling cities, built worlds, crowded sets, monumental architecture, sweeping historical or cosmic scope, large-scale physical set pieces and events affecting whole societies."
+      es: "Espectáculo de gran escala: paisajes vastos, ciudades extensas, mundos construidos, multitudes, arquitectura monumental, alcance histórico o cósmico, grandes secuencias de despliegue físico y hechos que afectan a sociedades enteras."
+    neg:
+      label: "Escala Íntima"
+      en: "A small chamber piece: very few characters, one or two interiors, conversations, a private interpersonal conflict and a modest, concentrated production."
+      es: "Obra de cámara y escala pequeña: muy pocos personajes, uno o dos interiores, conversaciones, un conflicto privado entre personas y una producción modesta y concentrada."
