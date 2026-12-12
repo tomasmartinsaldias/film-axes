@@ -82,7 +82,7 @@ La muestra se arma por cupos, no por lo que haya visto quien audita.
 | Idioma | al menos 60 no habladas en inglés |
 | Tops | máximo 60 tomadas de los top 250 de IMDb y de Letterboxd por puntaje (la lista por cantidad de fans no cuenta) |
 | Polos | al menos 15 películas con `\|valor\| >= 0.75` en cada uno de los 14 |
-| Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo |
+| Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo. De los documentales, al menos 4 con `artifice >= 0.5` (p. ej. *Moonage Daydream*) y al menos 4 con `artifice <= -0.5` |
 | Cruces | al menos 8 de cada uno (tabla de abajo) |
 | Directores | máximo 3 películas por director (la validación agrupa por director) |
 | Elegibilidad | `titleType = movie`, `numVotes >= 5000` |
@@ -111,6 +111,8 @@ Cada película lleva un solo tipo, así que híbridos y cruces suman unas 92 de 
 
 La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster`, `stylized_chamber`, `naturalist_epic`, `mythic_comedy`, `open_thriller` u `other`.
 
+Para que ningún género falte, el código que arma la muestra pone un piso por género (documental, animación, terror, comedia, musical, western, etc.).
+
 ## Muestra de control (menos de 5.000 votos)
 
 Las 250 solo tienen películas con 5.000 votos o más, pero casi la mitad del catálogo está por debajo. Esta muestra mide cuánto se equivoca el modelo ahí.
@@ -127,7 +129,7 @@ Las 250 solo tienen películas con 5.000 votos o más, pero casi la mitad del ca
 3. Anotación asistida por LLM con esta rúbrica, por los dos métodos de [Métodos de anotación](#métodos-de-anotación); `notes` justifica los valores `±0.75` o más.
 4. Auditoría manual (Tomás), sobre los valores que se van a usar para entrenar: las filas dudosas y una muestra al azar de al menos 50. Las que no haya visto se reparten con Franco e Ian.
 5. Registro: guardar junto al CSV el modelo, el prompt, la fecha y las etiquetas originales del LLM, antes de las correcciones de la auditoría.
-6. Control final: cupos cumplidos y correlación entre ejes `|r| < 0.70`. Si la correlación no pasa, se cambia la muestra (sumar películas que separen esos dos ejes), nunca los puntajes.
+6. Control final: cupos cumplidos y correlación entre ejes `|r| < 0.70`. Si la correlación no pasa, se cambia la muestra (sumar películas que separen esos dos ejes), nunca los puntajes. También se arma la tabla de género × eje: en cada género de IMDb con 10 películas o más, cada eje necesita al menos 2 en `+0.25` o más y 2 en `-0.25` o menos. Donde no se cumpla se buscan contraejemplos y se cambian películas; si no existen, se deja y se anota por qué.
 
 ## Métodos de anotación
 
