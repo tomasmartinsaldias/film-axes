@@ -115,7 +115,8 @@ def resolve_candidates(films: dict, path: Path = CURATED / "gold_candidates.csv"
 
 
 def api_key() -> str:
-    for line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines():
+    env = ROOT / ".env"
+    for line in env.read_text(encoding="utf-8-sig").splitlines() if env.exists() else []:
         name, _, value = line.partition("=")
         if name.strip() == "TMDB_API_KEY":
             return value.strip().strip("\"'")

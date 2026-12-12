@@ -53,7 +53,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-21 | 12/12 | Validación cruzada anidada para el Ridge | Elegir y reportar con las mismas particiones infla ρ | #14 |
 | D-22 | 12/12 | `0.0` es equilibrio entre polos, no el promedio del catálogo | La escala tiene que significar lo mismo en todos lados | #16 |
 | D-23 | 12/12 | Se anota por puntaje directo (3 pasadas) y por mejor-peor, y se elige por eje contra comparaciones humanas | Elegir el método con datos propios | #15 |
-| D-24 | 12/12 | El Ridge se compara contra anclas solas con 210 comparaciones de a dos respondidas por personas; se mide además el LLM contra personas y la curva de aprendizaje | Las etiquetas del LLM son sintéticas y hay que contrastarlas | #9, #13 |
+| D-24 | 12/12 | El Ridge se compara contra anclas solas con 210 comparaciones de a dos respondidas por personas; se mide además el LLM contra personas y la curva de aprendizaje *(el acuerdo entre personas, reemplazado por D-40)* | Las etiquetas del LLM son sintéticas y hay que contrastarlas | #9, #13 |
 | D-25 | 12/12 | Muestra de control de 30 películas con menos de 5.000 votos, puntuadas a mano y fuera del entrenamiento | Medir el error donde el Gold Standard no llega | #23 |
 | D-26 | 12/12 | Las 250 se arman por cupos cruzados de época y votos, más cruces de ejes | Cubrir el espacio y separar ejes que van juntos | #21, #23, #24 |
 | D-27 | 12/12 | Al menos 4 documentales con `artifice` alto y 4 con bajo; piso por género y control género × eje después de anotar | Un género no puede quedar entero de un lado solo por el sorteo | #25 |

@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 
 from contracts.schemas import AXES
+from ml.offline.build_gold_sample import CELLS
 
 CURATED = Path(__file__).resolve().parents[1] / "data" / "curated"
 
@@ -41,3 +42,20 @@ def test_pairs_are_disjoint_from_sample():
     assert Counter(pairs["axis"]) == {axis: 30 for axis in AXES}
     assert pairs.filter(pl.col("double")).height == 35
     assert len({frozenset(p) for p in zip(pairs["axis"], pairs["tconst_a"], pairs["tconst_b"])}) == 210
+
+
+def test_era_and_vote_cells():
+    sample = pl.read_csv(CURATED / "gold_sample_250.csv")
+    cells = Counter(
+        (r["stratum"].split(":")[0], 1 if r["num_votes"] < 20_000 else 2 if r["num_votes"] < 100_000 else 3)
+        for r in sample.iter_rows(named=True)
+    )
+    for cell, target in CELLS.items():
+        assert abs(cells[cell] - target) <= 5, cell
+
+
+def test_replacements_match_the_sample():
+    sample = set(pl.read_csv(CURATED / "gold_sample_250.csv")["tconst"])
+    swaps = pl.read_csv(CURATED / "gold_replacements.csv")
+    assert set(swaps["in_tconst"]) <= sample
+    assert not set(swaps["out_tconst"]) & sample

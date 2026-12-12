@@ -124,13 +124,26 @@ def middle_swaps(films: dict, tconsts: list[str], rows: list[dict], kinds: dict,
     return outs
 
 
+def merge_replacements(old: list[dict], new: list[dict]) -> list[dict]:
+    """Keep earlier swaps; swapping out a film that was itself a replacement updates its row."""
+    rows = [dict(r) for r in old]
+    by_incoming = {r["in_tconst"]: r for r in rows}
+    for r in new:
+        earlier = by_incoming.get(r["out_tconst"])
+        if earlier is None:
+            rows.append(r)
+        else:
+            earlier.update({k: r[k] for k in ("in_tconst", "in_title", "in_year", "reason", "model")})
+    return rows
+
+
 def check(films: dict, tconsts: list[str], cache: dict) -> None:
     pending = [t for t in tconsts if t not in cache]
     for start in range(0, len(pending), BATCH):
         chunk = pending[start:start + BATCH]
         listing = "\n".join(f'{i}. {films[t]["title"]} ({films[t]["year"]})' for i, t in enumerate(chunk))
         answers = {a["i"]: a for a in ask(PROMPT + listing)}
-        cache.update({t: answers[i] for i, t in enumerate(chunk) if i in answers})
+        cache.update({t: {**answers[i], "model": MODEL} for i, t in enumerate(chunk) if i in answers})
         CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
         print(f"checked {min(start + BATCH, len(pending))}/{len(pending)}", flush=True)
 
@@ -138,9 +151,11 @@ def check(films: dict, tconsts: list[str], cache: dict) -> None:
 def main() -> None:
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     cache = {}
-    for path in (CACHE.with_name(f"knowledge_{EARLIER_MODEL}.json"), CACHE):
-        if path.exists():
-            cache.update(json.loads(path.read_text(encoding="utf-8")))
+    for model in (EARLIER_MODEL, MODEL):
+        answers = CACHE.with_name(f"knowledge_{model}.json")
+        if answers.exists():
+            for tconst, answer in json.loads(answers.read_text(encoding="utf-8")).items():
+                cache.setdefault(tconst, {"model": model, **answer})
     films = build.load_films()
     sample = pl.read_csv(build.CURATED / "gold_sample_250.csv")
     pairs = pl.read_csv(build.CURATED / "gold_pairs_210.csv")
@@ -151,7 +166,12 @@ def main() -> None:
                if films[t]["year"] > MAX_YEAR or not knows(films[t], cache.get(t, {}))]
 
     groups = build.resolve_candidates(films)
-    excluded = set(sample["tconst"]) | set(pair_films) | set(groups["reference"])
+    path = build.CURATED / "gold_replacements.csv"
+    earlier = pl.read_csv(path).to_dicts() if path.exists() else []
+    for r in earlier:
+        r["gemini_answer"] = r["gemini_answer"] or ""
+    dropped = {r["out_tconst"] for r in earlier}  # never bring a swapped out film back
+    excluded = set(sample["tconst"]) | set(pair_films) | set(groups["reference"]) | dropped
     handmade = {t for group in groups.values() for t in group}
     kinds = {r["tconst"]: r["stratum"].split(":")[1] for r in sample.iter_rows(named=True)}
     cached_tmdb = [t for t in films if t not in excluded and films[t]["year"] <= MAX_YEAR and (build.CACHE / f"{t}.json").exists()]
@@ -191,7 +211,8 @@ def main() -> None:
             for t in waiting:
                 pending = build.Counter((films[c]["country"], films[c]["era"]) for c in proposals.values())
                 free = [c for c in options[t] if c not in used and c not in proposals.values()
-                        and all(directors[d] < build.MAX_PER_DIRECTOR for d in films[c]["director_ids"])
+                        and all(directors[d] + sum(d in films[p]["director_ids"] for p in proposals.values())
+                                < build.MAX_PER_DIRECTOR for d in films[c]["director_ids"])
                         and (films[c]["country"] in UNCAPPED_COUNTRIES
                              or countries[key := (films[c]["country"], films[c]["era"])] + pending[key] < MAX_PER_COUNTRY_ERA)]
                 if free:
@@ -208,7 +229,7 @@ def main() -> None:
                     rows.append({"out_tconst": out, "out_title": films[out]["title"], "out_year": films[out]["year"],
                                  "in_tconst": new, "in_title": films[new]["title"], "in_year": films[new]["year"],
                                  "reason": reason(out), "gemini_answer": cache[out].get("director") or "",
-                                 "model": MODEL})
+                                 "model": cache[out]["model"]})
 
     swap(missing, lambda out: ("country_cap" if out in crowded else
                                "release_year" if films[out]["year"] > MAX_YEAR else "unknown_to_llm"))
@@ -223,7 +244,7 @@ def main() -> None:
     left = [films[t]["title"] for t in missing if t not in {r["out_tconst"] for r in rows}]
     print(f"replaced {len(rows)}; without replacement: {left}")
     if rows:
-        pl.DataFrame(rows).write_csv(build.CURATED / "gold_replacements.csv")
+        pl.DataFrame(merge_replacements(earlier, rows)).write_csv(path)
 
 
 if __name__ == "__main__":
