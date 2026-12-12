@@ -62,7 +62,7 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 
 | Fuente | Qué tomamos | Para qué |
 | --- | --- | --- |
-| **IMDb datasets** (TSV públicos) | Películas con `numVotes ≥ 5.000` (~15k), año, duración, géneros, directores, guionistas, rating y votos | Catálogo maestro. El `tconst` de IMDb es el ID de todo el sistema. El rating da el "piso técnico" del score |
+| **IMDb datasets** (TSV públicos) | Películas con `numVotes ≥ 5.000` (~19k), año, duración, géneros, directores, guionistas, rating y votos | Catálogo maestro. El `tconst` de IMDb es el ID de todo el sistema. El rating da el "piso técnico" del score |
 | **MovieLens 32M** | `links.csv` (IMDb ↔ MovieLens ↔ TMDB), ~32M ratings de usuarios hasta 2023 | Señal colaborativa (KNN ítem-ítem), arquetipos de usuarios, prior Σ₀ del Cold Start y **evaluación offline** (2.000 usuarios hold-out) |
 | **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Para estrenos 2020–2026 se imputan desde texto |
 | **TMDB API** | Sinopsis, keywords, idioma, presupuesto, pósters, proveedores de streaming | Texto para los embeddings, filtros de inventario y *grounding* del copiloto |
@@ -83,7 +83,7 @@ Para cada película se arma un **Documento Descriptivo Unificado**: título, dir
 
 1. **Embeddings + anclas:** se codifica el documento con `bge-large`. Se compara contra **14 textos ancla** (uno por polo) y se obtienen 7 diferencias polares.
 2. **Features estructurales:** ~60 tags del Genome (imputados para post-2019), metadata (duración, presupuesto, elenco) y *priors* por director y guionista.
-3. **Ridge regression** entrenado sobre el Gold Standard, con `GroupKFold` por director. Esto mapea las features a `m_j ∈ [-1,1]^7` y se aplica a las ~15k películas en segundos.
+3. **Ridge regression** entrenado sobre el Gold Standard, con `GroupKFold` por director. Esto mapea las features a `m_j ∈ [-1,1]^7` y se aplica a las ~19k películas en segundos.
 
 Objetivo de calidad: correlación de Spearman ρ ≥ 0.65 por eje y ≥ 0.72 de media, fuera de muestra. Salida: `catalog_7axes.parquet`, más `item_knn_top50.npz`, `archetypes_gmm.json`, etc.
 
