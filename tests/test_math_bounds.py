@@ -58,7 +58,7 @@ def test_cold_start_flow(cat):
     user = cold_start_result(state)
     assert len(state.asked) == 10 and in_bounds(user.u)
     assert profile_view(user, cat).archetype.membership
-    assert rank_candidates(user, cat).third_mode == "explore"
+    assert rank_candidates(user, cat).watchlist == []
 
 
 def test_import_flow(cat):
@@ -68,7 +68,8 @@ def test_import_flow(cat):
     history, watchlist, _ = parse_letterboxd_zip(buffer.getvalue(), cat)
     user = user_from_history(history, watchlist, cat)
     lanes = rank_candidates(user, cat, Filters(genres_include=["Drama"]))
-    cards = lanes.optimal + lanes.off_radar + lanes.third
+    cards = lanes.optimal + lanes.off_radar + lanes.stretch + lanes.watchlist
+    assert lanes.watchlist
     assert in_bounds(user.u) and cards
     assert all("Drama" in c.film.genres and c.film.tconst not in user.seen for c in cards)
     assert surprise(user, cat, seed=1) == surprise(user, cat, seed=1)

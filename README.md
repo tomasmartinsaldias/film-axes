@@ -103,10 +103,10 @@ Score(u, j) = 0.55 · alineación en 7 ejes  (producto punto / 7)
 
 Para estrenos post-2019 sin datos en MovieLens, el peso colaborativo (0.25) se pasa a la alineación en 7 ejes.
 
-Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carriles**:
+Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carriles** (más tu watchlist, si la importaste):
 - **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
 - **Fuera de tu Radar:** poco vistas pero muy alineadas (*long tail*).
-- **Tu Watchlist Ordenada** (si importaste) o **Exploración Guiada** (si entraste por Cold Start).
+- **Un Paso Afuera:** comparte dos cosas con vos, cambia al menos una y está bien calificada.
 
 ### 4.4 Explicación (Rol 2) y copiloto (Rol 3) (*[doc 5](<5. Conversación y Explicabilidad.md>)*)
 

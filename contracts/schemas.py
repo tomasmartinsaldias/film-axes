@@ -123,8 +123,8 @@ class RecommendationCard(BaseModel):
 class Lanes(BaseModel):
     optimal: list[RecommendationCard]
     off_radar: list[RecommendationCard]
-    third: list[RecommendationCard]  # watchlist, or guided exploration if there is none
-    third_mode: Literal["watchlist", "explore"]
+    stretch: list[RecommendationCard]  # one step out
+    watchlist: list[RecommendationCard] = []  # empty without a watchlist
 
 
 class CopilotDelta(BaseModel):

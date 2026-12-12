@@ -69,17 +69,15 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     quartile = cat.df["num_votes_quartile"].to_numpy()
     optimal = order[:k]
     off_radar = [i for i in order if quartile[i] <= 2 and i not in optimal][:k]
-    if user.source == "import" and user.watchlist:
-        mode = "watchlist"
-        bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
-        third = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
-    else:
-        mode = "explore"  # stub: next best; the real engine applies the "one step out" rule (doc 4 §4.4)
-        used = set(optimal) | set(off_radar)
-        third = [i for i in order if i not in used][:k]
+    used = set(optimal) | set(off_radar)
+    # stub: next best; the real engine applies the "one step out" rule (doc 4 §4.4)
+    stretch = [i for i in order if i not in used][:k]
+    bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
+    watchlist = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
     lanes = {name: [_card(user, cat, i, scores) for i in rows]
-             for name, rows in (("optimal", optimal), ("off_radar", off_radar), ("third", third))}
-    return Lanes(third_mode=mode, **lanes)
+             for name, rows in (("optimal", optimal), ("off_radar", off_radar),
+                                ("stretch", stretch), ("watchlist", watchlist))}
+    return Lanes(**lanes)
 
 
 def surprise(

@@ -377,7 +377,7 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. El carril watchlist no se filtra por tema.
+- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema.
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
@@ -458,8 +458,8 @@ class RecommendationCard(BaseModel):
 class Lanes(BaseModel):
     optimal: list[RecommendationCard]    # En tu Zona Óptima
     off_radar: list[RecommendationCard]  # Fuera de tu Radar
-    third: list[RecommendationCard]      # Watchlist ordenada / Exploración guiada si no hay watchlist (doc 4 §4.4)
-    third_mode: Literal["watchlist", "explore"]
+    stretch: list[RecommendationCard]    # Un Paso Afuera (doc 4 §4.4)
+    watchlist: list[RecommendationCard] = []  # Tu Watchlist ordenada; vacía si no hay watchlist
 
 class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
     delta: Vec7                         # cada valor en [-1, 1]
@@ -512,7 +512,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
 7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
-8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en el tercer carril, con más peso a lo agregado hace poco (§5). Los **tags** no se usan: que alguien puntúe más bajo lo que ve acompañado no es un patrón general, y cada uno los usa a su manera.
+8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en su propia lista, con más peso a lo agregado hace poco (§5). Los **tags** no se usan: que alguien puntúe más bajo lo que ve acompañado no es un patrón general, y cada uno los usa a su manera.
 9. **Valores que se mantienen de los docs:** 7 ejes, Gold Standard de N = 250, encoder `paraphrase-multilingual-MiniLM-L12-v2`, latencia del import de 1.5–3 s.
 
 ### Propuestas (si nadie objeta, quedan así)
