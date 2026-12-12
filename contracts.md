@@ -386,6 +386,7 @@ La API es **stateless** (§6.2.1): el cliente guarda `BayesState` y `UserVector`
 ```python
 AXES = ("artifice", "myth", "traction", "opacity", "catharsis", "ludic", "epic")
 Vec7 = Annotated[list[float], Len(7, 7)]   # orden AXES, cada valor en [-1, 1]
+Mean7 = Annotated[list[float], Len(7, 7)]  # orden AXES, sin cota (media del cold start)
 
 class FilmCard(BaseModel):
     tconst: str; title: str; year: int; runtime_minutes: int | None
@@ -414,7 +415,7 @@ class UserVector(BaseModel):            # lo que guarda el cliente
     watchlist: list[WatchlistItem] = []
 
 class BayesState(BaseModel):
-    mu: Vec7
+    mu: Mean7
     sigma: list[list[float]]            # 7×7
     asked: list[str]                    # pair_ids respondidos (a/b/both/neither)
     skipped: list[str] = []             # pair_ids saltados; no se vuelven a mostrar

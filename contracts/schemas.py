@@ -1,0 +1,131 @@
+"""Shared models. Source of truth: contracts.md §5 and §6."""
+
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Annotated, Literal
+
+from annotated_types import Len
+from pydantic import BaseModel, Field
+
+AXES = ("artifice", "myth", "traction", "opacity", "catharsis", "ludic", "epic")
+
+# AXES order, every value in [-1, 1]
+Vec7 = Annotated[list[Annotated[float, Field(ge=-1, le=1)]], Len(7, 7)]
+# AXES order, unbounded: the cold start posterior mean can leave [-1, 1]
+Mean7 = Annotated[list[float], Len(7, 7)]
+
+
+@dataclass
+class HistoryItem:
+    tconst: str
+    rating: float | None  # [0.5, 5]; None = watched but not rated
+    watched_date: date | None
+    review: str | None
+
+
+@dataclass
+class ParseStats:
+    matched: int
+    unmatched: int
+    unmatched_sample: list[str] = field(default_factory=list)
+
+
+class FilmCard(BaseModel):
+    tconst: str
+    title: str
+    year: int
+    runtime_minutes: int | None
+    genres: list[str]
+    director_names: list[str]
+    poster_url: str | None
+    average_rating: float
+    num_votes: int
+    m: Vec7
+
+
+class Filters(BaseModel):
+    runtime_min: int | None = None
+    runtime_max: int | None = None
+    year_min: int | None = None
+    year_max: int | None = None
+    genres_include: list[str] = []  # AND, IMDb names in English
+    genres_exclude: list[str] = []  # none of them
+    providers: list[str] = []  # OR
+    theme: str | None = None  # free-text plot or theme
+
+
+class WatchlistItem(BaseModel):
+    tconst: str
+    added: date | None = None
+
+
+class UserVector(BaseModel):
+    u: Vec7
+    source: Literal["import", "coldstart"]
+    anchors_pool: list[str]  # tconsts with delta > 0.5 (import) or picked in duels (coldstart)
+    seen: list[str]
+    watchlist: list[WatchlistItem] = []
+
+
+class BayesState(BaseModel):
+    mu: Mean7
+    sigma: list[list[float]]  # 7x7
+    asked: list[str]  # answered pair_ids (a/b/both/neither)
+    skipped: list[str] = []
+    liked: list[str]  # picked tconsts
+    seen: list[str] = []
+
+
+class DuelPair(BaseModel):
+    pair_id: str
+    target_axis: str
+    a: FilmCard
+    b: FilmCard
+    step: int
+    total: int  # maximum (10); it can end earlier
+
+
+class ArchetypeMatch(BaseModel):
+    id: str
+    name: str
+    description: str
+    membership: dict[str, float]
+
+
+class CriticMatch(BaseModel):
+    slug: str
+    name: str
+    similarity: float
+    divergent_axis: str
+    u: Vec7
+
+
+class ProfileView(BaseModel):
+    user: UserVector
+    archetype: ArchetypeMatch
+    critics: list[CriticMatch]
+
+
+class Explanation(BaseModel):
+    contributions: dict[str, float]  # axis key -> % (adds up to ~100)
+    anchors: list[FilmCard]  # up to 3
+    consensus_deviation: bool  # IMDb < 7.2 and high alignment
+
+
+class RecommendationCard(BaseModel):
+    film: FilmCard
+    score: float
+    explanation: Explanation
+
+
+class Lanes(BaseModel):
+    optimal: list[RecommendationCard]
+    off_radar: list[RecommendationCard]
+    third: list[RecommendationCard]  # watchlist (import) / guided exploration (coldstart)
+    third_mode: Literal["watchlist", "explore"]
+
+
+class CopilotDelta(BaseModel):
+    delta: Vec7
+    filters: Filters
+    reference_titles: list[str] = []  # as typed by the user; resolved by the engine, never by the LLM
