@@ -99,6 +99,15 @@ Se priorizan películas que el LLM y quien audita puedan conocer bien. La franja
 
 La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster` u `other`.
 
+## Muestra de control (menos de 5.000 votos)
+
+Las 250 solo tienen películas con 5.000 votos o más, pero casi la mitad del catálogo está por debajo. Esta muestra mide cuánto se equivoca el modelo ahí.
+
+- 30 películas del catálogo con `numVotes < 5000`, tomadas al azar. Si quien puntúa no conoce una lo suficiente, se reemplaza por la siguiente del sorteo.
+- Se puntúan a mano en los 7 ejes, con esta rúbrica y **sin ver los valores del LLM ni de los modelos**.
+- Van aparte, en `data/curated/gold_control_30.csv`, con las mismas columnas que `gold_standard_250.csv`. **No entran al entrenamiento** ni a la elección entre modelos.
+- Se reporta, por eje, el error absoluto medio y el ρ de Spearman del modelo final. Con 30 películas es indicativo, y como se reemplazan las desconocidas, probablemente favorezca al modelo.
+
 ## Proceso
 
 1. Auditar las referencias de arriba antes de anotar: cambiarlas después obliga a revisar todo.
