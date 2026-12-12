@@ -8,6 +8,7 @@ Guía para los tres integrantes y para cualquier agente de código. El objetivo 
 
 - **Qué hace cada rol y qué se entregan entre sí:** [`contracts.md`](contracts.md)
 - **Por qué el sistema es como es:** docs `1.` a `8.` (el plan de 6 días está en el doc 8)
+- **Qué se fue decidiendo y por qué:** [`decisiones.md`](decisiones.md) (§6)
 
 | Rol | Persona | Prefijo de rama | Carpetas propias |
 | --- | --- | --- | --- |
@@ -82,6 +83,7 @@ Para que la auditoría sirva, completá la plantilla del PR (`.github/pull_reque
 - [ ] Ningún vector sale de `[-1, 1]` y los ejes respetan el orden de `AXES` (`tests/test_math_bounds.py`).
 - [ ] Nada de lo listado en §2 entró al commit.
 - [ ] La descripción del PR dice qué resuelve y qué queda pendiente.
+- [ ] Las decisiones que aplica el PR están en `decisiones.md` (§6).
 
 ---
 
@@ -130,3 +132,14 @@ Reglas:
 - Si una decisión de diseño contradice `DESIGN.md`, se cambia primero `DESIGN.md` (en el mismo PR) y después el código.
 - Todo valor visual sale de variables CSS del tema del cliente (white-label): nada de colores ni fuentes hardcodeados en los componentes.
 
+---
+
+## 6. Registro de decisiones
+
+Toda decisión queda en [`decisiones.md`](decisiones.md), para poder auditarla y entenderla después.
+
+- **Qué se anota:** lo que cambia cómo funciona el producto, los datos, la evaluación o la forma de trabajo, y las alternativas que se probaron y se descartaron. No van los arreglos de bugs ni los detalles que se entienden leyendo el código.
+- **Cuándo:** en el mismo PR que la aplica. Si se decidió en una charla y todavía no hay código, se anota igual.
+- **Docs al día:** los docs `1.` a `8.` describen cómo funciona hoy y `decisiones.md`, por qué cambió. Si una decisión cambia cómo funciona algo, en el mismo PR se actualiza el doc que lo explica, y la fila lo cita.
+- **Cómo:** una fila con id (`D-NN`), fecha, decisión, por qué y dónde quedó. No se reescriben las filas viejas: se agrega la nueva y la anterior se marca como reemplazada.
+- **Agentes:** antes de proponer un cambio de diseño, leé `decisiones.md` para no volver sobre algo ya resuelto. Cuando el usuario decida o confirme algo, anotalo.
