@@ -4,7 +4,7 @@ Guía para los tres integrantes y para cualquier agente de código. El objetivo 
 
 **Deadline: jueves 17/12/2026.** Los Gates con fecha están en [`contracts.md` §7](contracts.md#7-checklist-de-gates-qué-se-entrega-y-a-quién).
 
-> **Este archivo es la única fuente de reglas para agentes.** Antigravity, Codex y Cursor leen `AGENTS.md` de forma nativa; Claude Code lo carga a través de `CLAUDE.md` (que solo contiene `@AGENTS.md`). No crees `GEMINI.md`, `.agents/rules/` ni otros archivos de reglas con contenido propio: si una herramienta necesita su propio archivo, que solo apunte acá. (Excepción: `.claude/agents/pr-auditor.md` y `.agents/workflows/pr-audit.md`, que solo apuntan a `.github/pr-audit.md`.)
+> **Este archivo es la única fuente de reglas para agentes.** Antigravity, Codex y Cursor leen `AGENTS.md` de forma nativa; Claude Code lo carga a través de `CLAUDE.md` (que solo contiene `@AGENTS.md`). No crees `GEMINI.md`, `.agents/rules/` ni otros archivos de reglas con contenido propio: si una herramienta necesita su propio archivo, que solo apunte acá. (Excepciones: `.claude/agents/pr-auditor.md` y `.agents/workflows/pr-audit.md`, que solo apuntan a `.github/pr-audit.md`, y la skill de diseño Impeccable de §5, que es una herramienta y no reglas del repo.)
 
 - **Qué hace cada rol y qué se entregan entre sí:** [`contracts.md`](contracts.md)
 - **Por qué el sistema es como es:** docs `1.` a `8.` (el plan de 7 días está en el doc 8)
@@ -99,3 +99,34 @@ Si sos un agente trabajando en este repo:
 8. **No inventes datos ni métricas.** Si un artefacto real no existe todavía, usá `data/mocks/` (`DATA_DIR=data/mocks`) y decilo. Los números de evaluación salen de correr `ml/eval/`, nunca de estimaciones.
 9. **No descargues datasets ni llames APIs pagas** (TMDB, LLM) en bucle sin que te lo pidan. Usá la caché de `data/cache/`.
 10. **Idioma:** el código (identificadores y comentarios técnicos) va en inglés; los docs, PRs y commits en castellano.
+
+---
+
+## 5. Frontend: diseño con Impeccable
+
+Todo el trabajo en `frontend/` se hace con **[Impeccable](https://impeccable.style)**, una skill de diseño para agentes de código (Claude Code, Cursor, Codex, Gemini CLI y otros). El objetivo es que la app no tenga la estética genérica de "hecha por IA" y que respete un mismo sistema visual aunque la toquen varios agentes.
+
+**Contexto de diseño (en la raíz del repo, versionado):**
+- [`PRODUCT.md`](PRODUCT.md): usuarios, propósito, restricciones y terminología.
+- [`DESIGN.md`](DESIGN.md): reglas del producto, qué tokens personaliza cada cliente (white-label) y comportamiento de los componentes. **No fija una estética.** Cuando exista el frontend, se regenera con `/impeccable document`.
+- [`design/tema-demo-sugerido.md`](design/tema-demo-sugerido.md): propuesta de estética para la demo. **Es solo una sugerencia**: no se aplica hasta que el equipo la elija.
+
+**Instalación (Rol 3, una sola vez, Día 1):**
+1. Desde la raíz del repo: `npx impeccable skills install` (detecta la herramienta y escribe en `.claude/skills/`, `.cursor/skills/` o `.agents/skills/`). Con Claude Code también sirve `/plugin marketplace add pbakaus/impeccable`.
+2. Commitear la carpeta de la skill que se generó, así cualquier agente que toque `frontend/` la tiene en la misma versión. Para actualizarla: `npx impeccable update`.
+3. Correr `/impeccable init`, que lee y completa `PRODUCT.md`. No debería pisar las decisiones que ya están ahí.
+
+**Uso regular (cualquier agente que trabaje en `frontend/`):**
+
+| Cuándo | Comando |
+| --- | --- |
+| Antes de construir una pantalla o un componente nuevo | `/impeccable shape <pantalla>` |
+| Para construirlo | `/impeccable craft <pantalla>` |
+| **Antes de abrir cada PR de frontend** | `/impeccable critique` y `/impeccable audit` sobre lo que cambió. Corregir lo importante y mencionar en el PR lo que quede |
+| Después de cambiar colores, tipografía o componentes base | `/impeccable document`, para mantener `DESIGN.md` al día |
+| **Antes del freeze del Día 6** | `/impeccable polish` y `/impeccable harden` sobre las pantallas de la demo |
+
+Reglas:
+- Si una decisión de diseño contradice `DESIGN.md`, se cambia primero `DESIGN.md` (en el mismo PR) y después el código.
+- Todo valor visual sale de variables CSS del tema del cliente (white-label): nada de colores ni fuentes hardcodeados en los componentes.
+
