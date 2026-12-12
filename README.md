@@ -63,8 +63,8 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 | Fuente | Qué tomamos | Para qué |
 | --- | --- | --- |
 | **IMDb datasets** (TSV públicos) | Películas con `numVotes ≥ 5.000` (~15k), año, duración, géneros, directores, guionistas, rating y votos | Catálogo maestro. El `tconst` de IMDb es el ID de todo el sistema. El rating da el "piso técnico" del score |
-| **MovieLens 25M** | `links.csv` (IMDb ↔ MovieLens ↔ TMDB), ~25M ratings de usuarios | Señal colaborativa (KNN ítem-ítem), arquetipos de usuarios, prior Σ₀ del Cold Start y **evaluación offline** (2.000 usuarios hold-out) |
-| **MovieLens Tag Genome** | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Para estrenos 2020–2026 se imputan desde texto |
+| **MovieLens 32M** | `links.csv` (IMDb ↔ MovieLens ↔ TMDB), ~32M ratings de usuarios hasta 2023 | Señal colaborativa (KNN ítem-ítem), arquetipos de usuarios, prior Σ₀ del Cold Start y **evaluación offline** (2.000 usuarios hold-out) |
+| **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Para estrenos 2020–2026 se imputan desde texto |
 | **TMDB API** | Sinopsis, keywords, idioma, presupuesto, pósters, proveedores de streaming | Texto para los embeddings, filtros de inventario y *grounding* del copiloto |
 | **Wikipedia** | Secciones *Plot*, *Style*, *Cinematography*, *Themes*, *Reception* (top ~5.000) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
 | **Gold Standard** (nuestro) | 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta y auditadas a mano por el equipo | Entrenar y validar la calibración de los ejes |
@@ -101,7 +101,7 @@ Score(u, j) = 0.55 · alineación en 7 ejes  (producto punto / 7)
             + 0.08 · bonus de nicho        (identidad estética marcada, solo si hay afinidad)
 ```
 
-Para estrenos post-2019 sin datos en MovieLens, el peso colaborativo (0.25) se pasa a la alineación en 7 ejes.
+Para estrenos post-2023 sin datos en MovieLens, el peso colaborativo (0.25) se pasa a la alineación en 7 ejes.
 
 Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carriles** (más tu watchlist, si la importaste):
 - **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
