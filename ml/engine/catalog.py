@@ -35,7 +35,7 @@ class Catalog:
     bank: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_BANK_SCHEMA))
     sigma0: np.ndarray = field(default_factory=lambda: np.eye(7))
     archetypes: dict | None = None
-    pop_mean: np.ndarray = field(default_factory=lambda: np.zeros(7, dtype=np.float32))
+    pop_mean: np.ndarray | None = None
 
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]

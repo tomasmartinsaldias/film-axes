@@ -101,7 +101,7 @@ Día 3   Rol 1 ─► Rol 2   genome_pre2019, title_lookup, eval/ml_ratings_trai
         Rol 2 ─► Rol 3   catalog_7axes + axes_report (Gate 3)
 Día 4   Rol 1 ─► Rol 2   critics_profiles/*
         Rol 1 ─► Rol 2   eval/profile, eval/future, holdout_users
-        Rol 2 ─► Rol 3   ml/engine/ completo + sigma0, cold_start_bank, archetypes, models/, minilm_calibrator, doc_minilm
+        Rol 2 ─► Rol 3   ml/engine/ completo + sigma0, pop_mean, cold_start_bank, archetypes, models/, minilm_calibrator, doc_minilm
                          → Rol 3 cambia DATA_DIR a data/artifacts (Gate 4)
 Día 5   Rol 3 ─► Rol 2   reports/pilot.csv
         Rol 2 ─► Rol 3   reports/benchmarks.json (para el pitch)
@@ -236,7 +236,7 @@ Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios ho
 #### `data/artifacts/pop_mean.npy` ➕
 **Rol 2 → `ml/engine/letterboxd_parser` · Día 4 · doc 4 §4.1**
 
-Vector `(7,)` `float32`: promedio de `m` sobre las calificaciones de `ml_ratings_train` (**sin los usuarios hold-out**). Es el punto de comparación de la señal de elección. En los mocks va en ceros.
+Sale de `ml/offline/cluster_archetypes.py`, igual que `sigma0.npy`. Vector `(7,)` `float32`: promedio de `m` sobre las calificaciones de `ml_ratings_train` (**sin los usuarios hold-out**). Es el punto de comparación de la señal de elección. En los mocks va en ceros. Si el archivo falta, `Catalog.pop_mean = None`, β = 0 y un import sin contraste responde `not_enough_signal`: ceros no sería neutro.
 
 #### `data/artifacts/cold_start_bank.parquet`
 **Rol 2 → `ml/engine` · Día 3 preliminar, Día 4 final · §4.2**
@@ -294,7 +294,7 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 **Rol 3 → todos · Día 1 (Gate 1) · §8.1**
 
 - `schemas.py` implementa exactamente los modelos de la [§6](#6-contrato-de-la-api-http) más `AXES`.
-- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy` y `minilm_calibrator.json` (con `a=1, b=0`). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
+- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy`, `pop_mean.npy` y `minilm_calibrator.json` (con `a=1, b=0`). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
 
 #### `reports/pilot.csv` ➕
 **Rol 3 → Rol 2 · Día 5 · §7.4**
@@ -323,7 +323,7 @@ class Catalog:
     D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
     bank: pl.DataFrame             # cold_start_bank
     sigma0: np.ndarray             # (7, 7)
-    pop_mean: np.ndarray           # (7,), pop_mean.npy
+    pop_mean: np.ndarray | None    # (7,), pop_mean.npy
     archetypes: dict | None        # archetypes_gmm.json
 def load_catalog(data_dir: Path) -> Catalog: ...    # el backend la llama una vez al iniciar
 
@@ -502,7 +502,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 | **G1 · Día 1** · Sáb 12/12 | `catalog_base` v0 (IMDb + links, ~15k) | `anchors_14.yaml`, rúbrica del Gold Standard, firmas + stubs de `ml/engine/` | `contracts/schemas.py`, `data/mocks/`, esqueletos de `backend/` y `frontend/` |
 | **G2 · Día 2** · Dom 13/12 | `catalog_base` v1 (TMDB + Wiki, `doc_text` al 100%) | `gold_standard_250.csv` | `BinaryDuelCard` + `DivergingBarChart` contra mocks |
 | **G3 · Día 3** · Lun 14/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
-| **G4 · Día 4** · Mar 15/12 | `critics_profiles/*`, `eval/profile`, `eval/future`, `holdout_users` | `ml/engine/` real, `sigma0.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
+| **G4 · Día 4** · Mar 15/12 | `critics_profiles/*`, `eval/profile`, `eval/future`, `holdout_users` | `ml/engine/` real, `sigma0.npy`, `pop_mean.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
 | **G5 · Día 5** · Mié 16/12 | — | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback, botón "Sorprendeme" |
 | **G6 · Día 5** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | sanity check de críticos en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
 | **G7 · Día 6** · Jue 17/12 | README del pipeline reproducible | conclusiones y figuras | pitch + demo grabada |
