@@ -83,6 +83,7 @@ La muestra se arma por cupos, no por lo que haya visto quien audita.
 | Tops | máximo 60 tomadas de los top 250 de IMDb y de Letterboxd por puntaje (la lista por cantidad de fans no cuenta) |
 | Polos | al menos 15 películas con `\|valor\| >= 0.75` en cada uno de los 14 |
 | Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo |
+| Cruces | al menos 8 de cada uno (tabla de abajo) |
 | Directores | máximo 3 películas por director (la validación agrupa por director) |
 | Elegibilidad | `titleType = movie`, `numVotes >= 5000` |
 
@@ -97,7 +98,18 @@ Cupos cruzados por época y votos de IMDb (aproximados, ±5 por celda):
 
 Se priorizan películas que el LLM y quien audita puedan conocer bien. La franja de 5.000 a 19.999 no se elimina porque es más de la mitad del catálogo que puntúa el Ridge.
 
-La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster` u `other`.
+Los cruces separan ejes que suelen ir juntos:
+
+| Cruce | `stratum` | Qué separa |
+| --- | --- | --- |
+| Obra de cámara muy estilizada | `stylized_chamber` | `artifice` alto con `epic` bajo |
+| Gran escala filmada con naturalismo | `naturalist_epic` | `epic` alto con `artifice` bajo |
+| Comedia con peso mítico o espiritual | `mythic_comedy` | `myth` de `ludic` |
+| Thriller de final abierto | `open_thriller` | `traction` de `opacity` |
+
+Cada película lleva un solo tipo, así que híbridos y cruces suman unas 92 de las 250.
+
+La columna `stratum` lleva `<época>:<tipo>`, con época `classic`, `modern` o `recent`, y tipo `absurd_comedy`, `clockwork_thriller`, `contemplative`, `classic_melodrama`, `documentary`, `expository_blockbuster`, `stylized_chamber`, `naturalist_epic`, `mythic_comedy`, `open_thriller` u `other`.
 
 ## Muestra de control (menos de 5.000 votos)
 
