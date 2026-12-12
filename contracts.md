@@ -315,6 +315,9 @@ class Catalog:
     knn: scipy.sparse.csr_matrix   # reindexada al orden de df
     lookup: pl.DataFrame           # title_lookup (§4.1): lo usan parse_letterboxd_zip y resolve_titles
     D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
+    bank: pl.DataFrame             # cold_start_bank
+    sigma0: np.ndarray             # (7, 7)
+    archetypes: dict | None        # archetypes_gmm.json
 def load_catalog(data_dir: Path) -> Catalog: ...    # el backend la llama una vez al iniciar
 
 # ml/engine/types.py (o dentro de contracts/schemas.py, ver §8)
@@ -335,7 +338,7 @@ def encode_texts(texts: list[str]) -> np.ndarray      # (n, 384) float32, normal
 def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts y calibra con minilm_calibrator.json
 
 # cold_start_bayes.py · §4.2
-def cold_start_init() -> BayesState
+def cold_start_init(cat: Catalog) -> BayesState
 def cold_start_next(state: BayesState, cat: Catalog) -> str | None      # pair_id; None = terminado
     # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los 10 respondidos,
     # o desde el 6.º si trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2)
@@ -364,11 +367,11 @@ def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: C
     # base = u si no hay refs; si hay, promedio de sus m. Devuelve clip(base + delta, -1, 1)
 
 # archetypes (en reranker_explainer.py o en un archetypes.py aparte)
-def profile_view(user: UserVector) -> ProfileView    # arquetipo + afinidad con críticos
+def profile_view(user: UserVector, cat: Catalog) -> ProfileView    # arquetipo + afinidad con críticos
 ```
 
 Reglas:
-- Funciones **puras**: sin I/O ni estado global, salvo `load_catalog`. El zip nunca se escribe a disco.
+- Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
 - **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. El carril watchlist no se filtra por tema.
