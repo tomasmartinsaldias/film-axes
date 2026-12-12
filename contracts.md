@@ -378,6 +378,7 @@ Reglas:
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
 - **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema.
+- **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 

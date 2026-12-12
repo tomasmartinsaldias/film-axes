@@ -67,13 +67,16 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     scores = score(user, cat, mask)
     order = [int(i) for i in np.argsort(-scores, kind="stable") if mask[i]]
     quartile = cat.df["num_votes_quartile"].to_numpy()
-    optimal = order[:k]
-    off_radar = [i for i in order if quartile[i] <= 2 and i not in optimal][:k]
-    used = set(optimal) | set(off_radar)
-    # stub: next best; the real engine applies the "one step out" rule (doc 4 §4.4)
-    stretch = [i for i in order if i not in used][:k]
+    # sequential exclusion: watchlist, then optimal, off_radar and stretch; no film shows up twice
     bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
     watchlist = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
+    shown = set(watchlist)
+    optimal = [i for i in order if i not in shown][:k]
+    shown.update(optimal)
+    off_radar = [i for i in order if quartile[i] <= 2 and i not in shown][:k]
+    shown.update(off_radar)
+    # stub: next best; the real engine applies the "one step out" rule (doc 4 §4.4)
+    stretch = [i for i in order if i not in shown][:k]
     lanes = {name: [_card(user, cat, i, scores) for i in rows]
              for name, rows in (("optimal", optimal), ("off_radar", off_radar),
                                 ("stretch", stretch), ("watchlist", watchlist))}

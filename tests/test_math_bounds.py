@@ -71,6 +71,7 @@ def test_import_flow(cat):
     cards = lanes.optimal + lanes.off_radar + lanes.stretch + lanes.watchlist
     assert lanes.watchlist
     assert in_bounds(user.u) and cards
+    assert len({c.film.tconst for c in cards}) == len(cards)
     assert all("Drama" in c.film.genres and c.film.tconst not in user.seen for c in cards)
     assert surprise(user, cat, seed=1) == surprise(user, cat, seed=1)
     assert surprise(user, cat, Filters(year_min=3000)) is None
