@@ -80,7 +80,7 @@ La muestra se arma por cupos, no por lo que haya visto quien audita.
 | Época y votos | tabla de abajo |
 | Calidad | al menos 35 con `averageRating < 6.0`, todas con 20.000 votos o más |
 | Idioma | al menos 60 no habladas en inglés |
-| Tops | máximo 60 tomadas de los top 250 de IMDb y Letterboxd |
+| Tops | máximo 60 tomadas de los top 250 de IMDb y de Letterboxd por puntaje (la lista por cantidad de fans no cuenta) |
 | Polos | al menos 15 películas con `\|valor\| >= 0.75` en cada uno de los 14 |
 | Híbridos | al menos 10 de cada uno: comedia absurda, thriller de relojería, cine contemplativo, melodrama clásico, documental, blockbuster expositivo |
 | Directores | máximo 3 películas por director (la validación agrupa por director) |
