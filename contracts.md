@@ -305,6 +305,7 @@ class Catalog:
     M: np.ndarray                  # (N, 7) float32, filas en el orden de df
     idx: dict[str, int]            # tconst -> fila
     knn: scipy.sparse.csr_matrix   # reindexada al orden de df
+    lookup: pl.DataFrame           # title_lookup (§4.1): lo usan parse_letterboxd_zip y resolve_titles
 def load_catalog(data_dir: Path) -> Catalog: ...    # el backend la llama una vez al iniciar
 
 # ml/engine/types.py (o dentro de contracts/schemas.py, ver §8)
@@ -338,7 +339,9 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
 
 # copilot_session.py · §5.2 (doc 5)
-def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts; usa title_lookup (§4.1). Sin año → el de más num_votes. No resueltos se descartan
+def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
+    # "Drive (2011)" → título + año con regex r"\s*\((\d{4})\)\s*$"; el título se normaliza igual que title_norm (§4.1)
+    # con año: mismo matching que §4.1 (exacto → year ± 1); sin año: entre los matches, el de más num_votes
 def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> Vec7
     # base = u si no hay refs; si hay, promedio de sus m. Devuelve clip(base + delta, -1, 1)
 
@@ -350,7 +353,7 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- `tests/test_math_bounds.py` verifica que `u`, `m_j` y `clip(u + δ)` nunca salgan de `[-1, 1]^7`.
+- `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
 ---
 
@@ -373,6 +376,7 @@ class FilmCard(BaseModel):
 class Filters(BaseModel):
     runtime_min: int | None = None; runtime_max: int | None = None
     year_min: int | None = None;    year_max: int | None = None
+    # géneros: nombres de IMDb en inglés ("Action", no "Acción"); el prompt del copiloto recibe la lista del catálogo
     genres_include: list[str] = []      # Y: la película tiene TODOS ("acción y romance" = ambos)
     genres_exclude: list[str] = []      # no tiene NINGUNO ("nada de terror")
     providers: list[str] = []           # O: disponible en al menos uno
@@ -432,7 +436,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
-| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Las referencias se excluyen de los carriles. `references` muestra cómo se resolvió cada título (los no resueltos se ignoran). Si el LLM falla: `fallback = true`, `δ = 0` y carriles deterministas (§8.4) |
+| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
