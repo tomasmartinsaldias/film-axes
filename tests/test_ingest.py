@@ -61,7 +61,7 @@ def test_director_and_extra_doors():
     # 6 has an unknown director, 7 is only in the manual list.
     ratings = pl.DataFrame({
         "tconst": ids,
-        "averageRating": ["7.0"] * 7,
+        "averageRating": ["7.0"] * 5 + ["6.0", "7.0"],
         "numVotes": ["9000", "9000", "9000", "100", "99", "4000", "5"],
     })
     crew = pl.DataFrame({
