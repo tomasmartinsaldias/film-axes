@@ -146,7 +146,7 @@ Mide cuánto valen las etiquetas. No cambia la decisión entre anclas y Ridge.
 
 Responde si N = 250 alcanza.
 
-- Con las mismas particiones `GroupKFold`, se entrena con 50, 100, 150 y todas las películas disponibles en cada partición (~200), tomando los subconjuntos al azar y repitiendo con varias semillas.
+- Con las mismas particiones externas `GroupKFold` (doc 3 §3.2), se entrena con 50, 100, 150 y todas las películas disponibles en cada partición (~200), tomando los subconjuntos al azar y repitiendo con varias semillas.
 - Se reporta el ρ fuera de muestra (media y dispersión) para cada tamaño, por eje y global.
 - Si la curva ya se aplanó, 250 alcanzan; si sigue subiendo con fuerza, conviene anotar otra tanda. No requiere anotaciones extra.
 
