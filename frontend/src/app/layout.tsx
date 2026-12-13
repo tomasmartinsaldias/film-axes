@@ -46,6 +46,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       className={`${fraunces.variable} ${plusJakarta.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var t=localStorage.getItem('film-axes:theme');if(t==='cinedoc'||t==='sala-sur'){document.documentElement.dataset.theme=t;document.documentElement.dataset.colorScheme=t==='cinedoc'?'light':'dark';}}catch(e){}})();",
+          }}
+        />
+      </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
           <div className="flex min-h-screen flex-col">

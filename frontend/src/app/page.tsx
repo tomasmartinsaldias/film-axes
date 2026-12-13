@@ -16,8 +16,10 @@ export default function HomePage() {
         </p>
 
         <div className="flex flex-wrap gap-3 pt-2">
-          <div
-            className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
+          <button
+            type="button"
+            disabled
+            className="inline-flex cursor-not-allowed items-center gap-2 px-5 py-3 text-sm font-semibold opacity-75"
             style={{
               backgroundColor: "var(--color-accent)",
               color: "var(--color-accent-contrast)",
@@ -25,11 +27,13 @@ export default function HomePage() {
             }}
           >
             <Compass className="h-4 w-4" />
-            Test rápido de 30 segundos
+            Test rápido de 30 segundos (próximo paso)
             <ArrowRight className="h-4 w-4" />
-          </div>
-          <div
-            className="inline-flex items-center gap-2 border px-5 py-3 text-sm font-medium"
+          </button>
+          <button
+            type="button"
+            disabled
+            className="inline-flex cursor-not-allowed items-center gap-2 border px-5 py-3 text-sm font-medium opacity-75"
             style={{
               backgroundColor: "var(--color-surface)",
               borderColor: "var(--color-border)",
@@ -38,8 +42,8 @@ export default function HomePage() {
             }}
           >
             <Upload className="h-4 w-4" />
-            Importar exportación de Letterboxd
-          </div>
+            Importar exportación de Letterboxd (Gate 3)
+          </button>
         </div>
       </section>
 
@@ -52,7 +56,7 @@ export default function HomePage() {
             borderRadius: "var(--radius-lg)",
           }}
         >
-          <SlidersHorizontal className="h-5 w-5" style={{ color: "var(--color-pole-positive)" }} />
+          <SlidersHorizontal className="h-5 w-5" style={{ color: "var(--color-accent)" }} />
           <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
             7 ejes interpretables
           </h2>
@@ -70,7 +74,7 @@ export default function HomePage() {
             borderRadius: "var(--radius-lg)",
           }}
         >
-          <Compass className="h-5 w-5" style={{ color: "var(--color-pole-negative)" }} />
+          <Compass className="h-5 w-5" style={{ color: "var(--color-accent)" }} />
           <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>
             Tres carriles de descubrimiento
           </h2>

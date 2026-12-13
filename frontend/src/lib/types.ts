@@ -12,6 +12,7 @@ export const AXES = [
 
 export type AxisKey = (typeof AXES)[number];
 export type Vec7 = [number, number, number, number, number, number, number];
+export type Mean7 = [number, number, number, number, number, number, number];
 
 export interface AxisMeta {
   key: AxisKey;
@@ -61,7 +62,7 @@ export interface UserVector {
 }
 
 export interface BayesState {
-  mu: Vec7;
+  mu: Mean7;
   sigma: number[][];
   asked: string[];
   skipped: string[];
