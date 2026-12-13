@@ -94,6 +94,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-63 | 13/12 | La revisión se completa: 30 de 42 películas vistas, con el puntaje a la vista salvo las 6 primeras (reemplaza D-62) | Revisar lo que puso el modelo era llevadero; puntuar en blanco, no. El acuerdo se informa separado (55 % en blanco, 98 % a la vista) | `gold_audit.csv`, rúbrica |
 | D-64 | 13/12 | Salidas fijadas antes de ver resultados: si los ejes no mejoran la recomendación, ordena la señal colaborativa y los ejes quedan para explicar y explorar; si el Ridge no se puede entrenar o no supera a las anclas, el LLM puntúa las películas más vistas y las anclas el resto | Fijar la condición después de ver los números sería ajustarla al resultado; el detalle se diseña solo si hace falta | doc 8 §8.4, rúbrica |
 | D-65 | 13/12 | Los 7 ejes se declaran incompletos a propósito y se corre un diagnóstico de qué queda afuera, con tags del Genome sobre usuarios de MovieLens; no cambia los ejes de esta entrega | Es una pregunta esperable y los datos para medirlo van a estar; reanotar y cambiar contratos no entra en el plazo | doc 2 §2.1, doc 7 §7.1 |
+| D-66 | 13/12 | Cada duelo enfrenta dos películas de nota parecida (hasta 0,5 de diferencia en IMDb) | La elección se atribuye a los ejes: con calidad desigual, los rasgos de la mejor quedarían como gusto | doc 4 §4.2, contracts `cold_start_bank` |
 
 ## Probado o propuesto y descartado
 

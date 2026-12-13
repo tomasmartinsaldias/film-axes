@@ -244,7 +244,7 @@ Sale de `ml/offline/cluster_archetypes.py`, igual que `sigma0.npy`. Vector `(7,)
 
 | `pair_id` (str) | `target_axis` (str, clave §2.1) | `tconst_a` | `tconst_b` | `separation` (float, > 1.2) | `off_axis_dist` (float) |
 
-Ambas películas con `num_votes >= 100000`. Al menos 4 pares por eje, para que la selección adaptativa tenga opciones y haya reemplazos cuando el usuario salta un duelo (§5).
+Ambas películas con `num_votes >= 100000` y con `average_rating` a no más de 0,5 entre sí (doc 4 §4.2). Al menos 4 pares por eje, para que la selección adaptativa tenga opciones y haya reemplazos cuando el usuario salta un duelo (§5).
 
 #### `data/artifacts/archetypes_gmm.json`
 **Rol 2 → Rol 3 · Día 4 · §2.3, §6.2.2** — sale de `ml/offline/cluster_archetypes.py`
