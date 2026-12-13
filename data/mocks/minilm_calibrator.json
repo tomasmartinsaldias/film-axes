@@ -1,0 +1,68 @@
+{
+  "version": "1.0.0",
+  "method": "linear",
+  "axes": {
+    "artifice": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "myth": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "traction": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "opacity": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "catharsis": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "ludic": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "epic": {
+      "a": 1.0,
+      "b": 0.0
+    }
+  },
+  "clip": [
+    -1,
+    1
+  ],
+  "fit": {
+    "artifice": {
+      "r2": 0.0,
+      "spearman": 0.0
+    },
+    "myth": {
+      "r2": 0.0,
+      "spearman": 0.0
+    },
+    "traction": {
+      "r2": 0.0,
+      "spearman": 0.0
+    },
+    "opacity": {
+      "r2": 0.0,
+      "spearman": 0.0
+    },
+    "catharsis": {
+      "r2": 0.0,
+      "spearman": 0.0
+    },
+    "ludic": {
+      "r2": 0.0,
+      "spearman": 0.0
+    },
+    "epic": {
+      "r2": 0.0,
+      "spearman": 0.0
+    }
+  }
+}
