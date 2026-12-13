@@ -136,6 +136,7 @@ def main() -> None:
     parser.add_argument("export", nargs="?", help="Letterboxd export of the reviewer")
     parser.add_argument("--apply", action="store_true", help="write the audit into the gold file")
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--blind", type=int, default=BLIND, help="films scored without seeing the model")
     args = parser.parse_args()
     gold = pl.read_csv(GOLD)
     if args.apply:
@@ -149,7 +150,7 @@ def main() -> None:
     rows = [r for r in gold.to_dicts() if r["tconst"] in seen]
     random.Random(build.SEED).shuffle(rows)
     cards = film_cards([r["tconst"] for r in rows])
-    films = [{"tconst": r["tconst"], "blind": n < BLIND, "card": cards[r["tconst"]], "model": r}
+    films = [{"tconst": r["tconst"], "blind": n < args.blind, "card": cards[r["tconst"]], "model": r}
              for n, r in enumerate(rows)]
     print(f"{len(films)} films · http://127.0.0.1:{args.port}", flush=True)
     HTTPServer(("127.0.0.1", args.port), make_handler(films)).serve_forever()

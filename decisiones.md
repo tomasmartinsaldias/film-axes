@@ -91,6 +91,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-60 | 13/12 | El Gold Standard se cierra con auditoría parcial (5 valores corregidos) y sin cambiar películas por el control de género × eje | Plazo: el Ridge es el 14/12, y la mayoría de las 250 no las vio quien audita | rúbrica, *Estado del Gold Standard* |
 | D-61 | 13/12 | Los 210 pares se responden de nuevo con las reglas afinadas (amplía D-43, que preveía solo `artifice`); cambian 20 respuestas | Las reglas cambiaron el criterio en varios ejes; se hizo antes de anotar | `gold_pairs_210.csv`, rúbrica |
 | D-62 | 13/12 | La revisión de películas vistas se corta en 9 de 42; lo guardado reemplaza al LLM en el Gold Standard | Se decidió no seguir; queda declarado cuánto se revisó y el acuerdo medido | `gold_audit.csv`, rúbrica |
+| D-63 | 13/12 | La revisión se completa: 30 de 42 películas vistas, con el puntaje a la vista salvo las 6 primeras (reemplaza D-62) | Revisar lo que puso el modelo era llevadero; puntuar en blanco, no. El acuerdo se informa separado (55 % en blanco, 98 % a la vista) | `gold_audit.csv`, rúbrica |
 
 ## Probado o propuesto y descartado
 
