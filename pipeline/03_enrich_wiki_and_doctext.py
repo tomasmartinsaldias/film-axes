@@ -26,10 +26,12 @@ from pathlib import Path
 import re
 import sqlite3
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import httpx
 import polars as pl
+
+if TYPE_CHECKING:
+    import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "data" / "artifacts" / "catalog_base.parquet"
@@ -305,6 +307,8 @@ async def _fetch_wikidata_batch(
     max_retries: int = 4,
 ) -> dict[str, str | None]:
     """Resolve IMDb tconsts -> English Wikipedia titles via Wikidata SPARQL."""
+    import httpx
+
     values = " ".join(f'"{tc}"' for tc in tconsts)
     query = (
         "SELECT ?imdb ?title WHERE { "
@@ -357,6 +361,8 @@ async def _fetch_wikipedia_article(
     max_retries: int = 4,
 ) -> tuple[str, str, str | None]:
     """Fetch plain-text extract from MediaWiki API and keep relevant sections."""
+    import httpx
+
     params = {
         "action": "query",
         "prop": "extracts",
@@ -404,6 +410,8 @@ async def _run_wiki_fetch(
     concurrency: int = 12,
     wiki_rate: float = 15.0,
 ) -> None:
+    import httpx
+
     cached_links = {
         row[0]: (row[1], row[2])
         for row in conn.execute("SELECT tconst, wiki_title, status FROM wiki_links").fetchall()
@@ -445,7 +453,9 @@ async def _run_wiki_fetch(
 
         cached_articles = {
             row[0]
-            for row in conn.execute("SELECT wiki_title FROM wiki_articles").fetchall()
+            for row in conn.execute(
+                "SELECT wiki_title FROM wiki_articles WHERE status != 'error'"
+            ).fetchall()
         }
         pending_articles = [t for t in titles_needed if t not in cached_articles]
 

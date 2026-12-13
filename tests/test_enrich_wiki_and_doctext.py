@@ -109,3 +109,30 @@ def test_apply_wiki_and_doctext_invariants(tmp_path: Path) -> None:
         assert docs[1].startswith("Movie Two (2024)")
     finally:
         conn.close()
+
+
+def test_load_genome_summary_filters_and_ranks(tmp_path: Path) -> None:
+    mod = _load_module()
+    tags_path = tmp_path / "genome-tags.csv"
+    scores_path = tmp_path / "genome-scores.csv"
+
+    tags_path.write_text("tagId,tag\n1,surreal\n2,bleak\n3,action\n", encoding="utf-8")
+    scores_path.write_text(
+        "movieId,tagId,relevance\n"
+        "10,1,0.90\n"
+        "10,2,0.50\n"
+        "10,3,0.10\n"
+        "99,1,0.95\n",
+        encoding="utf-8",
+    )
+
+    present_ids, top_by_movie = mod.load_genome_summary(
+        [10, 20],
+        scores_path=scores_path,
+        tags_path=tags_path,
+        top_k=5,
+        min_relevance=0.4,
+    )
+    assert present_ids == {10}
+    assert top_by_movie == {10: ["surreal", "bleak"]}
+
