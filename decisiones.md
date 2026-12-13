@@ -96,6 +96,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-65 | 13/12 | Los 7 ejes se declaran incompletos a propósito y se corre un diagnóstico de qué queda afuera, con tags del Genome sobre usuarios de MovieLens; no cambia los ejes de esta entrega | Es una pregunta esperable y los datos para medirlo van a estar; reanotar y cambiar contratos no entra en el plazo | doc 2 §2.1, doc 7 §7.1 |
 | D-66 | 13/12 | Cada duelo enfrenta dos películas de nota parecida (hasta 0,5 de diferencia en IMDb) | La elección se atribuye a los ejes: con calidad desigual, los rasgos de la mejor quedarían como gusto | doc 4 §4.2, contracts `cold_start_bank` |
 | D-67 | 13/12 | Pedido a Ian: el resultado de los duelos muestra una franja de confianza por eje y ofrece *Seguir afinando* hasta 20 duelos. *Seguir afinando* entra en esta entrega (Día 5); la franja va después y se recorta si falta tiempo | Muestra qué se sabe y qué no sin alargar el test para todos; pedir un intervalo angosto a cada persona llevaría demasiados duelos | doc 4 §4.2, doc 8 |
+| D-68 | 13/12 | Valores iniciales del import: κ = 2,5, vida media de 21 meses y β = 0,25 (provisional hasta el *hold-out*). Con varios títulos iguales gana el principal y después el más votado. Las reseñas todavía no entran en el vector | El doc daba rangos o no lo decía; las reseñas necesitan el codificador real | contracts §4.1, `ml/engine/letterboxd_parser.py` |
 
 ## Probado o propuesto y descartado
 
