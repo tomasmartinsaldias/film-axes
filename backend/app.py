@@ -1,0 +1,176 @@
+"""FastAPI stateless app delegating all scoring and modeling to ml.engine."""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import polars as pl
+import yaml
+from fastapi import FastAPI, File, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
+from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
+from backend.errors import APIError, register_exception_handlers
+from backend.models import (
+    AxisMeta,
+    ColdStartStepRequest,
+    ColdStartStepResponse,
+    FilmDetail,
+    ImportLetterboxdResponse,
+    ProfileViewRequest,
+    RecommendRequest,
+    SurpriseRequest,
+)
+from contracts.schemas import AXES, DuelPair, Lanes, ProfileView, RecommendationCard
+from ml.engine.archetypes import profile_view
+from ml.engine.catalog import Catalog, load_catalog
+from ml.engine.cold_start_bayes import (
+    MAX_DUELS,
+    cold_start_init,
+    cold_start_next,
+    cold_start_result,
+    cold_start_update,
+)
+from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
+from ml.engine.reranker_explainer import rank_candidates, surprise
+
+
+def _load_axes_meta(anchors_path: Path) -> list[AxisMeta]:
+    payload = yaml.safe_load(anchors_path.read_text(encoding="utf-8"))
+    axes = payload["axes"]
+    return [
+        AxisMeta(
+            key=axis,
+            pos_label=axes[axis]["pos"]["label"],
+            neg_label=axes[axis]["neg"]["label"],
+        )
+        for axis in AXES
+    ]
+
+
+def _catalog(request: Request) -> Catalog:
+    return request.app.state.catalog
+
+
+def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -> FastAPI:
+    """Build the FastAPI application loading catalog and axis metadata on startup."""
+    resolved_data_dir = Path(data_dir) if data_dir is not None else DEFAULT_DATA_DIR
+    resolved_anchors_path = Path(anchors_path) if anchors_path is not None else DEFAULT_ANCHORS_PATH
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        application.state.catalog = load_catalog(resolved_data_dir)
+        application.state.axes_meta = _load_axes_meta(resolved_anchors_path)
+        yield
+
+    application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    register_exception_handlers(application)
+
+    @application.get("/health")
+    def health(request: Request) -> dict[str, object]:
+        return {"status": "ok", "catalog_size": _catalog(request).df.height}
+
+    @application.get("/meta/axes", response_model=list[AxisMeta])
+    def get_axes_meta(request: Request) -> list[AxisMeta]:
+        return request.app.state.axes_meta
+
+    @application.post("/cold-start/step", response_model=ColdStartStepResponse)
+    def cold_start_step(req: ColdStartStepRequest, request: Request) -> ColdStartStepResponse:
+        cat = _catalog(request)
+        if req.state is None and req.answer is not None:
+            raise APIError(422, "invalid_request", "No se puede enviar una respuesta sin estado previo.")
+        if req.state is None:
+            state = cold_start_init(cat)
+        elif req.answer is not None:
+            try:
+                state = cold_start_update(req.state, req.answer.pair_id, req.answer.choice, req.answer.seen, cat)
+            except ValueError as exc:
+                raise APIError(422, "invalid_pair", str(exc)) from exc
+        else:
+            state = req.state
+
+        next_pair_id = cold_start_next(state, cat)
+        if next_pair_id is None:
+            result = profile_view(cold_start_result(state), cat)
+            return ColdStartStepResponse(state=state, duel=None, result=result)
+
+        row = cat.bank.row(by_predicate=pl.col("pair_id") == next_pair_id, named=True)
+        duel = DuelPair(
+            pair_id=next_pair_id,
+            target_axis=row["target_axis"],
+            a=cat.card(row["tconst_a"]),
+            b=cat.card(row["tconst_b"]),
+            step=len(state.asked) + 1,
+            total=MAX_DUELS,
+        )
+        return ColdStartStepResponse(state=state, duel=duel, result=None)
+
+    @application.post("/import/letterboxd", response_model=ImportLetterboxdResponse)
+    async def import_letterboxd(request: Request, file: UploadFile = File(...)) -> ImportLetterboxdResponse:
+        cat = _catalog(request)
+        chunks: list[bytes] = []
+        total_size = 0
+        chunk_size = 1024 * 1024
+        while chunk := await file.read(chunk_size):
+            total_size += len(chunk)
+            if total_size > MAX_ZIP_BYTES:
+                raise APIError(413, "file_too_large", "El archivo supera el límite de 20 MB.")
+            chunks.append(chunk)
+        raw = b"".join(chunks)
+
+        try:
+            history, watchlist, stats = parse_letterboxd_zip(raw, cat)
+        except ValueError as exc:
+            raise APIError(422, "invalid_zip", str(exc)) from exc
+
+        if len(history) < MIN_IMPORT_SIGNAL:
+            raise APIError(422, "not_enough_signal", "Se necesitan al menos 10 películas vistas reconocidas.")
+
+        try:
+            user = user_from_history(history, watchlist, cat)
+        except ValueError as exc:
+            raise APIError(422, "not_enough_signal", str(exc)) from exc
+        result = profile_view(user, cat)
+        return ImportLetterboxdResponse(
+            result=result,
+            matched=stats.matched,
+            unmatched=stats.unmatched,
+            unmatched_sample=stats.unmatched_sample,
+            unmatched_watchlist=stats.unmatched_watchlist,
+        )
+
+    @application.post("/profile/view", response_model=ProfileView)
+    def post_profile_view(req: ProfileViewRequest, request: Request) -> ProfileView:
+        return profile_view(req.user, _catalog(request))
+
+    @application.post("/recommend", response_model=Lanes)
+    def recommend(req: RecommendRequest, request: Request) -> Lanes:
+        return rank_candidates(req.user, _catalog(request), req.filters, k=req.k)
+
+    @application.post("/surprise", response_model=RecommendationCard)
+    def post_surprise(req: SurpriseRequest, request: Request) -> RecommendationCard:
+        card = surprise(req.user, _catalog(request), req.filters, seed=req.seed, mode=req.mode)
+        if card is None:
+            raise APIError(404, "no_candidates", "No hay películas candidatas para los filtros actuales.")
+        return card
+
+    @application.get("/films/{tconst}", response_model=FilmDetail)
+    def get_film(tconst: str, request: Request) -> FilmDetail:
+        cat = _catalog(request)
+        if tconst not in cat.idx:
+            raise APIError(404, "film_not_found", f"Película {tconst} no encontrada.")
+        row_idx = cat.idx[tconst]
+        card = cat.card(tconst)
+        overview = cat.df["overview"][row_idx] if "overview" in cat.df.columns else None
+        return FilmDetail(**card.model_dump(), overview=overview)
+
+    return application
+
+
+app = create_app()
