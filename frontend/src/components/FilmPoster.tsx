@@ -1,7 +1,7 @@
 "use client";
 
 import { Star } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FilmCard } from "@/lib/types";
 
 interface FilmPosterProps {
@@ -11,6 +11,11 @@ interface FilmPosterProps {
 
 export function FilmPoster({ film, compact = false }: FilmPosterProps) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [film.tconst, film.poster_url]);
+
   const showImage = Boolean(film.poster_url) && !imgFailed;
 
   if (showImage && film.poster_url) {

@@ -1,9 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import HomePage from "@/app/page";
+import * as api from "@/lib/api";
 import { BinaryDuelCard } from "../BinaryDuelCard";
 import { DivergingBarChart } from "../DivergingBarChart";
 import { IdentityCard } from "../IdentityCard";
-import type { AxisMeta, DuelPair, FilmCard, ProfileView } from "@/lib/types";
+import type { AxisMeta, BayesState, DuelPair, FilmCard, ProfileView } from "@/lib/types";
 
 const AXES_META: AxisMeta[] = [
   { key: "artifice", neg_label: "Naturalismo", pos_label: "Artificio" },
@@ -72,8 +74,17 @@ describe("Gate 2 components", () => {
     fireEvent.click(screen.getByRole("button", { name: /las dos/i }));
     expect(onAnswer).toHaveBeenCalledWith("both", ["tt0060959"]);
 
+    fireEvent.click(screen.getByRole("button", { name: /ninguna/i }));
+    expect(onAnswer).toHaveBeenCalledWith("neither", ["tt0060959"]);
+
     fireEvent.click(screen.getByRole("button", { name: /saltar duelo/i }));
     expect(onAnswer).toHaveBeenCalledWith("skip", ["tt0060959"]);
+
+    onAnswer.mockClear();
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(onAnswer).toHaveBeenCalledWith("b", ["tt0060959"]);
   });
 
   it("renders archetype, toggles critic comparison, and restarts in IdentityCard", () => {
@@ -112,5 +123,64 @@ describe("Gate 2 components", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /hacer los duelos de nuevo/i }));
     expect(onRestart).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("HomePage Cold Start integration", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  it("walks from landing through a duel into IdentityCard", async () => {
+    const emptyState: BayesState = {
+      mu: [0, 0, 0, 0, 0, 0, 0],
+      sigma: Array.from({ length: 7 }, () => Array(7).fill(0)),
+      asked: [],
+      skipped: [],
+      liked: [],
+      seen: [],
+    };
+    const duel: DuelPair = {
+      pair_id: "cs_001",
+      target_axis: "artifice",
+      a: makeFilm("tt0060959", "Daisies", 1966),
+      b: makeFilm("tt0073486", "Cuckoo's Nest", 1975),
+      step: 1,
+      total: 10,
+    };
+    const finalProfile: ProfileView = {
+      user: {
+        u: [0.6, 0.1, -0.3, 0.5, -0.2, 0.0, 0.1],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "a1",
+        name: "Formalista de Laberintos",
+        description: "Buscás puesta en escena estilizada.",
+        membership: { a1: 1.0 },
+      },
+      critics: [],
+    };
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "coldStartStep")
+      .mockResolvedValueOnce({ state: emptyState, duel, result: null })
+      .mockResolvedValueOnce({ state: { ...emptyState, asked: ["cs_001"] }, duel: null, result: finalProfile });
+
+    render(<HomePage />);
+
+    const startBtn = await screen.findByRole("button", { name: /test rápido de 30 segundos/i });
+    fireEvent.click(startBtn);
+
+    const pickA = await screen.findByRole("button", { name: /elegir daisies/i });
+    fireEvent.click(pickA);
+
+    await waitFor(() => {
+      expect(screen.getByText("Formalista de Laberintos")).toBeInTheDocument();
+    });
   });
 });

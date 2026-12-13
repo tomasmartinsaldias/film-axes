@@ -119,6 +119,7 @@ export default function HomePage() {
     setProfile(null);
     setBayesState(null);
     setDuel(null);
+    setMode("landing");
     void startColdStart();
   };
 
@@ -161,6 +162,12 @@ export default function HomePage() {
 
       {mode === "profile" && profile && axesMeta.length > 0 && (
         <IdentityCard profile={profile} axesMeta={axesMeta} onRestart={handleRestart} />
+      )}
+
+      {mode === "profile" && profile && axesMeta.length === 0 && !errorMsg && (
+        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+          Cargando etiquetas de los ejes...
+        </p>
       )}
 
       {mode === "landing" && (

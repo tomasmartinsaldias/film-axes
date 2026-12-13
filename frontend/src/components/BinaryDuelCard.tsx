@@ -35,7 +35,7 @@ export function BinaryDuelCard({ duel, busy = false, onAnswer }: BinaryDuelCardP
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (busy) return;
+      if (busy || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (event.key === "ArrowLeft" || event.key === "1") {
@@ -70,7 +70,7 @@ export function BinaryDuelCard({ duel, busy = false, onAnswer }: BinaryDuelCardP
           aria-label={`Elegir ${film.title}`}
           className="group flex flex-col gap-3 text-left transition-opacity hover:opacity-95 disabled:cursor-wait disabled:opacity-60"
         >
-          <FilmPoster film={film} />
+          <FilmPoster key={film.tconst} film={film} />
           <div className="flex items-center justify-between gap-2 pt-1">
             <div>
               <p
