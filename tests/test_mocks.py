@@ -1,4 +1,6 @@
+import io
 import json
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -10,9 +12,10 @@ from ml.engine.archetypes import profile_view
 from ml.engine.catalog import AXIS_COLUMNS, load_catalog
 from ml.engine.cold_start_bayes import cold_start_init, cold_start_next, cold_start_result, cold_start_update
 from ml.engine.copilot_session import resolve_titles, session_vector
+from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
 from ml.engine.reranker_explainer import rank_candidates, surprise
 
-MOCKS_DIR = Path("data/mocks")
+MOCKS_DIR = Path(__file__).resolve().parents[1] / "data" / "mocks"
 
 
 @pytest.fixture(scope="module")
@@ -45,6 +48,10 @@ def test_mock_catalog_schema_and_bounds(mock_cat):
     assert df["polarization"].max() <= 1.0
     assert set(df["num_votes_quartile"].to_list()) == {1, 2, 3, 4}
     assert df.filter(pl.col("movie_id").is_null()).height > 0
+    assert df.filter(pl.col("overview").str.strip_chars() == "").height == 0
+
+    post2023 = df.filter(pl.col("movie_id").is_null())["tconst"].to_list()
+    assert mock_cat.card(post2023[0]).tconst == post2023[0]
 
 
 def test_mock_cold_start_bank(mock_cat):
@@ -73,7 +80,14 @@ def test_mock_statistical_and_calibrator_artifacts(mock_cat):
     assert np.all(mock_cat.pop_mean == 0.0)
 
     assert mock_cat.archetypes is not None
-    assert len(mock_cat.archetypes["archetypes"]) >= 8
+    archetypes = mock_cat.archetypes["archetypes"]
+    assert len(archetypes) >= 8
+    assert np.isclose(sum(a["weight"] for a in archetypes), 1.0)
+    for arch in archetypes:
+        cov = np.array(arch["cov"], dtype=np.float64)
+        assert cov.shape == (7, 7)
+        assert np.all(np.linalg.eigvalsh(cov) > 0)
+        assert all(not t.startswith("tt99") for t in arch["exemplar_tconsts"])
     assert len(mock_cat.archetypes["critics"]) >= 4
 
     cal = json.loads((MOCKS_DIR / "minilm_calibrator.json").read_text("utf-8"))
@@ -108,3 +122,12 @@ def test_engine_smoke_on_mocks(mock_cat):
     refs = resolve_titles(["Daisies (1966)", "Monty Python and the Holy Grail"], mock_cat)
     assert len(refs) == 2
     assert np.all(np.abs(session_vector(user, [0.5] * 7, refs, mock_cat)) <= 1.0)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("ratings.csv", "Date,Name,Year,Letterboxd URI,Rating\n")
+    history, watchlist, stats = parse_letterboxd_zip(buf.getvalue(), mock_cat)
+    imported = user_from_history(history, watchlist, mock_cat)
+    assert stats.matched > 0
+    assert np.all(np.abs(imported.u) <= 1.0)
+    assert rank_candidates(imported, mock_cat, k=5).watchlist

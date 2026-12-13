@@ -119,12 +119,17 @@ def _build_archetypes_and_critics(catalog_df: pl.DataFrame, M: np.ndarray) -> di
         ("a8", "Cámara Íntima Emocional", "Conectás con relatos cercanos, honestos y conmovedores sostenidos en dos personajes y su verdad.", 0.10, [-0.55, -0.10, 0.10, -0.45, 0.80, -0.25, -0.80]),
     ]
 
+    # Only pick exemplars from real films (exclude synthetic tt99* mock films)
+    real_mask = np.array([not t.startswith("tt99") for t in tconsts])
+    real_indices = np.where(real_mask)[0]
+    real_M = M[real_indices]
+
     cov = np.diag([0.18] * 7).tolist()
     archetypes = []
     for aid, name, desc, weight, mean_vec in specs:
         mean_arr = np.array(mean_vec, dtype=np.float32)
-        dists = np.linalg.norm(M - mean_arr, axis=1)
-        exemplars = [tconsts[int(i)] for i in np.argsort(dists, kind="stable")[:3]]
+        dists = np.linalg.norm(real_M - mean_arr, axis=1)
+        exemplars = [tconsts[int(real_indices[i])] for i in np.argsort(dists, kind="stable")[:3]]
         archetypes.append({
             "id": aid,
             "name": name,
@@ -185,7 +190,7 @@ def generate() -> None:
             "original_language": r["language"],
             "budget_usd_adj": float(round(float(rng.uniform(1.5e6, 95e6)), 2)),
             "cast_size": int(rng.integers(6, 45)),
-            "overview": r["notes"],
+            "overview": (r["notes"] or "").strip() or f"{r['title']} ({year}) — {', '.join(genres)}.",
             "tmdb_keywords": [g.lower() for g in genres],
             "poster_path": None,
             "providers": providers,
