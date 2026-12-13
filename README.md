@@ -62,12 +62,12 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 
 | Fuente | Qué tomamos | Para qué |
 | --- | --- | --- |
-| **IMDb datasets** (TSV públicos) | Películas con `numVotes ≥ 5.000`, más las de directores conocidos, las bien puntuadas y una lista a mano (~36k), año, duración, géneros, directores, guionistas, rating y votos | Catálogo maestro. El `tconst` de IMDb es el ID de todo el sistema. El rating da el "piso técnico" del score |
+| **IMDb datasets** (TSV públicos) | Películas con `numVotes ≥ 5.000`, más las de directores conocidos, las bien puntuadas y una lista a mano (~36k; **solo se recomiendan las de 5.000 votos o más**, ~19.800), año, duración, géneros, directores, guionistas, rating y votos | Catálogo maestro. El `tconst` de IMDb es el ID de todo el sistema. El rating da el "piso técnico" del score |
 | **MovieLens 32M** | `links.csv` (IMDb ↔ MovieLens ↔ TMDB), ~32M ratings de usuarios hasta 2023 | Señal colaborativa (KNN ítem-ítem), arquetipos de usuarios, prior Σ₀ del Cold Start y **evaluación offline** (2.000 usuarios hold-out) |
-| **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Para estrenos 2020–2026 se imputan desde texto |
+| **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Las que no tienen (dos de cada tres en el catálogo) se imputan desde el texto y el grafo de equipo |
 | **TMDB API** | Sinopsis, keywords, idioma, presupuesto, pósters, proveedores de streaming | Texto para los embeddings, filtros de inventario y *grounding* del copiloto |
-| **Wikipedia** | Secciones *Plot*, *Style*, *Cinematography*, *Themes*, *Reception* (top ~5.000) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
-| **Gold Standard** (nuestro) | 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta y revisadas a mano en parte | Entrenar y validar la calibración de los ejes |
+| **Wikipedia** | Secciones *Plot*, *Themes* y *Reception* (todas las de `numVotes ≥ 5.000`, primero las que no tienen Genome) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
+| **Gold Standard** (nuestro) | Dos tandas de 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta; la primera, revisada a mano en parte | Entrenar la calibración de los ejes y probarla en películas que no influyeron en elegirla |
 | **Export de Letterboxd** (del usuario) | `ratings`, `diary`, `reviews`, `watchlist` | Perfil *Warm Start*. Se procesa en RAM y se descarta: solo queda el vector de 7 números |
 | **4 críticos públicos** | Notas y reseñas | *Sanity check*: ¿el sistema separa sensibilidades opuestas? |
 
@@ -82,7 +82,7 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 Para cada película se arma un **Documento Descriptivo Unificado**: título, director, géneros, keywords, tags y resumen de trama/estilo. A partir de ahí, 3 capas:
 
 1. **Embeddings + anclas:** se codifica el documento con `bge-large`. Se compara contra **14 textos ancla** (uno por polo) y se obtienen 7 diferencias polares.
-2. **Features estructurales:** ~60 tags del Genome (imputados para post-2019), metadata (duración, presupuesto, elenco) y *priors* por director y guionista.
+2. **Features estructurales:** ~60 tags del Genome (imputados, cuando faltan, desde el texto y las películas que comparten dirección, guion, fotografía, montaje o música) y metadata (género, duración, presupuesto).
 3. **Ridge regression** entrenado sobre el Gold Standard, con `GroupKFold` por director. Esto mapea las features a `m_j ∈ [-1,1]^7` y se aplica a las ~36k películas en segundos.
 
 Objetivo de calidad: correlación de Spearman ρ ≥ 0.65 por eje y ≥ 0.72 de media, fuera de muestra. Salida: `catalog_7axes.parquet`, más `item_knn_top50.npz`, `archetypes_gmm.json`, etc.
@@ -105,7 +105,7 @@ Para estrenos post-2023 sin datos en MovieLens, el peso colaborativo (0.25) se p
 
 Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carriles** (más tu watchlist, si la importaste):
 - **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
-- **Fuera de tu Radar:** poco vistas pero muy alineadas (*long tail*).
+- **Fuera de tu Radar:** menos votadas que las que solés ver, o de décadas y géneros que casi no viste, pero alineadas con tu gusto.
 - **Un Paso Afuera:** comparte dos cosas con vos, cambia al menos una y está bien calificada.
 
 ### 4.4 Explicación (Rol 2) y copiloto (Rol 3) (*[doc 5](<5. Conversación y Explicabilidad.md>)*)
