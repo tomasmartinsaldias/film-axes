@@ -57,6 +57,7 @@ def main() -> None:
     # the pool the previous imputer was trained on, frozen before downloading anything new
     small_path = CACHE / "review" / "imputer_small_pool.txt"
     if not small_path.exists():
+        small_path.parent.mkdir(parents=True, exist_ok=True)
         cached = {p.stem for p in (CACHE / "tmdb").glob("*.json")}
         small_path.write_text("\n".join(catalog["tconst"][int(i)] for i in rows if catalog["tconst"][int(i)] in cached))
     small = set(small_path.read_text().split())

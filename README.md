@@ -66,7 +66,7 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 | **MovieLens 32M** | `links.csv` (IMDb ↔ MovieLens ↔ TMDB), ~32M ratings de usuarios hasta 2023 | Señal colaborativa (KNN ítem-ítem), arquetipos de usuarios, prior Σ₀ del Cold Start y **evaluación offline** (2.000 usuarios hold-out) |
 | **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Las que no tienen (dos de cada tres en el catálogo) se imputan desde el texto y el grafo de equipo |
 | **TMDB API** | Sinopsis, keywords, idioma, presupuesto, pósters, proveedores de streaming | Texto para los embeddings, filtros de inventario y *grounding* del copiloto |
-| **Wikipedia** | Secciones *Plot*, *Themes* y *Reception* (todas las de `numVotes ≥ 5.000`, primero las que no tienen Genome) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
+| **Wikipedia** | Secciones *Plot*, *Themes* y *Reception*, más *Style* y *Cinematography* cuando el artículo las tiene (todas las de `numVotes ≥ 5.000`, primero las que no tienen Genome) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
 | **Gold Standard** (nuestro) | Dos tandas de 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta; la primera, revisada a mano en parte | Entrenar la calibración de los ejes y probarla en películas que no influyeron en elegirla |
 | **Export de Letterboxd** (del usuario) | `ratings`, `diary`, `reviews`, `watchlist` | Perfil *Warm Start*. Se procesa en RAM y se descarta: solo queda el vector de 7 números |
 | **4 críticos públicos** | Notas y reseñas | *Sanity check*: ¿el sistema separa sensibilidades opuestas? |
@@ -105,7 +105,7 @@ Para estrenos post-2023 sin datos en MovieLens, el peso colaborativo (0.25) se p
 
 Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carriles** (más tu watchlist, si la importaste):
 - **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
-- **Fuera de tu Radar:** menos votadas que las que solés ver, o de décadas y géneros que casi no viste, pero alineadas con tu gusto.
+- **Fuera de tu Radar:** menos votadas que las que solés ver, con preferencia por décadas y géneros que casi no viste, y alineadas con tu gusto.
 - **Un Paso Afuera:** comparte dos cosas con vos, cambia al menos una y está bien calificada.
 
 ### 4.4 Explicación (Rol 2) y copiloto (Rol 3) (*[doc 5](<5. Conversación y Explicabilidad.md>)*)

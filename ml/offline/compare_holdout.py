@@ -1,7 +1,8 @@
 """Train on the first 250, test on the second 250 (D-74).
 
 Candidates fixed before looking at the test: candidate C (anchors + genome + metadata) on our text or on the pipeline's
-doc_text, with paragraph or single-phrase anchors, and with the imputer trained on the old pool or on every film with genome. No imputer sees the test films.
+doc_text, with paragraph or single-phrase anchors, and with the imputer trained on the old pool or on every film with genome. No imputer is
+fitted on the test films (their genome still counts as a graph neighbor; removing it leaves rho unchanged to 0.01).
 Usage: python ml/offline/compare_holdout.py   (after train_genome_imputer.py and import_gold_extra)
 """
 

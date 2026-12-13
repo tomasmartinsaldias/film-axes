@@ -135,7 +135,7 @@ Una fila por película (`titleType` `movie` o `tvMovie`, sin contenido adulto, `
 | `average_rating` | float32 | no | IMDb |
 | `num_votes` | int32 | no | |
 | `imdb_z` | float32 | no | Z-score del rating bayesiano ponderado sobre el catálogo (entrada de σ(·) en §4.3) |
-| `num_votes_quartile` | int8 | no | 1–4 dentro del catálogo (carril *Fuera de tu Radar*, §4.4) |
+| `num_votes_quartile` | int8 | no | 1–4 dentro del catálogo (cuartil de votos) |
 | `original_language` | str | sí | TMDB |
 | `budget_usd_adj` | float32 | sí | ajustado por inflación |
 | `cast_size` | int16 | sí | |
