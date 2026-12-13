@@ -88,3 +88,9 @@ def test_stops_early_only_after_the_minimum(cat):
     assert cold_start_next(state, cat) is not None
     state.asked = [f"x{i}" for i in range(MAX_DUELS)]
     assert cold_start_next(state, cat) is None
+
+
+def test_ends_when_no_pairs_are_left(cat):
+    state = cold_start_init(cat)
+    state.skipped = cat.bank["pair_id"].to_list()
+    assert cold_start_next(state, cat) is None
