@@ -43,6 +43,21 @@ def test_strategy_a_priority_selection_quota_and_shortfall() -> None:
     assert len(selected_fill) == 10
     assert len(set(selected_fill)) == 10
 
+    # Full catalog with no_genome_share=1.0: all without genome (votes desc), then all with genome (votes desc)
+    selected_all = mod.select_wiki_priority_tconsts(df, wiki_limit=None, no_genome_share=1.0)
+    assert selected_all == [
+        "tt0000001",  # no genome, 500
+        "tt0000002",  # no genome, 300
+        "tt0000003",  # no genome, 200
+        "tt0000000",  # no genome, 100
+        "tt0000004",  # genome, 900
+        "tt0000006",  # genome, 800
+        "tt0000007",  # genome, 700
+        "tt0000008",  # genome, 600
+        "tt0000005",  # genome, 400
+        "tt0000009",  # genome, 50
+    ]
+
 
 def test_extract_relevant_sections_filters_and_keeps_subsections() -> None:
     mod = _load_module()
@@ -135,4 +150,35 @@ def test_load_genome_summary_filters_and_ranks(tmp_path: Path) -> None:
     )
     assert present_ids == {10}
     assert top_by_movie == {10: ["surreal", "bleak"]}
+
+
+def test_fetch_wikipedia_article_returns_error_on_http_failure() -> None:
+    import asyncio
+    import httpx
+
+    mod = _load_module()
+
+    class _NoopLimiter:
+        async def wait(self) -> None:
+            return None
+
+    class _ErrorClient:
+        async def get(self, *args: object, **kwargs: object) -> object:
+            raise httpx.ReadTimeout("timeout")
+
+    class _BadStatusClient:
+        async def get(self, *args: object, **kwargs: object) -> object:
+            return httpx.Response(status_code=400, request=httpx.Request("GET", "https://example.org"))
+
+    async def _run() -> tuple[tuple[str, str, str | None], tuple[str, str, str | None]]:
+        sem = asyncio.Semaphore(1)
+        limiter = _NoopLimiter()
+        r1 = await mod._fetch_wikipedia_article(_ErrorClient(), sem, limiter, "Film A", max_retries=1)
+        r2 = await mod._fetch_wikipedia_article(_BadStatusClient(), sem, limiter, "Film B", max_retries=1)
+        return r1, r2
+
+    res_err, res_400 = asyncio.run(_run())
+    assert res_err == ("Film A", "error", None)
+    assert res_400 == ("Film B", "error", None)
+
 

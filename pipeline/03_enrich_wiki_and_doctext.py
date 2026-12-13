@@ -103,21 +103,22 @@ def init_wiki_cache(db_path: Path = CACHE_PATH) -> sqlite3.Connection:
 
 def select_wiki_priority_tconsts(
     df: pl.DataFrame,
-    wiki_limit: int = 5000,
-    no_genome_share: float = 0.6,
+    wiki_limit: int | None = None,
+    no_genome_share: float = 1.0,
 ) -> list[str]:
-    """Select up to ``wiki_limit`` tconsts using Strategy A (hybrid quota).
+    """Select up to ``wiki_limit`` tconsts (or all if ``None``).
 
     Reserves ``no_genome_share`` of the budget for ``has_genome == False`` movies
     sorted by ``num_votes`` descending, and the remainder for ``has_genome == True``
     movies sorted by ``num_votes`` descending. Any unused quota in one bucket is
     filled from the other bucket.
     """
-    if wiki_limit <= 0 or df.is_empty():
+    if df.is_empty() or (wiki_limit is not None and wiki_limit <= 0):
         return []
 
-    no_genome_quota = int(round(wiki_limit * no_genome_share))
-    genome_quota = wiki_limit - no_genome_quota
+    effective_limit = df.height if wiki_limit is None else min(wiki_limit, df.height)
+    no_genome_quota = int(round(effective_limit * no_genome_share))
+    genome_quota = effective_limit - no_genome_quota
 
     no_genome_ids = (
         df.filter(~pl.col("has_genome"))
@@ -135,7 +136,7 @@ def select_wiki_priority_tconsts(
     chosen_no_genome = no_genome_ids[:no_genome_quota]
     chosen_genome = genome_ids[:genome_quota]
 
-    shortfall = wiki_limit - (len(chosen_no_genome) + len(chosen_genome))
+    shortfall = effective_limit - (len(chosen_no_genome) + len(chosen_genome))
     if shortfall > 0:
         if len(chosen_no_genome) < no_genome_quota:
             extra = genome_ids[len(chosen_genome) : len(chosen_genome) + shortfall]
@@ -378,7 +379,7 @@ async def _fetch_wikipedia_article(
                 resp = await client.get(WIKIPEDIA_API_URL, params=params, timeout=20.0)
             except httpx.HTTPError:
                 if attempt == max_retries - 1:
-                    raise
+                    return wiki_title, "error", None
                 await asyncio.sleep(min(2.0**attempt, 16.0))
                 continue
 
@@ -398,7 +399,7 @@ async def _fetch_wikipedia_article(
                 await asyncio.sleep(min(2.0 ** (attempt + 1), 20.0))
                 continue
 
-            resp.raise_for_status()
+            return wiki_title, "error", None
 
     return wiki_title, "error", None
 
@@ -422,7 +423,7 @@ async def _run_wiki_fetch(
     async with httpx.AsyncClient(headers=headers) as client:
         if pending_links:
             wd_limiter = _RateLimiter(1.5)
-            print(f"Resolving {len(pending_links)} tconsts via Wikidata SPARQL...")
+            print(f"Resolving {len(pending_links)} tconsts via Wikidata SPARQL...", flush=True)
             for start in range(0, len(pending_links), batch_size):
                 batch = pending_links[start : start + batch_size]
                 resolved = await _fetch_wikidata_batch(client, wd_limiter, batch)
@@ -441,7 +442,8 @@ async def _run_wiki_fetch(
                     cached_links[tc] = (title, "ok" if title else "not_found")
                 done = min(start + batch_size, len(pending_links))
                 if done % (batch_size * 5) == 0 or done == len(pending_links):
-                    print(f"  wikidata {done}/{len(pending_links)}")
+                    pct = 100.0 * done / len(pending_links)
+                    print(f"  wikidata {done}/{len(pending_links)} ({pct:.1f}%)", flush=True)
 
         titles_needed: list[str] = []
         seen_titles: set[str] = set()
@@ -462,7 +464,7 @@ async def _run_wiki_fetch(
         if pending_articles:
             sem = asyncio.Semaphore(concurrency)
             mw_limiter = _RateLimiter(wiki_rate)
-            print(f"Fetching {len(pending_articles)} Wikipedia articles...")
+            print(f"Fetching {len(pending_articles)} Wikipedia articles...", flush=True)
             tasks = [
                 asyncio.create_task(_fetch_wikipedia_article(client, sem, mw_limiter, title))
                 for title in pending_articles
@@ -480,7 +482,8 @@ async def _run_wiki_fetch(
                     conn.commit()
                     buffer.clear()
                 if idx % 250 == 0 or idx == len(pending_articles):
-                    print(f"  wikipedia {idx}/{len(pending_articles)}")
+                    pct = 100.0 * idx / len(pending_articles)
+                    print(f"  wikipedia {idx}/{len(pending_articles)} ({pct:.1f}%)", flush=True)
 
             if buffer:
                 conn.executemany(
@@ -560,12 +563,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Enrich catalog_base.parquet with Wikipedia sections and Unified doc_text."
     )
-    parser.add_argument("--wiki-limit", type=int, default=5000, help="Target Wikipedia pool size.")
+    parser.add_argument(
+        "--wiki-limit",
+        type=int,
+        default=None,
+        help="Target Wikipedia pool size (default: entire catalog).",
+    )
     parser.add_argument(
         "--no-genome-share",
         type=float,
-        default=0.6,
-        help="Share of --wiki-limit reserved for movies without Tag Genome (Strategy A).",
+        default=1.0,
+        help="Share of --wiki-limit reserved for movies without Tag Genome (default: 1.0, all no-genome first).",
     )
     parser.add_argument(
         "--limit",
