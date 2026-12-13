@@ -24,7 +24,7 @@ QUESTIONS = {  # rubric, "Preguntas"
     "opacity": "¿Cuál deja más cosas abiertas a interpretación o sin explicar (en vez de dejar bien claros su mensaje y sus reglas)?",
     "catharsis": "¿Cuál busca emocionarte más directamente con los personajes (en vez de observarlos con distancia fría o analítica)?",
     "ludic": "¿Cuál tiene más humor, ironía o absurdo (en vez de ser completamente seria de principio a fin)?",
-    "epic": "¿Cuál tiene una escala más grande y espectacular (mundos, acción, épica) en vez de enfocarse en pocas personas en espacios chicos?",
+    "epic": "¿Cuál tiene una escala más grande y espectacular (muchos lugares, multitudes, años o eras) en vez de quedarse con pocas personas en espacios chicos?",
 }
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>Pares</title>

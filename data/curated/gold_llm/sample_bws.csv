@@ -1,0 +1,251 @@
+tconst,title,year,stratum,ax_artifice,ax_myth,ax_traction,ax_opacity,ax_catharsis,ax_ludic,ax_epic
+tt0060959,Daisies,1966,classic:absurd_comedy,1.0,-0.125,-0.5,0.75,-0.625,0.5,0.0
+tt0023969,Duck Soup,1933,classic:absurd_comedy,0.5,-0.375,-0.125,-0.375,-0.5,1.0,-0.125
+tt0071853,Monty Python and the Holy Grail,1975,classic:absurd_comedy,0.5,0.0,-0.25,-0.125,0.25,0.875,0.125
+tt0050105,An Affair to Remember,1957,classic:classic_melodrama,-0.5,0.0,-0.125,-0.375,0.625,0.0,-0.25
+tt0037558,Brief Encounter,1945,classic:classic_melodrama,-0.75,-0.75,-0.625,-0.625,0.375,-1.0,-0.875
+tt0031210,Dark Victory,1939,classic:classic_melodrama,-0.375,0.125,-0.125,-0.25,1.0,-0.625,-0.375
+tt0052918,Imitation of Life,1959,classic:classic_melodrama,0.25,-0.125,-0.25,-0.25,1.0,-0.625,-0.25
+tt0040536,Letter from an Unknown Woman,1948,classic:classic_melodrama,0.5,0.625,-0.5,0.625,0.625,-0.625,-0.125
+tt0037913,Mildred Pierce,1945,classic:classic_melodrama,-0.25,0.0,0.0,-0.375,0.375,-0.5,0.0
+tt0035140,"Now, Voyager",1942,classic:classic_melodrama,0.0,0.0,-0.375,-0.25,0.625,-0.375,-0.5
+tt0055471,Splendor in the Grass,1961,classic:classic_melodrama,-0.625,0.0,-0.5,-0.375,0.875,-0.75,-0.5
+tt0029608,Stella Dallas,1937,classic:classic_melodrama,-0.25,0.25,-0.25,-0.75,0.875,-0.625,-0.375
+tt0033238,Waterloo Bridge,1940,classic:classic_melodrama,-0.5,0.375,-0.5,-0.625,1.0,-0.5,-0.125
+tt0049966,Written on the Wind,1956,classic:classic_melodrama,0.75,0.25,0.0,0.0,0.0,0.0,0.25
+tt0046912,Dial M for Murder,1954,classic:clockwork_thriller,0.5,-0.125,0.875,-0.125,-0.125,0.0,-0.75
+tt0048021,Rififi,1955,classic:clockwork_thriller,-0.5,-0.625,0.625,0.0,-0.375,-0.75,-0.5
+tt0069947,The Day of the Jackal,1973,classic:clockwork_thriller,-0.875,-0.625,0.75,-0.25,-0.125,-0.75,0.25
+tt0049406,The Killing,1956,classic:clockwork_thriller,-0.25,-0.5,0.875,-0.375,-0.625,-0.125,-0.375
+tt0072251,The Taking of Pelham One Two Three,1974,classic:clockwork_thriller,-0.25,-0.625,0.75,0.0,-0.25,-0.125,0.0
+tt0073198,"Jeanne Dielman, 23, quai du Commerce, 1080 Bruxelles",1975,classic:contemplative,-0.125,-0.625,-0.875,0.375,-1.0,-0.75,-0.875
+tt0079944,Stalker,1979,classic:contemplative,1.0,0.625,-0.875,1.0,-0.625,-0.5,0.125
+tt0038650,It's a Wonderful Life,1946,classic:mythic_comedy,0.0,0.875,0.0,-0.25,1.0,0.0,0.0
+tt0079470,Monty Python's Life of Brian,1979,classic:mythic_comedy,0.375,-0.125,-0.25,-0.25,0.0,0.875,0.25
+tt0056172,Lawrence of Arabia,1962,classic:naturalist_epic,-0.125,0.625,0.0,0.0,0.125,-0.125,1.0
+tt0047478,Seven Samurai,1954,classic:naturalist_epic,-0.25,0.5,0.75,0.0,0.75,-0.25,1.0
+tt0076740,Sorcerer,1977,classic:naturalist_epic,0.0,0.25,0.875,0.0,-0.625,-0.875,0.25
+tt0046268,The Wages of Fear,1953,classic:naturalist_epic,-0.25,-0.125,1.0,-0.25,0.0,-0.25,0.25
+tt0060176,Blow-Up,1966,classic:open_thriller,0.5,-0.375,-0.375,0.625,-0.875,0.0,-0.375
+tt0073540,Picnic at Hanging Rock,1975,classic:open_thriller,0.125,0.625,-0.5,0.875,-0.125,-0.25,0.0
+tt0071360,The Conversation,1974,classic:open_thriller,-0.875,-1.0,-0.125,0.625,-0.625,-0.75,-0.625
+tt0062622,2001: A Space Odyssey,1968,classic:other,0.875,0.875,0.0,0.625,0.0,-0.25,0.75
+tt0078748,Alien,1979,classic:other,-0.125,0.5,0.875,0.5,0.125,-0.25,0.25
+tt0040522,Bicycle Thieves,1948,classic:other,-1.0,-0.875,-0.625,-0.625,-0.125,-0.75,-1.0
+tt0054692,Blue Hawaii,1961,classic:other,-0.75,-0.625,-0.5,-0.625,0.125,0.5,-0.25
+tt0034583,Casablanca,1942,classic:other,-0.5,0.5,0.0,-0.375,1.0,-0.25,-0.25
+tt0071315,Chinatown,1974,classic:other,-0.25,0.625,1.0,0.5,-0.25,-0.375,0.0
+tt0033467,Citizen Kane,1941,classic:other,0.875,0.75,0.375,0.25,-0.5,0.0,0.5
+tt0057012,Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb,1964,classic:other,0.375,0.25,0.125,-0.125,-0.875,0.875,0.0
+tt0074486,Eraserhead,1977,classic:other,0.875,0.375,-0.75,1.0,-0.75,-0.375,-0.25
+tt0059578,For a Few Dollars More,1965,classic:other,0.0,0.75,0.375,0.0,-0.25,0.0,0.5
+tt0041154,Late Spring,1949,classic:other,-1.0,-0.125,-0.875,-0.125,-0.125,-0.875,-1.0
+tt0017136,Metropolis,1927,classic:other,0.75,0.875,0.25,0.0,0.0,-0.375,0.875
+tt0031679,Mr. Smith Goes to Washington,1939,classic:other,-0.25,0.75,0.0,-0.625,1.0,0.0,0.25
+tt0074958,Network,1976,classic:other,-0.5,-0.125,0.375,-0.5,-0.25,0.25,0.5
+tt0073486,One Flew Over the Cuckoo's Nest,1975,classic:other,0.0,0.625,0.0,0.125,1.0,0.25,0.0
+tt0070510,Paper Moon,1973,classic:other,-0.25,-0.625,0.25,-0.75,0.5,0.0,-0.5
+tt0048473,Pather Panchali,1955,classic:other,-0.875,-0.125,-0.5,-0.25,0.5,-0.75,-0.625
+tt0058888,Red Beard,1965,classic:other,0.125,0.75,-0.5,0.5,0.25,-1.0,0.625
+tt0043983,Royal Wedding,1951,classic:other,0.5,-0.25,-0.125,-0.25,0.25,0.375,0.0
+tt0047445,Sansho the Bailiff,1954,classic:other,-0.125,1.0,-0.375,0.25,0.625,-0.875,0.375
+tt0051036,Sweet Smell of Success,1957,classic:other,0.125,-0.125,0.5,0.375,-0.875,-0.125,-0.125
+tt0053198,The 400 Blows,1959,classic:other,-0.75,-0.25,-0.625,0.125,0.125,-0.375,-0.625
+tt0068646,The Godfather,1972,classic:other,-0.625,0.625,-0.25,0.125,0.375,-0.875,0.5
+tt0015864,The Gold Rush,1925,classic:other,0.25,-0.25,0.5,-0.5,0.875,0.5,-0.375
+tt0032553,The Great Dictator,1940,classic:other,0.0,0.0,0.125,-0.25,0.125,0.75,0.5
+tt0044953,The Naked Spur,1953,classic:other,-0.5,0.375,0.875,-0.25,-0.25,-0.375,-0.25
+tt0048424,The Night of the Hunter,1955,classic:other,0.5,0.875,0.125,0.75,0.125,-0.375,0.125
+tt0058450,The Umbrellas of Cherbourg,1964,classic:other,0.875,0.0,-0.25,0.125,0.875,0.375,-0.125
+tt0035446,To Be or Not to Be,1942,classic:other,0.5,-0.25,0.0,-0.25,0.25,0.75,-0.375
+tt0056592,To Kill a Mockingbird,1962,classic:other,-0.5,0.0,0.0,-0.625,0.875,-0.25,-0.375
+tt0046478,Ugetsu,1953,classic:other,0.0,1.0,-0.125,0.75,0.0,-0.25,0.125
+tt0060827,Persona,1966,classic:stylized_chamber,0.625,0.625,-0.875,1.0,-1.0,-0.5,-0.625
+tt0059646,Repulsion,1965,classic:stylized_chamber,0.25,0.125,-0.5,0.875,-0.75,-0.75,-0.75
+tt0040746,Rope,1948,classic:stylized_chamber,0.5,0.0,0.25,0.25,-0.625,-0.375,-0.875
+tt0010323,The Cabinet of Dr. Caligari,1920,classic:stylized_chamber,0.875,0.25,-0.125,0.375,-0.375,-0.125,-0.125
+tt0080339,Airplane!,1980,modern:absurd_comedy,0.875,-0.25,0.0,-0.625,-0.625,1.0,-0.25
+tt0787475,Hot Rod,2007,modern:absurd_comedy,0.25,-0.375,-0.125,-0.25,0.0,1.0,-0.125
+tt3960412,Popstar: Never Stop Never Stopping,2016,modern:absurd_comedy,0.5,-0.5,-0.125,-0.625,-0.5,1.0,0.0
+tt0088286,Top Secret!,1984,modern:absurd_comedy,0.5,-0.375,0.0,-0.375,-0.125,0.875,0.125
+tt3416742,What We Do in the Shadows,2014,modern:absurd_comedy,0.0,0.0,-0.25,0.0,-0.125,0.875,-0.125
+tt0196229,Zoolander,2001,modern:absurd_comedy,0.125,-0.75,0.125,-0.25,-0.125,0.75,-0.125
+tt1462758,Buried,2010,modern:clockwork_thriller,-0.25,0.0,0.75,0.125,-0.375,-0.5,-0.625
+tt0095016,Die Hard,1988,modern:clockwork_thriller,-0.375,0.0,1.0,-0.5,0.375,0.0,0.375
+tt0247586,Nine Queens,2000,modern:clockwork_thriller,-0.125,-0.5,0.75,0.0,0.0,0.5,-0.25
+tt0183649,Phone Booth,2002,modern:clockwork_thriller,-0.375,-0.375,0.625,-0.375,0.25,0.0,-0.5
+tt0945513,Source Code,2011,modern:clockwork_thriller,-0.25,-0.5,0.875,-0.5,-0.125,0.5,0.0
+tt0111257,Speed,1994,modern:clockwork_thriller,-0.25,-0.5,1.0,-0.625,0.25,0.125,0.25
+tt5990474,Columbus,2017,modern:contemplative,-0.25,-0.25,-1.0,0.375,-0.125,-0.625,-0.625
+tt9231040,First Cow,2019,modern:contemplative,-0.625,-0.25,-0.875,0.375,-0.375,-0.125,-0.625
+tt0302674,Gerry,2002,modern:contemplative,-0.75,-0.25,-1.0,0.5,-0.875,-0.75,-1.0
+tt5247022,Paterson,2016,modern:contemplative,-1.0,-0.75,-1.0,0.25,-0.375,-0.375,-1.0
+tt1087578,Still Walking,2008,modern:contemplative,-0.875,-0.75,-0.75,-0.125,0.375,-0.375,-0.875
+tt0240419,The Swamp,2001,modern:contemplative,-0.5,-0.375,-0.875,0.375,-0.625,-0.375,-0.75
+tt1588895,Uncle Boonmee Who Can Recall His Past Lives,2010,modern:contemplative,0.25,1.0,-0.875,1.0,-0.25,0.125,-0.25
+tt2870648,Amy,2015,modern:documentary,-0.625,-0.875,-0.625,-0.875,0.25,-0.25,-0.625
+tt9617456,For Sama,2019,modern:documentary,-0.75,-0.625,-0.125,-0.75,1.0,-0.375,0.25
+tt7775622,Free Solo,2018,modern:documentary,-0.75,-0.25,0.5,-0.5,-0.25,-0.375,-0.25
+tt0110057,Hoop Dreams,1994,modern:documentary,-0.875,-1.0,-0.625,-0.625,0.0,-0.25,-0.375
+tt0085809,Koyaanisqatsi,1982,modern:documentary,0.75,0.375,-0.875,0.875,-0.625,-0.625,0.625
+tt7476236,Minding the Gap,2018,modern:documentary,-1.0,-0.75,-0.5,-0.375,0.25,-0.125,-0.875
+tt0770802,Samsara,2011,modern:documentary,0.5,0.125,-1.0,0.5,-0.75,-0.375,0.75
+tt2375605,The Act of Killing,2012,modern:documentary,0.25,-0.125,-0.125,0.125,-0.625,0.125,-0.125
+tt0096257,The Thin Blue Line,1988,modern:documentary,-0.5,-0.75,-0.625,0.875,-0.75,0.125,-0.375
+tt1185616,Waltz with Bashir,2008,modern:documentary,0.375,0.375,-0.375,0.625,0.125,0.25,0.25
+tt0120591,Armageddon,1998,modern:expository_blockbuster,0.125,0.125,1.0,-0.75,0.375,0.125,0.875
+tt0499549,Avatar,2009,modern:expository_blockbuster,0.375,0.25,0.25,-0.125,0.0,0.25,0.875
+tt4154756,Avengers: Infinity War,2018,modern:expository_blockbuster,0.25,0.625,0.75,-0.375,0.75,0.5,0.5
+tt1535108,Elysium,2013,modern:expository_blockbuster,-0.375,-0.25,0.375,-0.5,-0.125,0.0,0.5
+tt0343818,"I, Robot",2004,modern:expository_blockbuster,0.0,-0.375,0.75,-0.625,0.0,0.5,0.625
+tt0116629,Independence Day,1996,modern:expository_blockbuster,0.25,0.25,0.75,-0.5,-0.25,0.75,0.75
+tt0816692,Interstellar,2014,modern:expository_blockbuster,0.125,0.375,0.375,0.625,0.375,-0.125,0.625
+tt0369610,Jurassic World,2015,modern:expository_blockbuster,-0.125,-0.375,0.75,-0.75,0.25,0.375,0.5
+tt0382625,The Da Vinci Code,2006,modern:expository_blockbuster,0.0,0.5,1.0,0.75,0.0,-0.125,0.375
+tt0418279,Transformers,2007,modern:expository_blockbuster,0.125,0.0,0.75,-0.5,-0.125,0.375,1.0
+tt0165078,After Life,1998,modern:mythic_comedy,-0.125,0.75,-1.0,0.875,0.25,-0.125,-1.0
+tt0094721,Beetlejuice,1988,modern:mythic_comedy,0.875,0.375,0.0,0.25,0.25,0.625,0.125
+tt0101698,Defending Your Life,1991,modern:mythic_comedy,-0.125,0.625,-0.125,0.5,0.75,0.875,-0.25
+tt0120655,Dogma,1999,modern:mythic_comedy,0.25,1.0,0.0,0.625,0.0,0.875,0.25
+tt0107048,Groundhog Day,1993,modern:mythic_comedy,-0.125,0.0,0.625,-0.375,0.875,0.5,-0.125
+tt0081633,Time Bandits,1981,modern:mythic_comedy,0.375,0.625,0.375,0.25,0.125,0.625,0.375
+tt0091251,Come and See,1985,modern:naturalist_epic,-0.25,0.125,-0.375,0.125,0.375,-1.0,0.125
+tt0083946,Fitzcarraldo,1982,modern:naturalist_epic,0.25,0.5,-0.125,0.25,0.25,-0.375,0.75
+tt1790885,Zero Dark Thirty,2012,modern:naturalist_epic,-0.5,-0.5,0.5,-0.25,-0.5,-0.625,0.375
+tt7282468,Burning,2018,modern:open_thriller,-0.25,0.125,-0.375,0.75,-0.5,-0.625,-0.375
+tt0387898,Caché,2005,modern:open_thriller,-0.5,-0.75,-0.625,0.375,-0.75,-0.875,-0.875
+tt0123948,Cure,1997,modern:open_thriller,-0.25,0.375,0.5,0.75,-0.5,-0.75,-0.125
+tt0353969,Memories of Murder,2003,modern:open_thriller,-0.25,0.25,0.75,0.125,0.125,-0.125,0.25
+tt0166924,Mulholland Drive,2001,modern:open_thriller,0.625,0.75,-0.125,1.0,-0.125,0.125,-0.125
+tt0443706,Zodiac,2007,modern:open_thriller,-0.375,-0.625,0.5,0.875,-0.875,-0.5,-0.125
+tt1814621,Admission,2013,modern:other,-0.875,-0.875,-0.25,-0.875,0.125,-0.125,-0.5
+tt3322940,Annabelle,2014,modern:other,-0.125,0.0,0.125,0.25,-0.25,-0.375,-0.125
+tt2798920,Annihilation,2018,modern:other,0.375,0.5,0.875,0.875,-0.375,-0.125,0.125
+tt0112401,Assassins,1995,modern:other,-0.25,-0.5,0.5,-0.5,-0.5,0.0,0.0
+tt0215545,Bamboozled,2000,modern:other,0.375,0.125,0.0,0.5,-0.75,0.5,0.125
+tt0118747,Blues Brothers 2000,1998,modern:other,0.25,-0.25,0.25,-0.125,0.0,0.75,0.375
+tt3707106,By the Sea,2015,modern:other,-0.5,-0.375,-0.75,0.0,-0.875,-0.875,-0.875
+tt1020558,Centurion,2010,modern:other,0.0,0.0,0.75,-0.125,-0.25,0.5,0.75
+tt8564902,Death of a Nation,2018,modern:other,-0.25,-0.125,-0.5,-0.25,-0.75,-0.5,-0.375
+tt0367652,Deuce Bigalow: European Gigolo,2005,modern:other,0.0,-0.125,-0.125,-0.5,-0.5,0.875,-0.25
+tt0112896,Dracula: Dead and Loving It,1995,modern:other,0.0,0.0,0.0,-0.375,0.25,1.0,0.0
+tt0082348,Excalibur,1981,modern:other,0.75,1.0,0.0,0.625,0.125,0.0,0.75
+tt0083922,Fanny and Alexander,1982,modern:other,0.75,0.75,-0.5,0.375,0.875,-0.25,0.625
+tt6053438,First Reformed,2017,modern:other,-0.375,0.875,-0.625,0.75,0.0,-0.625,-0.75
+tt1152822,Freakonomics,2010,modern:other,-0.5,-0.75,-0.875,-0.125,-0.875,0.0,-0.75
+tt0119167,Funny Games,1997,modern:other,0.125,0.25,-0.125,1.0,-1.0,-0.875,-0.5
+tt0929425,Gomorrah,2008,modern:other,-0.875,-0.875,-0.5,0.125,-1.0,-0.25,-0.5
+tt0480687,Hall Pass,2011,modern:other,0.125,-0.375,0.125,-0.5,-0.75,0.75,-0.25
+tt0080855,Heaven's Gate,1980,modern:other,0.375,0.25,-0.625,0.25,0.0,-0.75,1.0
+tt2076220,Holy Motors,2012,modern:other,1.0,0.25,-0.625,0.75,-0.5,0.375,0.0
+tt0119303,Home Alone 3,1997,modern:other,0.125,-0.5,0.0,-0.625,0.125,0.75,-0.125
+tt0091225,Howard the Duck,1986,modern:other,0.375,0.0,0.25,-0.25,-0.125,0.625,0.0
+tt5168192,"I, Daniel Blake",2016,modern:other,-1.0,-0.875,-0.625,-0.625,0.625,-1.0,-0.5
+tt0110167,It Could Happen to You,1994,modern:other,-0.75,-1.0,-0.125,-0.875,0.5,0.25,-0.5
+tt0116778,Kingpin,1996,modern:other,0.125,-0.375,0.0,-0.125,-0.125,1.0,-0.25
+tt1198101,Kites,2010,modern:other,0.0,-0.375,0.0,-0.125,0.25,0.125,0.5
+tt0382810,Little Fish,2005,modern:other,-0.75,-0.375,-0.625,0.125,0.125,-0.5,-0.5
+tt0089603,Mishima: A Life in Four Chapters,1985,modern:other,1.0,0.75,-0.625,0.875,-0.625,-0.625,0.0
+tt4438848,Neighbors 2: Sorority Rising,2016,modern:other,-0.125,-0.625,0.0,-0.5,-0.125,0.875,-0.375
+tt0814255,Percy Jackson & the Olympians: The Lightning Thief,2010,modern:other,0.0,0.625,0.25,-0.25,0.625,0.125,0.625
+tt9134216,Playing with Fire,2019,modern:other,0.0,-0.375,0.125,-0.875,0.125,0.875,-0.125
+tt2304953,Reasonable Doubt,2014,modern:other,-0.625,-0.75,0.25,-0.75,-0.5,-0.25,-0.625
+tt1220634,Resident Evil: Afterlife,2010,modern:other,0.125,-0.25,0.75,-0.375,-0.25,0.375,0.625
+tt0758053,Saawariya,2007,modern:other,0.75,0.125,0.125,0.125,0.625,-0.125,0.75
+tt4935334,Southbound,2015,modern:other,-0.125,0.0,0.375,0.5,-0.25,0.25,-0.375
+tt0117791,Surviving Picasso,1996,modern:other,-0.875,-0.5,-0.5,-0.25,0.0,-0.875,-0.625
+tt1291150,Teenage Mutant Ninja Turtles,2014,modern:other,0.0,0.0,0.5,-0.5,0.375,0.5,0.75
+tt0424774,The Adventures of Sharkboy and Lavagirl 3-D,2005,modern:other,0.875,0.0,-0.125,0.125,-0.125,0.75,0.875
+tt0970416,The Day the Earth Stood Still,2008,modern:other,-0.375,0.5,-0.125,0.25,0.0,-0.125,0.625
+tt1226766,The Great Gilly Hopkins,2015,modern:other,-0.5,-0.25,-0.5,-0.125,0.5,-0.125,-0.75
+tt1107860,The Maiden Heist,2009,modern:other,-0.125,-0.25,0.125,-0.375,-0.125,0.5,-0.25
+tt0304711,The Order,2003,modern:other,-0.625,-0.25,0.25,0.0,-0.125,0.25,-0.5
+tt1259571,The Twilight Saga: New Moon,2009,modern:other,0.0,0.375,0.0,-0.25,0.375,0.125,0.25
+tt1149362,The White Ribbon,2009,modern:other,-0.375,0.5,-0.75,0.875,-1.0,-0.875,-0.5
+tt0094155,Tin Men,1987,modern:other,-0.25,-0.875,-0.125,-0.625,-0.25,0.375,-0.625
+tt2737050,"Two Days, One Night",2014,modern:other,-0.875,-1.0,-0.625,-0.75,0.25,-0.625,-0.75
+tt1441395,Under the Skin,2013,modern:other,0.75,0.375,-0.625,0.875,-0.75,0.0,-0.375
+tt0108526,We're Back! A Dinosaur's Story,1993,modern:other,0.0,0.0,-0.5,-0.25,0.375,0.25,0.625
+tt8359848,Climax,2018,modern:stylized_chamber,0.875,0.0,-0.25,0.25,-0.5,-0.25,-0.125
+tt0101700,Delicatessen,1991,modern:stylized_chamber,0.75,0.5,0.0,0.5,0.0,0.625,0.375
+tt0276919,Dogville,2003,modern:stylized_chamber,1.0,0.25,-0.625,0.75,-0.875,-0.375,-0.75
+tt17527468,Bottoms,2023,recent:absurd_comedy,0.5,-0.375,0.25,-0.375,-0.125,0.875,-0.25
+tt12818328,Hundreds of Beavers,2022,recent:absurd_comedy,1.0,0.0,0.25,0.5,0.0,1.0,-0.125
+tt14039582,Drive My Car,2021,recent:contemplative,-0.5,-0.375,-0.625,0.625,-0.375,-0.625,-0.875
+tt9770150,Nomadland,2020,recent:contemplative,-0.75,-0.75,-0.875,0.0,-0.5,-0.375,-0.625
+tt9883832,Moonage Daydream,2022,recent:documentary,0.5,-0.125,-0.625,0.625,0.125,0.375,0.625
+tt11286314,Don't Look Up,2021,recent:expository_blockbuster,0.25,-0.5,-0.125,-0.125,-0.375,0.875,-0.125
+tt2948372,Soul,2020,recent:mythic_comedy,0.375,0.75,-0.125,0.5,0.75,0.0,0.0
+tt1016150,All Quiet on the Western Front,2022,recent:naturalist_epic,-0.125,0.25,0.375,0.125,0.25,-0.75,0.5
+tt16277242,Society of the Snow,2023,recent:naturalist_epic,-0.5,0.125,0.375,-0.375,0.875,-0.5,0.125
+tt10187208,A Boy Called Christmas,2021,recent:other,0.25,0.5,-0.125,0.0,0.5,0.125,0.375
+tt17220704,A Christmas Story Christmas,2022,recent:other,0.0,0.125,-0.375,-0.625,0.75,0.75,-0.125
+tt11563598,A Complete Unknown,2024,recent:other,-0.5,-0.25,0.0,-0.125,0.25,-0.125,0.0
+tt9663764,Aquaman and the Lost Kingdom,2023,recent:other,0.375,0.375,0.625,-0.25,0.125,0.625,0.875
+tt0993840,Army of the Dead,2021,recent:other,0.125,-0.375,0.25,0.0,-0.25,0.25,0.625
+tt33175825,Attack on Titan: The Last Attack,2024,recent:other,0.25,0.375,0.375,0.0,0.125,0.0,0.75
+tt14400246,Bird Box: Barcelona,2023,recent:other,-0.625,0.0,0.375,-0.25,0.25,0.125,0.125
+tt6402468,Blood Red Sky,2021,recent:other,-0.25,0.125,0.375,0.125,-0.25,-0.125,-0.125
+tt1634106,Bloodshot,2020,recent:other,0.125,-0.125,0.125,-0.25,-0.375,0.0,0.125
+tt13143964,Borat Subsequent Moviefilm,2020,recent:other,0.0,-0.375,0.0,-0.125,0.125,0.875,-0.125
+tt4978420,Borderlands,2024,recent:other,0.125,-0.375,0.375,-0.25,-0.375,0.375,0.25
+tt2560078,Boston Strangler,2023,recent:other,-0.75,-1.0,0.0,-0.5,-0.5,-0.75,-0.625
+tt6277462,Brahmastra Part One: Shiva,2022,recent:other,0.25,0.75,0.25,0.0,0.0,0.125,0.875
+tt10155932,Cinderella,2021,recent:other,0.625,0.0,0.0,-0.625,0.375,0.75,0.0
+tt11874226,David Byrne's American Utopia,2020,recent:other,0.125,-0.25,-0.75,-0.125,0.625,0.125,-0.125
+tt13510660,Dhamaka,2021,recent:other,-0.375,-0.625,0.25,-0.25,-0.5,-0.375,-0.5
+tt17009348,DogMan,2023,recent:other,-0.5,0.0,0.125,0.125,0.125,-0.25,-0.125
+tt6673612,Dolittle,2020,recent:other,-0.125,-0.25,-0.25,-0.625,0.375,0.125,0.125
+tt15239678,Dune: Part Two,2024,recent:other,0.75,0.75,0.625,0.0,0.0,0.0,1.0
+tt2953050,Encanto,2021,recent:other,0.375,0.375,0.125,0.0,0.75,0.625,0.375
+tt5433138,F9: The Fast Saga,2021,recent:other,0.25,-0.125,0.875,-0.375,-0.125,0.25,1.0
+tt4123432,Fantastic Beasts: The Secrets of Dumbledore,2022,recent:other,0.25,0.25,0.375,-0.375,0.125,0.25,0.875
+tt0983946,Fantasy Island,2020,recent:other,0.0,0.5,0.25,0.625,-0.25,0.5,0.0
+tt4589218,Five Nights at Freddy's,2023,recent:other,-0.375,-0.25,0.5,-0.25,0.375,0.0,-0.125
+tt8105234,Flamin' Hot,2023,recent:other,-0.375,-0.75,0.0,-0.75,0.125,0.375,-0.375
+tt11214590,House of Gucci,2021,recent:other,0.0,-0.125,0.125,-0.25,0.0,-0.25,0.5
+tt7939766,I'm Thinking of Ending Things,2020,recent:other,1.0,0.625,-0.625,1.0,-0.625,0.0,-0.375
+tt15354916,Jawan,2023,recent:other,0.25,0.0,0.25,-0.25,0.25,0.375,1.0
+tt8041270,Jurassic World: Dominion,2022,recent:other,-0.25,-0.75,0.5,-0.75,-0.125,0.125,0.375
+tt10298810,Lightyear,2022,recent:other,-0.125,0.0,0.5,-0.25,-0.25,0.5,0.375
+tt11057302,Madame Web,2024,recent:other,0.5,0.125,0.125,0.125,-0.625,0.375,0.125
+tt3979300,Magic Camp,2020,recent:other,-0.125,-0.375,-0.25,-0.625,0.375,0.625,-0.375
+tt23736044,Monster,2023,recent:other,-0.625,-0.125,-0.625,0.125,0.25,-0.25,-0.375
+tt12792418,Night in Paradise,2020,recent:other,-0.5,-0.375,0.375,0.0,-0.25,-0.25,-0.375
+tt10954652,Old,2021,recent:other,0.375,0.375,0.5,0.5,-0.25,0.0,-0.125
+tt12731980,Old Henry,2021,recent:other,-0.375,0.375,0.125,0.375,0.0,0.375,-0.25
+tt14833464,Players,2024,recent:other,-0.625,-0.875,0.125,-0.875,-0.25,0.125,-0.625
+tt8633462,"Quo Vadis, Aida?",2020,recent:other,-0.25,0.125,0.0,0.125,0.625,-0.75,0.125
+tt14998742,Rebel Moon - Part One: A Child of Fire,2023,recent:other,0.875,0.25,0.25,0.0,-0.625,-0.125,1.0
+tt11365186,Redeeming Love,2022,recent:other,-0.5,0.875,-0.375,-0.75,1.0,-0.625,-0.125
+tt14846026,Sisu,2022,recent:other,0.625,0.625,0.75,-0.5,-0.125,0.25,0.5
+tt9531772,Sooryavanshi,2021,recent:other,0.125,-0.25,0.25,-0.625,0.125,0.25,0.5
+tt9362722,Spider-Man: Across the Spider-Verse,2023,recent:other,0.875,0.25,0.75,0.625,0.5,0.5,0.75
+tt10872600,Spider-Man: No Way Home,2021,recent:other,0.25,0.375,0.875,-0.25,0.75,0.75,0.75
+tt14043966,Terror on the Prairie,2022,recent:other,-0.625,-0.375,0.125,-0.25,-0.125,-0.125,0.125
+tt2463208,The Adam Project,2022,recent:other,-0.25,-0.625,0.5,-0.375,0.5,0.0,0.125
+tt10236164,The Girl with the Needle,2024,recent:other,0.0,0.125,-0.25,0.625,0.125,-0.875,-0.125
+tt9243804,The Green Knight,2021,recent:other,0.5,1.0,-0.125,0.875,0.0,-0.25,0.5
+tt4139928,The Legend of Maula Jatt,2022,recent:other,0.625,0.625,0.375,0.0,0.0,0.125,1.0
+tt10838180,The Matrix Resurrections,2021,recent:other,0.625,0.125,0.75,0.5,0.125,0.625,0.375
+tt13446168,The Medium,2021,recent:other,0.0,0.625,-0.375,0.75,0.125,-0.125,-0.375
+tt27729779,The Platform 2,2024,recent:other,0.0,0.5,0.125,0.875,-0.625,-0.25,0.125
+tt10293406,The Power of the Dog,2021,recent:other,0.0,0.0,-0.875,0.75,-0.5,-0.5,-0.25
+tt29439114,The Room Next Door,2024,recent:other,0.0,-0.375,-0.75,0.25,-0.25,-0.625,-1.0
+tt6718170,The Super Mario Bros. Movie,2023,recent:other,0.375,-0.125,0.375,-0.5,0.25,0.75,0.375
+tt9777666,The Tomorrow War,2021,recent:other,0.25,0.125,0.75,-0.125,0.25,0.375,0.875
+tt1070874,The Trial of the Chicago 7,2020,recent:other,-0.75,-1.0,0.75,-0.625,-0.125,0.0,0.25
+tt29623480,The Wild Robot,2024,recent:other,0.375,0.375,0.25,0.0,0.75,0.0,0.25
+tt8093700,The Woman King,2022,recent:other,0.0,0.125,0.25,-0.375,0.25,-0.125,0.75
+tt7160372,The Zone of Interest,2023,recent:other,0.5,0.625,-0.625,0.75,-1.0,-0.75,0.0
+tt10648342,Thor: Love and Thunder,2022,recent:other,0.625,0.0,0.375,-0.25,0.5,1.0,0.25
+tt3215824,Those Who Wish Me Dead,2021,recent:other,-0.5,-0.375,0.25,-0.25,-0.25,-0.375,-0.125
+tt10944760,Titane,2021,recent:other,0.75,0.25,-0.375,0.625,-0.5,0.0,-0.25
+tt11116912,Troll,2022,recent:other,-0.25,0.25,0.5,-0.125,0.0,0.25,0.75
+tt27131358,We Live in Time,2024,recent:other,-0.375,-0.25,-0.375,-0.625,0.75,0.0,-0.5
+tt3581652,West Side Story,2021,recent:other,0.625,0.0,0.125,-0.5,0.875,0.125,0.5
+tt13430858,What's Love Got to Do with It?,2022,recent:other,-0.75,-0.625,-0.125,-0.375,0.5,0.25,-0.5
+tt1262426,Wicked,2024,recent:other,0.75,0.625,0.125,0.125,0.875,0.375,0.75
+tt5198068,Wolfwalkers,2020,recent:other,0.25,0.75,0.125,0.625,0.375,0.25,0.5
+tt14230388,Asteroid City,2023,recent:stylized_chamber,1.0,0.0,-0.875,0.75,-0.5,0.75,0.0
+tt10272386,The Father,2020,recent:stylized_chamber,-0.5,-0.375,-0.75,0.25,0.5,-0.5,-1.0
