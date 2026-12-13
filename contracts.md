@@ -338,6 +338,7 @@ class HistoryItem:
     watched_date: date | None
     review: str | None
     liked: bool = False            # corazón (likes/films.csv), doc 4 §4.1
+    logged_date: date | None = None  # primera vez que aparece en el perfil: define la época (doc 4 §4.1)
 
 # letterboxd_parser.py · §4.1
 def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[WatchlistItem], ParseStats]  # (historial, watchlist, stats)
@@ -435,7 +436,7 @@ class WatchlistItem(BaseModel):
 class UserVector(BaseModel):            # lo que guarda el cliente
     u: Vec7
     source: Literal["import", "coldstart"]
-    anchors_pool: list[str]             # tconsts con Δ > 0.5 o, con solo corazones, las marcadas (import); o elegidas en duelos (coldstart)
+    anchors_pool: list[str]             # tconsts con Δ > 0.5, o con corazón y Δ > 0 (import); o elegidas en duelos (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
 

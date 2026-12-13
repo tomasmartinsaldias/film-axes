@@ -19,9 +19,9 @@ from ml.engine.copilot_session import normalize_title
 KAPPA = 2.5  # gain of the tanh
 SIGMA_FLOOR = 0.75  # sigma_0, on the 10-point scale
 HALF_LIFE_DAYS = 21 * 30.44  # recency weight
-HEART_BONUS = 0.5
-HEART_ONLY_MAX_RATED = 20  # fewer rated films than this may mean the user only uses hearts
-MIN_SIDE = 10  # films needed on each side (hearted / not hearted), and with any signal
+HEART_WEIGHT = 0.5  # gamma: weight of the heart against the person's habit at the time
+HEART_WINDOW = 50  # films logged closest in time that define that habit
+FULL_CONTRAST = 10  # effective films from which the contrast counts fully
 CHOICE_WEIGHT = 0.25  # beta: provisional until it is picked on the hold-out (doc 7 §7.2)
 ANCHOR_DELTA = 0.5
 MIN_ANCHORS = 3
@@ -112,9 +112,11 @@ def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], l
             key = _key(row)
             if not key[0]:
                 continue
-            film = films.setdefault(key, {"rating": None, "watched": None, "review": None, "liked": False})
+            film = films.setdefault(key, {"rating": None, "watched": None, "logged": None, "review": None, "liked": False})
             if name == "likes/films.csv":
                 film["liked"] = True
+            elif logged := _date(row.get("Date")):  # the first time the film shows up in the profile
+                film["logged"] = min(film["logged"] or logged, logged)
             # ratings.csv comes after diary and reviews: it holds the current rating
             if (rating := _rating(row.get("Rating"))) is not None:
                 film["rating"] = rating
@@ -137,6 +139,7 @@ def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], l
             watched_date=max(filter(None, (film["watched"], item and item.watched_date)), default=None),
             review=film["review"] or (item.review if item else None),
             liked=film["liked"] or bool(item and item.liked),
+            logged_date=min(filter(None, (film["logged"], item and item.logged_date)), default=None),
         )
     watchlist = {matches[k]: WatchlistItem(tconst=matches[k], added=added) for k, added in planned.items() if k in matches}
 
@@ -163,29 +166,43 @@ def _recency_weights(items: list[HistoryItem]) -> np.ndarray:
                      for h in items])
 
 
-def _uses_hearts_only(rated: int, hearted: int, total: int) -> bool:
-    return rated < HEART_ONLY_MAX_RATED and hearted >= MIN_SIDE and total - hearted >= MIN_SIDE
+def _heart_habit(items: list[HistoryItem]) -> np.ndarray:
+    """Share of hearted films among the HEART_WINDOW logged closest in time (ties included)."""
+    hearts = np.array([h.liked for h in items], dtype=np.float64)
+    days = np.array([h.logged_date.toordinal() if h.logged_date else np.nan for h in items])
+    share = np.full(len(items), hearts.mean())  # undated films: the overall habit
+    dated = ~np.isnan(days)
+    window = min(HEART_WINDOW, int(dated.sum()))
+    for day in np.unique(days[dated]):
+        distance = np.abs(days[dated] - day)
+        near = distance <= np.partition(distance, window - 1)[window - 1]
+        share[days == day] = hearts[dated][near].mean()
+    return share
 
 
-def _residuals(items: list[HistoryItem], imdb: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, bool, bool]:
-    """(delta per film, hearts-only user, is there enough contrast)."""
-    hearts = np.array([h.liked for h in items])
+def _residuals(items: list[HistoryItem], imdb: np.ndarray) -> np.ndarray:
+    """delta = rating relative to IMDb (0 if unrated) + gamma * (heart - habit at the time).
+
+    A missing heart weighs as much as the person was using hearts then; someone who did not use them, or hearted
+    everything, gets 0 from that term.
+    """
+    delta = HEART_WEIGHT * (np.array([h.liked for h in items]) - _heart_habit(items))
     rated = np.array([h.rating is not None for h in items])
-
-    if _uses_hearts_only(rated.sum(), hearts.sum(), len(items)):
-        share = (weights * hearts).sum() / weights.sum()
-        return hearts - share, True, True
-
-    delta = np.where(hearts, HEART_BONUS, 0.0)
     if rated.any():
         own = np.array([2 * h.rating for h in items if h.rating is not None])
         public = imdb[rated]
         own_z = (own - own.mean()) / max(own.std(), SIGMA_FLOOR)
         public_z = (public - public.mean()) / max(public.std(), SIGMA_FLOOR)
         delta[rated] += own_z - public_z
-    enough_signal = (rated | hearts).sum() >= MIN_SIDE
-    mostly_hearts = rated.sum() < HEART_ONLY_MAX_RATED and (hearts & ~rated).sum() > rated.sum()
-    return delta, False, bool(enough_signal and not mostly_hearts)
+    delta[np.abs(delta) < 1e-9] = 0
+    return delta
+
+
+def _contrast_reliability(signed: np.ndarray) -> float:
+    """0 to 1, from the number of films that effectively carry the contrast."""
+    squares = (signed**2).sum()
+    effective = np.abs(signed).sum() ** 2 / squares if squares else 0.0
+    return min(1.0, effective / FULL_CONTRAST)
 
 
 def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector:
@@ -197,24 +214,23 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
     imdb = cat.df["average_rating"].to_numpy()[rows].astype(np.float64)
     weights = _recency_weights(known)
 
-    delta, hearts_only, has_contrast = _residuals(known, imdb, weights)
+    delta = _residuals(known, imdb)
     signed = delta * weights
+    reliability = _contrast_reliability(signed)
     contrast = np.tanh(KAPPA * (signed @ M) / (np.abs(signed).sum() + 1e-9))
 
     if cat.pop_mean is None:  # no population to compare the choice of films against
-        if not has_contrast:
+        if not reliability:
             raise ValueError("Las calificaciones no alcanzan para distinguir qué te gusta más.")
-        u = contrast
+        u = reliability * contrast
     else:
         choice = np.tanh(KAPPA * (weights @ M / weights.sum() - cat.pop_mean))
-        beta = CHOICE_WEIGHT if has_contrast else 1.0
-        u = (1 - beta) * contrast + beta * choice
+        share = reliability * (1 - CHOICE_WEIGHT)  # the less contrast, the more the choice of films decides
+        u = share * contrast + (1 - share) * choice
     u = np.clip(u, -1, 1)
 
-    if hearts_only:
-        anchors = [i for i, h in enumerate(known) if h.liked]
-    else:
-        anchors = [i for i in np.argsort(-delta, kind="stable") if delta[i] > ANCHOR_DELTA]
+    anchors = [i for i in np.argsort(-delta, kind="stable")
+               if delta[i] > ANCHOR_DELTA or (known[i].liked and delta[i] > 0)]
     if len(anchors) < MIN_ANCHORS:  # complete with hearted films, then with the seen ones closest to u
         hearted = [i for i, h in enumerate(known) if h.liked]
         closest = np.argsort(np.linalg.norm(M - u, axis=1), kind="stable")

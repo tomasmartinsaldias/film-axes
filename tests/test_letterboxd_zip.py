@@ -109,6 +109,26 @@ def test_hearts_only_reads_the_missing_heart(cat):
     assert set(user.anchors_pool) == {f"tt{i:07d}" for i in range(20, 32)}
 
 
+def test_the_heart_is_compared_with_the_habit_of_that_time(cat):
+    """Early on every film gets a heart and later none does: neither stretch says anything."""
+    early = [HistoryItem(f"tt{i:07d}", None, None, None, True, date(2020, 1, 1)) for i in range(20)]
+    late = [HistoryItem(f"tt{i:07d}", None, None, None, False, date(2024, 1, 1)) for i in range(20, 40)]
+    with pytest.raises(ValueError):
+        user_from_history(early * 3 + late * 3, [], cat)
+    assert user_from_history([HistoryItem(h.tconst, None, None, None, h.liked) for h in early + late], [], cat).u[0] > 0.9
+
+
+def test_weak_contrast_gives_way_to_the_choice_gradually(cat):
+    cat.pop_mean = np.zeros(7)
+    chosen = {i: None for i in range(20)}  # only films of the first pole
+    values = [user_from_history(history(chosen, hearts=range(n)), [], cat).u[1:] for n in (0, 1, 19)]
+    assert all(v == [0.0] * 6 for v in values)
+    cat.pop_mean = np.array([1.0, 0, 0, 0, 0, 0, 0])
+    liked_the_other = history({**{i: None for i in range(19)}, 20: None}, hearts=[20])
+    flat = user_from_history(history(chosen), [], cat).u[0]
+    assert user_from_history(liked_the_other, [], cat).u[0] < flat
+
+
 def test_without_contrast_the_choice_of_films_decides(cat):
     items = history({i: 4.0 for i in range(5)})
     with pytest.raises(ValueError):
