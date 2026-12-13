@@ -54,22 +54,33 @@ Muestran cómo separar los ejes dentro de una misma obra.
 | Oppenheimer (2023) | 0.5 | 0.25 | 0.5 | -0.75 | -0.5 | -0.75 | 0.75 |
 | Whiplash (2014) | 0.25 | 0.25 | 0.75 | -0.5 | 0.25 | -0.5 | -0.5 |
 | La La Land (2016) | 0.75 | 0.25 | 0.25 | -0.25 | 0.75 | 0.25 | -0.25 |
-| Marty Supreme (2025) | 0.25 | -0.5 | 0.5 | -0.25 | -0.25 | 0.5 | 0.25 |
 | The Social Network (2010) | -0.5 | -1.0 | 0.5 | -0.5 | -0.25 | -0.25 | -0.25 |
 
 ## Ejes que se confunden
 
 - **`myth` / `ludic` / `catharsis`:** `myth` es la cosmovisión, `ludic` el tono y `catharsis` el vínculo afectivo. Una comedia puede ser mítica y fría.
-- **`artifice` / `epic`:** una superproducción puede tener una puesta transparente, y una obra de cámara puede ser muy artificiosa.
+- **`artifice` / `epic`:** una superproducción puede tener una puesta transparente, y una obra de cámara puede ser muy artificiosa. Admirar la belleza o la escala de lo filmado es `epic`; notar la intervención formal en cómo está filmado o narrado es `artifice`.
 - **`traction` / `opacity`:** `traction` es qué hace avanzar el relato; `opacity`, cuánto se explica. Un thriller puede tener mucha tracción y final ambiguo.
+
+## Qué no puntuar en cada eje
+
+- **`artifice` (visibilidad de la forma, no dificultad técnica):** no puntúes el presupuesto, la complejidad de producción ni el género. Evaluá si la película busca borrarse como medio para simular una ventana transparente a la realidad (`-1`), o si expone su condición de objeto construido mediante el color, el montaje, el sonido, la actuación o la escenografía (`+1`). Un recurso virtuoso (un plano secuencia, acción con cámara inmersiva, una fotografía muy cuidada) que se nota como oficio pero mantiene una gramática realista y continua queda cerca de `0.0`; va hacia `+1` si estiliza, enrarece o vuelve evidente la mano de la dirección. El extremo `-1` es para la puesta que no se hace notar.
+- **`myth` (cómo opera la causalidad, no escenario ni género):** los escenarios fantásticos, históricos o postapocalípticos no suman por sí solos, ni los contemporáneos restan. Si lo que mueve el relato son arquetipos, destino, símbolos, ritos, profecías o castigos simbólicos, va hacia `+1`; si son condiciones materiales, sociales, económicas, psicológicas o institucionales, miradas sin consuelo ni trascendencia, hacia `-1`. Cerca de `0.0` cuando lo simbólico y el análisis material o político pesan lo mismo. Una película que no desarrolla ni una dimensión mítica o alegórica ni un análisis material del sistema (una comedia romántica convencional, un drama cotidiano entre personas) queda entre `-0.25` y `0.0`: no hay tesis materialista, pero el plano cotidiano inclina levemente hacia lo terrenal; va en `0.0` si tiene algún componente de cuento o de destino.
+- **`traction` (causalidad, no ritmo ni género):** la velocidad del montaje, la cantidad de diálogo, las escenas de acción y la atmósfera no la determinan. Va hacia `+1` si las escenas se encadenan por necesidad causal hacia un objetivo o una respuesta, aunque el ritmo sea pausado. Va hacia `-1` si las escenas se acumulan por clima, episodio o contemplación, sin objetivo, aunque el montaje sea ágil. Cerca de `0.0` cuando el objetivo o la intriga pesan lo mismo que lo episódico o contemplativo, o cuando son conflictos cotidianos sin gran suspenso ni deriva marcada.
+- **`opacity` (sentido abierto, no complejidad de la trama):** una trama laberíntica, con saltos temporales o giros no suma si al final las piezas encajan en una explicación única. Va hacia `+1` cuando el sentido último, las motivaciones clave o las reglas del mundo quedan abiertos o admiten varias lecturas; hacia `-1` cuando la obra explica sus mecanismos o dice su tesis en voz alta. Una historia directa, sin misterio ni tesis subrayada, queda entre `-0.5` y `-0.25`. Cerca de `0.0` cuando lo que se entiende convive con preguntas que quedan abiertas.
+- **`catharsis` (vínculo con los personajes, no intensidad del drama):** la muerte, el sufrimiento o la tragedia no suman por sí solos, y su falta no resta: una comedia luminosa puede ser muy catártica. Va hacia `+1` cuando la puesta acerca al espectador a lo que sienten los personajes y busca un desahogo (música, cercanía, un arco que se libera); hacia `-1` cuando interpone distancia (sobriedad, elipsis en los momentos de mayor carga) para observar y juzgar desde afuera. El susto, la tensión o la adrenalina cuentan solo si pasan por el vínculo con los personajes. Un relato que entretiene sin buscar emoción ni frialdad queda entre `0.0` y `+0.25`.
+- **`ludic` (actitud de la obra, no cantidad de chistes):** va hacia `+1` cuando el humor, la ironía, la sátira o el desparpajo gobiernan el tono; un tema oscuro (crimen, guerra, enfermedad) no lo baja si se aborda así, y una premisa absurda no lo sube si se filma con gravedad. Un drama serio con momentos distendidos sigue siendo negativo. `-0.5` es el relato serio y contenido que no busca el humor ni la solemnidad; `-1`, la gravedad total, donde una ironía rompería la obra. Un tono liviano con chistes sueltos queda entre `0.0` y `+0.25`. `0.0` también cuando el juego y el peso dramático se compensan sin que uno mande.
+- **`epic` (despliegue visible, no peso del tema ni duración):** evaluá lo que se ve y se recorre en pantalla: espacio (cantidad y amplitud de los escenarios), tiempo abarcado (décadas o eras frente a horas o días) y densidad social (multitudes, instituciones o ciudades frente a unas pocas personas). Que se hable de una crisis mundial o histórica en una sala cerrada no suma. La acción, los combates o el suspenso físico tampoco, si quedan confinados a un edificio, un vehículo o un entorno único; la fantasía, la ciencia ficción y la animación, tampoco por sí solas. Un relato cotidiano en interiores habituales con pocos personajes queda cerca de `-0.5`, aunque transcurra en una gran ciudad; `0.0` es la escala intermedia: hay cierta apertura (un pueblo, algunas locaciones exteriores, momentos colectivos), pero ninguna dimensión llega a ser amplia. Las tres dimensiones se combinan y ninguna es obligatoria: una sola amplia, con las otras acotadas, da una escala intermedia-alta (`+0.25` a `+0.5`); el extremo `+1` pide al menos dos en grado enorme.
 
 ## Reglas
 
 1. Se puntúa la película, no cuánto gusta, ni su calidad, fama o género.
 2. Cada eje se decide por separado. Una película extrema en casi todos es motivo para revisarla.
-3. Se puntúa la obra completa, no su escena más recordada.
+3. Se puntúa la obra completa, no su premisa inicial ni su escena más recordada. Si cambia de motor o de registro, cada uno pesa según cuánto de la obra ocupa y cuánto la define.
 4. En documentales y animación, los ejes significan lo mismo.
-5. Si no se conoce la película lo suficiente, se reemplaza por otra del mismo estrato.
+5. El `0.0` no es la respuesta ante la duda (para eso está `unsure`): indica que fuerzas opuestas de la obra se compensan o que ambos polos están presentes en igual medida.
+6. Ningún recurso técnico, género o escenario suma o resta de forma automática: se puntúa la función que cumple en la obra.
+7. Si no se conoce la película lo suficiente, se reemplaza por otra del mismo estrato.
 
 ## Muestra
 
@@ -185,7 +196,7 @@ Todas apuntan al polo `+1`.
 | `opacity` | ¿Cuál deja más cosas abiertas a interpretación o sin explicar (en vez de dejar bien claros su mensaje y sus reglas)? |
 | `catharsis` | ¿Cuál busca emocionarte más directamente con los personajes (en vez de observarlos con distancia fría o analítica)? |
 | `ludic` | ¿Cuál tiene más humor, ironía o absurdo (en vez de ser completamente seria de principio a fin)? |
-| `epic` | ¿Cuál tiene una escala más grande y espectacular (mundos, acción, épica) en vez de enfocarse en pocas personas en espacios chicos? |
+| `epic` | ¿Cuál tiene una escala más grande y espectacular (muchos lugares, multitudes, años o eras) en vez de quedarse con pocas personas en espacios chicos? |
 
 ### Pares
 

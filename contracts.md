@@ -287,7 +287,7 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5 · §7.2, §7.3** — sale de `ml/eval/*`
 
-`{models: {hybrid|popularity|tfidf|svd: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: {adaptive: [10], fixed: [10]}, coldstart_pilot: {n, sign_agreement, cosine, rmse}, critics: {slug: {recall50, mean_rank_pct}}}`
+`{models: {hybrid|popularity|tfidf|svd|hybrid_no_axes|axes_only|svd7|genres: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: {adaptive: [10], fixed: [10]}, coldstart_pilot: {n, sign_agreement, cosine, rmse}, critics: {slug: {recall50, mean_rank_pct}}}`
 
 ### 4.3 Entregables del Rol 3 (Ian)
 
