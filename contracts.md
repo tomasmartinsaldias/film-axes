@@ -135,7 +135,7 @@ Una fila por película (`titleType` `movie` o `tvMovie`, sin contenido adulto, `
 | `average_rating` | float32 | no | IMDb |
 | `num_votes` | int32 | no | |
 | `imdb_z` | float32 | no | Z-score del rating bayesiano ponderado sobre el catálogo (entrada de σ(·) en §4.3) |
-| `num_votes_quartile` | int8 | no | 1–4 dentro del catálogo (carril *Fuera de tu Radar*, §4.4) |
+| `num_votes_quartile` | int8 | no | 1–4 dentro del catálogo (cuartil de votos) |
 | `original_language` | str | sí | TMDB |
 | `budget_usd_adj` | float32 | sí | ajustado por inflación |
 | `cast_size` | int16 | sí | |
@@ -388,7 +388,8 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con los cuartiles bajos de votos y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema.
+- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema.
+- **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`. El historial, el vector del usuario y la watchlist usan el catálogo completo.
 - **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.

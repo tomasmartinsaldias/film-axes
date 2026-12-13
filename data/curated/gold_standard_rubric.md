@@ -250,3 +250,11 @@ Responde si N = 250 alcanza.
 - Mirar un eje por vez.
 - En una parte de las filas, puntuar antes de ver el valor del LLM, para no quedar anclado.
 - Si las correcciones van siempre al mismo eje y para el mismo lado, ajustar la rúbrica y volver a anotar en vez de arreglar fila por fila.
+
+## Segunda tanda (13/12, D-74)
+
+- **Qué es:** 250 películas más (`gold_extra_250.csv`), con los mismos cupos de época y votos y sin directores de la primera. Se anotaron con el mismo mensaje y el mismo modelo, `gemini-4-hydrogen` por chat, en 10 lotes. Etiquetas en `gold_extra_250_labels.csv`; respuestas originales en `gold_llm/extra/`.
+- **Para qué:** probar el modelo elegido en películas que no influyeron en la elección. Recién después pasa al entrenamiento.
+- **Diferencias:** las respuestas vinieron como tablas, sin `unsure` ni notas. No se revisaron a mano. Los puntajes se reparten menos que en la primera (desvío de `opacity` 0,37 contra 0,52; de `traction`, 0,34 contra 0,46), porque esta no tiene los estratos elegidos por extremos.
+- **Acuerdo con quien revisa (11 películas vistas, `gold_extra_audit.csv`):** puntuadas sin ver al modelo, coinciden dentro de 0,25 56 de 77 valores (73 %) y difieren en 0,5 o más 21. En la primera tanda, a ciegas, había sido 55 % sobre 6 películas, con una página que no explicaba los extremos. Son muy pocas películas para comparar.
+- **Revisión de esas 11 viendo al modelo (`gold_extra_audit_review.csv`):** cambiaron 39 de 77 valores, 37 hacia el modelo, y quedaron 75 a 0,25 o menos. No es una medida de acuerdo, porque ver el valor ancla; la que vale es la de arriba. A ciegas, `catharsis` había quedado en promedio 0,36 por debajo del modelo.

@@ -1,0 +1,251 @@
+tconst,title,year,stratum,num_votes,average_rating,language,country,genres
+tt0056801,8½,1963,classic,134562,8.0,it,IT,Drama
+tt0079477,A Little Romance,1979,classic,7285,7.4,en,US,Adventure|Comedy|Drama
+tt0042192,All About Eve,1950,classic,151510,8.2,en,US,Drama
+tt0064040,Army of Shadows,1969,classic,30066,8.1,fr,FR,Drama|War
+tt0048966,Attack,1956,classic,6669,7.4,en,US,Action|Drama|War
+tt0071222,Black Christmas,1974,classic,57927,7.1,en,CA,Horror|Mystery|Thriller
+tt0058006,"Black God, White Devil",1964,classic,6538,7.1,pt,BR,Adventure|Crime|Drama
+tt0074285,Carrie,1976,classic,239744,7.4,en,US,Horror
+tt0077369,Convoy,1978,classic,21368,6.3,en,US,Action|Drama
+tt0077394,Damien: Omen II,1978,classic,41018,6.2,en,US,Horror
+tt0066995,Diamonds Are Forever,1971,classic,126018,6.5,en,GB,Action|Adventure|Thriller
+tt0066999,Dirty Harry,1971,classic,183991,7.7,en,US,Action|Crime|Thriller
+tt0021884,Frankenstein,1931,classic,89973,7.7,en,US,Drama|Horror|Sci-Fi
+tt0057076,From Russia with Love,1963,classic,163163,7.3,en,GB,Action|Adventure|Thriller
+tt0062994,Funny Girl,1968,classic,27927,7.4,en,US,Biography|Comedy|Drama
+tt0031381,Gone with the Wind,1939,classic,361062,8.2,en,US,Drama|Romance|War
+tt0077631,Grease,1978,classic,332573,7.2,en,US,Comedy|Musical|Romance
+tt0077651,Halloween,1978,classic,350493,7.7,en,US,Horror|Thriller
+tt0056058,Harakiri,1962,classic,96195,8.6,ja,JP,Drama|Mystery
+tt0061811,In the Heat of the Night,1967,classic,93294,7.9,en,US,Drama|Mystery|Thriller
+tt0024216,King Kong,1933,classic,97186,7.9,en,US,Adventure|Horror
+tt0079417,Kramer vs. Kramer,1979,classic,169615,7.8,en,US,Drama
+tt0070328,Live and Let Die,1973,classic,127482,6.7,en,GB,Action|Adventure|Thriller
+tt0079833,Lupin III: The Castle of Cagliostro,1979,classic,36511,7.6,ja,JP,Adventure|Animation|Comedy
+tt0079501,Mad Max,1979,classic,248534,6.8,en,AU,Action|Adventure|Sci-Fi
+tt0060666,Manos: The Hands of Fate,1966,classic,38699,1.7,en,US,Horror
+tt0067411,McCabe & Mrs. Miller,1971,classic,31076,7.6,en,US,Drama|Western
+tt0079540,Meatballs,1979,classic,26654,6.2,en,CA,Comedy
+tt0064665,Midnight Cowboy,1969,classic,133824,7.8,en,US,Drama
+tt0079574,Moonraker,1979,classic,120236,6.3,en,GB,Action|Adventure|Sci-Fi
+tt0267351,My Dear Brother,1973,classic,11515,8.6,tr,TR,Drama
+tt0063350,Night of the Living Dead,1968,classic,154159,7.8,en,US,Horror|Thriller
+tt0013442,Nosferatu,1922,classic,125572,7.8,de,DE,Fantasy|Horror
+tt0064757,On Her Majesty's Secret Service,1969,classic,111653,6.7,en,GB,Action|Adventure|Thriller
+tt0066206,Patton,1970,classic,114812,7.9,en,US,Biography|Drama|War
+tt0046183,Peter Pan,1953,classic,168978,7.2,en,US,Adventure|Animation|Family
+tt0073650,"Salò, or the 120 Days of Sodom",1975,classic,74748,5.8,it,IT,Drama
+tt0053285,Sleeping Beauty,1959,classic,173991,7.2,en,US,Adventure|Animation|Family
+tt0076729,Smokey and the Bandit,1977,classic,64282,7.0,en,US,Action|Adventure|Comedy
+tt0029583,Snow White and the Seven Dwarfs,1937,classic,242080,7.6,en,US,Adventure|Animation|Family
+tt0079945,Star Trek: The Motion Picture,1979,classic,102996,6.4,en,US,Adventure|Mystery|Sci-Fi
+tt0075314,Taxi Driver,1976,classic,1051490,8.2,en,US,Crime|Drama
+tt0004972,The Birth of a Nation,1915,classic,28744,6.0,en,US,Drama|War
+tt0252489,The Chaos Class Is on Vacation,1977,classic,20695,8.6,tr,TR,Comedy
+tt0065571,The Conformist,1970,classic,40090,7.9,it,IT,Drama
+tt0074452,The Eagle Has Landed,1976,classic,28134,6.9,en,GB,Adventure|Drama|Thriller
+tt0074483,The Enforcer,1976,classic,53979,6.7,en,US,Action|Crime|Thriller
+tt0077588,The Fury,1978,classic,19505,6.3,en,IL,Horror|Sci-Fi|Thriller
+tt0061722,The Graduate,1967,classic,305847,8.0,en,US,Comedy|Drama|Romance
+tt0064437,The Honeymoon Killers,1970,classic,6622,6.9,en,US,Crime|Drama|Romance
+tt0061852,The Jungle Book,1967,classic,217203,7.6,en,US,Adventure|Animation|Comedy
+tt0056197,The Longest Day,1962,classic,64036,7.7,en,US,Action|Drama|History
+tt0071771,The Longest Yard,1974,classic,23728,7.1,en,US,Comedy|Crime|Drama
+tt0054047,The Magnificent Seven,1960,classic,112461,7.7,en,US,Action|Adventure|Drama
+tt0074906,The Missouri Breaks,1976,classic,14174,6.5,en,US,Drama|Western
+tt0055277,The Parent Trap,1961,classic,26902,7.2,en,US,Comedy|Family|Romance
+tt0070735,The Sting,1973,classic,308843,8.2,en,US,Comedy|Crime|Drama
+tt0049833,The Ten Commandments,1956,classic,86296,7.9,en,US,Adventure|Drama|Family
+tt0072271,The Texas Chain Saw Massacre,1974,classic,220463,7.4,en,US,Horror
+tt0078875,The Tin Drum,1979,classic,28370,7.4,de,FR,Drama|War
+tt0059800,Thunderball,1965,classic,141086,6.9,en,GB,Action|Adventure|Thriller
+tt0066491,Tristana,1970,classic,14077,7.4,es,ES,Drama
+tt0062480,Weekend,1967,classic,16938,6.9,fr,FR,Adventure|Comedy|Drama
+tt0063811,Will Penny,1967,classic,5950,7.0,en,US,Drama|Romance|Western
+tt0062512,You Only Live Twice,1967,classic,130391,6.8,en,GB,Action|Adventure|Thriller
+tt2290065,100 Bloody Acres,2012,modern,5010,6.0,en,AU,Comedy|Horror
+tt6135348,120 BPM (Beats Per Minute),2017,modern,17897,7.4,fr,FR,Drama
+tt1711425,21 & Over,2013,modern,80774,5.8,en,US,Comedy
+tt1591479,Act of Valor,2012,modern,74783,6.4,en,US,Action|Adventure|Thriller
+tt1772240,Apollo 18,2011,modern,60883,5.2,en,CA,Horror|Mystery|Sci-Fi
+tt0398712,Assault on Precinct 13,2005,modern,85387,6.3,en,FR,Action|Crime|Drama
+tt0120601,Being John Malkovich,1999,modern,373268,7.7,en,US,Comedy|Drama|Fantasy
+tt0099141,Bird on a Wire,1990,modern,51802,6.0,en,US,Action|Comedy|Crime
+tt2720826,Birth of the Dragon,2016,modern,9427,5.7,en,US,Action|Biography|Drama
+tt0454084,Blind Dating,2006,modern,13058,6.0,en,US,Comedy|Romance
+tt0309377,Blood Work,2002,modern,51951,6.4,en,US,Action|Crime|Drama
+tt0181316,Blue Streak,1999,modern,94591,6.4,en,US,Action|Comedy|Crime
+tt0092699,Broadcast News,1987,modern,37535,7.3,en,US,Comedy|Drama|Romance
+tt4701182,Bumblebee,2018,modern,214219,6.7,en,US,Action|Adventure|Sci-Fi
+tt0493405,CHiPs,2017,modern,55294,6.0,en,US,Action|Comedy|Crime
+tt0795493,Cassandra's Dream,2007,modern,55810,6.6,en,US,Crime|Drama|Romance
+tt0103976,City of Joy,1992,modern,6107,6.5,en,GB,Crime|Drama
+tt0870090,City of Men,2007,modern,17116,7.2,pt,BR,Crime|Drama
+tt2554274,Crimson Peak,2015,modern,173218,6.5,en,US,Drama|Horror|Mystery
+tt0101628,Critters 4,1992,modern,9409,4.1,en,US,Horror|Sci-Fi
+tt0231402,Crocodile Dundee in Los Angeles,2001,modern,27851,4.9,en,AU,Adventure|Comedy|Crime
+tt3061836,Cub,2014,modern,6528,5.9,nl,BE,Adventure|Horror
+tt0082096,Das Boot,1981,modern,292207,8.3,de,DE,Drama|War
+tt0433362,Daybreakers,2009,modern,142980,6.4,en,AU,Action|Horror|Sci-Fi
+tt0120647,Deep Impact,1998,modern,209292,6.3,en,US,Action|Drama|Sci-Fi
+tt0092890,Dirty Dancing,1987,modern,286934,7.1,en,US,Drama|Music|Romance
+tt1853728,Django Unchained,2012,modern,1931166,8.5,en,US,Drama|Western
+tt0363163,Downfall,2004,modern,406498,8.2,de,DE,Biography|Drama|History
+tt1735862,Dragon Eyes,2012,modern,6760,4.4,en,US,Action|Crime|Drama
+tt0120910,Fantasia 2000,1999,modern,44672,7.1,en,US,Animation|Family|Fantasy
+tt1433108,Faster,2010,modern,118331,6.4,en,US,Action|Crime|Drama
+tt0087262,Firestarter,1984,modern,40374,6.1,en,US,Action|Horror|Sci-Fi
+tt0119141,Fools Rush In,1997,modern,42658,6.2,en,US,Comedy|Drama|Romance
+tt1025100,Gemini Man,2019,modern,133395,5.7,en,US,Action|Sci-Fi|Thriller
+tt3564472,Girls Trip,2017,modern,43668,6.2,en,US,Adventure|Comedy|Drama
+tt2119532,Hacksaw Ridge,2016,modern,705689,8.1,en,AU,Biography|Drama|History
+tt0366551,Harold & Kumar Go to White Castle,2004,modern,217624,7.0,en,US,Adventure|Comedy
+tt1614989,Headhunters,2011,modern,113010,7.5,no,NO,Action|Crime|Thriller
+tt0091188,Heartburn,1986,modern,14425,6.1,en,US,Comedy|Drama
+tt2556308,Holiday,2014,modern,32464,7.2,hi,IN,Action|Crime|Thriller
+tt0296042,Ichi the Killer,2001,modern,65031,6.9,ja,JP,Crime|Drama
+tt1396484,It,2017,modern,719155,7.3,en,US,Horror
+tt1229822,Jane Eyre,2011,modern,98995,7.3,en,GB,Drama|Mystery|Romance
+tt0347304,Kal Ho Naa Ho,2003,modern,83236,7.9,hi,IN,Comedy|Drama|Musical
+tt0378194,Kill Bill: Vol. 2,2004,modern,886576,8.0,en,US,Action|Crime|Thriller
+tt3841424,Land of Mine,2015,modern,50236,7.8,da,DK,Drama|History|War
+tt0415141,Mama's Boy,2007,modern,6359,5.2,en,US,Comedy|Drama
+tt0340855,Monster,2003,modern,174950,7.3,en,US,Biography|Crime|Drama
+tt3095734,Monster Trucks,2016,modern,20955,5.7,en,US,Action|Adventure|Comedy
+tt1453405,Monsters University,2013,modern,434632,7.2,en,US,Adventure|Animation|Comedy
+tt2388771,Mowgli: Legend of the Jungle,2018,modern,70467,6.5,en,US,Adventure|Drama|Fantasy
+tt0374887,Munna Bhai M.B.B.S.,2003,modern,100495,8.2,hi,IN,Comedy|Drama
+tt7489816,Nothing to Hide,2018,modern,18982,6.8,fr,FR,Comedy|Drama
+tt3043252,Parched,2015,modern,6670,7.5,hi,IN,Drama
+tt0117333,Phenomenon,1996,modern,91472,6.5,en,US,Drama|Fantasy|Romance
+tt0095871,Pin,1988,modern,6210,6.5,en,CA,Horror|Thriller
+tt0910936,Pineapple Express,2008,modern,377016,6.9,en,US,Action|Comedy|Crime
+tt5571734,Pink,2016,modern,53058,8.0,hi,IN,Crime|Drama|Thriller
+tt0087985,Red Dawn,1984,modern,70245,6.4,en,US,Action|Drama|Thriller
+tt4532826,Robin Hood,2018,modern,88072,5.4,en,FR,Action|Adventure|Drama
+tt6155172,Roma,2018,modern,180673,7.6,es,US,Drama
+tt1839492,Ruby Sparks,2012,modern,110355,7.2,en,US,Comedy|Drama|Fantasy
+tt0130827,Run Lola Run,1998,modern,219401,7.6,de,DE,Action|Crime|Thriller
+tt0111048,S.F.W.,1994,modern,5713,5.8,en,US,Comedy|Drama
+tt1477076,Saw 3D,2010,modern,121015,5.5,en,US,Horror|Mystery
+tt0245429,Spirited Away,2001,modern,996542,8.6,ja,JP,Adventure|Animation|Family
+tt1017460,Splice,2009,modern,107672,5.8,en,CA,Horror|Sci-Fi
+tt0117723,Spy Hard,1996,modern,43560,5.3,en,US,Action|Comedy
+tt3137764,Staten Island Summer,2015,modern,7855,5.6,en,US,Comedy|Drama
+tt0096734,The 'Burbs,1989,modern,94533,6.8,en,US,Comedy|Mystery|Thriller
+tt0083678,The Border,1982,modern,7778,6.4,en,US,Crime|Drama
+tt2702724,The Boss,2016,modern,51903,5.4,en,US,Comedy
+tt0112572,The Brady Bunch Movie,1995,modern,26737,6.3,en,US,Comedy
+tt1172991,The Company Men,2010,modern,51654,6.7,en,US,Drama
+tt1645170,The Dictator,2012,modern,376164,6.5,en,US,Comedy
+tt1410063,The Flowers of War,2011,modern,59060,7.5,zh,CN,Drama|History|Romance
+tt0342492,The Green Butchers,2003,modern,28436,7.2,da,DK,Comedy|Drama
+tt6742252,The Guilty,2018,modern,70608,7.5,da,DK,Crime|Drama|Thriller
+tt1772250,The Hidden Face,2011,modern,50469,7.3,es,ES,Drama|Mystery|Thriller
+tt0457939,The Holiday,2006,modern,376152,7.0,en,US,Comedy|Romance
+tt2980648,The Hundred-Foot Journey,2014,modern,92471,7.3,en,AE,Comedy|Drama
+tt0443543,The Illusionist,2006,modern,408594,7.5,en,CZ,Drama|Fantasy|Mystery
+tt1675434,The Intouchables,2011,modern,1051420,8.5,fr,FR,Comedy|Drama
+tt0405094,The Lives of Others,2006,modern,449863,8.4,de,DE,Drama|Mystery|Thriller
+tt0416960,The Lizard,2004,modern,24841,8.4,fa,IR,Comedy|Drama
+tt4943322,The Ottoman Lieutenant,2017,modern,27431,6.4,en,US,Drama|History|War
+tt0191397,The Replacements,2000,modern,75713,6.7,en,US,Comedy|Sport
+tt1142988,The Ugly Truth,2009,modern,244604,6.4,en,US,Comedy|Romance
+tt0202677,The Way of the Gun,2000,modern,37811,6.6,en,US,Action|Crime|Drama
+tt3750872,The Wife,2017,modern,45564,7.2,en,GB,Drama
+tt6304046,Thelma,2017,modern,40579,6.9,no,DK,Drama|Fantasy|Horror
+tt1758830,This Is 40,2012,modern,161708,6.2,en,US,Comedy|Drama|Romance
+tt0407265,Transamerica,2005,modern,43578,7.3,en,US,Adventure|Comedy|Drama
+tt0162710,Trick,1999,modern,10087,7.2,en,US,Comedy|Music|Romance
+tt0090342,Twinkle Twinkle Lucky Stars,1985,modern,5120,6.2,cn,HK,Action|Comedy
+tt5727208,Uncut Gems,2019,modern,365723,7.4,en,US,Crime|Drama|Thriller
+tt0985699,Valkyrie,2008,modern,279017,7.1,en,US,Drama|History|Thriller
+tt1329454,Vengeance,2009,modern,7351,6.6,cn,HK,Action|Crime|Thriller
+tt5862312,Veronica,2017,modern,54994,6.2,es,ES,Horror|Mystery
+tt0114852,Village of the Damned,1995,modern,38022,5.7,en,US,Horror|Sci-Fi|Thriller
+tt0910970,WALL·E,2008,modern,1353109,8.4,en,US,Adventure|Animation|Family
+tt0086567,WarGames,1983,modern,124215,7.1,en,US,Action|Drama|Sci-Fi
+tt3011894,Wild Tales,2014,modern,243738,8.1,es,AR,Comedy|Drama|Thriller
+tt0245574,Y tu mamá también,2001,modern,144031,7.7,es,MX,Drama
+tt1068680,Yes Man,2008,modern,412222,6.8,en,US,Comedy|Romance
+tt8332922,A Quiet Place Part II,2020,recent,333103,7.2,en,US,Drama|Horror|Sci-Fi
+tt23561236,American Fiction,2023,recent,158823,7.5,en,US,Comedy|Drama
+tt26047818,Anyone But You,2023,recent,183786,6.1,en,US,Comedy|Romance
+tt7153488,Army of One,2020,recent,7366,4.5,en,US,Action
+tt15791034,Barbarian,2022,recent,283384,7.0,en,US,Horror|Mystery|Thriller
+tt1086064,Bill & Ted Face the Music,2020,recent,57686,5.9,en,US,Adventure|Comedy|Music
+tt7713068,Birds of Prey and the Fantabulous Emancipation of One Harley Quinn,2020,recent,287749,6.0,en,US,Action|Comedy|Crime
+tt1655389,Blonde,2022,recent,79992,5.4,en,US,Biography|Drama|History
+tt9362930,Blue Beetle,2023,recent,121614,5.9,en,US,Action|Adventure|Sci-Fi
+tt27470893,Chandu Champion,2024,recent,36980,7.8,hi,IN,Action|Biography|Drama
+tt9660502,Close,2022,recent,50041,7.8,fr,BE,Drama
+tt12718300,"Confess, Fletch",2022,recent,27914,6.4,en,US,Comedy|Crime|Mystery
+tt14549466,Crimes of the Future,2022,recent,48180,5.8,en,CA,Drama|Horror|Sci-Fi
+tt3228774,Cruella,2021,recent,304417,7.3,en,US,Adventure|Comedy|Crime
+tt8912936,DC League of Super-Pets,2022,recent,81370,6.8,en,US,Action|Adventure|Animation
+tt11032374,Demon Slayer: Kimetsu no Yaiba - The Movie: Mugen Train,2020,recent,104741,8.2,ja,JP,Action|Adventure|Animation
+tt1596342,Disenchanted,2022,recent,30477,5.6,en,US,Adventure|Animation|Comedy
+tt13327038,Do Revenge,2022,recent,58713,6.3,en,US,Comedy|Drama|Romance
+tt9419884,Doctor Strange in the Multiverse of Madness,2022,recent,570948,6.8,en,US,Action|Adventure|Fantasy
+tt15789038,Elemental,2023,recent,172089,7.0,en,US,Adventure|Animation|Comedy
+tt20221436,Emilia Pérez,2024,recent,136234,5.3,fr,FR,Crime|Drama|Musical
+tt9214832,Emma.,2020,recent,74410,6.7,en,US,Comedy|Drama|Romance
+tt8580274,Eurovision Song Contest: The Story of Fire Saga,2020,recent,111322,6.5,en,US,Comedy|Music
+tt8936646,Extraction,2020,recent,296655,6.8,en,US,Action|Crime|Thriller
+tt12263384,Extraction II,2023,recent,178486,7.0,en,US,Action|Crime|Thriller
+tt4772188,Flow,2024,recent,156899,7.8,lv,LV,Adventure|Animation|Family
+tt23289160,Godzilla Minus One,2023,recent,244845,7.6,ja,JP,Action|Adventure|Drama
+tt14539740,Godzilla X Kong: The New Empire,2024,recent,141769,6.0,en,US,Action|Adventure|Fantasy
+tt8508734,His House,2020,recent,56953,6.4,en,GB,Drama|Horror|Thriller
+tt17505010,Horizon: An American Saga - Chapter 1,2024,recent,46847,6.6,en,US,Drama|Western
+tt14961016,I'm Still Here,2024,recent,173846,8.1,pt,BR,Biography|Drama|History
+tt11152168,IF,2024,recent,69850,6.4,en,US,Comedy|Drama|Family
+tt14331144,Jujutsu Kaisen 0,2021,recent,69081,7.8,ja,JP,Action|Animation|Fantasy
+tt12747748,Leave the World Behind,2023,recent,251303,6.4,en,US,Drama|Mystery|Thriller
+tt15654328,Leo,2023,recent,76023,7.2,ta,IN,Action|Crime|Drama
+tt9214772,Monkey Man,2024,recent,102392,6.8,en,US,Action|Crime|Thriller
+tt4566758,Mulan,2020,recent,169605,5.8,en,US,Action|Adventure|Drama
+tt7888964,Nobody,2021,recent,411813,7.4,en,US,Action|Crime|Drama
+tt5040012,Nosferatu,2024,recent,285555,7.1,en,US,Fantasy|Horror|Mystery
+tt15789472,Nowhere,2023,recent,51336,6.3,es,ES,Drama|Thriller
+tt28494829,Officer Black Belt,2024,recent,11320,6.9,ko,KR,Action|Comedy|Crime
+tt1879016,Operation Mincemeat,2021,recent,45491,6.6,en,US,Drama|War
+tt14230458,Poor Things,2023,recent,429355,7.7,en,US,Comedy|Drama|Romance
+tt28249919,Presence,2024,recent,46479,6.1,en,US,Drama|Horror|Thriller
+tt9620292,Promising Young Woman,2020,recent,262634,7.5,en,US,Crime|Drama|Mystery
+tt11301886,Rebel Ridge,2024,recent,108911,6.8,en,US,Action|Crime|Drama
+tt7991608,Red Notice,2021,recent,363581,6.3,en,US,Action|Comedy|Thriller
+tt3359350,Road House,2024,recent,194876,6.2,en,US,Action|Drama|Thriller
+tt9263550,Rocketry: The Nambi Effect,2022,recent,63085,8.6,ta,IN,Biography|Drama
+tt8633478,Run,2020,recent,116917,6.7,en,US,Drama|Horror|Mystery
+tt13912632,Sanak,2021,recent,11423,6.6,hi,IN,Action|Thriller
+tt8426926,Shamshera,2022,recent,57932,4.7,hi,IN,Action|Adventure|Drama
+tt9376612,Shang-Chi and the Legend of the Ten Rings,2021,recent,512603,7.3,en,US,Action|Adventure|Fantasy
+tt6467266,Sing 2,2021,recent,105410,7.3,en,US,Adventure|Animation|Comedy
+tt27534307,Speak No Evil,2024,recent,153287,6.8,en,US,Drama|Horror|Thriller
+tt22375054,Strange Darling,2023,recent,74588,7.0,en,US,Horror|Thriller
+tt11499506,The Beast,2020,recent,5215,5.2,it,IT,Action|Crime|Drama
+tt6932874,The Boss Baby: Family Business,2021,recent,27960,5.8,en,US,Adventure|Animation|Comedy
+tt15010692,The Damned,2024,recent,10313,5.7,en,GB,Drama|Horror|Mystery
+tt10521092,The Forgotten Battle,2020,recent,42965,7.1,nl,NL,Action|Adventure|War
+tt6856242,The King's Man,2021,recent,200583,6.3,en,US,Action|Adventure|Thriller
+tt33030375,The New Year That Never Came,2024,recent,6939,8.0,ro,RO,Drama|History
+tt14138650,The Pale Blue Eye,2022,recent,145234,6.6,en,US,Crime|Horror|Mystery
+tt13375076,The Pope's Exorcist,2023,recent,105128,6.1,en,US,Horror|Thriller
+tt20212786,The Shrouds,2024,recent,10158,5.7,en,CA,Drama|Horror|Sci-Fi
+tt4823776,The SpongeBob Movie: Sponge on the Run,2020,recent,26644,5.9,en,US,Adventure|Animation|Comedy
+tt11233960,The Unforgivable,2021,recent,130942,7.2,en,US,Crime|Drama|Mystery
+tt26736843,The Watchers,2024,recent,75102,5.7,en,US,Fantasy|Horror|Mystery
+tt6571548,The White Tiger,2021,recent,71466,7.1,en,US,Crime|Drama
+tt10370710,The Worst Person in the World,2021,recent,135271,7.7,no,NO,Comedy|Drama|Romance
+tt23778968,Thelma,2024,recent,30694,6.9,en,US,Action|Comedy
+tt23950956,This Place Rules,2022,recent,6975,7.2,en,US,Crime|Documentary|History
+tt10275534,To Catch a Killer,2023,recent,58910,6.6,en,US,Action|Crime|Drama
+tt8864596,Transformers One,2024,recent,71217,7.6,en,US,Action|Adventure|Animation
+tt8097030,Turning Red,2022,recent,179125,6.9,en,US,Action|Adventure|Animation
+tt32627545,Watchmen: Chapter II,2024,recent,5182,7.1,en,US,Action|Animation|Drama
+tt11426572,Wedding Season,2022,recent,12682,6.4,en,US,Comedy|Romance
+tt13669038,Women Talking,2022,recent,86516,6.8,en,US,Drama
+tt6166392,Wonka,2023,recent,199947,6.9,en,GB,Adventure|Comedy|Drama
+tt13560574,X,2022,recent,233496,6.5,en,US,Horror|Mystery|Thriller
