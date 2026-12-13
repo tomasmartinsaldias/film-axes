@@ -8,7 +8,12 @@ import pytest
 
 from contracts.schemas import AXES, HistoryItem
 from ml.engine.catalog import load_catalog
-from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
+from ml.engine.letterboxd_parser import (
+    _contrast_reliability,
+    _heart_habit,
+    parse_letterboxd_zip,
+    user_from_history,
+)
 
 N = 40
 HEADER = "Date,Name,Year,Letterboxd URI"
@@ -109,6 +114,46 @@ def test_hearts_only_reads_the_missing_heart(cat):
     assert set(user.anchors_pool) == {f"tt{i:07d}" for i in range(20, 32)}
 
 
+def test_the_heart_is_compared_with_the_habit_of_that_time(cat):
+    """Early on every film gets a heart and later none does: neither stretch says anything."""
+    early = [HistoryItem(f"tt{i:07d}", None, None, None, True, date(2020, 1, 1)) for i in range(20)]
+    late = [HistoryItem(f"tt{i:07d}", None, None, None, False, date(2024, 1, 1)) for i in range(20, 40)]
+    with pytest.raises(ValueError):
+        user_from_history(early * 3 + late * 3, [], cat)
+    assert user_from_history([HistoryItem(h.tconst, None, None, None, h.liked) for h in early + late], [], cat).u[0] > 0.9
+
+
+def test_weak_contrast_gives_way_to_the_choice_gradually(cat):
+    """Films of the first pole are chosen; the hearts inside them lean to the second axis pole."""
+    cat.pop_mean = np.array([1.0, 0.25, 0, 0, 0, 0, 0])  # the choice says nothing: same as people
+    cat.M[:5, 1] = 1
+    chosen = {i: None for i in range(20)}
+    values = [user_from_history(history(chosen, hearts=range(n)), [], cat).u[1] for n in range(6)]
+    assert values[0] == 0 and all(a < b for a, b in zip(values, values[1:]))
+    assert values[1] < 0.15  # one heart barely counts
+
+
+def test_one_heart_among_many_films_is_weak_evidence():
+    signed = np.array([0.5] + [-0.0005] * 1000)
+    assert _contrast_reliability(signed) == pytest.approx(0.1)
+    assert _contrast_reliability(np.array([1.0] * 10 + [-1.0] * 10)) == 1
+
+
+def test_a_bulk_import_does_not_define_the_habit_of_later_films():
+    bulk = [HistoryItem(f"a{i}", None, None, None, False, date(2020, 1, 1)) for i in range(1000)]
+    later = [HistoryItem(f"b{i}", None, None, None, True, date(2021, 1, 1 + i)) for i in range(20)]
+    share = _heart_habit(bulk + later)
+    assert share[-20:] == pytest.approx([0.4] * 20) and share[0] == 0
+
+
+def test_log_date_is_the_first_one_and_undated_films_use_the_overall_habit(cat):
+    raw = export(watched=["2023-03-01,Film 1,2000,uri"], ratings=["2024-07-01,Film 1,2000,uri,4.0"], likes=[row(1)])
+    assert parse_letterboxd_zip(raw, cat)[0][0].logged_date == date(2023, 3, 1)
+    items = [HistoryItem("a", None, None, None, True, date(2020, 1, 1)), HistoryItem("b", None, None, None, False),
+             HistoryItem("c", None, None, None, False, date(2020, 1, 2))]
+    assert _heart_habit(items) == pytest.approx([0.5, 1 / 3, 0.5])
+
+
 def test_without_contrast_the_choice_of_films_decides(cat):
     items = history({i: 4.0 for i in range(5)})
     with pytest.raises(ValueError):
@@ -156,3 +201,11 @@ def test_anchors_are_completed_when_few_films_stand_out(cat):
     cat.pop_mean = np.zeros(7)
     user = user_from_history(history({i: 4.0 for i in range(12)}, hearts=[11]), [], cat)
     assert len(user.anchors_pool) >= 3 and "tt0000011" in user.anchors_pool
+
+
+def test_unrated_films_are_compared_with_other_unrated_films(cat):
+    """Hearts are common among rated films and absent among unrated ones: the latter stay neutral."""
+    rated = {**{i: 4.5 for i in range(10)}, **{i: 2.0 for i in range(20, 30)}}
+    base = user_from_history(history(rated, hearts=range(10)), [], cat)
+    more = user_from_history(history({**rated, **{i: None for i in range(30, 40)}}, hearts=range(10)), [], cat)
+    assert more.u[0] == pytest.approx(base.u[0])

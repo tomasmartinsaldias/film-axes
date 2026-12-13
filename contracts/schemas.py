@@ -22,6 +22,7 @@ class HistoryItem:
     watched_date: date | None
     review: str | None
     liked: bool = False  # Letterboxd heart
+    logged_date: date | None = None  # when the film first appears in the profile
 
 
 @dataclass
@@ -64,7 +65,7 @@ class WatchlistItem(BaseModel):
 class UserVector(BaseModel):
     u: Vec7
     source: Literal["import", "coldstart"]
-    anchors_pool: list[str]  # tconsts with delta > 0.5, or hearted ones (import); or picked in duels (coldstart)
+    anchors_pool: list[str]  # tconsts with delta > 0.5, or hearted with delta > 0 (import); or picked in duels (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
 
