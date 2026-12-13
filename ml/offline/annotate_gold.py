@@ -27,7 +27,7 @@ from ml.offline.check_gemini_knowledge import api_key
 
 OUT = build.CURATED / "gold_llm"
 CACHE = build.ROOT / "data" / "cache" / "gemini" / "annotation"
-TEMPERATURE = 0.7
+TEMPERATURE = 1.0  # Google advises the default for Gemini 3
 PASSES = 3
 DIRECT_BATCH = 25
 BWS_APPEARANCES = 8
@@ -153,22 +153,35 @@ def request(model: str, prompt: str) -> list:
     raise SystemExit("Gemini did not answer; rerun to continue from the cache")
 
 
+def describe(answer) -> str:
+    """Short reason why an answer was rejected, for the error message."""
+    if not isinstance(answer, list):
+        return f"not a list: {str(answer)[:200]}"
+    same = [(r.get("g"), a) for r in answer for a in AXES
+            if isinstance(r.get(a), dict) and r[a].get("most") == r[a].get("least")]
+    ids = [r.get("g", r.get("i")) for r in answer]
+    return f"{len(answer)} rows, ids {ids[:3]}..{ids[-3:]}, same film as most and least in {same[:5]}"
+
+
 def cached(model: str, prompt: str, replica: str, check) -> list:
     """One valid answer per (model, prompt, replica); invalid answers are retried once and never cached."""
     key = hashlib.sha256(f"{model}\n{TEMPERATURE}\n{replica}\n{prompt}".encode()).hexdigest()[:24]
     path = CACHE / model / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    for _ in range(2):
+    reason = ""
+    for _ in range(3):
         try:
             answer = request(model, prompt)
             if check(answer):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")
                 return answer
-        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
-            pass
-    raise SystemExit("Gemini returned an invalid answer twice; nothing was cached for this request")
+            reason = describe(answer)
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
+            reason = f"{type(error).__name__}: {error}"
+        print(f"invalid answer: {reason}", flush=True)
+    raise SystemExit("Gemini returned an invalid answer three times; nothing was cached for this request")
 
 
 def target_films(target: str) -> list[dict]:

@@ -67,7 +67,7 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 | **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Para estrenos 2020–2026 se imputan desde texto |
 | **TMDB API** | Sinopsis, keywords, idioma, presupuesto, pósters, proveedores de streaming | Texto para los embeddings, filtros de inventario y *grounding* del copiloto |
 | **Wikipedia** | Secciones *Plot*, *Style*, *Cinematography*, *Themes*, *Reception* (top ~5.000) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
-| **Gold Standard** (nuestro) | 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta y auditadas a mano por el equipo | Entrenar y validar la calibración de los ejes |
+| **Gold Standard** (nuestro) | 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta y revisadas a mano en parte | Entrenar y validar la calibración de los ejes |
 | **Export de Letterboxd** (del usuario) | `ratings`, `diary`, `reviews`, `watchlist` | Perfil *Warm Start*. Se procesa en RAM y se descarta: solo queda el vector de 7 números |
 | **4 críticos públicos** | Notas y reseñas | *Sanity check*: ¿el sistema separa sensibilidades opuestas? |
 

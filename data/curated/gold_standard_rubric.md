@@ -161,7 +161,7 @@ Se anota de dos formas y se elige con datos propios. Las dos usan el mismo model
 **Puntaje directo**
 
 - El LLM puntúa cada película en la escala de arriba, en lotes de 25.
-- Tres pasadas separadas, con temperatura mayor que 0. El valor es el promedio, así que puede no caer en un múltiplo de `0.25`.
+- Tres pasadas separadas, con temperatura 1,0 (la que recomienda Google para Gemini 3). El valor es el promedio, así que puede no caer en un múltiplo de `0.25`.
 - Las filas en las que dos pasadas difieran en 0.5 o más en algún eje se marcan como dudosas.
 - Después de los dos primeros lotes se mira el histograma de cada eje. Si casi todo cae en dos o tres valores, se ajusta el prompt y se vuelve a empezar.
 
@@ -175,6 +175,7 @@ Se anota de dos formas y se elige con datos propios. Las dos usan el mismo model
 **Elección**
 
 - Las ~150 películas de los pares se anotan por los dos métodos (mejor-peor con ~300 grupos propios). Gana, por eje, el que más coincida con las respuestas humanas; ante un empate queda el puntaje directo.
+- **Resultado (13/12):** se usa el puntaje directo en los 7 ejes, apartándose de la regla de arriba (decisiones.md, D-57). Las etiquetas de las 250 y de los pares son de `gemini-4-hydrogen` por chat, en una pasada (D-59); las tres pasadas de `gemini-3.5-flash-lite` quedan como segunda opinión.
 - La elección se hace antes de entrenar. Como usa las comparaciones humanas, la precisión que se reporte después sobre esos mismos pares queda algo optimista y hay que aclararlo.
 
 ## Validación contra personas
@@ -234,6 +235,13 @@ Responde si N = 250 alcanza.
 - Con las mismas particiones externas `GroupKFold` (doc 3 §3.2), se entrena con 50, 100, 150 y todas las películas disponibles en cada partición (~200), tomando los subconjuntos al azar y repitiendo con varias semillas.
 - Se reporta el ρ fuera de muestra (media y dispersión) para cada tamaño, por eje y global.
 - Si la curva ya se aplanó, 250 alcanzan; si sigue subiendo con fuerza, conviene anotar otra tanda. No requiere anotaciones extra.
+
+## Estado del Gold Standard (13/12)
+
+- **Auditoría parcial:** se corrigieron 6 valores en películas vistas por quien audita, elegidas entre las que dos modelos puntuaban distinto. No se hizo la muestra al azar de 50 ni se repartieron las no vistas, así que no hay una estimación humana del error de las etiquetas.
+- **Control género × eje:** no se cumple en 22 combinaciones (p. ej., las 54 de acción tienen `traction` positiva y ninguna `opacity` positiva). No se cambiaron películas por falta de tiempo.
+- **Correlación entre ejes:** se cumple; la máxima es 0,55 en valor absoluto (`traction` y `opacity`).
+- **Criterio compartido:** las reglas se afinaron mientras se respondían los pares, así que el acuerdo con quien respondió probablemente sea más alto que con alguien que no leyó la rúbrica, y el Ridge corre con ventaja frente a las anclas.
 
 ## Al auditar
 
