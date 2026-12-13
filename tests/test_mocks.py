@@ -1,6 +1,4 @@
-import io
 import json
-import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -97,7 +95,7 @@ def test_mock_statistical_and_calibrator_artifacts(mock_cat):
         assert cal["axes"][axis]["b"] == 0.0
 
 
-def test_engine_smoke_on_mocks(mock_cat):
+def test_engine_smoke_on_mocks(mock_cat, make_export):
     state = cold_start_init(mock_cat)
     for step_idx in range(10):
         pair_id = cold_start_next(state, mock_cat)
@@ -123,10 +121,7 @@ def test_engine_smoke_on_mocks(mock_cat):
     assert len(refs) == 2
     assert np.all(np.abs(session_vector(user, [0.5] * 7, refs, mock_cat)) <= 1.0)
 
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr("ratings.csv", "Date,Name,Year,Letterboxd URI,Rating\n")
-    history, watchlist, stats = parse_letterboxd_zip(buf.getvalue(), mock_cat)
+    history, watchlist, stats = parse_letterboxd_zip(make_export(mock_cat), mock_cat)
     imported = user_from_history(history, watchlist, mock_cat)
     assert stats.matched > 0
     assert np.all(np.abs(imported.u) <= 1.0)

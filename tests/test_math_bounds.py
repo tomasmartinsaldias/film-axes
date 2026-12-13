@@ -35,7 +35,8 @@ def cat(tmp_path):
         **{f"ax_{a}": rng.uniform(-1, 1, N) for a in AXES},
     }).write_parquet(tmp_path / "catalog_7axes.parquet")
     pl.DataFrame({
-        "title_norm": ["film 3"], "year": [1983], "tconst": [tconsts[3]], "source": ["primary"],
+        "title_norm": [f"film {i}" for i in range(N)], "year": [1980 + i for i in range(N)],
+        "tconst": tconsts, "source": ["primary"] * N,
     }).write_parquet(tmp_path / "title_lookup.parquet")
     pl.DataFrame({
         "pair_id": [f"p{i}" for i in range(12)],
@@ -61,11 +62,8 @@ def test_cold_start_flow(cat):
     assert rank_candidates(user, cat).watchlist == []
 
 
-def test_import_flow(cat):
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as z:
-        z.writestr("ratings.csv", "Date,Name,Year,Letterboxd URI,Rating\n")
-    history, watchlist, _ = parse_letterboxd_zip(buffer.getvalue(), cat)
+def test_import_flow(cat, make_export):
+    history, watchlist, _ = parse_letterboxd_zip(make_export(cat), cat)
     user = user_from_history(history, watchlist, cat)
     lanes = rank_candidates(user, cat, Filters(genres_include=["Drama"]))
     cards = lanes.optimal + lanes.off_radar + lanes.stretch + lanes.watchlist

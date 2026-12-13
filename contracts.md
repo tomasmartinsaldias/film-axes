@@ -168,7 +168,7 @@ El export de Letterboxd trae `Name` + `Year`, no `tconst`. Este archivo hace la 
 
 | `title_norm` (str: minúsculas, sin acentos; los apóstrofos se borran y el resto de la puntuación pasa a espacio, con espacios colapsados: `ml.engine.copilot_session.normalize_title`) | `year` (int16) | `tconst` (str) | `source` (`primary`/`original`/`aka`) |
 
-Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` → si no, se descarta como *unmatched*.
+Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` → si no, se descarta como *unmatched*. Si varias coinciden, gana `primary`, después `original` y después `aka`; a igualdad, la de más `num_votes`.
 
 #### `data/eval/` ➕
 **Rol 1 → Rol 2 · Día 3 (`ml_ratings_train`), Día 4 (resto) · §7.2** — el split se hace en `pipeline/01_ingest_imdb_ml.py`

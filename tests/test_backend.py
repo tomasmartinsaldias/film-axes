@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import create_app
 from contracts.schemas import AXES, HistoryItem, ParseStats
+from ml.engine.catalog import load_catalog
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 MOCKS_DIR = ROOT_DIR / "data" / "mocks"
@@ -111,14 +112,14 @@ def test_cold_start_full_flow_and_errors(client):
     assert len(result["critics"]) >= 4
 
 
-def test_import_letterboxd_valid_and_errors(client, monkeypatch):
+def test_import_letterboxd_valid_and_errors(client, monkeypatch, make_export):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("ratings.csv", "Date,Name,Year,Letterboxd URI,Rating\n")
 
     ok_resp = client.post(
         "/import/letterboxd",
-        files={"file": ("export.zip", buf.getvalue(), "application/zip")},
+        files={"file": ("export.zip", make_export(load_catalog(MOCKS_DIR)), "application/zip")},
     )
     assert ok_resp.status_code == 200
     data = ok_resp.json()
