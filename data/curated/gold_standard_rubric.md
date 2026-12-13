@@ -238,7 +238,7 @@ Responde si N = 250 alcanza.
 
 ## Estado del Gold Standard (13/12)
 
-- **Auditoría parcial:** se corrigieron 6 valores en películas vistas por quien audita, elegidas entre las que dos modelos puntuaban distinto. No se hizo la muestra al azar de 50 ni se repartieron las no vistas, así que no hay una estimación humana del error de las etiquetas.
+- **Auditoría parcial:** se corrigieron 5 valores en películas vistas por quien audita, elegidas entre las que dos modelos puntuaban distinto. No se hizo la muestra al azar de 50 ni se repartieron las no vistas, así que no hay una estimación humana del error de las etiquetas.
 - **Control género × eje:** no se cumple en 22 combinaciones (p. ej., las 54 de acción tienen `traction` positiva y ninguna `opacity` positiva). No se cambiaron películas por falta de tiempo.
 - **Correlación entre ejes:** se cumple; la máxima es 0,55 en valor absoluto (`traction` y `opacity`).
 - **Criterio compartido:** las reglas se afinaron mientras se respondían los pares, así que el acuerdo con quien respondió probablemente sea más alto que con alguien que no leyó la rúbrica, y el Ridge corre con ventaja frente a las anclas.
