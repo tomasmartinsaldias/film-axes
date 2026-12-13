@@ -23,12 +23,15 @@ def failures(catalog: pl.DataFrame, report: dict) -> list[str]:
         return ["axes have nulls"]
     if np.abs(values).max() > 1:
         out.append("axes out of [-1, 1]")
+    constant = [a for k, a in enumerate(AXES) if values[:, k].std() == 0]
+    if constant:
+        return out + [f"constant axis: {', '.join(constant)}"]
     corr = np.corrcoef(values.T)
     out += [f"|r| = {abs(corr[i, j]):.2f} between {AXES[i]} and {AXES[j]}"
             for i in range(len(AXES)) for j in range(i) if abs(corr[i, j]) >= MAX_CORRELATION]
     out += [f"rho {report['per_axis'][a]['rho']:.3f} on {a} (floor {MIN_RHO})"
-            for a in AXES if report["per_axis"][a]["rho"] < MIN_RHO]
-    if report["rho_mean"] < MIN_RHO_MEAN:
+            for a in AXES if not report["per_axis"][a]["rho"] >= MIN_RHO]  # not >= also catches NaN
+    if not report["rho_mean"] >= MIN_RHO_MEAN:
         out.append(f"mean rho {report['rho_mean']:.3f} (floor {MIN_RHO_MEAN})")
     return out
 
