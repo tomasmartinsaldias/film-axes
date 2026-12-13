@@ -1,0 +1,142 @@
+/** Shared TypeScript contracts mirroring contracts/schemas.py and backend/models.py. */
+
+export const AXES = [
+  "artifice",
+  "myth",
+  "traction",
+  "opacity",
+  "catharsis",
+  "ludic",
+  "epic",
+] as const;
+
+export type AxisKey = (typeof AXES)[number];
+export type Vec7 = [number, number, number, number, number, number, number];
+
+export interface AxisMeta {
+  key: AxisKey;
+  pos_label: string;
+  neg_label: string;
+}
+
+export interface FilmCard {
+  tconst: string;
+  title: string;
+  year: number;
+  runtime_minutes: number | null;
+  genres: string[];
+  director_names: string[];
+  poster_url: string | null;
+  average_rating: number;
+  num_votes: number;
+  m: Vec7;
+}
+
+export interface FilmDetail extends FilmCard {
+  overview: string | null;
+}
+
+export interface Filters {
+  runtime_min?: number | null;
+  runtime_max?: number | null;
+  year_min?: number | null;
+  year_max?: number | null;
+  genres_include?: string[];
+  genres_exclude?: string[];
+  providers?: string[];
+  theme?: string | null;
+}
+
+export interface WatchlistItem {
+  tconst: string;
+  added?: string | null;
+}
+
+export interface UserVector {
+  u: Vec7;
+  source: "import" | "coldstart";
+  anchors_pool: string[];
+  seen: string[];
+  watchlist: WatchlistItem[];
+}
+
+export interface BayesState {
+  mu: Vec7;
+  sigma: number[][];
+  asked: string[];
+  skipped: string[];
+  liked: string[];
+  seen: string[];
+}
+
+export interface DuelPair {
+  pair_id: string;
+  target_axis: AxisKey;
+  a: FilmCard;
+  b: FilmCard;
+  step: number;
+  total: number;
+}
+
+export interface ArchetypeMatch {
+  id: string;
+  name: string;
+  description: string;
+  membership: Record<string, number>;
+}
+
+export interface CriticMatch {
+  slug: string;
+  name: string;
+  similarity: number;
+  divergent_axis: AxisKey;
+  u: Vec7;
+}
+
+export interface ProfileView {
+  user: UserVector;
+  archetype: ArchetypeMatch;
+  critics: CriticMatch[];
+}
+
+export interface Explanation {
+  contributions: Record<string, number>;
+  anchors: FilmCard[];
+  consensus_deviation: boolean;
+  contrasts: AxisKey[];
+}
+
+export interface RecommendationCard {
+  film: FilmCard;
+  score: number;
+  explanation: Explanation;
+}
+
+export interface Lanes {
+  optimal: RecommendationCard[];
+  off_radar: RecommendationCard[];
+  stretch: RecommendationCard[];
+  watchlist: RecommendationCard[];
+}
+
+export type DuelChoice = "a" | "b" | "both" | "neither" | "skip";
+
+export interface ColdStartAnswer {
+  pair_id: string;
+  choice: DuelChoice;
+  seen: string[];
+}
+
+export interface ColdStartStepResponse {
+  state: BayesState;
+  duel: DuelPair | null;
+  result: ProfileView | null;
+}
+
+export interface ImportLetterboxdResponse {
+  result: ProfileView;
+  matched: number;
+  unmatched: number;
+  unmatched_sample: string[];
+  unmatched_watchlist: string[];
+}
