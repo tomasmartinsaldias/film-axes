@@ -2,17 +2,17 @@
 name = "film-axes"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["numpy", "polars", "pydantic>=2", "scipy"]
+dependencies = ["fastapi", "numpy", "polars", "pydantic>=2", "python-multipart", "pyyaml", "scipy", "uvicorn"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["httpx", "pytest"]
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["contracts*", "ml*"]
+include = ["contracts*", "ml*", "backend*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
