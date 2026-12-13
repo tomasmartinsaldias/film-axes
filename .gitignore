@@ -27,6 +27,7 @@ venv/
 node_modules/
 dist/
 .next/
+*.tsbuildinfo
 
 # Archivos personales de agentes
 PLAN.md
