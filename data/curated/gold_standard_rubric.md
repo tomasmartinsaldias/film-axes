@@ -238,9 +238,10 @@ Responde si N = 250 alcanza.
 
 ## Estado del Gold Standard (13/12)
 
-- **Auditoría parcial:** se corrigieron 5 valores en películas vistas por quien audita, elegidas entre las que dos modelos puntuaban distinto. No se hizo la muestra al azar de 50 ni se repartieron las no vistas, así que no hay una estimación humana del error de las etiquetas.
+- **Auditoría parcial:** se corrigieron 5 valores en películas vistas por quien audita, elegidas entre las que dos modelos puntuaban distinto (*Alien* en `opacity` y `epic`, *Citizen Kane* y *West Side Story* en `ludic`, *Speed* en `epic`). No se hizo la muestra al azar de 50 ni se repartieron las no vistas, así que no hay una estimación humana del error de las etiquetas. Tampoco se revisaron las 9 películas en las que Hydrogen declaró duda (columna `unsure` de `gold_llm/sample_chat_hydrogen.csv`).
 - **Control género × eje:** no se cumple en 22 combinaciones (p. ej., las 54 de acción tienen `traction` positiva y ninguna `opacity` positiva). No se cambiaron películas por falta de tiempo.
-- **Correlación entre ejes:** se cumple; la máxima es 0,55 en valor absoluto (`traction` y `opacity`).
+- **Correlación entre ejes:** se cumple; la máxima es 0,54 en valor absoluto (`traction` y `opacity`).
+- **Pares respondidos dos veces:** con las reglas nuevas se volvieron a pasar los 210 y cambiaron 20 respuestas (la mayoría de "parecidas" a una elección; los útiles pasaron de 160 a 175). Fue antes de anotar las películas, aunque para entonces quien respondió había visto puntajes de prueba de algunas. Con las respuestas anteriores, Hydrogen acertaba 88,8 % contra 90,0 % de `lite`: la elección entre los dos depende de esta segunda vuelta.
 - **Criterio compartido:** las reglas se afinaron mientras se respondían los pares, así que el acuerdo con quien respondió probablemente sea más alto que con alguien que no leyó la rúbrica, y el Ridge corre con ventaja frente a las anclas.
 
 ## Al auditar

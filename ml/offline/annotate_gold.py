@@ -248,10 +248,6 @@ def write_outputs(target: str, method: str, model: str, films: list[dict], calls
     rows = [{**row, **summary[row["tconst"]]} for row in base]
     pl.DataFrame(rows).write_csv(OUT / f"{target}_direct.csv")
     print(f"films to audit: {sum(r['doubtful'] for r in rows)}/{len(rows)}")
-    gold = build.CURATED / "gold_standard_250.csv"
-    if target == "sample" and not gold.exists():  # never overwrite audited labels
-        columns = ["tconst", "title", "year", "stratum", *[f"ax_{a}" for a in AXES], "notes"]
-        pl.DataFrame(rows).select(columns).write_csv(gold)
 
 
 def histograms(calls: list, answers: list) -> None:
