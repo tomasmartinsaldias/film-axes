@@ -6,6 +6,7 @@ Not implemented yet: the written-review signal (§4.1.3), which needs the real t
 import csv
 import io
 import zipfile
+import zlib
 from datetime import date
 from statistics import median
 
@@ -32,24 +33,25 @@ FilmKey = tuple[str, str]  # (Name, Year) as written in the export
 
 
 def _read_export(raw: bytes) -> dict[str, list[dict[str, str]]]:
-    """Rows of each known CSV. The export's deleted/ and orphaned/ folders are ignored."""
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(raw))
-    except zipfile.BadZipFile as exc:
-        raise ValueError("not a zip file") from exc
+    """Rows of each known CSV. Other folders of the export (deleted/, lists/, likes/reviews.csv...) are ignored."""
     tables = {}
-    with archive:
-        for info in archive.infolist():
-            parts = info.filename.split("/")
-            if any(p in ("deleted", "orphaned", "__MACOSX") for p in parts):
-                continue
-            name = "/".join(parts[-2:]) if parts[-1] == "films.csv" else parts[-1]
-            if name not in FILES:
-                continue
-            if info.file_size > MAX_MEMBER_BYTES:
-                raise ValueError(f"{name} is too large")
-            text = archive.read(info).decode("utf-8-sig", errors="replace")
-            tables[name] = list(csv.DictReader(io.StringIO(text)))
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            for info in archive.infolist():
+                parts = info.filename.split("/")
+                if any(p in ("deleted", "orphaned", "lists", "__MACOSX") for p in parts):
+                    continue
+                # likes/ reuses file names (likes/reviews.csv): only likes/films.csv is read from it
+                name = "/".join(parts[-2:]) if len(parts) > 1 and parts[-2] == "likes" else parts[-1]
+                if name not in FILES:
+                    continue
+                if info.file_size > MAX_MEMBER_BYTES:
+                    raise ValueError(f"{name} is too large")
+                text = archive.read(info).decode("utf-8-sig", errors="replace")
+                tables[name] = list(csv.DictReader(io.StringIO(text)))
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, csv.Error) as exc:
+        # corrupt, encrypted or unsupported members, and unreadable CSVs
+        raise ValueError(f"unreadable export: {exc}") from exc
     if not tables:
         raise ValueError("no Letterboxd CSV files in the zip")
     return tables

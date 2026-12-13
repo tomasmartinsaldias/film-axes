@@ -115,3 +115,44 @@ def test_without_contrast_the_choice_of_films_decides(cat):
         user_from_history(items, [], cat)
     cat.pop_mean = np.zeros(7)
     assert user_from_history(items, [], cat).u[0] > 0.9
+
+
+def test_folders_that_reuse_file_names_do_not_replace_the_real_files(cat):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("reviews.csv", f"{HEADER},Rating,Review\n{row(1, 4.0, 'mine')}")
+        archive.writestr("watchlist.csv", f"{HEADER}\n{row(5)}")
+        archive.writestr("likes/reviews.csv", "Date,Content\n2024-01-01,someone else")
+        archive.writestr("lists/watchlist.csv", "Position,Name\n1,A list")
+    items, watchlist, _ = parse_letterboxd_zip(buffer.getvalue(), cat)
+    assert [h.review for h in items] == ["mine"] and [w.tconst for w in watchlist] == ["tt0000005"]
+
+
+def test_unreadable_members_are_a_value_error(cat):
+    with pytest.raises(ValueError):
+        parse_letterboxd_zip(export(watched=["x" * 200_000]), cat)
+    raw = bytearray(export(watched=[row(1)]))
+    raw[raw.index(b"Film 1")] ^= 0xFF  # stored member whose checksum no longer matches
+    with pytest.raises(ValueError):
+        parse_letterboxd_zip(bytes(raw), cat)
+
+
+def test_heart_bonus_recency_and_choice_signal(cat):
+    stars = {**{i: 3.0 for i in range(10)}, **{i: 3.0 for i in range(20, 30)}}
+    assert user_from_history(history(stars, hearts=range(10)), [], cat).u[0] > 0.9
+
+    dated = [HistoryItem(f"tt{i:07d}", 4.5 if i < 10 else 2.0, date(2024, 1, 1), None) for i in [*range(10), *range(20, 30)]]
+    recent = [HistoryItem(f"tt{i:07d}", 4.5, date(2014, 1, 1), None) for i in range(30, 40)]
+    assert user_from_history(dated + recent, [], cat).u[0] > user_from_history(
+        dated + [HistoryItem(h.tconst, 4.5, date(2024, 1, 1), None) for h in recent], [], cat).u[0]
+
+    items = history({**{i: 4.5 for i in range(10)}, **{i: 2.0 for i in range(20, 30)}})
+    contrast = user_from_history(items, [], cat).u[0]
+    cat.pop_mean = np.array([1.0, 0, 0, 0, 0, 0, 0])  # the person chooses less of the first pole than people do
+    assert user_from_history(items, [], cat).u[0] == pytest.approx(0.75 * contrast + 0.25 * np.tanh(2.5 * -1.0))
+
+
+def test_anchors_are_completed_when_few_films_stand_out(cat):
+    cat.pop_mean = np.zeros(7)
+    user = user_from_history(history({i: 4.0 for i in range(12)}, hearts=[11]), [], cat)
+    assert len(user.anchors_pool) >= 3 and "tt0000011" in user.anchors_pool
