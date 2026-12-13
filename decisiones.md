@@ -90,6 +90,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-59 | 13/12 | Las etiquetas del Gold Standard y de los pares son de `gemini-4-hydrogen` (chat, una pasada); `lite` queda como segunda opinión (reemplaza D-58) | Modelo más nuevo que empata en los pares (89,7 % contra 90,0 %) y acierta más en `myth`, `catharsis` y `ludic`. Costo aceptado: no se puede repetir igual ni hay pasadas para marcar dudas | `gold_standard_250.csv`, `gold_llm/`, rúbrica, doc 7 §7.1 |
 | D-60 | 13/12 | El Gold Standard se cierra con auditoría parcial (5 valores corregidos) y sin cambiar películas por el control de género × eje | Plazo: el Ridge es el 14/12, y la mayoría de las 250 no las vio quien audita | rúbrica, *Estado del Gold Standard* |
 | D-61 | 13/12 | Los 210 pares se responden de nuevo con las reglas afinadas (amplía D-43, que preveía solo `artifice`); cambian 20 respuestas | Las reglas cambiaron el criterio en varios ejes; se hizo antes de anotar | `gold_pairs_210.csv`, rúbrica |
+| D-62 | 13/12 | La revisión de películas vistas se corta en 9 de 42; lo guardado reemplaza al LLM en el Gold Standard | Se decidió no seguir; queda declarado cuánto se revisó y el acuerdo medido | `gold_audit.csv`, rúbrica |
 
 ## Probado o propuesto y descartado
 
