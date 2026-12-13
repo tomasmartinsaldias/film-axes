@@ -399,7 +399,7 @@ async def _fetch_wikipedia_article(
                 await asyncio.sleep(min(2.0 ** (attempt + 1), 20.0))
                 continue
 
-            resp.raise_for_status()
+            return wiki_title, "error", None
 
     return wiki_title, "error", None
 

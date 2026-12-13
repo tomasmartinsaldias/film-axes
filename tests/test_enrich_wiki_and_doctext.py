@@ -151,3 +151,34 @@ def test_load_genome_summary_filters_and_ranks(tmp_path: Path) -> None:
     assert present_ids == {10}
     assert top_by_movie == {10: ["surreal", "bleak"]}
 
+
+def test_fetch_wikipedia_article_returns_error_on_http_failure() -> None:
+    import asyncio
+    import httpx
+
+    mod = _load_module()
+
+    class _NoopLimiter:
+        async def wait(self) -> None:
+            return None
+
+    class _ErrorClient:
+        async def get(self, *args: object, **kwargs: object) -> object:
+            raise httpx.ReadTimeout("timeout")
+
+    class _BadStatusClient:
+        async def get(self, *args: object, **kwargs: object) -> object:
+            return httpx.Response(status_code=400, request=httpx.Request("GET", "https://example.org"))
+
+    async def _run() -> tuple[tuple[str, str, str | None], tuple[str, str, str | None]]:
+        sem = asyncio.Semaphore(1)
+        limiter = _NoopLimiter()
+        r1 = await mod._fetch_wikipedia_article(_ErrorClient(), sem, limiter, "Film A", max_retries=1)
+        r2 = await mod._fetch_wikipedia_article(_BadStatusClient(), sem, limiter, "Film B", max_retries=1)
+        return r1, r2
+
+    res_err, res_400 = asyncio.run(_run())
+    assert res_err == ("Film A", "error", None)
+    assert res_400 == ("Film B", "error", None)
+
+
