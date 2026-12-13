@@ -102,7 +102,7 @@ def test_cold_start_full_flow_and_errors(client):
         duel = payload["duel"]
         step_count += 1
 
-    assert step_count == 10
+    assert 6 <= step_count <= 10  # it can end early, doc 4 §4.2
     result = payload["result"]
     assert result is not None
     assert seen_tconst in result["user"]["seen"]
