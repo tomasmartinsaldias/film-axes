@@ -1,0 +1,83 @@
+import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
+import type { BayesState, DuelPair, ProfileView } from "./types";
+
+const KEYS = {
+  theme: "film-axes:theme",
+  bayes: "film-axes:bayes",
+  profile: "film-axes:profile",
+  unmatchedWatchlist: "film-axes:unmatched-watchlist",
+} as const;
+
+export interface StoredColdStart {
+  state: BayesState;
+  duel: DuelPair | null;
+}
+
+function readJson<T>(key: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson<T>(key: string, value: T | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function loadStoredTheme(): ThemeId {
+  if (typeof window === "undefined") return DEFAULT_THEME;
+  try {
+    const saved = window.localStorage.getItem(KEYS.theme);
+    if (saved && saved in THEMES) {
+      return saved as ThemeId;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_THEME;
+}
+
+export function saveStoredTheme(theme: ThemeId): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(KEYS.theme, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadColdStartSession(): StoredColdStart | null {
+  return readJson<StoredColdStart>(KEYS.bayes);
+}
+
+export function saveColdStartSession(session: StoredColdStart | null): void {
+  writeJson(KEYS.bayes, session);
+}
+
+export function loadProfileView(): ProfileView | null {
+  return readJson<ProfileView>(KEYS.profile);
+}
+
+export function saveProfileView(profile: ProfileView | null): void {
+  writeJson(KEYS.profile, profile);
+}
+
+export function loadUnmatchedWatchlist(): string[] {
+  return readJson<string[]>(KEYS.unmatchedWatchlist) ?? [];
+}
+
+export function saveUnmatchedWatchlist(items: string[] | null): void {
+  writeJson(KEYS.unmatchedWatchlist, items);
+}

@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@import "../themes/tokens.css";
+@import "../themes/sala-sur.css";
+@import "../themes/cinedoc.css";

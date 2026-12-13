@@ -1,0 +1,14 @@
+/* White-label brand 1: Sala Sur (dark editorial cinemateca). */
+
+[data-theme="sala-sur"] {
+  --color-background: #111113;
+  --color-surface: #1a1a1d;
+  --color-surface-raised: #232327;
+  --color-border: #2e2e33;
+  --color-text: #ededed;
+  --color-text-muted: #a1a1aa;
+  --color-accent: #e8e4d8;
+  --color-accent-contrast: #111113;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-body: var(--font-ibm-plex-sans), system-ui, sans-serif;
+}

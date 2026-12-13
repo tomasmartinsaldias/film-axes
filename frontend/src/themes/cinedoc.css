@@ -1,0 +1,14 @@
+/* White-label brand 2: Cinedoc (light editorial catalog). */
+
+[data-theme="cinedoc"] {
+  --color-background: #f7f5f0;
+  --color-surface: #ffffff;
+  --color-surface-raised: #efece4;
+  --color-border: #d8d3c8;
+  --color-text: #161618;
+  --color-text-muted: #52525b;
+  --color-accent: #8c2d19;
+  --color-accent-contrast: #ffffff;
+  --font-display: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-body: var(--font-ibm-plex-sans), system-ui, sans-serif;
+}
