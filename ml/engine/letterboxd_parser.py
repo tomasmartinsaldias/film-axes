@@ -21,7 +21,7 @@ SIGMA_FLOOR = 0.75  # sigma_0, on the 10-point scale
 HALF_LIFE_DAYS = 21 * 30.44  # recency weight
 HEART_WEIGHT = 0.5  # gamma: weight of the heart against the person's habit at the time
 HEART_WINDOW = 50  # films logged closest in time that define that habit
-FULL_CONTRAST = 10  # effective films from which the contrast counts fully
+FULL_CONTRAST = 10  # effective films on each side from which the contrast counts fully
 CHOICE_WEIGHT = 0.25  # beta: provisional until it is picked on the hold-out (doc 7 §7.2)
 ANCHOR_DELTA = 0.5
 MIN_ANCHORS = 3
@@ -167,7 +167,11 @@ def _recency_weights(items: list[HistoryItem]) -> np.ndarray:
 
 
 def _heart_habit(items: list[HistoryItem]) -> np.ndarray:
-    """Share of hearted films among the HEART_WINDOW logged closest in time (ties included)."""
+    """Share of hearted films among the HEART_WINDOW logged closest in time.
+
+    Films tied at the edge of the window only fill the places left, with their average: a bulk import cannot
+    outweigh the films that are closer.
+    """
     hearts = np.array([h.liked for h in items], dtype=np.float64)
     days = np.array([h.logged_date.toordinal() if h.logged_date else np.nan for h in items])
     share = np.full(len(items), hearts.mean())  # undated films: the overall habit
@@ -175,8 +179,9 @@ def _heart_habit(items: list[HistoryItem]) -> np.ndarray:
     window = min(HEART_WINDOW, int(dated.sum()))
     for day in np.unique(days[dated]):
         distance = np.abs(days[dated] - day)
-        near = distance <= np.partition(distance, window - 1)[window - 1]
-        share[days == day] = hearts[dated][near].mean()
+        edge = np.partition(distance, window - 1)[window - 1]
+        inside, tied = hearts[dated][distance < edge], hearts[dated][distance == edge]
+        share[days == day] = (inside.sum() + (window - len(inside)) * tied.mean()) / window
     return share
 
 
@@ -199,10 +204,11 @@ def _residuals(items: list[HistoryItem], imdb: np.ndarray) -> np.ndarray:
 
 
 def _contrast_reliability(signed: np.ndarray) -> float:
-    """0 to 1, from the number of films that effectively carry the contrast."""
-    squares = (signed**2).sum()
-    effective = np.abs(signed).sum() ** 2 / squares if squares else 0.0
-    return min(1.0, effective / FULL_CONTRAST)
+    """0 to 1, from the films that effectively carry the weaker side of the contrast (liked vs. not)."""
+    sides = []
+    for side in (signed[signed > 0], -signed[signed < 0]):
+        sides.append(side.sum() ** 2 / (side**2).sum() if len(side) else 0.0)
+    return min(1.0, min(sides) / FULL_CONTRAST)
 
 
 def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector:
