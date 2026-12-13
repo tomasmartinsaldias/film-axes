@@ -216,7 +216,7 @@ Se responden con `python -m ml.offline.label_pairs`, que no muestra puntajes ni 
 ### Métrica y decisión
 
 - **Métrica:** proporción de pares en los que el modelo ordena igual que la persona, por eje y global, sin contar los "parecidas / no sé". Al azar da 50 %.
-- **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto (`p < 0.05`). Si la diferencia no es significativa, se usan las anclas solas.
+- **Global:** el Ridge se adopta solo si supera a las anclas en un test de McNemar (o binomial) sobre los pares donde los dos modelos ordenan distinto (`p < 0.05`). Si la diferencia no es significativa, se usan las anclas solas, salvo en las películas más vistas, que puntúa directamente el LLM (doc 8 §8.4).
 - **Por eje:** si en un eje las anclas empatan o ganan, se conservan las anclas en ese eje, llevadas a la escala de la rúbrica con una recta por eje, `clip(a·x + b, -1, 1)`, que iguala media y desvío con el Gold Standard: `a = desvío(y) / desvío(x)`, `b = media(y) − a · media(x)`. Así `a > 0` y no cambia el orden. Si en un eje las anclas no correlacionan con las etiquetas (`ρ ≤ 0`), ese eje no se calibra y se da por fallido. Los pares se comparan antes de recortar. La regularización `α` no se reajusta con estos pares. Con 30 pares por eje esto es indicativo, sin significancia estadística.
 - **Al reportar:** si se elige por eje con estos mismos pares, la precisión de la combinación queda optimista y hay que aclararlo.
 
