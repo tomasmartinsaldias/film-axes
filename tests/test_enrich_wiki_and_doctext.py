@@ -43,6 +43,21 @@ def test_strategy_a_priority_selection_quota_and_shortfall() -> None:
     assert len(selected_fill) == 10
     assert len(set(selected_fill)) == 10
 
+    # Full catalog with no_genome_share=1.0: all without genome (votes desc), then all with genome (votes desc)
+    selected_all = mod.select_wiki_priority_tconsts(df, wiki_limit=None, no_genome_share=1.0)
+    assert selected_all == [
+        "tt0000001",  # no genome, 500
+        "tt0000002",  # no genome, 300
+        "tt0000003",  # no genome, 200
+        "tt0000000",  # no genome, 100
+        "tt0000004",  # genome, 900
+        "tt0000006",  # genome, 800
+        "tt0000007",  # genome, 700
+        "tt0000008",  # genome, 600
+        "tt0000005",  # genome, 400
+        "tt0000009",  # genome, 50
+    ]
+
 
 def test_extract_relevant_sections_filters_and_keeps_subsections() -> None:
     mod = _load_module()
