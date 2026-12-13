@@ -61,6 +61,10 @@ def test_cold_start_full_flow_and_errors(client):
     state = payload["state"]
     duel = payload["duel"]
 
+    resume = client.post("/cold-start/step", json={"state": state, "answer": None})
+    assert resume.status_code == 200
+    assert resume.json()["duel"]["pair_id"] == duel["pair_id"]
+
     bad_pair = client.post(
         "/cold-start/step",
         json={"state": state, "answer": {"pair_id": "nonexistent", "choice": "a", "seen": []}},
@@ -78,6 +82,10 @@ def test_cold_start_full_flow_and_errors(client):
     payload = res.json()
     state = payload["state"]
     duel = payload["duel"]
+
+    resume = client.post("/cold-start/step", json={"state": state, "answer": None})
+    assert resume.status_code == 200
+    assert resume.json()["duel"]["pair_id"] == duel["pair_id"]
     assert seen_tconst in state["seen"]
 
     choices = ["a", "b", "both", "neither"]
@@ -143,6 +151,21 @@ def test_import_letterboxd_valid_and_errors(client, monkeypatch):
     assert too_few.status_code == 422
     assert too_few.json()["error"] == "not_enough_signal"
 
+    monkeypatch.setattr(
+        "backend.app.parse_letterboxd_zip",
+        lambda raw, cat: ([HistoryItem("tt0060959", 3.0, None, None)] * 12, [], ParseStats(matched=12, unmatched=0)),
+    )
+    monkeypatch.setattr(
+        "backend.app.user_from_history",
+        lambda history, watchlist, cat: (_ for _ in ()).throw(ValueError("Sin contraste en las calificaciones.")),
+    )
+    no_contrast = client.post(
+        "/import/letterboxd",
+        files={"file": ("flat.zip", buf.getvalue(), "application/zip")},
+    )
+    assert no_contrast.status_code == 422
+    assert no_contrast.json()["error"] == "not_enough_signal"
+
 
 def test_profile_recommend_surprise_and_film_detail(client):
     user = _sample_user(seen=["tt0060959"])
@@ -167,6 +190,10 @@ def test_profile_recommend_surprise_and_film_detail(client):
     assert surp1.status_code == 200
     assert surp1.json() == surp2.json()
 
+    stretch_surp = client.post("/surprise", json={"user": user, "seed": 7, "mode": "stretch"})
+    assert stretch_surp.status_code == 200
+    assert stretch_surp.json()["film"]["tconst"]
+
     no_cand = client.post("/surprise", json={"user": user, "filters": {"year_min": 3000}})
     assert no_cand.status_code == 404
     assert no_cand.json()["error"] == "no_candidates"
@@ -181,7 +208,7 @@ def test_profile_recommend_surprise_and_film_detail(client):
     assert missing.json()["error"] == "film_not_found"
 
 
-def test_validation_error_format(client):
+def test_validation_and_not_found_error_format(client):
     invalid_user = _sample_user()
     invalid_user["u"] = [2.0] + [0.0] * 6
     resp = client.post("/profile/view", json={"user": invalid_user})
@@ -189,3 +216,7 @@ def test_validation_error_format(client):
     body = resp.json()
     assert body["error"] == "validation_error"
     assert isinstance(body["detail"], str) and body["detail"]
+
+    unknown_route = client.get("/nonexistent-endpoint")
+    assert unknown_route.status_code == 404
+    assert unknown_route.json()["error"] == "not_found"

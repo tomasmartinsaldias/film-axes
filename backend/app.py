@@ -84,7 +84,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     def cold_start_step(req: ColdStartStepRequest, request: Request) -> ColdStartStepResponse:
         cat = _catalog(request)
         if req.state is None and req.answer is not None:
-            raise APIError(422, "invalid_request", "Cannot send answer without state.")
+            raise APIError(422, "invalid_request", "No se puede enviar una respuesta sin estado previo.")
         if req.state is None:
             state = cold_start_init(cat)
         elif req.answer is not None:
@@ -132,7 +132,10 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         if len(history) < MIN_IMPORT_SIGNAL:
             raise APIError(422, "not_enough_signal", "Se necesitan al menos 10 películas vistas reconocidas.")
 
-        user = user_from_history(history, watchlist, cat)
+        try:
+            user = user_from_history(history, watchlist, cat)
+        except ValueError as exc:
+            raise APIError(422, "not_enough_signal", str(exc)) from exc
         result = profile_view(user, cat)
         return ImportLetterboxdResponse(
             result=result,
