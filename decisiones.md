@@ -92,6 +92,7 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 | D-61 | 13/12 | Los 210 pares se responden de nuevo con las reglas afinadas (amplía D-43, que preveía solo `artifice`); cambian 20 respuestas | Las reglas cambiaron el criterio en varios ejes; se hizo antes de anotar | `gold_pairs_210.csv`, rúbrica |
 | D-62 | 13/12 | La revisión de películas vistas se corta en 9 de 42; lo guardado reemplaza al LLM en el Gold Standard | Se decidió no seguir; queda declarado cuánto se revisó y el acuerdo medido | `gold_audit.csv`, rúbrica |
 | D-63 | 13/12 | La revisión se completa: 30 de 42 películas vistas, con el puntaje a la vista salvo las 6 primeras (reemplaza D-62) | Revisar lo que puso el modelo era llevadero; puntuar en blanco, no. El acuerdo se informa separado (55 % en blanco, 98 % a la vista) | `gold_audit.csv`, rúbrica |
+| D-64 | 13/12 | Salidas fijadas antes de ver resultados: si los ejes no mejoran la recomendación, ordena la señal colaborativa y los ejes quedan para explicar y explorar; si el Ridge no se puede entrenar o no supera a las anclas, el LLM puntúa las películas más vistas y las anclas el resto | Fijar la condición después de ver los números sería ajustarla al resultado; el detalle se diseña solo si hace falta | doc 8 §8.4, rúbrica |
 
 ## Probado o propuesto y descartado
 
