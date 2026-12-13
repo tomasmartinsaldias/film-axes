@@ -48,3 +48,25 @@ def test_build_item_knn_bounds_and_neighbors() -> None:
     assert knn[0, 2] == 0.0
     # Max neighbors per row <= top_k.
     assert np.diff(knn.indptr).max() <= 2
+
+
+def test_build_item_knn_shrinkage_truncation_and_edge_cases() -> None:
+    empty_knn, empty_idx = mod.build_item_knn(
+        pl.DataFrame(schema={"user_id": pl.Int32, "tconst": pl.String, "rating": pl.Float32})
+    )
+    assert empty_knn.shape == (0, 0) and empty_idx == []
+
+    # 4 items positively correlated for users 1..3 + zero-variance user 4; top_k=1 truncates to 1.
+    rows = []
+    for uid, base in ((1, 5.0), (2, 4.5), (3, 1.0)):
+        for i, t in enumerate(("tt1", "tt2", "tt3", "tt4")):
+            rows.append({"user_id": uid, "tconst": t, "rating": base if i < 3 else (6.0 - base)})
+    rows.append({"user_id": 4, "tconst": "tt1", "rating": 3.0})
+    df = pl.DataFrame(rows)
+
+    knn_no_shrink, _ = mod.build_item_knn(df, top_k=1, shrinkage=0.0, tanh_gain=2.0)
+    knn_shrunk, _ = mod.build_item_knn(df, top_k=1, shrinkage=15.0, tanh_gain=2.0)
+
+    assert np.diff(knn_shrunk.indptr).max() <= 1
+    assert knn_shrunk.max() < knn_no_shrink.max()
+    assert np.all((knn_shrunk.data >= -1.0) & (knn_shrunk.data <= 1.0))
