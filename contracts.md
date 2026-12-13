@@ -289,6 +289,8 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 
 `{models: {hybrid|popularity|tfidf|svd|hybrid_no_axes|axes_only|svd7|genres: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: {adaptive: [10], fixed: [10]}, coldstart_pilot: {n, sign_agreement, cosine, rmse}, critics: {slug: {recall50, mean_rank_pct}}}`
 
+Claves de `models` (doc 7 §7.2): `hybrid` es el motor completo; `popularity`, `tfidf` y `svd` son los *baselines*; las otras cuatro miden cuánto aportan los ejes: `hybrid_no_axes` (híbrido sin ejes), `axes_only` (solo ejes), `svd7` (SVD de 7 factores) y `genres` (solo géneros).
+
 ### 4.3 Entregables del Rol 3 (Ian)
 
 #### `contracts/schemas.py` + `data/mocks/` 🔒
