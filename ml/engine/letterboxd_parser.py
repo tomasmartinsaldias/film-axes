@@ -185,14 +185,23 @@ def _heart_habit(items: list[HistoryItem]) -> np.ndarray:
     return share
 
 
+def _habit_by_kind(items: list[HistoryItem], rated: np.ndarray) -> np.ndarray:
+    """Heart habit measured apart for rated and unrated films: people may heart them very differently."""
+    share = np.zeros(len(items))
+    for kind in (rated, ~rated):
+        if kind.any():
+            share[kind] = _heart_habit([h for h, keep in zip(items, kind) if keep])
+    return share
+
+
 def _residuals(items: list[HistoryItem], imdb: np.ndarray) -> np.ndarray:
     """delta = rating relative to IMDb (0 if unrated) + gamma * (heart - habit at the time).
 
     A missing heart weighs as much as the person was using hearts then; someone who did not use them, or hearted
     everything, gets 0 from that term.
     """
-    delta = HEART_WEIGHT * (np.array([h.liked for h in items]) - _heart_habit(items))
     rated = np.array([h.rating is not None for h in items])
+    delta = HEART_WEIGHT * (np.array([h.liked for h in items]) - _habit_by_kind(items, rated))
     if rated.any():
         own = np.array([2 * h.rating for h in items if h.rating is not None])
         public = imdb[rated]

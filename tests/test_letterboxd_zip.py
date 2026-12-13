@@ -201,3 +201,11 @@ def test_anchors_are_completed_when_few_films_stand_out(cat):
     cat.pop_mean = np.zeros(7)
     user = user_from_history(history({i: 4.0 for i in range(12)}, hearts=[11]), [], cat)
     assert len(user.anchors_pool) >= 3 and "tt0000011" in user.anchors_pool
+
+
+def test_unrated_films_are_compared_with_other_unrated_films(cat):
+    """Hearts are common among rated films and absent among unrated ones: the latter stay neutral."""
+    rated = {**{i: 4.5 for i in range(10)}, **{i: 2.0 for i in range(20, 30)}}
+    base = user_from_history(history(rated, hearts=range(10)), [], cat)
+    more = user_from_history(history({**rated, **{i: None for i in range(30, 40)}}, hearts=range(10)), [], cat)
+    assert more.u[0] == pytest.approx(base.u[0])
