@@ -1,0 +1,824 @@
+{
+  "fameboxd": {
+    "source_commit": "d99ff69377fb3288e35060177461707973f79ddc",
+    "unique_films_total": 32223,
+    "unique_film_stages": {
+      "unmatched": 16091,
+      "stage0_exact": 16057,
+      "invalid": 63,
+      "stage1_amp": 6,
+      "stage1_nospace_exactyr": 3,
+      "stage1_char": 3
+    },
+    "people_kept": 176,
+    "excluded_ss_overlap_count": 11,
+    "excluded_ss_overlap": [
+      {
+        "username": "anuragkashyap",
+        "name": "Anurag Kashyap"
+      },
+      {
+        "username": "chrismcquarrie",
+        "name": "Christopher McQuarrie"
+      },
+      {
+        "username": "chronopictures",
+        "name": "Daniel Goldhaber"
+      },
+      {
+        "username": "davidehrlich",
+        "name": "David Ehrlich"
+      },
+      {
+        "username": "edgarwr1ght",
+        "name": "Edgar Wright"
+      },
+      {
+        "username": "isabelsandoval",
+        "name": "Isabel Sandoval"
+      },
+      {
+        "username": "kmf",
+        "name": "Kleber Mendonça Filho"
+      },
+      {
+        "username": "michaelmann",
+        "name": "Michael Mann"
+      },
+      {
+        "username": "mscorsese",
+        "name": "Martin Scorsese"
+      },
+      {
+        "username": "sophy",
+        "name": "Sophy Romvari"
+      },
+      {
+        "username": "wimwenders",
+        "name": "Wim Wenders"
+      }
+    ],
+    "total_entries_kept_people": 115083,
+    "matched_entries": 92235,
+    "dedup_entries_written": 80864,
+    "total_rated_entries": 68946,
+    "matched_rated_entries": 56472,
+    "recovered_unique_films": [
+      {
+        "stage": "stage1_amp",
+        "raw_title": "Artists & Models",
+        "raw_year": 1937,
+        "tconst": "tt0028587",
+        "catalog_title": "Artist and Models",
+        "catalog_year": 1937
+      },
+      {
+        "stage": "stage1_amp",
+        "raw_title": "Cheech & Chong's Next Movie",
+        "raw_year": 1980,
+        "tconst": "tt0080520",
+        "catalog_title": "Cheech and Chong's Next Movie",
+        "catalog_year": 1980
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Crime Wave",
+        "raw_year": 1985,
+        "tconst": "tt0088967",
+        "catalog_title": "Crimewave",
+        "catalog_year": 1985
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "Godzilla × Kong: The New Empire",
+        "raw_year": 2024,
+        "tconst": "tt14539740",
+        "catalog_title": "Godzilla X Kong: The New Empire",
+        "catalog_year": 2024
+      },
+      {
+        "stage": "stage1_amp",
+        "raw_title": "Hannah Montana & Miley Cyrus: Best of Both Worlds Concert",
+        "raw_year": 2008,
+        "tconst": "tt1127884",
+        "catalog_title": "Hannah Montana and Miley Cyrus: Best of Both Worlds Concert",
+        "catalog_year": 2008
+      },
+      {
+        "stage": "stage1_amp",
+        "raw_title": "Kings & Queen",
+        "raw_year": 2004,
+        "tconst": "tt0344273",
+        "catalog_title": "Kings and Queen",
+        "catalog_year": 2004
+      },
+      {
+        "stage": "stage1_amp",
+        "raw_title": "Me & You",
+        "raw_year": 2012,
+        "tconst": "tt1801061",
+        "catalog_title": "Me and You",
+        "catalog_year": 2012
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "Naked Gun 33⅓: The Final Insult",
+        "raw_year": 1994,
+        "tconst": "tt0110622",
+        "catalog_title": "Naked Gun 33 1/3: The Final Insult",
+        "catalog_year": 1994
+      },
+      {
+        "stage": "stage1_amp",
+        "raw_title": "Nick Cave & The Bad Seeds: One More Time with Feeling",
+        "raw_year": 2016,
+        "tconst": "tt5777628",
+        "catalog_title": "One More Time with Feeling",
+        "catalog_year": 2016
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "The Accountant²",
+        "raw_year": 2025,
+        "tconst": "tt7068946",
+        "catalog_title": "The Accountant 2",
+        "catalog_year": 2025
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Thondimuthalum Driksakshiyum",
+        "raw_year": 2017,
+        "tconst": "tt5906392",
+        "catalog_title": "Thondi Muthalum Driksakshiyum",
+        "catalog_year": 2017
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Z-O-M-B-I-E-S 4: Dawn of the Vampires",
+        "raw_year": 2025,
+        "tconst": "tt31241595",
+        "catalog_title": "Zombies 4: Dawn of the Vampires",
+        "catalog_year": 2025
+      }
+    ]
+  },
+  "sight_and_sound_2022_directors": {
+    "source_commit": "e1623ee5b4e53ae559bfdb187de3e8b28ac92cc4",
+    "directors_in_poll": 480,
+    "total_director_votes": 4778,
+    "matched_director_votes": 4154,
+    "vote_stages": {
+      "stage0_exact": 4032,
+      "unmatched": 624,
+      "stage2_dir_fuzzy_aka": 51,
+      "stage2_dir_article": 8,
+      "stage1_char": 30,
+      "stage2_dir_subtitle": 7,
+      "stage2_dir_exact_year4": 8,
+      "stage1_nospace_exactyr": 18
+    },
+    "recovered_unique_films_count": 53,
+    "recovered_unique_films": [
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Bab Al-Hadid",
+        "raw_year": "1958",
+        "raw_director": "Youssef Chahine",
+        "tconst": "tt0051390",
+        "catalog_title": "Cairo Station",
+        "catalog_year": 1958,
+        "catalog_directors": [
+          "Youssef Chahine"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "A Torinói Ió",
+        "raw_year": "2011",
+        "raw_director": "Béla Tarr",
+        "tconst": "tt1316540",
+        "catalog_title": "The Turin Horse",
+        "catalog_year": 2011,
+        "catalog_directors": [
+          "Béla Tarr",
+          "Ágnes Hranitzky"
+        ]
+      },
+      {
+        "stage": "stage2_dir_article",
+        "raw_title": "The City of God",
+        "raw_year": "2002",
+        "raw_director": "Fernando Meirelles",
+        "tconst": "tt0317248",
+        "catalog_title": "City of God",
+        "catalog_year": 2002,
+        "catalog_directors": [
+          "Fernando Meirelles",
+          "Kátia Lund"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "4 Luni, 3 Saptamini Si 2 Zile",
+        "raw_year": "2007",
+        "raw_director": "Cristian Mungiu",
+        "tconst": "tt1032846",
+        "catalog_title": "4 Months, 3 Weeks and 2 Days",
+        "catalog_year": 2007,
+        "catalog_directors": [
+          "Cristian Mungiu"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Homme Qui Aimait Les Femmes",
+        "raw_year": "1977",
+        "raw_director": "François Truffaut",
+        "tconst": "tt0076155",
+        "catalog_title": "The Man Who Loved Women",
+        "catalog_year": 1977,
+        "catalog_directors": [
+          "François Truffaut"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Vozvrascenje",
+        "raw_year": "2003",
+        "raw_director": "Andrey Zvyagintsev",
+        "tconst": "tt0376968",
+        "catalog_title": "The Return",
+        "catalog_year": 2003,
+        "catalog_directors": [
+          "Andrey Zvyagintsev"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Sarineui Chueok",
+        "raw_year": "2003",
+        "raw_director": "Bong Joon-ho",
+        "tconst": "tt0353969",
+        "catalog_title": "Memories of Murder",
+        "catalog_year": 2003,
+        "catalog_directors": [
+          "Bong Joon Ho"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Talaye Sorgh",
+        "raw_year": "2003",
+        "raw_director": "Jafar Panahi",
+        "tconst": "tt0371280",
+        "catalog_title": "Crimson Gold",
+        "catalog_year": 2003,
+        "catalog_directors": [
+          "Jafar Panahi"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Théo and Hugo",
+        "raw_year": "2016",
+        "raw_director": "Olivier Ducastel, Jacques Martineau",
+        "tconst": "tt5096628",
+        "catalog_title": "Paris 05:59: Théo & Hugo",
+        "catalog_year": 2016,
+        "catalog_directors": [
+          "Olivier Ducastel",
+          "Jacques Martineau"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Killing of a Sacred Deer",
+        "raw_year": "2017",
+        "raw_director": "Yorgos Lanthimos",
+        "tconst": "tt5715874",
+        "catalog_title": "The Killing of a Sacred Deer",
+        "catalog_year": 2017,
+        "catalog_directors": [
+          "Yorgos Lanthimos"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Lakposhtha Hâm Parvaz Mikonand",
+        "raw_year": "2004",
+        "raw_director": "Bahman Ghobadi",
+        "tconst": "tt0424227",
+        "catalog_title": "Turtles Can Fly",
+        "catalog_year": 2004,
+        "catalog_directors": [
+          "Bahman Ghobadi"
+        ]
+      },
+      {
+        "stage": "stage2_dir_subtitle",
+        "raw_title": "Dr. Mabuse, der Spieler 1. Teil: Der große Spieler  Spieler - Ein Bild unserer Zeit",
+        "raw_year": "1922",
+        "raw_director": "Fritz Lang",
+        "tconst": "tt0013086",
+        "catalog_title": "Dr. Mabuse, the Gambler",
+        "catalog_year": 1922,
+        "catalog_directors": [
+          "Fritz Lang"
+        ]
+      },
+      {
+        "stage": "stage2_dir_exact_year4",
+        "raw_title": "Margaret",
+        "raw_year": "2008",
+        "raw_director": "Kenneth Lonergan",
+        "tconst": "tt0466893",
+        "catalog_title": "Margaret",
+        "catalog_year": 2011,
+        "catalog_directors": [
+          "Kenneth Lonergan"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Enfance Nue",
+        "raw_year": "1969",
+        "raw_director": "Maurice Pialat",
+        "tconst": "tt0065695",
+        "catalog_title": "L'enfance nue",
+        "catalog_year": 1968,
+        "catalog_directors": [
+          "Maurice Pialat"
+        ]
+      },
+      {
+        "stage": "stage2_dir_subtitle",
+        "raw_title": "Sherman's March  A Meditation on the Possibility of Romantic Love in the South during an Era of Nuclear Weapons Prolifer",
+        "raw_year": "1985",
+        "raw_director": "Ross Mcelwee",
+        "tconst": "tt0091943",
+        "catalog_title": "Sherman's March",
+        "catalog_year": 1985,
+        "catalog_directors": [
+          "Ross McElwee"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Blowup",
+        "raw_year": "1966",
+        "raw_director": "Michelangelo Antonioni",
+        "tconst": "tt0060176",
+        "catalog_title": "Blow-Up",
+        "catalog_year": 1966,
+        "catalog_directors": [
+          "Michelangelo Antonioni"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' albero degli zoccoli",
+        "raw_year": "1978",
+        "raw_director": "Ermanno Olmi",
+        "tconst": "tt0077138",
+        "catalog_title": "The Tree of Wooden Clogs",
+        "catalog_year": 1978,
+        "catalog_directors": [
+          "Ermanno Olmi"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Été Meurtrier",
+        "raw_year": "1983",
+        "raw_director": "Jean Becker",
+        "tconst": "tt0086655",
+        "catalog_title": "One Deadly Summer",
+        "catalog_year": 1983,
+        "catalog_directors": [
+          "Jean Becker"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' eclisse",
+        "raw_year": "1962",
+        "raw_director": "Michelangelo Antonioni",
+        "tconst": "tt0056736",
+        "catalog_title": "L'Eclisse",
+        "catalog_year": 1962,
+        "catalog_directors": [
+          "Michelangelo Antonioni"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Zir-E Darakhtan-E Zeyton",
+        "raw_year": "1994",
+        "raw_director": "Abbas Kiarostami",
+        "tconst": "tt0111845",
+        "catalog_title": "Through the Olive Trees",
+        "catalog_year": 1994,
+        "catalog_directors": [
+          "Abbas Kiarostami"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Aiqing Wansui",
+        "raw_year": "1994",
+        "raw_director": "Tsai Ming-liang",
+        "tconst": "tt0109066",
+        "catalog_title": "Vive L'Amour",
+        "catalog_year": 1994,
+        "catalog_directors": [
+          "Tsai Ming-liang"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Yangguang Canlan De Rizi",
+        "raw_year": "1994",
+        "raw_director": "Jiang Wen",
+        "tconst": "tt0111786",
+        "catalog_title": "In the Heat of the Sun",
+        "catalog_year": 1994,
+        "catalog_directors": [
+          "Wen Jiang"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Aguirre, Wrath of God",
+        "raw_year": "1972",
+        "raw_director": "Werner Herzog",
+        "tconst": "tt0068182",
+        "catalog_title": "Aguirre, the Wrath of God",
+        "catalog_year": 1972,
+        "catalog_directors": [
+          "Werner Herzog"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Artificial Intelligence  A.I.",
+        "raw_year": "2001",
+        "raw_director": "Steven Spielberg",
+        "tconst": "tt0212720",
+        "catalog_title": "A.I. Artificial Intelligence",
+        "catalog_year": 2001,
+        "catalog_directors": [
+          "Steven Spielberg"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "Das weisse Band Eine deutsche Kindergeschichte",
+        "raw_year": "2009",
+        "raw_director": "Michael Haneke",
+        "tconst": "tt1149362",
+        "catalog_title": "The White Ribbon",
+        "catalog_year": 2009,
+        "catalog_directors": [
+          "Michael Haneke"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Hsimeng Jensheng",
+        "raw_year": "1993",
+        "raw_director": "Hou Hsiao-Hsien",
+        "tconst": "tt0107157",
+        "catalog_title": "The Puppetmaster",
+        "catalog_year": 1993,
+        "catalog_directors": [
+          "Hsiao-Hsien Hou"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Qing Shaonian Nezha",
+        "raw_year": "1992",
+        "raw_director": "Tsai Ming-liang",
+        "tconst": "tt0103935",
+        "catalog_title": "Rebels of the Neon God",
+        "catalog_year": 1992,
+        "catalog_directors": [
+          "Tsai Ming-liang"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Ninjo Kamifusen",
+        "raw_year": "1937",
+        "raw_director": "Sadao Yamanaka",
+        "tconst": "tt0029314",
+        "catalog_title": "Humanity and Paper Balloons",
+        "catalog_year": 1937,
+        "catalog_directors": [
+          "Sadao Yamanaka"
+        ]
+      },
+      {
+        "stage": "stage2_dir_exact_year4",
+        "raw_title": "Edvard Munch",
+        "raw_year": "1976",
+        "raw_director": "Peter Watkins",
+        "tconst": "tt0074462",
+        "catalog_title": "Edvard Munch",
+        "catalog_year": 1974,
+        "catalog_directors": [
+          "Peter Watkins"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Ahfei Zhenjuang",
+        "raw_year": "1990",
+        "raw_director": "Wong Kar Wai",
+        "tconst": "tt0101258",
+        "catalog_title": "Days of Being Wild",
+        "catalog_year": 1990,
+        "catalog_directors": [
+          "Wong Kar-Wai"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Empire Des Sens",
+        "raw_year": "1976",
+        "raw_director": "Nagisa Oshima",
+        "tconst": "tt0074102",
+        "catalog_title": "In the Realm of the Senses",
+        "catalog_year": 1976,
+        "catalog_directors": [
+          "Nagisa Ōshima"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Enfant sauvage",
+        "raw_year": "1969",
+        "raw_director": "François Truffaut",
+        "tconst": "tt0064285",
+        "catalog_title": "The Wild Child",
+        "catalog_year": 1970,
+        "catalog_directors": [
+          "François Truffaut"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Narayama Bushi-Kô",
+        "raw_year": "1983",
+        "raw_director": "Shohei Imamura",
+        "tconst": "tt0084390",
+        "catalog_title": "The Ballad of Narayama",
+        "catalog_year": 1983,
+        "catalog_directors": [
+          "Shōhei Imamura"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Wo Hu Zang Long",
+        "raw_year": "2000",
+        "raw_director": "Ang Lee",
+        "tconst": "tt0190332",
+        "catalog_title": "Crouching Tiger, Hidden Dragon",
+        "catalog_year": 2000,
+        "catalog_directors": [
+          "Ang Lee"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Âge d'or",
+        "raw_year": "1930",
+        "raw_director": "Luis Buñuel",
+        "tconst": "tt0021577",
+        "catalog_title": "L'Age d'Or",
+        "catalog_year": 1930,
+        "catalog_directors": [
+          "Luis Buñuel"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Badkonak-E Sefid",
+        "raw_year": "1995",
+        "raw_director": "Jafar Panahi",
+        "tconst": "tt0112445",
+        "catalog_title": "The White Balloon",
+        "catalog_year": 1995,
+        "catalog_directors": [
+          "Jafar Panahi"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Le Crime de M. Lange",
+        "raw_year": "1935",
+        "raw_director": "Jean Renoir",
+        "tconst": "tt0027478",
+        "catalog_title": "The Crime of Monsieur Lange",
+        "catalog_year": 1936,
+        "catalog_directors": [
+          "Jean Renoir"
+        ]
+      },
+      {
+        "stage": "stage2_dir_subtitle",
+        "raw_title": "Un CONTE DE NOËL  ROUBAIX!",
+        "raw_year": "2008",
+        "raw_director": "Arnaud Desplechin",
+        "tconst": "tt0993789",
+        "catalog_title": "A Christmas Tale",
+        "catalog_year": 2008,
+        "catalog_directors": [
+          "Arnaud Desplechin"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Onna Ga Kaidan O Agaru Toki",
+        "raw_year": "1960",
+        "raw_director": "Mikio Naruse",
+        "tconst": "tt0054144",
+        "catalog_title": "When a Woman Ascends the Stairs",
+        "catalog_year": 1960,
+        "catalog_directors": [
+          "Mikio Naruse"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Zamani Baraye Masti Asbha",
+        "raw_year": "2000",
+        "raw_director": "Bahman Ghobadi",
+        "tconst": "tt0259072",
+        "catalog_title": "A Time for Drunken Horses",
+        "catalog_year": 2000,
+        "catalog_directors": [
+          "Bahman Ghobadi"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Kongbufenzi",
+        "raw_year": "1986",
+        "raw_director": "Edward Yang",
+        "tconst": "tt0091355",
+        "catalog_title": "The Terrorizers",
+        "catalog_year": 1986,
+        "catalog_directors": [
+          "Edward Yang"
+        ]
+      },
+      {
+        "stage": "stage2_dir_subtitle",
+        "raw_title": "Fehérlofia (Son Of The White Horse)",
+        "raw_year": "1981",
+        "raw_director": "Marcell Jankovics",
+        "tconst": "tt0083931",
+        "catalog_title": "Son of the White Mare",
+        "catalog_year": 1981,
+        "catalog_directors": [
+          "Marcell Jankovics"
+        ]
+      },
+      {
+        "stage": "stage2_dir_exact_year4",
+        "raw_title": "Arabian Knight",
+        "raw_year": "1995",
+        "raw_director": "Richard Williams",
+        "tconst": "tt0112389",
+        "catalog_title": "The Thief and the Cobbler",
+        "catalog_year": 1993,
+        "catalog_directors": [
+          "Richard Williams"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "The Lunch box",
+        "raw_year": "2013",
+        "raw_director": "Ritesh Batra",
+        "tconst": "tt2350496",
+        "catalog_title": "The Lunchbox",
+        "catalog_year": 2013,
+        "catalog_directors": [
+          "Ritesh Batra"
+        ]
+      },
+      {
+        "stage": "stage2_dir_exact_year4",
+        "raw_title": "La ROUE",
+        "raw_year": "1920",
+        "raw_director": "Abel Gance",
+        "tconst": "tt0014417",
+        "catalog_title": "The Wheel",
+        "catalog_year": 1923,
+        "catalog_directors": [
+          "Abel Gance"
+        ]
+      },
+      {
+        "stage": "stage2_dir_subtitle",
+        "raw_title": "Offret  Sacrificatio",
+        "raw_year": "1986",
+        "raw_director": "Andrei Tarkovsky",
+        "tconst": "tt0091670",
+        "catalog_title": "The Sacrifice",
+        "catalog_year": 1986,
+        "catalog_directors": [
+          "Andrei Tarkovsky"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Neokonchennaya Pyesa Dlya Mekhanicheskovo Pianino",
+        "raw_year": "1976",
+        "raw_director": "Nikita Mikhalkov",
+        "tconst": "tt0076446",
+        "catalog_title": "Unfinished Piece for the Player Piano",
+        "catalog_year": 1977,
+        "catalog_directors": [
+          "Nikita Mikhalkov"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Faustrecht der Freheit",
+        "raw_year": "1975",
+        "raw_director": "Rainer Werner Fassbinder",
+        "tconst": "tt0072976",
+        "catalog_title": "Fox and His Friends",
+        "catalog_year": 1975,
+        "catalog_directors": [
+          "Rainer Werner Fassbinder"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "A Jihua",
+        "raw_year": "1983",
+        "raw_director": "Jackie Chan",
+        "tconst": "tt0085127",
+        "catalog_title": "Project A",
+        "catalog_year": 1983,
+        "catalog_directors": [
+          "Jackie Chan",
+          "Sammo Kam-Bo Hung"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Lianlian Feng Chen",
+        "raw_year": "1986",
+        "raw_director": "Hou Hsiao-Hsien",
+        "tconst": "tt0091406",
+        "catalog_title": "Dust in the Wind",
+        "catalog_year": 1986,
+        "catalog_directors": [
+          "Hsiao-Hsien Hou"
+        ]
+      },
+      {
+        "stage": "stage2_dir_fuzzy_aka",
+        "raw_title": "Russki Kovcheg",
+        "raw_year": "2002",
+        "raw_director": "Aleksandr Sokurov",
+        "tconst": "tt0318034",
+        "catalog_title": "Russian Ark",
+        "catalog_year": 2002,
+        "catalog_directors": [
+          "Aleksandr Sokurov"
+        ]
+      },
+      {
+        "stage": "stage1_char",
+        "raw_title": "L' Humanité",
+        "raw_year": "1999",
+        "raw_director": "Bruno Dumont",
+        "tconst": "tt0197569",
+        "catalog_title": "Humanity",
+        "catalog_year": 1999,
+        "catalog_directors": [
+          "Bruno Dumont"
+        ]
+      },
+      {
+        "stage": "stage1_nospace_exactyr",
+        "raw_title": "Yiheyuan",
+        "raw_year": "2006",
+        "raw_director": "Lou Ye",
+        "tconst": "tt0794374",
+        "catalog_title": "Summer Palace",
+        "catalog_year": 2006,
+        "catalog_directors": [
+          "Ye Lou"
+        ]
+      }
+    ]
+  }
+}

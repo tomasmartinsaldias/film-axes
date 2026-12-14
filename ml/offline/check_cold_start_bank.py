@@ -42,6 +42,8 @@ def parse(text: str, films: list[str]) -> list[list[float]]:
     if found:
         answers = sorted(json.loads(found.group(0)), key=lambda a: a["i"])
         assert [a["i"] for a in answers] == list(range(1, len(films) + 1)), "missing or repeated films"
+        for answer, sent in zip(answers, films):
+            assert plain(answer["film"]) == plain(sent), f"expected {sent}, got {answer['film']}"
         scores = [[float(a[axis]) for axis in AXES] for a in answers]
     else:
         cells = [[c.strip() for c in line.strip().strip("|").split("|")] for line in text.splitlines()]
@@ -83,7 +85,9 @@ def main() -> None:
         asked = [t for t in sorted(set(bank["tconst_a"]) | set(bank["tconst_b"])) if t not in known]
         source = (CURATED / "gold_llm" / "chat_hydrogen_prompt.md").read_text(encoding="utf-8").replace("\r\n", "\n")
         message = re.search(r"````\n(.*?)\n````", source, re.DOTALL).group(1)
-        head = message[: message.index("\n1. ")]
+        head = message[: message.rindex("\n1. ")]  # the film list comes after the numbered rules
+        # each answer names its film, so the answer of another batch cannot pass for this one
+        head = head.replace('{"i": int, ', '{"i": int, "film": "Título (año)", ')
         for n, start in enumerate(range(0, len(asked), BATCH), 1):
             batch = asked[start:start + BATCH]
             listing = "\n".join(

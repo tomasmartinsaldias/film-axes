@@ -69,7 +69,7 @@ Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálo
 | **Wikipedia** | Secciones *Plot*, *Themes* y *Reception*, más *Style* y *Cinematography* cuando el artículo las tiene (todas las de `numVotes ≥ 5.000`, primero las que no tienen Genome) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
 | **Gold Standard** (nuestro) | Dos tandas de 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta; la primera, revisada a mano en parte | Entrenar la calibración de los ejes y probarla en películas que no influyeron en elegirla |
 | **Export de Letterboxd** (del usuario) | `ratings`, `diary`, `reviews`, `watchlist` | Perfil *Warm Start*. Se procesa en RAM y se descarta: solo queda el vector de 7 números |
-| **4 críticos públicos** | Notas y reseñas | *Sanity check*: ¿el sistema separa sensibilidades opuestas? |
+| **Sanity Profile Check (4 críticos)** | Notas y reseñas | Validación cualitativa: ¿el sistema separa sensibilidades opuestas? |
 
 ---
 
@@ -117,7 +117,7 @@ Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carril
 
 1. **Calidad de los ejes:** ρ fuera de muestra, correlaciones entre ejes, PCA.
 2. **Offline vs. baselines** (popularidad, TF-IDF, SVD) sobre 2.000 usuarios hold-out de MovieLens: NDCG@10, novedad (*long tail*), diversidad y convergencia del Cold Start.
-3. **Críticos públicos:** ¿los separa? ¿ubica sus favoritas en el top 3–5%?
+3. **Sanity Profile Check (4 críticos):** ¿los separa? ¿ubica sus favoritas en el top 3–5%?
 4. **Piloto con 15–20 personas** (~5 con Letterboxd + ~10–15 por Cold Start): ¿se reconocen en su perfil? ¿quieren ver lo recomendado?
 
 ### 4.6 Stack

@@ -66,7 +66,9 @@ def encode(name: str, texts: list[str], model) -> np.ndarray:
         part = missing[start:start + CHUNK]
         new_keys, vectors = [k for k, _ in part], embed([t for _, t in part], model)
         shard = folder / f"{name}-store-{hashlib.sha1(''.join(new_keys).encode()).hexdigest()[:12]}.npz"
-        np.savez(shard, keys=np.array(new_keys), vectors=vectors)
+        partial = folder / f"partial-{name}.npz"  # renamed when complete, so a cut run leaves no broken shard
+        np.savez(partial, keys=np.array(new_keys), vectors=vectors)
+        partial.replace(shard)
         store |= dict(zip(new_keys, vectors))
         print(f"{name} {start + len(part)}/{len(missing)}", flush=True)
     return np.vstack([store[k] for k in keys])

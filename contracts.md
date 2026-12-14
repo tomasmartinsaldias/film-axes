@@ -62,7 +62,8 @@ data/curated/                  # versionado en Git
   anchors_14.yaml              # Rol 2
   gold_standard_250.csv        # Rol 2
   catalog_extra.csv            # ➕ Rol 2 (películas sumadas al catálogo a mano)
-  critics_profiles/<slug>/     # Rol 1
+  critics_profiles/<slug>/     # Rol 1 · Sanity Profile Check (4 críticos)
+  public_profiles/             # ➕ Rol 1 · Public Profiles (directores S&S 2022 y famosos Fameboxd para modo lúdico)
 data/artifacts/                # gitignored · se comparten por Drive
   catalog_base.parquet         # ➕ Rol 1 (intermedio: metadata + documento unificado)
   genome_pre2019.parquet       # ➕ Rol 1
@@ -182,14 +183,23 @@ Regla de matching: exacto `title_norm` + `year` → si no aparece, `year ± 1` �
 
 Partición **temporal por usuario** (el 20% más reciente va a `future`). Solo se incluyen ratings cuyo `tconst` está en el catálogo.
 
-#### `data/curated/critics_profiles/<slug>/`
+#### `data/curated/critics_profiles/<slug>/` — *Sanity Profile Check*
 **Rol 1 → Rol 2 · Día 4 · §7.3**
 
-4 críticos, con **el mismo formato que una exportación de Letterboxd**, para que pasen por el mismo `letterboxd_parser`:
+4 críticos del **Sanity Profile Check** (antes llamados "críticos públicos" en los docs), con **el mismo formato que una exportación de Letterboxd**, para que pasen por el mismo `letterboxd_parser`:
 - `ratings.csv`: `Date,Name,Year,Letterboxd URI,Rating`, con `Rating` **ya normalizado a `[0.5, 5]`** (equivale a `[1,10]` tras `R' = 2R`).
 - `reviews.csv`: `Date,Name,Year,Letterboxd URI,Rating,Review`.
 - `favorites.csv`: `Name,Year,tconst`. Es el hold-out: **no debe aparecer en `ratings.csv`**.
 - `meta.json`: `{slug, name, sensibility, source_urls[]}`.
+
+#### `data/curated/public_profiles/` ➕ — *Public Profiles* (modo lúdico)
+**Rol 1 → Rol 2 / Rol 3 · modo lúdico (compararse con gente conocida)**
+
+No reemplaza a `critics_profiles/<slug>/` (el **Sanity Profile Check** de 4 críticos de §7.3). El nombre **Public Profiles** queda reservado exclusivamente para este juego lúdico de comparación en dos pools separados:
+- **Directores (`sight_and_sound_2022_directors.parquet`):** votos binarios (~10 películas favoritas por director) de la encuesta *Sight & Sound* 2022. Se proyectan por separado usando la vara del **director promedio** (`dir_mean` en lugar de `pop_mean`) para distribuirlos en el espacio y responder *"¿a qué director te parecés?"*.
+- **Celebridades / personas públicas (`fameboxd_people.parquet` + `fameboxd_entries.parquet`):** perfiles públicos de Letterboxd (Fameboxd, escala `[0.5, 5.0]`), **excluyendo a quienes ya aparecen en Sight & Sound 2022** para mantener ambos pools disjuntos. Se proyectan con la misma tubería estándar (`user_from_history` contra `pop_mean`) para responder *"¿a qué celebridad te parecés?"*.
+- `sanitization_report.json`: métricas de cobertura y auditoría de títulos recuperados.
+- **Imágenes de personalidades (Rol 3):** si este modo lúdico se expone en la UI, el **Rol 3** se encarga de obtener y servir las imágenes/avatares de las celebridades, directores y críticos mostrados en las tarjetas de comparación.
 
 ### 4.2 Entregables del Rol 2 (Tomás)
 
@@ -227,7 +237,7 @@ Invariantes (las verifica `ml/offline/audit_geometry.py` antes de publicar): sin
 #### `data/artifacts/axes_report.json` ➕
 **Rol 2 → todos (evidencia del Gate 3) · Día 3 · §7.1**
 
-`{per_axis: {artifice: {rho, rmse}, …}, rho_mean, corr_matrix: [[7×7]], pca_explained_variance: [7], imputation_r2}`
+`{per_axis: {artifice: {rho, rmse, rho_imputed}, …}, rho_mean, corr_matrix: [[7×7]], pca_explained_variance: [7], imputation_r2}`
 
 #### `data/artifacts/sigma0.npy` ➕
 **Rol 2 → `ml/engine/cold_start_bayes` · Día 4 · §4.2**
@@ -511,7 +521,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 | **G3 · Día 3** · Lun 14/12 | `genome_pre2019`, `item_knn_top50` + index, `title_lookup`, `eval/ml_ratings_train` | `catalog_7axes`, `axes_report.json` (ρ̄ ≥ 0.72), `cold_start_bank` preliminar | `/import/letterboxd` + `ZipDropzone`, `RecommendationRail` |
 | **G4 · Día 4** · Mar 15/12 | `critics_profiles/*`, `eval/profile`, `eval/future`, `holdout_users` | `ml/engine/` real, `sigma0.npy`, `pop_mean.npy`, `cold_start_bank` final, `archetypes_gmm.json`, `models/`, `minilm_calibrator.json`, `doc_minilm.npy` | cambio de `DATA_DIR` a `data/artifacts` → flujo end-to-end real |
 | **G5 · Día 5** · Mié 16/12 | — | `reports/benchmarks.json` (NDCG, Novelty, ILD) | `/copilot/chat` + `CopilotDrawer` con fallback, botón "Sorprendeme" |
-| **G6 · Día 5** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | sanity check de críticos en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
+| **G6 · Día 5** · Mié 16/12 | auditoría de bordes (post-2019, latencia) | Sanity Profile Check (`critics_profiles`) en `benchmarks.json` | `reports/pilot.csv`; **freeze** de código |
 | **G7 · Día 6** · Jue 17/12 | README del pipeline reproducible | conclusiones y figuras | pitch + demo grabada |
 
 ---

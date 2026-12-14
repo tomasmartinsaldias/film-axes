@@ -122,6 +122,18 @@ Muestran cómo separar los ejes dentro de una misma obra.
 
 ## Reglas
 
+1. Se puntúa la película, no cuánto gusta, ni su calidad, fama o género.
+2. Cada eje se decide por separado. Una película extrema en casi todos es motivo para revisarla.
+3. Se puntúa la obra completa, no su premisa inicial ni su escena más recordada. Si cambia de motor o de registro, cada uno pesa según cuánto de la obra ocupa y cuánto la define.
+4. En documentales y animación, los ejes significan lo mismo.
+5. El `0.0` no es la respuesta ante la duda (para eso está `unsure`): indica que fuerzas opuestas de la obra se compensan o que ambos polos están presentes en igual medida.
+6. Ningún recurso técnico, género o escenario suma o resta de forma automática: se puntúa la función que cumple en la obra.
+
+## Tarea
+
+Puntuá cada película en los 7 ejes. En `unsure` poné las claves de los ejes que no podés ubicar con seguridad porque no recordás lo suficiente de la película; si no hay, lista vacía. En `notes`, justificá en una oración cada valor de 0.75 o más en módulo; si no hay, cadena vacía.
+Respondé solo una lista JSON de {"i": int, "film": "Título (año)", "artifice": number, "myth": number, "traction": number, "opacity": number, "catharsis": number, "ludic": number, "epic": number, "unsure": [string], "notes": string}.
+
 1. Robin Hood: Men in Tights (1993), dir. Mel Brooks
 2. Chungking Express (1994), dir. Wong Kar-Wai
 3. Bad Boys (1995), dir. Michael Bay

@@ -1,0 +1,9 @@
+{
+  "slug": "tony_medley",
+  "name": "Tony Medley",
+  "sensibility": "Classical linear-narrative critic (tonymedley.com); values traditional performances and realism, and rejects ironic/meta action and stylized genre violence (Deadpool, Hot Fuzz, John Wick: Chapter 2).",
+  "source_urls": [
+    "https://www.kaggle.com/datasets/stefanoleone992/rotten-tomatoes-movies-and-critic-reviews-dataset",
+    "https://www.rottentomatoes.com/critics/tony-medley"
+  ]
+}

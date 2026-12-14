@@ -19,7 +19,7 @@ web
 Que el espectador encuentre qué ver por **sensibilidad** y no por popularidad o género, y que **entienda por qué** se le recomienda cada película. Los momentos clave son:
 
 1. **Onboarding:** 7–8 duelos "¿cuál preferís?" o el import del zip.
-2. **Tarjeta de identidad:** barras divergentes de los 7 ejes, arquetipo y críticos afines. Es el momento *Wrapped*: tiene que dar ganas de compartirla.
+2. **Tarjeta de identidad:** barras divergentes de los 7 ejes, arquetipo y críticos afines (más el modo lúdico opcional *"¿A qué director / celebridad te parecés?"* en dos pools separados). Es el momento *Wrapped*: tiene que dar ganas de compartirla.
 3. **Recomendaciones:** 3 carriles para todos ("En tu Zona Óptima", "Fuera de tu Radar", "Un Paso Afuera") y "Tu Watchlist" si se importó una, cada película con su explicación por ejes y anclas.
 4. **Copiloto:** pedidos en lenguaje natural ("algo de acción y romance, como Drive pero más lento") y el botón "Sorprendeme" (*Algo para mí* o *Sacame de mi zona*).
 
