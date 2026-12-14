@@ -122,28 +122,28 @@ Muestran cómo separar los ejes dentro de una misma obra.
 
 ## Reglas
 
-1. Home Alone 2: Lost in New York (1992), dir. Chris Columbus
-2. White Men Can't Jump (1992), dir. Ron Shelton
-3. Robin Hood: Men in Tights (1993), dir. Mel Brooks
-4. Bad Boys (1995), dir. Michael Bay
-5. Dead Man (1995), dir. Jim Jarmusch
-6. Dead Man Walking (1995), dir. Tim Robbins
-7. Leaving Las Vegas (1995), dir. Mike Figgis
-8. Happy Gilmore (1996), dir. Dennis Dugan
-9. Scream (1996), dir. Wes Craven
-10. In the Mood for Love (2000), dir. Wong Kar-Wai
-11. Dark City (1998), dir. Alex Proyas
-12. Men in Black (1997), dir. Barry Sonnenfeld
-13. A Bug's Life (1998), dir. John Lasseter, Andrew Stanton
-14. City of Angels (1998), dir. Brad Silberling
-15. The Prince of Egypt (1998), dir. Brenda Chapman, Steve Hickner, Simon Wells
-16. What Dreams May Come (1998), dir. Vincent Ward
-17. Arlington Road (1999), dir. Mark Pellington
-18. Intolerable Cruelty (2003), dir. Joel Coen, Ethan Coen
-19. Never Been Kissed (1999), dir. Raja Gosnell
-20. Following (1998), dir. Christopher Nolan
-21. Sleepy Hollow (1999), dir. Tim Burton
-22. American Pie (1999), dir. Paul Weitz
-23. The Sum of All Fears (2002), dir. Phil Alden Robinson
-24. Lagaan: Once Upon a Time in India (2001), dir. Ashutosh Gowariker
-25. Gangs of New York (2002), dir. Martin Scorsese
+1. Robin Hood: Men in Tights (1993), dir. Mel Brooks
+2. Chungking Express (1994), dir. Wong Kar-Wai
+3. Bad Boys (1995), dir. Michael Bay
+4. Dead Man (1995), dir. Jim Jarmusch
+5. Dead Man Walking (1995), dir. Tim Robbins
+6. Happy Gilmore (1996), dir. Dennis Dugan
+7. Dark City (1998), dir. Alex Proyas
+8. City of Angels (1998), dir. Brad Silberling
+9. What Dreams May Come (1998), dir. Vincent Ward
+10. X-Men (2000), dir. Bryan Singer
+11. Notting Hill (1999), dir. Roger Michell
+12. Pitch Black (2000), dir. David Twohy
+13. Arlington Road (1999), dir. Mark Pellington
+14. Shakespeare in Love (1998), dir. John Madden
+15. Intolerable Cruelty (2003), dir. Joel Coen, Ethan Coen
+16. Cruel Intentions (1999), dir. Roger Kumble
+17. The Sixth Sense (1999), dir. M. Night Shyamalan
+18. Crouching Tiger, Hidden Dragon (2000), dir. Ang Lee
+19. Malena (2000), dir. Giuseppe Tornatore
+20. Gangs of New York (2002), dir. Martin Scorsese
+21. Pay It Forward (2000), dir. Mimi Leder
+22. The Mexican (2001), dir. Gore Verbinski
+23. Equilibrium (2002), dir. Kurt Wimmer
+24. Donnie Darko (2001), dir. Richard Kelly
+25. Unfaithful (2002), dir. Adrian Lyne

@@ -122,8 +122,8 @@ Muestran cómo separar los ejes dentro de una misma obra.
 
 ## Reglas
 
-1. The Black Phone (2021), dir. Scott Derrickson
-2. Ready or Not (2019), dir. Matt Bettinelli-Olpin, Tyler Gillett
-3. The Mule (2018), dir. Clint Eastwood
-4. Portrait of a Lady on Fire (2019), dir. Céline Sciamma
-5. Mission: Impossible - Dead Reckoning Part One (2023), dir. Christopher McQuarrie
+1. The Lighthouse (2019), dir. Robert Eggers
+2. Portrait of a Lady on Fire (2019), dir. Céline Sciamma
+3. Where the Crawdads Sing (2022), dir. Olivia Newman
+4. Black Mirror: Bandersnatch (2018), dir. David Slade
+5. King Richard (2021), dir. Reinaldo Marcus Green

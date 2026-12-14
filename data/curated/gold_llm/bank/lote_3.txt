@@ -122,28 +122,28 @@ Muestran cómo separar los ejes dentro de una misma obra.
 
 ## Reglas
 
-1. The Others (2001), dir. Alejandro Amenábar
-2. Donnie Darko (2001), dir. Richard Kelly
-3. Road to Perdition (2002), dir. Sam Mendes
-4. Battle Royale (2000), dir. Kinji Fukasaku
-5. Lilo & Stitch (2002), dir. Dean DeBlois, Chris Sanders
-6. Signs (2002), dir. M. Night Shyamalan
-7. Bend It Like Beckham (2002), dir. Gurinder Chadha
-8. Good Bye Lenin! (2003), dir. Wolfgang Becker
-9. Final Destination 2 (2003), dir. David R. Ellis
-10. Bruce Almighty (2003), dir. Tom Shadyac
-11. 21 Grams (2003), dir. Alejandro G. Iñárritu
-12. Coraline (2009), dir. Henry Selick
-13. Man on Fire (2004), dir. Tony Scott
-14. Something's Gotta Give (2003), dir. Nancy Meyers
-15. Eternal Sunshine of the Spotless Mind (2004), dir. Michel Gondry
-16. Ray (2004), dir. Taylor Hackford
-17. Elephant (2003), dir. Gus Van Sant
-18. National Treasure (2004), dir. Jon Turteltaub
-19. Crash (2004), dir. Paul Haggis
-20. Capote (2005), dir. Bennett Miller
-21. Synecdoche, New York (2008), dir. Charlie Kaufman
-22. Where the Wild Things Are (2009), dir. Spike Jonze
-23. Brokeback Mountain (2005), dir. Ang Lee
-24. Primer (2004), dir. Shane Carruth
-25. A History of Violence (2005), dir. David Cronenberg
+1. Road to Perdition (2002), dir. Sam Mendes
+2. Lilo & Stitch (2002), dir. Dean DeBlois, Chris Sanders
+3. Insomnia (2002), dir. Christopher Nolan
+4. Good Bye Lenin! (2003), dir. Wolfgang Becker
+5. Master and Commander: The Far Side of the World (2003), dir. Peter Weir
+6. Holes (2003), dir. Andrew Davis
+7. Bruce Almighty (2003), dir. Tom Shadyac
+8. 21 Grams (2003), dir. Alejandro G. Iñárritu
+9. The Passion of the Christ (2004), dir. Mel Gibson
+10. Infernal Affairs (2002), dir. Andrew Lau, Alan Mak
+11. Madagascar (2005), dir. Eric Darnell, Tom McGrath
+12. Walk the Line (2005), dir. James Mangold
+13. Elephant (2003), dir. Gus Van Sant
+14. National Treasure (2004), dir. Jon Turteltaub
+15. Kiss Kiss Bang Bang (2005), dir. Shane Black
+16. Crash (2004), dir. Paul Haggis
+17. Capote (2005), dir. Bennett Miller
+18. Ratatouille (2007), dir. Brad Bird, Jan Pinkava
+19. Where the Wild Things Are (2009), dir. Spike Jonze
+20. The Constant Gardener (2005), dir. Fernando Meirelles
+21. The Devil's Rejects (2005), dir. Rob Zombie
+22. Perfume: The Story of a Murderer (2006), dir. Tom Tykwer
+23. A History of Violence (2005), dir. David Cronenberg
+24. The Exorcism of Emily Rose (2005), dir. Scott Derrickson
+25. Running Scared (2006), dir. Wayne Kramer

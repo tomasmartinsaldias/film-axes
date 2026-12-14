@@ -7,6 +7,7 @@ reports/axes_bias.csv. Embeddings are cached in data/cache/embeddings/.
 Usage: python ml/offline/train_axes_ridge.py
 """
 
+import hashlib
 import json
 import re
 from itertools import product
@@ -17,7 +18,7 @@ import yaml
 from scipy.stats import spearmanr
 from sklearn.model_selection import GroupKFold
 
-from compare_doc_text import MODEL, ROOT, build_texts, cached_embed, director_groups
+from compare_doc_text import CACHE, MODEL, ROOT, build_texts, director_groups, embed
 from compare_graph_methods import ROLES, adjacency, incidence
 from compare_layer2 import DROPOUT, genome_matrix, metadata
 from contracts.schemas import AXES
@@ -33,7 +34,9 @@ VALUATION = re.compile(
     r"|good( (soundtrack|action|sequel|music|acting|dialogue|romantic comedies))?|very good|excellent.*|perfect"
     r"|bad|bad (plot|acting|cgi|ending|script|sequel|science)|boring!?|overrated|underrated|so bad.*|sad but good"
     r"|not as good as the first|beautiful( scenery)?|beautifully filmed|amazing .*|awesome .*|stupid.*|stupidity"
-    r"|dumb.*|predictable|funniest movies|feel good movie)$", re.IGNORECASE)
+    r"|dumb.*|predictable|funniest movies|feel good movie|awful|horrible|idiotic|pointless|lame|entertaining"
+    r"|(very )?interesting|original|cool|stunning|breathtaking|crappy sequel|better than .*|book was better"
+    r"|exceptional acting|guilty pleasure|plot holes|unfunny|too (long|short)|suprisingly clever)$", re.IGNORECASE)
 
 
 def without_valuation(doc_text: str) -> str:
@@ -44,26 +47,53 @@ def without_valuation(doc_text: str) -> str:
     return re.sub(r"\| Tags: ([^|]*)", clean, doc_text)
 
 
+def text_key(text: str) -> str:
+    return hashlib.sha1(f"{MODEL}\n{text}".encode()).hexdigest()
+
+
 def encode(name: str, texts: list[str], model) -> np.ndarray:
-    parts = []
-    for start in range(0, len(texts), CHUNK):
-        parts.append(cached_embed(f"{name}-{start:05d}", texts[start:start + CHUNK], model))
-        print(f"{name} {min(start + CHUNK, len(texts))}/{len(texts)}", flush=True)
-    return np.vstack(parts)
+    """Embeddings cached per text, so a later run only encodes the films whose text changed."""
+    folder = CACHE / "embeddings"
+    folder.mkdir(parents=True, exist_ok=True)
+    store = {}
+    for shard in sorted(folder.glob(f"{name}-store-*.npz")):
+        with np.load(shard) as data:
+            store |= dict(zip(data["keys"].tolist(), data["vectors"]))
+    keys = [text_key(t) for t in texts]
+    missing = list({k: t for k, t in zip(keys, texts) if k not in store}.items())
+    print(f"{name}: {len(missing)} of {len(texts)} texts to encode", flush=True)
+    for start in range(0, len(missing), CHUNK):
+        part = missing[start:start + CHUNK]
+        new_keys, vectors = [k for k, _ in part], embed([t for _, t in part], model)
+        shard = folder / f"{name}-store-{hashlib.sha1(''.join(new_keys).encode()).hexdigest()[:12]}.npz"
+        np.savez(shard, keys=np.array(new_keys), vectors=vectors)
+        store |= dict(zip(new_keys, vectors))
+        print(f"{name} {start + len(part)}/{len(missing)}", flush=True)
+    return np.vstack([store[k] for k in keys])
 
 
 class Kernels:
-    """One linear kernel per block and per pair of row sets, mixed with each combination of block weights."""
+    """One linear kernel per block, mixed with each combination of block weights.
+
+    The last block is metadata, which is standardised with the mean and spread of the rows being fitted (doc 3 §3.2).
+    """
 
     def __init__(self, train_blocks, eval_blocks):
-        self.train = [b @ b.T for b in train_blocks]
-        self.cross = [e @ t.T for e, t in zip(eval_blocks, train_blocks)]
+        self.train = [b @ b.T for b in train_blocks[:-1]]
+        self.cross = [e @ t.T for e, t in zip(eval_blocks[:-1], train_blocks[:-1])]
+        self.train_meta, self.eval_meta = train_blocks[-1], eval_blocks[-1]
         self.combos = list(product(*WEIGHTS))
 
     def predict(self, combo, fit_rows, eval_rows, y) -> np.ndarray:
         """(len(eval_rows), len(ALPHAS)) kernel ridge predictions with intercept."""
+        fitted = self.train_meta[fit_rows]
+        mean, spread = fitted.mean(0), fitted.std(0)
+        spread = np.where(spread > 0, spread, 1)
+        z_fit, z_eval = (fitted - mean) / spread, (self.eval_meta[eval_rows] - mean) / spread
         k_train = sum(w * k[np.ix_(fit_rows, fit_rows)] for w, k in zip(combo, self.train))
         k_eval = sum(w * k[np.ix_(eval_rows, fit_rows)] for w, k in zip(combo, self.cross))
+        k_train = k_train + combo[-1] * z_fit @ z_fit.T
+        k_eval = k_eval + combo[-1] * z_eval @ z_fit.T
         columns, total = k_train.mean(0), k_train.mean()
         centered = k_train - columns[None, :] - columns[:, None] + total
         test = k_eval - k_eval.mean(1)[:, None] - columns[None, :] + total
@@ -143,8 +173,6 @@ def main() -> None:
     cos = long @ model.encode(poles, normalize_embeddings=True).T
     layer1 = np.hstack([cos, cos[:, 0::2] - cos[:, 1::2]])
     meta = metadata(catalog, [{"budget": b} for b in catalog["budget_usd_adj"].to_list()])
-    spread = meta[rows].std(0)
-    meta = (meta - meta[rows].mean(0)) / np.where(spread > 0, spread, 1)
 
     used = np.where(has[:, None], values, imputed)
     # modality dropout: some training films get the imputed genome so both regimes stay calibrated
@@ -164,7 +192,8 @@ def main() -> None:
         rho = float(spearmanr(prediction, y).statistic)
         assert rho > 0, f"{axis} failed: rho {rho}"
         imputed_rho = float(spearmanr(nested_oof(without_own, y, groups), y).statistic)
-        per_axis[axis] = {"rho": rho, "rmse": float(np.sqrt(((prediction - y) ** 2).mean()))}
+        per_axis[axis] = {"rho": rho, "rmse": float(np.sqrt(((prediction - y) ** 2).mean())),
+                          "rho_imputed": imputed_rho}
         oof[axis] = prediction
 
         everyone = np.arange(len(y))
@@ -173,7 +202,7 @@ def main() -> None:
         raw = np.zeros(n)
         for start in range(0, n, 4000):
             part = Kernels(train_blocks, [b[start:start + 4000] for b in everything])
-            raw[start:start + 4000] = part.predict(combo, everyone, np.arange(len(part.cross[0])), y)[:, alpha]
+            raw[start:start + 4000] = part.predict(combo, everyone, np.arange(len(part.eval_meta)), y)[:, alpha]
         axes[:, k] = stretch(raw, y.mean(), y.std() / out.std())
         print(f"{axis}: rho {rho:.3f} (without own genome {imputed_rho:.3f}) weights {combo}", flush=True)
 

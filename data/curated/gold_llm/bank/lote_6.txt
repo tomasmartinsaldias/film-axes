@@ -122,28 +122,28 @@ Muestran cómo separar los ejes dentro de una misma obra.
 
 ## Reglas
 
-1. Shame (2011), dir. Steve McQueen
-2. The Place Beyond the Pines (2012), dir. Derek Cianfrance
-3. The Edge of Seventeen (2016), dir. Kelly Fremon Craig
-4. The Hunger Games: Catching Fire (2013), dir. Francis Lawrence
-5. The Iron Claw (2023), dir. Sean Durkin
-6. PK (2014), dir. Rajkumar Hirani
-7. Jobs (2013), dir. Joshua Michael Stern
-8. The Great Beauty (2013), dir. Paolo Sorrentino
-9. Nymphomaniac: Vol. II (2013), dir. Lars von Trier
-10. Star Trek Beyond (2016), dir. Justin Lin
-11. Everest (2015), dir. Baltasar Kormákur
-12. Lucy (2014), dir. Luc Besson
-13. I Origins (2014), dir. Mike Cahill
-14. The Theory of Everything (2014), dir. James Marsh
-15. Hardcore Henry (2015), dir. Ilya Naishuller
-16. Jurassic World: Rebirth (2025), dir. Gareth Edwards
-17. Dhurandhar (2025), dir. Aditya Dhar
-18. The Girl on the Train (2016), dir. Tate Taylor
-19. Green Room (2015), dir. Jeremy Saulnier
-20. Why Him? (2016), dir. John Hamburg
-21. Patriots Day (2016), dir. Peter Berg
-22. The New Mutants (2020), dir. Josh Boone
-23. Hunt for the Wilderpeople (2016), dir. Taika Waititi
-24. Isle of Dogs (2018), dir. Wes Anderson
-25. The Wailing (2016), dir. Na Hong-jin
+1. PK (2014), dir. Rajkumar Hirani
+2. The Great Beauty (2013), dir. Paolo Sorrentino
+3. Nymphomaniac: Vol. II (2013), dir. Lars von Trier
+4. Arrival (2016), dir. Denis Villeneuve
+5. Weapons (2025), dir. Zach Cregger
+6. Heretic (2024), dir. Scott Beck, Bryan Woods
+7. I Origins (2014), dir. Mike Cahill
+8. The Theory of Everything (2014), dir. James Marsh
+9. Jurassic World: Rebirth (2025), dir. Gareth Edwards
+10. Room (2015), dir. Lenny Abrahamson
+11. Still Alice (2014), dir. Richard Glatzer, Wash Westmoreland
+12. Solo: A Star Wars Story (2018), dir. Ron Howard
+13. Malignant (2021), dir. James Wan
+14. The Last Duel (2021), dir. Ridley Scott
+15. The Circle (2017), dir. James Ponsoldt
+16. Why Him? (2016), dir. John Hamburg
+17. The New Mutants (2020), dir. Josh Boone
+18. Hunt for the Wilderpeople (2016), dir. Taika Waititi
+19. Dangal (2016), dir. Nitesh Tiwari
+20. The Wailing (2016), dir. Na Hong-jin
+21. Happy Death Day (2017), dir. Christopher Landon
+22. Logan Lucky (2017), dir. Steven Soderbergh
+23. Pokémon: Detective Pikachu (2019), dir. Rob Letterman
+24. Creed II (2018), dir. Steven Caple Jr.
+25. Ready or Not (2019), dir. Matt Bettinelli-Olpin, Tyler Gillett

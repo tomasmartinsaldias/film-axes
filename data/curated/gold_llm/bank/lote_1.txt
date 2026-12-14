@@ -122,28 +122,28 @@ Muestran cómo separar los ejes dentro de una misma obra.
 
 ## Reglas
 
-1. The Seventh Seal (1957), dir. Ingmar Bergman
+1. The Apartment (1960), dir. Billy Wilder
 2. Breakfast at Tiffany's (1961), dir. Blake Edwards
-3. My Fair Lady (1964), dir. George Cukor
-4. Planet of the Apes (1968), dir. Franklin J. Schaffner
-5. Easy Rider (1969), dir. Dennis Hopper
-6. E.T. the Extra-Terrestrial (1982), dir. Steven Spielberg
-7. The Evil Dead (1981), dir. Sam Raimi
-8. National Lampoon's Vacation (1983), dir. Harold Ramis
-9. Once Upon a Time in America (1984), dir. Sergio Leone
-10. Romancing the Stone (1984), dir. Robert Zemeckis
-11. Mad Max: Beyond Thunderdome (1985), dir. George Miller, George Ogilvie
-12. A View to a Kill (1985), dir. John Glen
-13. Blue Velvet (1986), dir. David Lynch
-14. Angel Heart (1987), dir. Alan Parker
-15. Good Morning, Vietnam (1987), dir. Barry Levinson
-16. The Untouchables (1987), dir. Brian De Palma
-17. Big (1988), dir. Penny Marshall
-18. Child's Play (1988), dir. Tom Holland
-19. Honey, I Shrunk the Kids (1989), dir. Joe Johnston
-20. Kiki's Delivery Service (1989), dir. Hayao Miyazaki
-21. Pet Sematary (1989), dir. Mary Lambert
-22. Total Recall (1990), dir. Paul Verhoeven
-23. JFK (1991), dir. Oliver Stone
-24. Braindead (1992), dir. Peter Jackson
-25. Candyman (1992), dir. Bernard Rose
+3. West Side Story (1961), dir. Jerome Robbins, Robert Wise
+4. My Fair Lady (1964), dir. George Cukor
+5. Planet of the Apes (1968), dir. Franklin J. Schaffner
+6. The Evil Dead (1981), dir. Sam Raimi
+7. Once Upon a Time in America (1984), dir. Sergio Leone
+8. Romancing the Stone (1984), dir. Robert Zemeckis
+9. The Goonies (1985), dir. Richard Donner
+10. Mad Max: Beyond Thunderdome (1985), dir. George Miller, George Ogilvie
+11. Good Morning, Vietnam (1987), dir. Barry Levinson
+12. They Live (1988), dir. John Carpenter
+13. Kiki's Delivery Service (1989), dir. Hayao Miyazaki
+14. Dances with Wolves (1990), dir. Kevin Costner
+15. Edward Scissorhands (1990), dir. Tim Burton
+16. Total Recall (1990), dir. Paul Verhoeven
+17. A League of Their Own (1992), dir. Penny Marshall
+18. Malcolm X (1992), dir. Spike Lee
+19. Scent of a Woman (1992), dir. Martin Brest
+20. Twin Peaks: Fire Walk with Me (1992), dir. David Lynch
+21. Wayne's World (1992), dir. Penelope Spheeris
+22. White Men Can't Jump (1992), dir. Ron Shelton
+23. Jurassic Park (1993), dir. Steven Spielberg
+24. Mrs. Doubtfire (1993), dir. Chris Columbus
+25. The Piano (1993), dir. Jane Campion
