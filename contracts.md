@@ -63,6 +63,7 @@ data/curated/                  # versionado en Git
   gold_standard_250.csv        # Rol 2
   catalog_extra.csv            # ➕ Rol 2 (películas sumadas al catálogo a mano)
   critics_profiles/<slug>/     # Rol 1
+  public_profiles/             # ➕ Rol 1 (directores S&S 2022 y famosos Fameboxd para modo lúdico)
 data/artifacts/                # gitignored · se comparten por Drive
   catalog_base.parquet         # ➕ Rol 1 (intermedio: metadata + documento unificado)
   genome_pre2019.parquet       # ➕ Rol 1
@@ -190,6 +191,14 @@ Partición **temporal por usuario** (el 20% más reciente va a `future`). Solo s
 - `reviews.csv`: `Date,Name,Year,Letterboxd URI,Rating,Review`.
 - `favorites.csv`: `Name,Year,tconst`. Es el hold-out: **no debe aparecer en `ratings.csv`**.
 - `meta.json`: `{slug, name, sensibility, source_urls[]}`.
+
+#### `data/curated/public_profiles/` ➕
+**Rol 1 → Rol 2 / Rol 3 · modo lúdico (compararse con gente conocida)**
+
+No reemplaza a `critics_profiles/<slug>/` (que sigue siendo el *sanity check* de 4 críticos de §7.3). Reúne dos fuentes públicas **separadas** para comparar lúdicamente el perfil del usuario contra personas conocidas en dos modos distintos:
+- **Directores (`sight_and_sound_2022_directors.parquet`):** votos binarios (~10 películas favoritas por director) de la encuesta *Sight & Sound* 2022. Se proyectan por separado usando la vara del **director promedio** (`dir_mean` en lugar de `pop_mean`) para distribuirlos en el espacio y responder *"¿a qué director te parecés?"*.
+- **Celebridades / personas públicas (`fameboxd_people.parquet` + `fameboxd_entries.parquet`):** perfiles públicos de Letterboxd (Fameboxd, escala `[0.5, 5.0]`), **excluyendo a quienes ya aparecen en Sight & Sound 2022** para mantener ambos pools disjuntos. Se proyectan con la misma tubería estándar (`user_from_history` contra `pop_mean`) para responder *"¿a qué celebridad te parecés?"*.
+- `sanitization_report.json`: métricas de cobertura y auditoría de títulos recuperados.
 
 ### 4.2 Entregables del Rol 2 (Tomás)
 
