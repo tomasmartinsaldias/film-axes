@@ -199,6 +199,7 @@ No reemplaza a `critics_profiles/<slug>/` (el **Sanity Profile Check** de 4 crí
 - **Directores (`sight_and_sound_2022_directors.parquet`):** votos binarios (~10 películas favoritas por director) de la encuesta *Sight & Sound* 2022. Se proyectan por separado usando la vara del **director promedio** (`dir_mean` en lugar de `pop_mean`) para distribuirlos en el espacio y responder *"¿a qué director te parecés?"*.
 - **Celebridades / personas públicas (`fameboxd_people.parquet` + `fameboxd_entries.parquet`):** perfiles públicos de Letterboxd (Fameboxd, escala `[0.5, 5.0]`), **excluyendo a quienes ya aparecen en Sight & Sound 2022** para mantener ambos pools disjuntos. Se proyectan con la misma tubería estándar (`user_from_history` contra `pop_mean`) para responder *"¿a qué celebridad te parecés?"*.
 - `sanitization_report.json`: métricas de cobertura y auditoría de títulos recuperados.
+- **Imágenes de personalidades (Rol 3):** si este modo lúdico se expone en la UI, el **Rol 3** se encarga de obtener y servir las imágenes/avatares de las celebridades, directores y críticos mostrados en las tarjetas de comparación.
 
 ### 4.2 Entregables del Rol 2 (Tomás)
 
