@@ -1,0 +1,9 @@
+{
+  "slug": "eric_lurio",
+  "name": "Eric Lurio",
+  "sensibility": "Mainstream adventure/comedy entertainment critic (Entertainment Insiders); favors accessible studio crowd-pleasers (Superman Returns, The Mummy, Shanghai Noon) and rejects bleak/provocative auteur cinema (Manderlay, Tideland, The Devil's Rejects).",
+  "source_urls": [
+    "https://www.kaggle.com/datasets/stefanoleone992/rotten-tomatoes-movies-and-critic-reviews-dataset",
+    "https://www.rottentomatoes.com/critics/eric-lurio"
+  ]
+}
