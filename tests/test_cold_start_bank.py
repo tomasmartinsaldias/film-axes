@@ -1,9 +1,10 @@
 import numpy as np
 import polars as pl
+import pytest
 
 from contracts.schemas import AXES
 from ml.offline.build_cold_start_bank import MAX_RATING_GAP, MIN_SEPARATION, MIN_VOTES, PAIRS_PER_AXIS, build_bank
-from ml.offline.check_cold_start_bank import confirmed, parse
+from ml.offline.check_cold_start_bank import FOLDER, confirmed, parse
 
 
 def fake_catalog(n: int = 600) -> pl.DataFrame:
@@ -47,4 +48,20 @@ def test_llm_confirmation_keeps_only_agreeing_pairs():
     assert confirmed(bank, model, opposite).height == 0
     assert confirmed(bank, model, {t: [0.0] * len(AXES) for t in model}).height == 0
     table = "| Película | a | b | c | d | e | f | g |\n|---|---|---|---|---|---|---|---|\n| X (1999) | +0.5 | 0 | 0 | 0 | 0 | 0 | -1 |"
-    assert parse(table, 1) == [[0.5, 0, 0, 0, 0, 0, -1]]
+    assert parse(table, ["X (1999)"]) == [[0.5, 0, 0, 0, 0, 0, -1]]
+    answer = '[{"i": 1, "film": "X (1999)", ' + ", ".join(f'"{a}": 0.25' for a in AXES) + "}]"
+    assert parse(answer, ["X (1999)"]) == [[0.25] * len(AXES)]
+    for bad, sent in ((table, "Y (1999)"), (table.replace("+0.5", "5"), "X (1999)"), (answer, "Y (1999)")):
+        with pytest.raises(AssertionError):
+            parse(bad, [sent])
+    barely = {t: [v * 0.5 for v in values] for t, values in model.items()}
+    for row in confirmed(bank, model, barely).iter_rows(named=True):
+        assert row["separation"] >= 2.0 - 1e-5  # half the gap must still reach 1.0
+
+
+def test_prompts_keep_rules_and_answer_format():
+    batches = sorted(FOLDER.glob("lote_*.txt"))
+    assert batches
+    for batch in batches:
+        text = batch.read_text(encoding="utf-8")
+        assert "## Tarea" in text and "lista JSON" in text and '"film"' in text

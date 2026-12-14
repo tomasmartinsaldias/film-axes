@@ -237,7 +237,7 @@ Invariantes (las verifica `ml/offline/audit_geometry.py` antes de publicar): sin
 #### `data/artifacts/axes_report.json` ➕
 **Rol 2 → todos (evidencia del Gate 3) · Día 3 · §7.1**
 
-`{per_axis: {artifice: {rho, rmse}, …}, rho_mean, corr_matrix: [[7×7]], pca_explained_variance: [7], imputation_r2}`
+`{per_axis: {artifice: {rho, rmse, rho_imputed}, …}, rho_mean, corr_matrix: [[7×7]], pca_explained_variance: [7], imputation_r2}`
 
 #### `data/artifacts/sigma0.npy` ➕
 **Rol 2 → `ml/engine/cold_start_bayes` · Día 4 · §4.2**
