@@ -106,15 +106,15 @@ def build_pos_neg_dictionary(
     for rating, text in df.select("rating_5", "review_content").iter_rows():
         r = float(rating)
         for tok in set(tokenize(text)):
+            cnt_all[tok] = cnt_all.get(tok, 0) + 1
             if tok in used:
                 continue
-            cnt_all[tok] = cnt_all.get(tok, 0) + 1
             sum_r[tok] = sum_r.get(tok, 0.0) + r
             sum_r2[tok] = sum_r2.get(tok, 0.0) + r * r
 
     var_scored: list[tuple[str, float]] = []
     for tok, c in cnt_all.items():
-        if c < 400:
+        if tok in used or c < 400:
             continue
         mean = sum_r[tok] / c
         var = max(0.0, (sum_r2[tok] / c) - mean * mean)
@@ -127,13 +127,10 @@ def build_pos_neg_dictionary(
     selected = top_pos + top_neg + top_var
     vocab = {w: idx for idx, (w, _) in enumerate(selected)}
 
-    # IDF over full corpus
+    # Consistent IDF over the full corpus for all dictionary terms
     n_total = df.height
     idf = np.array(
-        [
-            math.log((1.0 + n_total) / (1.0 + (cnt_all.get(w) or df_counts[w]))) + 1.0
-            for w, _ in selected
-        ],
+        [math.log((1.0 + n_total) / (1.0 + cnt_all[w])) + 1.0 for w, _ in selected],
         dtype=np.float64,
     )
     return vocab, idf, selected, var_words
@@ -144,12 +141,9 @@ def build_critic_tfidf_vectors(
     critics: list[str],
     vocab: dict[str, int],
     idf: np.ndarray,
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray]:
     """Weighted average of review TF-IDF vectors per critic, weighted by centered rating."""
     v_size = len(vocab)
-    rows_idx: list[int] = []
-    cols_idx: list[int] = []
-    vals: list[float] = []
 
     critic_map = {c: i for i, c in enumerate(critics)}
     sub = df.filter(pl.col("critic_name").is_in(critics))

@@ -62,5 +62,6 @@ def test_critics_profiles_parse_with_letterboxd_parser() -> None:
             zf.write(pdir / "ratings.csv", "ratings.csv")
             zf.write(pdir / "reviews.csv", "reviews.csv")
         hist, watchlist, stats = parse_letterboxd_zip(buf.getvalue(), cat)
+        assert stats.matched >= 5, f"Too few matches against mock catalog for {slug}: {stats.matched}"
         assert len(hist) == stats.matched
         assert watchlist == []
