@@ -233,11 +233,14 @@ class CatalogMatcher:
         if same_yr:
             scored = []
             for tc in same_yr:
-                best = max(SequenceMatcher(None, te, t).ratio() for t in self.all_titles_by_tc.get(tc, ()))
-                scored.append((best, tc))
+                best = max(
+                    (SequenceMatcher(None, te, t).ratio() for t in self.all_titles_by_tc.get(tc, ())),
+                    default=0.0,
+                )
+                scored.append((best, self.cat_info[tc]["num_votes"], tc))
             scored.sort(reverse=True)
             if scored[0][0] >= 0.65:
-                return scored[0][1], "stage2_dir_fuzzy_aka"
+                return scored[0][2], "stage2_dir_fuzzy_aka"
 
         return None, "unmatched"
 
@@ -245,6 +248,7 @@ class CatalogMatcher:
 def load_ss_voter_names(ss_dir: Path) -> set[str]:
     """Return normalized names of all voters (directors and critics) in Sight & Sound 2022."""
     names: set[str] = set()
+    # Raw S&S 2022 CSVs have no header row.
     with open(ss_dir / "2022" / "csv_raw_data" / "voters_2022.csv", encoding="utf-8") as f:
         for row in csv.reader(f):
             if len(row) >= 2:
@@ -254,7 +258,12 @@ def load_ss_voter_names(ss_dir: Path) -> set[str]:
     return names
 
 
-def process_fameboxd(matcher: CatalogMatcher, fameboxd_dir: Path, ss_voter_names: set[str]) -> dict:
+def process_fameboxd(
+    matcher: CatalogMatcher,
+    fameboxd_dir: Path,
+    ss_voter_names: set[str],
+    out_dir: Path = OUT_DIR,
+) -> dict:
     data_dir = fameboxd_dir / "src" / "data"
     with open(data_dir / "films.json", encoding="utf-8") as f:
         films = json.load(f)
@@ -356,7 +365,7 @@ def process_fameboxd(matcher: CatalogMatcher, fameboxd_dir: Path, ss_voter_names
             "rated_entries": pl.Int32,
             "matched_rated_entries": pl.Int32,
         },
-    ).write_parquet(OUT_DIR / "fameboxd_people.parquet")
+    ).write_parquet(out_dir / "fameboxd_people.parquet")
 
     pl.DataFrame(
         entry_rows,
@@ -367,7 +376,7 @@ def process_fameboxd(matcher: CatalogMatcher, fameboxd_dir: Path, ss_voter_names
             "date": pl.Utf8,
             "match_stage": pl.Utf8,
         },
-    ).write_parquet(OUT_DIR / "fameboxd_entries.parquet")
+    ).write_parquet(out_dir / "fameboxd_entries.parquet")
 
     return {
         "source_commit": _git_rev(fameboxd_dir),
@@ -385,9 +394,10 @@ def process_fameboxd(matcher: CatalogMatcher, fameboxd_dir: Path, ss_voter_names
     }
 
 
-def process_sight_and_sound(matcher: CatalogMatcher, ss_dir: Path) -> dict:
+def process_sight_and_sound(matcher: CatalogMatcher, ss_dir: Path, out_dir: Path = OUT_DIR) -> dict:
     raw_dir = ss_dir / "2022" / "csv_raw_data"
     voters: dict[str, dict] = {}
+    # Raw S&S 2022 CSVs have no header row.
     with open(raw_dir / "voters_2022.csv", encoding="utf-8") as f:
         for row in csv.reader(f):
             if len(row) >= 5:
@@ -445,7 +455,7 @@ def process_sight_and_sound(matcher: CatalogMatcher, ss_dir: Path) -> dict:
             "raw_year": pl.Utf8,
             "match_stage": pl.Utf8,
         },
-    ).write_parquet(OUT_DIR / "sight_and_sound_2022_directors.parquet")
+    ).write_parquet(out_dir / "sight_and_sound_2022_directors.parquet")
 
     return {
         "source_commit": _git_rev(ss_dir),
@@ -458,13 +468,13 @@ def process_sight_and_sound(matcher: CatalogMatcher, ss_dir: Path) -> dict:
     }
 
 
-def verify_outputs(matcher: CatalogMatcher) -> None:
+def verify_outputs(matcher: CatalogMatcher, out_dir: Path = OUT_DIR) -> None:
     """Assert schema, bounds, deduplication, and size invariants on the generated Parquets."""
     valid_tconsts = set(matcher.cat_info.keys())
 
-    fb_ppl = pl.read_parquet(OUT_DIR / "fameboxd_people.parquet")
-    fb_ent = pl.read_parquet(OUT_DIR / "fameboxd_entries.parquet")
-    ss_dir = pl.read_parquet(OUT_DIR / "sight_and_sound_2022_directors.parquet")
+    fb_ppl = pl.read_parquet(out_dir / "fameboxd_people.parquet")
+    fb_ent = pl.read_parquet(out_dir / "fameboxd_entries.parquet")
+    ss_dir = pl.read_parquet(out_dir / "sight_and_sound_2022_directors.parquet")
 
     assert fb_ppl["username"].n_unique() == len(fb_ppl), "duplicate usernames in fameboxd_people"
     assert fb_ent["tconst"].null_count() == 0, "null tconst in fameboxd_entries"
@@ -477,7 +487,7 @@ def verify_outputs(matcher: CatalogMatcher) -> None:
     assert set(ss_dir["tconst"].unique().to_list()).issubset(valid_tconsts), "unknown tconst in sight_and_sound"
     assert ss_dir.select(["voter_slug", "tconst"]).is_unique().all(), "duplicate (voter_slug, tconst)"
 
-    total_bytes = sum(p.stat().st_size for p in OUT_DIR.iterdir() if p.is_file())
+    total_bytes = sum(p.stat().st_size for p in out_dir.iterdir() if p.is_file())
     assert total_bytes < 5 * 1024 * 1024, f"output exceeds 5 MB ({total_bytes} bytes)"
     print(f"Invariants OK: {len(fb_ppl)} Fameboxd people, {len(fb_ent)} entries, {len(ss_dir)} S&S votes ({total_bytes / 1024:.1f} KB)")
 

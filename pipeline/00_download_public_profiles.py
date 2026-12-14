@@ -25,7 +25,7 @@ REPOS = {
 def sync_repo(name: str, url: str, force: bool) -> None:
     target = OUT_DIR / name
     if target.exists():
-        if not force:
+        if (target / ".git").exists() and not force:
             print(f"skip {name} (already cloned at {target})")
             return
         shutil.rmtree(target)
