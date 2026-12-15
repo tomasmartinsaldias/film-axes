@@ -242,7 +242,7 @@ Invariantes (las verifica `ml/offline/audit_geometry.py` antes de publicar): sin
 #### `data/artifacts/sigma0.npy` ➕
 **Rol 2 → `ml/engine/cold_start_bayes` · Día 4 · §4.2**
 
-Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios hold-out**.
+Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios hold-out**: covarianza de los `u` que `user_from_history` le da a cada usuario de `ml_ratings_train` con 10 o más calificaciones (`ml/offline/cluster_archetypes.py`, D-101).
 
 #### `data/artifacts/pop_mean.npy` ➕
 **Rol 2 → `ml/engine/letterboxd_parser` · Día 4 · doc 4 §4.1**
