@@ -22,7 +22,6 @@ from ml.engine.reranker_explainer import MIN_VOTES
 from .harness import top_k
 
 MIN_WATCHLIST = 50
-CUTOFFS = (12, 100)
 
 
 def watchlist_metrics(
@@ -59,7 +58,7 @@ def evaluate_watchlists(
     votes = cat.df["num_votes"].to_numpy()
     tconsts = cat.df["tconst"].to_list()
     recommendable = votes >= MIN_VOTES
-    median_rec_votes = float(np.median(votes[recommendable]))
+    median_rec_votes = float(np.median(votes[recommendable])) if recommendable.any() else 0.0
 
     pop_scorer = baselines.popularity(cat)
     w1_03_weights = {**WEIGHTS, "w1": 0.3}

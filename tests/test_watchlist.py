@@ -39,7 +39,6 @@ def test_watchlist_metrics_counts_hits_and_long_tail():
 
 
 def test_evaluate_watchlists_anonymizes_and_filters_by_min_watchlist(tmp_path):
-    pytest.importorskip("sklearn")
     import polars as pl
 
     n = 30
@@ -67,6 +66,8 @@ def test_evaluate_watchlists_anonymizes_and_filters_by_min_watchlist(tmp_path):
     assert report["n_exports_total"] == 2
     assert report["n_exports_evaluated"] == 1
     assert list(report["exports"]) == ["export_1"]
+    assert report["exports"]["export_1"]["n_watchlist_candidates"] == 10
+    assert set(report["summary"]) == {"A", "A_w1_0.3", "popularity"}
     serialized = str(report)
     assert "secretuser" not in serialized and "otheruser" not in serialized
     assert set(report["exports"]["export_1"]["models"]) == {"A", "A_w1_0.3", "popularity"}

@@ -5,7 +5,6 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import scipy.sparse as sp
-from sklearn.utils.extmath import randomized_svd
 
 from ml.engine.catalog import Catalog
 
@@ -58,6 +57,8 @@ def train_matrix(cat: Catalog, eval_dir: Path) -> sp.csr_matrix:
 
 def item_factors(ratings: sp.csr_matrix, factors: int) -> np.ndarray:
     """(N, factors) right singular vectors (PureSVD: missing ratings count as 0)."""
+    from sklearn.utils.extmath import randomized_svd
+
     _, _, Vt = randomized_svd(ratings, n_components=factors, n_iter=4, random_state=SEED)
     return Vt.T.astype(np.float32)
 
