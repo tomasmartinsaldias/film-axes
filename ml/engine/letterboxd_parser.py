@@ -1,10 +1,11 @@
 """Letterboxd export -> history, watchlist and the user's 7D vector (doc 4 §4.1).
 
-Not implemented yet: the written-review signal (§4.1.3), which needs the real text encoder.
+The written reviews (§4.1.3) need the text encoder files in DATA_DIR; without them the vector is the numeric one.
 """
 
 import csv
 import io
+import logging
 import zipfile
 import zlib
 from datetime import date
@@ -15,6 +16,7 @@ import numpy as np
 from contracts.schemas import HistoryItem, ParseStats, UserVector, WatchlistItem
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title
+from ml.engine.text_encoder_onnx import project_reviews
 
 KAPPA = 2.5  # gain of the tanh
 SIGMA_FLOOR = 0.75  # sigma_0, on the 10-point scale
@@ -25,6 +27,9 @@ FULL_CONTRAST = 10  # effective films on each side from which the contrast count
 CHOICE_WEIGHT = 0.25  # beta: provisional until it is picked on the hold-out (doc 7 §7.2)
 ANCHOR_DELTA = 0.5
 MIN_ANCHORS = 3
+ALPHA_RANGE = (0.65, 0.85)  # weight of the numeric vector: from everything reviewed down to almost nothing
+MIN_REVIEW_WEIGHT = 0.25
+MIN_REVIEWS_FOR_STYLE = 5
 MAX_MEMBER_BYTES = 30 * 1024 * 1024
 FILES = ("watched.csv", "ratings.csv", "diary.csv", "reviews.csv", "watchlist.csv", "likes/films.csv")
 _SOURCE_RANK = {"primary": 0, "original": 1, "aka": 2}
@@ -220,6 +225,40 @@ def _contrast_reliability(signed: np.ndarray) -> float:
     return min(1.0, min(sides) / FULL_CONTRAST)
 
 
+def _review_signs(items: list[HistoryItem]) -> np.ndarray:
+    """+1 liked it, -1 did not, 0 unknown, on the person's own scale."""
+    stars = [h.rating for h in items if h.rating is not None]
+    average = sum(stars) / len(stars) if stars else None
+    signs = []
+    for h in items:
+        if h.liked or (h.rating is not None and h.rating >= average):
+            signs.append(1)
+        elif h.rating is not None or average is None:
+            signs.append(-1)
+        else:  # no stars and no heart from someone who uses stars
+            signs.append(0)
+    return np.array(signs, dtype=np.float64)
+
+
+def _text_vector(items: list[HistoryItem], delta: np.ndarray, weights: np.ndarray,
+                 M: np.ndarray) -> tuple[np.ndarray, int] | None:
+    """(u_text, reviews used), or None without usable reviews or without the encoder."""
+    signs = _review_signs(items)
+    used = [i for i, h in enumerate(items) if h.review and signs[i]]
+    if not used:
+        return None
+    try:
+        p = project_reviews([items[i].review for i in used]).astype(np.float64)
+    except (ImportError, OSError) as exc:
+        logging.getLogger(__name__).warning("reviews ignored, text encoder unavailable: %s", exc)
+        return None
+    if len(used) >= MIN_REVIEWS_FOR_STYLE:  # how the person writes, whatever the film
+        p = np.clip(p - (p - M[used]).mean(0), -1, 1)
+    s = signs[used]
+    v = s * np.maximum(s * delta[used], MIN_REVIEW_WEIGHT) * weights[used]
+    return np.tanh(KAPPA * (v @ p) / (np.abs(v).sum() + 1e-9)), len(used)
+
+
 def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector:
     known = [h for h in items if h.tconst in cat.idx]
     if not known:
@@ -242,6 +281,12 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
         choice = np.tanh(KAPPA * (weights @ M / weights.sum() - cat.pop_mean))
         share = reliability * (1 - CHOICE_WEIGHT)  # the less contrast, the more the choice of films decides
         u = share * contrast + (1 - share) * choice
+
+    if text := _text_vector(known, delta, weights, M):
+        u_text, reviewed = text
+        low, high = ALPHA_RANGE
+        alpha = high - (high - low) * reviewed / len(known)
+        u = alpha * u + (1 - alpha) * u_text
     u = np.clip(u, -1, 1)
 
     anchors = [i for i in np.argsort(-delta, kind="stable")

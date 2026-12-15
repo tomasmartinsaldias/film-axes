@@ -2,12 +2,15 @@
 name = "film-axes"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["fastapi", "numpy", "polars", "pydantic>=2", "python-multipart", "pyyaml", "scipy", "uvicorn"]
+dependencies = [
+    "fastapi", "numpy", "onnxruntime", "polars", "pydantic>=2", "python-multipart", "pyyaml", "scipy", "tokenizers",
+    "uvicorn",
+]
 
 [project.optional-dependencies]
 dev = ["httpx", "pytest"]
 # offline experiments and training in ml/
-ml = ["networkx", "scikit-learn", "sentence-transformers"]
+ml = ["networkx", "onnx", "scikit-learn", "sentence-transformers"]
 
 [build-system]
 requires = ["setuptools>=68"]

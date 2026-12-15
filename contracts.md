@@ -280,19 +280,19 @@ Ambas películas con `num_votes >= 100000` y con `average_rating` a no más de 0
 #### `data/artifacts/minilm_calibrator.json` ➕
 **Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3** — sale de `ml/offline/calibrate_minilm.py`
 
-Las proyecciones crudas de MiniLM contra las anclas no están en la escala de los `m_j` (que salen de bge-large + Ridge). Para alinearlas se usa el Gold Standard como puente: se codifican sus `doc_text` con MiniLM, se obtienen las proyecciones crudas `z_k` y, para cada eje, se ajusta `z_k ↦ m_gold_k`.
+Las proyecciones crudas de MiniLM contra las anclas no están en la escala de los `m_j` (que salen de bge-large + Ridge). Para alinearlas se usa el Gold Standard como puente: se codifican sus `doc_text` con MiniLM, se obtienen las proyecciones crudas `z_k` y, para cada eje, se ajusta `z_k ↦ m_gold_k`. Se usan las 500 puntuadas (D-74) y los mismos tags filtrados que en los ejes (D-75). El ajuste es débil (D-111).
 
 ```json
 {"version": "1.0.0", "method": "linear",
  "axes": {"artifice": {"a": 1.8, "b": -0.05}, "…": {}}, "clip": [-1, 1],
- "fit": {"artifice": {"r2": 0.0, "spearman": 0.0}}}
+ "fit": {"artifice": {"r2": 0.0, "spearman": 0.0}}, "n": 500}
 ```
 En línea: `p̂_k = clip(a_k · z_k + b_k, -1, 1)`, antes de promediar en `u_texto`. Si algún eje muestra saturación no lineal en los extremos, se puede pasar a `"method": "isotonic"`, guardando los puntos del ajuste en vez de `a`/`b`.
 
 #### `data/artifacts/doc_minilm.npy` ➕
 **Rol 2 → `ml/engine` · Día 4 · doc 5 §5.2** — sale de `ml/offline/encode_docs.py`
 
-Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película codificado con el mismo MiniLM de `models/` (~28 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
+Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película, sin los tags de valoración (D-75), codificado con el mismo MiniLM de `models/`; los textos largos van en trozos promediados (D-110) (~28 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
 
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5 · §7.2, §7.3** — sale de `ml/eval/*`
