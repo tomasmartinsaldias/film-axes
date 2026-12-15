@@ -4,7 +4,7 @@
   "ndcg10_highres": "future rating high against the user's own scale AND against IMDb (delta > 0.5): by construction it penalizes popularity and IMDb consensus",
   "ndcg10_liked": "future rating of 4 stars or more, without IMDb"
  },
- "critics_note": "Sanity Profile Check not run. Its favorites.csv are not favorite lists: pipeline/07 takes 5-star films with the highest residual against IMDb, which biases any comparison with popularity in favor of the hybrid.",
+ "critics_note": "Sanity Profile Check on 4 Rotten Tomatoes critics (D-82, D-125): favorites.csv is a fixed-seed random sample (n=15) of each critic's 5-star reviews with >=5000 votes, held out from ratings.csv/reviews.csv.",
  "users_with_relevant": 1499,
  "beta": 0.25,
  "tuned_beta": 0.5,
@@ -467,5 +467,133 @@
   },
   "rmse_prior": 0.2112,
   "median_duels_adaptive": 10.0
+ },
+ "critics": {
+  "critics": {
+   "brussat": {
+    "n_matched": 2115,
+    "n_favorites": 15,
+    "archetype": {
+     "id": "a4",
+     "name": "Lector de Personajes"
+    },
+    "u": [
+     -0.0969,
+     -0.0374,
+     -0.2582,
+     0.09,
+     0.1264,
+     -0.1271,
+     -0.2107
+    ],
+    "hybrid": {
+     "recall50": 0.2,
+     "mean_rank_pct": 0.06242
+    },
+    "imdb": {
+     "recall50": 0.0,
+     "mean_rank_pct": 0.21363
+    },
+    "popularity": {
+     "recall50": 0.06667,
+     "mean_rank_pct": 0.19495
+    }
+   },
+   "eric_lurio": {
+    "n_matched": 788,
+    "n_favorites": 15,
+    "archetype": {
+     "id": "a1",
+     "name": "Fan\u00e1tico del Gran Espect\u00e1culo"
+    },
+    "u": [
+     0.0375,
+     -0.0131,
+     -0.0601,
+     -0.0785,
+     0.0446,
+     0.2139,
+     -0.0319
+    ],
+    "hybrid": {
+     "recall50": 0.06667,
+     "mean_rank_pct": 0.10631
+    },
+    "imdb": {
+     "recall50": 0.0,
+     "mean_rank_pct": 0.14048
+    },
+    "popularity": {
+     "recall50": 0.13333,
+     "mean_rank_pct": 0.11381
+    }
+   },
+   "rob_gonsalves": {
+    "n_matched": 1369,
+    "n_favorites": 15,
+    "archetype": {
+     "id": "a2",
+     "name": "Cin\u00e9filo de Mirada Ir\u00f3nica"
+    },
+    "u": [
+     0.1728,
+     -0.0012,
+     -0.1519,
+     0.0834,
+     -0.1836,
+     0.1509,
+     -0.154
+    ],
+    "hybrid": {
+     "recall50": 0.13333,
+     "mean_rank_pct": 0.19377
+    },
+    "imdb": {
+     "recall50": 0.0,
+     "mean_rank_pct": 0.25072
+    },
+    "popularity": {
+     "recall50": 0.06667,
+     "mean_rank_pct": 0.15265
+    }
+   },
+   "tony_medley": {
+    "n_matched": 1307,
+    "n_favorites": 15,
+    "archetype": {
+     "id": "a1",
+     "name": "Fan\u00e1tico del Gran Espect\u00e1culo"
+    },
+    "u": [
+     -0.0319,
+     -0.047,
+     -0.0463,
+     -0.0943,
+     0.1024,
+     0.077,
+     -0.0433
+    ],
+    "hybrid": {
+     "recall50": 0.0,
+     "mean_rank_pct": 0.17841
+    },
+    "imdb": {
+     "recall50": 0.0,
+     "mean_rank_pct": 0.3925
+    },
+    "popularity": {
+     "recall50": 0.0,
+     "mean_rank_pct": 0.15363
+    }
+   }
+  },
+  "pairwise_cosine": {
+   "brussat_vs_eric_lurio": -0.0964,
+   "brussat_vs_rob_gonsalves": 0.1334,
+   "brussat_vs_tony_medley": 0.2834,
+   "eric_lurio_vs_rob_gonsalves": 0.4151,
+   "eric_lurio_vs_tony_medley": 0.7238,
+   "rob_gonsalves_vs_tony_medley": -0.1009
+  }
  }
 }

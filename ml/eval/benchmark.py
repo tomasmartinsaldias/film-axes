@@ -18,6 +18,7 @@ from ml.engine.letterboxd_parser import CHOICE_WEIGHT, user_from_history
 
 from . import baselines
 from .coldstart import simulate
+from .critics import CRITICS_NOTE, evaluate_critics
 from .harness import METRICS, Evaluator, build_vectors, history, load_users, paired, split_users, summary
 from .tune import BASE, hybrid
 
@@ -81,13 +82,15 @@ def main() -> None:
         truth.append(np.array(user_from_history(history(rows), [], cat).u))
     coldstart = simulate(cat, truth)
     print("coldstart", coldstart, flush=True)
+    critics_summary, critics_detail = evaluate_critics(cat)
+    print("critics", critics_summary, flush=True)
 
     args.out.mkdir(exist_ok=True)
     (args.out / "benchmarks.json").write_text(json.dumps({
         "models": {name: {metric: summary(run)[metric] for metric in METRICS} for name, run in runs.items()},
         "coldstart_rmse_by_step": coldstart["rmse_by_step"],
         "coldstart_pilot": None,  # needs the pilot (doc 7 §7.4)
-        "critics": None,  # Sanity Profile Check not run yet (doc 7 §7.3)
+        "critics": critics_summary,
     }, indent=1), "utf-8")
     (args.out / "benchmarks_detail.json").write_text(json.dumps({
         "users": len(users),
@@ -96,9 +99,8 @@ def main() -> None:
                               "construction it penalizes popularity and IMDb consensus",
             "ndcg10_liked": "future rating of 4 stars or more, without IMDb",
         },
-        "critics_note": "Sanity Profile Check not run. Its favorites.csv are not favorite lists: pipeline/07 takes "
-                        "5-star films with the highest residual against IMDb, which biases any comparison with "
-                        "popularity in favor of the hybrid.",
+        "critics_note": CRITICS_NOTE,
+        "critics": critics_detail,
         "users_with_relevant": int((~np.isnan(runs["hybrid"]["ndcg10_highres"])).sum()),
         "beta": CHOICE_WEIGHT,
         "tuned_beta": tuning["beta"]["chosen"],
