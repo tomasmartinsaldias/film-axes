@@ -329,14 +329,14 @@ def generate() -> None:
     )
 
     calibrator_payload = {
-        "version": "1.0.0",
-        "method": "linear",
-        "axes": {axis: {"a": 1.0, "b": 0.0} for axis in AXES},
+        "version": "2.0.0",
+        "method": "ridge",
+        "axes": {axis: {"coef": [0.0] * 384, "intercept": 0.0} for axis in AXES},
         "clip": [-1, 1],
         "fit": {axis: {"r2": 0.0, "spearman": 0.0} for axis in AXES},
     }
     (MOCKS_DIR / "minilm_calibrator.json").write_text(
-        json.dumps(calibrator_payload, indent=2) + "\n",
+        json.dumps(calibrator_payload) + "\n",
         encoding="utf-8",
     )
 

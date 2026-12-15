@@ -294,3 +294,9 @@ def test_explanation():
     assert explain(person, "t1", cat).consensus_deviation  # IMDb 7.1 and aligned
     cat_72 = make_catalog([[0.9] * 7], average_rating=[7.2])
     assert not explain(person.model_copy(update={"anchors_pool": []}), "t0", cat_72).consensus_deviation
+
+
+def test_mild_profile_still_has_a_step_out():
+    mild = [v * 0.3 for v in STRONG_U]
+    films = [ONE_OUT] * 25 + [vec()] * 5
+    assert stretch_of(make_catalog(films), u=mild)[0] == stretch_of(make_catalog(films))[0] != []
