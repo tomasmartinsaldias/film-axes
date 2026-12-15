@@ -1,0 +1,28 @@
+pair_id,axis,kind,double,tconst_a,title_a,year_a,tconst_b,title_b,year_b,answer_1,answer_2
+franco-01,artifice,franco_seen,true,tt0119217,Good Will Hunting,1997,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,"",b
+franco-02,artifice,franco_seen,true,tt1130884,Shutter Island,2010,tt1979320,Rush,2013,"",a
+franco-03,artifice,franco_seen,true,tt2096673,Inside Out,2015,tt0458339,Captain America: The First Avenger,2011,"",a
+franco-04,artifice,franco_seen,true,tt17279496,Civil War,2024,tt1637725,Ted,2012,"",a
+franco-05,myth,franco_seen,true,tt1677720,Ready Player One,2018,tt17279496,Civil War,2024,"",a
+franco-06,myth,franco_seen,true,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,tt1979320,Rush,2013,"",a
+franco-07,myth,franco_seen,true,tt0167260,The Lord of the Rings: The Return of the King,2003,tt5034838,Godzilla vs. Kong,2021,"",a
+franco-08,traction,franco_seen,true,tt1637725,Ted,2012,tt8579674,1917,2019,"",b
+franco-09,traction,franco_seen,true,tt8946378,Knives Out,2019,tt0417741,Harry Potter and the Half-Blood Prince,2009,"",a
+franco-10,traction,franco_seen,true,tt2084970,The Imitation Game,2014,tt0119217,Good Will Hunting,1997,"",a
+franco-11,traction,franco_seen,true,tt1677720,Ready Player One,2018,tt17279496,Civil War,2024,"",a
+franco-12,opacity,franco_seen,true,tt1130884,Shutter Island,2010,tt0332379,School of Rock,2003,"",a
+franco-13,opacity,franco_seen,true,tt1825683,Black Panther,2018,tt0417741,Harry Potter and the Half-Blood Prince,2009,"",b
+franco-14,opacity,franco_seen,true,tt8946378,Knives Out,2019,tt0246578,Donnie Darko,2001,"",b
+franco-15,opacity,franco_seen,true,tt1677720,Ready Player One,2018,tt0327597,Coraline,2009,"",b
+franco-16,opacity,franco_seen,true,tt2543164,Arrival,2016,tt17279496,Civil War,2024,"",a
+franco-17,catharsis,franco_seen,true,tt2096673,Inside Out,2015,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,"",a
+franco-18,catharsis,franco_seen,true,tt0147800,10 Things I Hate About You,1999,tt1049413,Up,2009,"",a
+franco-19,catharsis,franco_seen,true,tt1825683,Black Panther,2018,tt5034838,Godzilla vs. Kong,2021,"",a
+franco-20,ludic,franco_seen,true,tt1979320,Rush,2013,tt0217869,Unbreakable,2000,"",a
+franco-21,ludic,franco_seen,true,tt0119217,Good Will Hunting,1997,tt2543164,Arrival,2016,"",a
+franco-22,ludic,franco_seen,true,tt0948470,The Amazing Spider-Man,2012,tt17279496,Civil War,2024,"",a
+franco-23,ludic,franco_seen,true,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,tt0417741,Harry Potter and the Half-Blood Prince,2009,"",b
+franco-24,epic,franco_seen,true,tt0147800,10 Things I Hate About You,1999,tt11564570,Glass Onion,2022,"",b
+franco-25,epic,franco_seen,true,tt2543164,Arrival,2016,tt0246578,Donnie Darko,2001,"",a
+franco-26,epic,franco_seen,true,tt0167260,The Lord of the Rings: The Return of the King,2003,tt1049413,Up,2009,"",a
+franco-27,epic,franco_seen,true,tt8946378,Knives Out,2019,tt2096673,Inside Out,2015,"",b

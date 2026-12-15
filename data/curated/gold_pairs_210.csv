@@ -4,13 +4,13 @@ artifice-02,artifice,clear,false,tt1160419,Dune,2021,tt3263904,Sully,2016,a,""
 artifice-03,artifice,even,true,tt0097165,Dead Poets Society,1989,tt0390384,Primer,2004,b,""
 artifice-04,artifice,even,false,tt1630029,Avatar: The Way of Water,2022,tt0268126,Adaptation.,2002,b,""
 artifice-05,artifice,even,false,tt0100157,Misery,1990,tt1745960,Top Gun: Maverick,2022,b,""
-artifice-06,artifice,even,false,tt0167260,The Lord of the Rings: The Return of the King,2003,tt0417741,Harry Potter and the Half-Blood Prince,2009,a,""
+artifice-06,artifice,even,false,tt0167260,The Lord of the Rings: The Return of the King,2003,tt0417741,Harry Potter and the Half-Blood Prince,2009,a,a
 artifice-07,artifice,even,false,tt7784604,Hereditary,2018,tt14114802,The Outfit,2022,a,""
 artifice-08,artifice,even,false,tt0974015,Justice League,2017,tt1790864,The Maze Runner,2014,=,""
 artifice-09,artifice,even,false,tt0128445,Rushmore,1998,tt0335345,The Passion of the Christ,2004,=,""
 artifice-10,artifice,even,false,tt2584384,Jojo Rabbit,2019,tt0114814,The Usual Suspects,1995,a,""
 artifice-11,artifice,even,false,tt0870154,Jungle Cruise,2021,tt1598778,Contagion,2011,=,""
-artifice-12,artifice,even,false,tt11564570,Glass Onion,2022,tt0458339,Captain America: The First Avenger,2011,a,""
+artifice-12,artifice,even,false,tt11564570,Glass Onion,2022,tt0458339,Captain America: The First Avenger,2011,a,a
 artifice-13,artifice,clear,false,tt1160419,Dune,2021,tt21823606,A Real Pain,2024,a,""
 artifice-14,artifice,even,false,tt1448754,Thanksgiving,2023,tt0092067,Castle in the Sky,1986,a,""
 artifice-15,artifice,clear,false,tt7653254,Marriage Story,2019,tt0088846,Brazil,1985,b,""
@@ -31,7 +31,7 @@ artifice-29,artifice,even,false,tt8579674,1917,2019,tt0360486,Constantine,2005,a
 artifice-30,artifice,clear,false,tt0090756,Blue Velvet,1986,tt11127680,Boiling Point,2021,a,""
 myth-01,myth,even,false,tt0351283,Madagascar,2005,tt6723592,Tenet,2020,b,""
 myth-02,myth,clear,false,tt0212720,A.I. Artificial Intelligence,2001,tt0458352,The Devil Wears Prada,2006,a,""
-myth-03,myth,even,false,tt8946378,Knives Out,2019,tt1825683,Black Panther,2018,b,""
+myth-03,myth,even,false,tt8946378,Knives Out,2019,tt1825683,Black Panther,2018,b,b
 myth-04,myth,even,true,tt0082971,Raiders of the Lost Ark,1981,tt0824747,Changeling,2008,a,""
 myth-05,myth,even,true,tt5362988,Wind River,2017,tt3315342,Logan,2017,b,""
 myth-06,myth,even,false,tt0119177,Gattaca,1997,tt9620288,King Richard,2021,a,""
@@ -46,16 +46,16 @@ myth-14,myth,even,false,tt2543164,Arrival,2016,tt7126948,Wonder Woman 1984,2020,
 myth-15,myth,even,false,tt0463998,Freedom Writers,2007,tt2948356,Zootopia,2016,=,""
 myth-16,myth,even,false,tt0106308,Army of Darkness,1992,tt0107818,Philadelphia,1993,=,""
 myth-17,myth,even,false,tt1587310,Maleficent,2014,tt1590193,The Commuter,2018,a,""
-myth-18,myth,even,false,tt0119217,Good Will Hunting,1997,tt2084970,The Imitation Game,2014,a,""
+myth-18,myth,even,false,tt0119217,Good Will Hunting,1997,tt2084970,The Imitation Game,2014,a,a
 myth-19,myth,even,false,tt12037194,Furiosa: A Mad Max Saga,2024,tt0075686,Annie Hall,1977,a,""
 myth-20,myth,clear,false,tt21867434,BlackBerry,2023,tt0286106,Signs,2002,b,""
 myth-21,myth,even,false,tt2543472,Wonder,2017,tt0181875,Almost Famous,2000,b,""
 myth-22,myth,clear,false,tt0454876,Life of Pi,2012,tt16419074,Air,2023,a,""
-myth-23,myth,clear,false,tt1979320,Rush,2013,tt0217869,Unbreakable,2000,b,""
+myth-23,myth,clear,false,tt1979320,Rush,2013,tt0217869,Unbreakable,2000,b,b
 myth-24,myth,even,false,tt9421570,The Guilty,2021,tt10954984,Nope,2022,b,""
 myth-25,myth,even,false,tt1028532,Hachi: A Dog's Tale,2009,tt0327056,Mystic River,2003,=,""
 myth-26,myth,even,false,tt0319262,The Day After Tomorrow,2004,tt0454848,Inside Man,2006,=,""
-myth-27,myth,even,false,tt0246578,Donnie Darko,2001,tt1049413,Up,2009,a,""
+myth-27,myth,even,false,tt0246578,Donnie Darko,2001,tt1049413,Up,2009,a,a
 myth-28,myth,clear,true,tt0212720,A.I. Artificial Intelligence,2001,tt4846340,Hidden Figures,2016,a,""
 myth-29,myth,clear,false,tt16419074,Air,2023,tt0114369,Seven,1995,b,""
 myth-30,myth,clear,false,tt4209788,Molly's Game,2017,tt0454876,Life of Pi,2012,b,""
@@ -65,11 +65,11 @@ traction-03,traction,even,false,tt1855199,End of Watch,2012,tt0439572,The Flash,
 traction-04,traction,even,false,tt6334354,The Suicide Squad,2021,tt1860357,Deepwater Horizon,2016,=,""
 traction-05,traction,even,true,tt0106856,Falling Down,1993,tt9764362,The Menu,2022,=,""
 traction-06,traction,even,false,tt0811080,Speed Racer,2008,tt4154796,Avengers: Endgame,2019,b,""
-traction-07,traction,even,true,tt1677720,Ready Player One,2018,tt5034838,Godzilla vs. Kong,2021,a,""
+traction-07,traction,even,true,tt1677720,Ready Player One,2018,tt5034838,Godzilla vs. Kong,2021,a,a
 traction-08,traction,even,false,tt1114740,Paul Blart: Mall Cop,2009,tt0062229,Le Samouraï,1967,=,""
 traction-09,traction,even,false,tt11291274,The Unbearable Weight of Massive Talent,2022,tt0094226,The Untouchables,1987,b,""
 traction-10,traction,even,false,tt10954984,Nope,2022,tt0435761,Toy Story 3,2010,b,""
-traction-11,traction,even,true,tt1637725,Ted,2012,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,b,""
+traction-11,traction,even,true,tt1637725,Ted,2012,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,b,a
 traction-12,traction,clear,false,tt7668870,Searching,2018,tt14849194,The Holdovers,2023,a,""
 traction-13,traction,even,false,tt8367814,The Gentlemen,2019,tt1156398,Zombieland,2009,b,""
 traction-14,traction,even,false,tt4786282,Lights Out,2016,tt0105236,Reservoir Dogs,1992,b,""
@@ -129,16 +129,16 @@ catharsis-07,catharsis,even,false,tt1179933,10 Cloverfield Lane,2016,tt0811080,S
 catharsis-08,catharsis,even,false,tt0319262,The Day After Tomorrow,2004,tt0439572,The Flash,2023,b,""
 catharsis-09,catharsis,even,true,tt1855199,End of Watch,2012,tt4857264,The Invisible Guest,2016,a,""
 catharsis-10,catharsis,clear,true,tt0088846,Brazil,1985,tt10366460,CODA,2021,b,""
-catharsis-11,catharsis,even,false,tt0147800,10 Things I Hate About You,1999,tt11564570,Glass Onion,2022,a,""
-catharsis-12,catharsis,even,false,tt0948470,The Amazing Spider-Man,2012,tt0974015,Justice League,2017,a,""
+catharsis-11,catharsis,even,false,tt0147800,10 Things I Hate About You,1999,tt11564570,Glass Onion,2022,a,a
+catharsis-12,catharsis,even,false,tt0948470,The Amazing Spider-Man,2012,tt0974015,Justice League,2017,a,a
 catharsis-13,catharsis,even,false,tt0327056,Mystic River,2003,tt12037194,Furiosa: A Mad Max Saga,2024,a,""
 catharsis-14,catharsis,even,false,tt0107818,Philadelphia,1993,tt1860357,Deepwater Horizon,2016,a,""
 catharsis-15,catharsis,clear,false,tt0106856,Falling Down,1993,tt1649419,The Impossible,2012,b,""
 catharsis-16,catharsis,even,false,tt0360486,Constantine,2005,tt0094226,The Untouchables,1987,=,""
-catharsis-17,catharsis,even,false,tt0217869,Unbreakable,2000,tt1130884,Shutter Island,2010,b,""
+catharsis-17,catharsis,even,false,tt0217869,Unbreakable,2000,tt1130884,Shutter Island,2010,b,a
 catharsis-18,catharsis,clear,false,tt0119177,Gattaca,1997,tt0119217,Good Will Hunting,1997,b,""
 catharsis-19,catharsis,even,false,tt0458339,Captain America: The First Avenger,2011,tt0272338,Punch-Drunk Love,2002,b,""
-catharsis-20,catharsis,even,false,tt8946378,Knives Out,2019,tt0327597,Coraline,2009,b,""
+catharsis-20,catharsis,even,false,tt8946378,Knives Out,2019,tt0327597,Coraline,2009,b,a
 catharsis-21,catharsis,clear,false,tt10366460,CODA,2021,tt3397884,Sicario,2015,a,""
 catharsis-22,catharsis,even,false,tt1637725,Ted,2012,tt1448754,Thanksgiving,2023,a,""
 catharsis-23,catharsis,clear,false,tt2380307,Coco,2017,tt0119177,Gattaca,1997,a,""
@@ -164,13 +164,13 @@ ludic-12,ludic,even,false,tt0454848,Inside Man,2006,tt4154796,Avengers: Endgame,
 ludic-13,ludic,clear,false,tt0095327,Grave of the Fireflies,1988,tt1114740,Paul Blart: Mall Cop,2009,b,""
 ludic-14,ludic,clear,true,tt5363618,Sound of Metal,2019,tt6334354,The Suicide Squad,2021,b,""
 ludic-15,ludic,even,false,tt6857112,Us,2019,tt0351283,Madagascar,2005,b,""
-ludic-16,ludic,clear,false,tt8579674,1917,2019,tt0332379,School of Rock,2003,b,""
+ludic-16,ludic,clear,false,tt8579674,1917,2019,tt0332379,School of Rock,2003,b,b
 ludic-17,ludic,clear,false,tt11564570,Glass Onion,2022,tt8579674,1917,2019,a,""
 ludic-18,ludic,even,false,tt4209788,Molly's Game,2017,tt0181875,Almost Famous,2000,b,""
 ludic-19,ludic,clear,false,tt0332379,School of Rock,2003,tt0095327,Grave of the Fireflies,1988,a,""
 ludic-20,ludic,even,false,tt0246578,Donnie Darko,2001,tt7668870,Searching,2018,a,""
 ludic-21,ludic,even,false,tt1179933,10 Cloverfield Lane,2016,tt16419074,Air,2023,b,""
-ludic-22,ludic,even,false,tt0167260,The Lord of the Rings: The Return of the King,2003,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,b,""
+ludic-22,ludic,even,false,tt0167260,The Lord of the Rings: The Return of the King,2003,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,b,b
 ludic-23,ludic,even,false,tt0094226,The Untouchables,1987,tt0439572,The Flash,2023,b,""
 ludic-24,ludic,even,false,tt0811080,Speed Racer,2008,tt0446029,Scott Pilgrim vs. the World,2010,=,""
 ludic-25,ludic,even,false,tt1160419,Dune,2021,tt1587310,Maleficent,2014,b,""
@@ -178,9 +178,9 @@ ludic-26,ludic,clear,false,tt2584384,Jojo Rabbit,2019,tt5362988,Wind River,2017,
 ludic-27,ludic,even,false,tt0360486,Constantine,2005,tt1745960,Top Gun: Maverick,2022,=,""
 ludic-28,ludic,even,false,tt0203009,Moulin Rouge!,2001,tt0114369,Seven,1995,a,""
 ludic-29,ludic,even,true,tt0114814,The Usual Suspects,1995,tt0408236,Sweeney Todd: The Demon Barber of Fleet Street,2007,b,""
-ludic-30,ludic,even,false,tt5034838,Godzilla vs. Kong,2021,tt17279496,Civil War,2024,a,""
+ludic-30,ludic,even,false,tt5034838,Godzilla vs. Kong,2021,tt17279496,Civil War,2024,a,a
 epic-01,epic,clear,false,tt1677720,Ready Player One,2018,tt14114802,The Outfit,2022,a,""
-epic-02,epic,even,false,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,tt2096673,Inside Out,2015,a,""
+epic-02,epic,even,false,tt0120915,Star Wars: Episode I - The Phantom Menace,1999,tt2096673,Inside Out,2015,a,b
 epic-03,epic,even,false,tt0408236,Sweeney Todd: The Demon Barber of Fleet Street,2007,tt3890160,Baby Driver,2017,=,""
 epic-04,epic,even,false,tt0266697,Kill Bill: Vol. 1,2003,tt0335345,The Passion of the Christ,2004,=,""
 epic-05,epic,even,false,tt8946378,Knives Out,2019,tt11271038,Licorice Pizza,2021,a,""
@@ -188,7 +188,7 @@ epic-06,epic,even,false,tt3470600,Sing,2016,tt4857264,The Invisible Guest,2016,a
 epic-07,epic,even,false,tt0100157,Misery,1990,tt3480822,Black Widow,2021,b,""
 epic-08,epic,even,false,tt0167260,The Lord of the Rings: The Return of the King,2003,tt0824747,Changeling,2008,a,""
 epic-09,epic,even,false,tt8367814,The Gentlemen,2019,tt0090756,Blue Velvet,1986,a,""
-epic-10,epic,even,false,tt2543164,Arrival,2016,tt0974015,Justice League,2017,b,""
+epic-10,epic,even,false,tt2543164,Arrival,2016,tt0974015,Justice League,2017,b,a
 epic-11,epic,even,false,tt17279496,Civil War,2024,tt4729430,Klaus,2019,a,""
 epic-12,epic,even,true,tt0272338,Punch-Drunk Love,2002,tt7131622,Once Upon a Time in... Hollywood,2019,b,""
 epic-13,epic,clear,false,tt0167261,The Lord of the Rings: The Two Towers,2002,tt0258000,Panic Room,2002,a,""
@@ -197,7 +197,7 @@ epic-15,epic,even,false,tt0092005,Stand by Me,1986,tt0458352,The Devil Wears Pra
 epic-16,epic,clear,true,tt0105236,Reservoir Dogs,1992,tt12037194,Furiosa: A Mad Max Saga,2024,b,""
 epic-17,epic,even,true,tt0417741,Harry Potter and the Half-Blood Prince,2009,tt14849194,The Holdovers,2023,a,""
 epic-18,epic,even,false,tt21823606,A Real Pain,2024,tt0435761,Toy Story 3,2010,b,""
-epic-19,epic,even,true,tt0458339,Captain America: The First Avenger,2011,tt0327597,Coraline,2009,a,""
+epic-19,epic,even,true,tt0458339,Captain America: The First Avenger,2011,tt0327597,Coraline,2009,a,b
 epic-20,epic,even,false,tt1156398,Zombieland,2009,tt11127680,Boiling Point,2021,a,""
 epic-21,epic,clear,false,tt5013056,Dunkirk,2017,tt0105236,Reservoir Dogs,1992,a,""
 epic-22,epic,clear,false,tt14114802,The Outfit,2022,tt1630029,Avatar: The Way of Water,2022,b,""
