@@ -152,3 +152,70 @@ def test_d126_verdict_and_simplicity_tiebreak():
     assert v_c["adopted"] and v_d["adopted"]
     winner = select_winner({"A": ref, "C": c_run, "D": d_run}, {"C": v_c, "D": v_d})
     assert winner == "C"
+
+
+def test_passes_bar_negative_cases():
+    ref = {
+        "ndcg10_highres": np.full(50, 0.10),
+        "ndcg10_liked": np.full(50, 0.10),
+        "novelty10": np.full(50, 0.20),
+        "low_rated10": np.full(50, 0.05),
+    }
+    good = {
+        "ndcg10_highres": np.full(50, 0.12),
+        "ndcg10_liked": np.full(50, 0.10),
+        "novelty10": np.full(50, 0.20),
+        "low_rated10": np.full(50, 0.05),
+    }
+    assert passes_bar(good, ref)["adopted"]
+    # Novelty drop > 0.02 fails
+    assert not passes_bar({**good, "novelty10": np.full(50, 0.17)}, ref)["adopted"]
+    # Low-rated rise > 0.02 fails
+    assert not passes_bar({**good, "low_rated10": np.full(50, 0.08)}, ref)["adopted"]
+    # Other relevance CI entirely below 0 fails
+    assert not passes_bar({**good, "ndcg10_liked": np.full(50, 0.09)}, ref)["adopted"]
+
+
+def test_z_local_undated_items():
+    items = [_item(f"t{i}", r, None) for i, r in enumerate([3.0, 4.0, 5.0] * 4)]
+    z = local_rating_z(items)
+    assert z[2] > 0.5 and z[0] < -0.5
+
+
+def test_prepare_base_matches_hybrid_score_and_smoke_evaluate_variants(tmp_path):
+    pytest.importorskip("sklearn")
+    import polars as pl
+    from ml.eval.facets import FIXED_WEIGHTS, _make_scorer, _prepare_base, evaluate_variants
+    from ml.eval.harness import EvalUser, build_vectors
+
+    rng = np.random.default_rng(7)
+    n = 30
+    cat = make_catalog(
+        rng.uniform(-1, 1, (n, 7)),
+        movie_id=[i if i < 20 else None for i in range(n)],
+        num_votes=[10_000] * n,
+        imdb_z=rng.normal(0, 1, n).tolist(),
+    )
+    set_knn(cat, {(0, 1): 0.6, (2, 3): 0.5})
+    items = [_item(f"t{i}", 2.0 + (i % 4), date(2023, 1, 1) + timedelta(days=i)) for i in range(15)]
+    eu = EvalUser(user_id=1, items=items, ratings=(np.arange(15), np.ones(15)), relevant=np.array([16]), liked=np.array([17]))
+    build_vectors([eu], cat, 0.25)
+    base_rest, moved_w2 = _prepare_base([eu], cat, lambda u: u.vector)
+    aff = rng.uniform(-1, 1, n)
+    for w1 in (0.3, 0.8):
+        fast = _make_scorer(w1, base_rest, moved_w2, {1: aff})(eu)
+        exact = score(eu.vector, cat, weights={"w1": w1, **FIXED_WEIGHTS}, affinity=aff)
+        assert fast == pytest.approx(exact, abs=1e-12)
+
+    # Smoke test evaluate_variants on a minimal eval_dir
+    pl.DataFrame({"user_id": [1, 2]}).write_parquet(tmp_path / "holdout_users.parquet")
+    prof = [(uid, f"t{i}", float(1 + (i + uid) % 5), 1_700_000_000 + i * 86_400) for uid in (1, 2) for i in range(12)]
+    fut = [(uid, f"t{12 + i}", 5.0 if i == 0 else 2.0, 1_705_000_000 + i * 86_400) for uid in (1, 2) for i in range(4)]
+    schema = ["user_id", "tconst", "rating", "timestamp"]
+    pl.DataFrame(prof, schema=schema, orient="row").write_parquet(tmp_path / "profile.parquet")
+    pl.DataFrame(fut, schema=schema, orient="row").write_parquet(tmp_path / "future.parquet")
+
+    report = evaluate_variants(cat, tmp_path)
+    assert set(report["variants"]) == {"A", "B", "C1", "C", "D0", "D", "E"}
+    assert "stability_current_anchors" in report["diagnostics"]
+

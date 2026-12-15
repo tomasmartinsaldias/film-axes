@@ -18,9 +18,9 @@ import polars as pl
 from scipy.optimize import linear_sum_assignment
 
 from contracts.schemas import HistoryItem, UserVector
-from ml.engine import hybrid_scorer, letterboxd_parser
+from ml.engine import letterboxd_parser
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import WEIGHTS, axis_affinity, collaborative, effective_weights, person_affinity, score
+from ml.engine.hybrid_scorer import axis_affinity, collaborative, effective_weights, person_affinity
 from ml.engine.reranker_explainer import _ranked
 
 from .harness import SEED, EvalUser, Evaluator, build_vectors, load_users, paired, split_users, summary
@@ -198,6 +198,7 @@ def select_winner(
     runs: Mapping[str, Mapping[str, np.ndarray]], verdicts: Mapping[str, Mapping]
 ) -> str:
     """Choose winner under D-126: simplest passing variant indistinguishable from the best passing one."""
+    # D0 is a diagnostic control for D (own-rating anchors without facets), not in D-126's simplicity order
     passing = [name for name in SIMPLICITY_ORDER if name != "A" and verdicts.get(name, {}).get("adopted")]
     if not passing:
         return "A"
@@ -354,6 +355,39 @@ def _term_influence(
     return {k: round(float(np.mean(v)), 5) for k, v in stds.items()}
 
 
+def _prepare_base(
+    eval_users: list[EvalUser],
+    cat: Catalog,
+    uvec_fn: Callable[[EvalUser], UserVector],
+) -> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
+    """Precompute the non-axial score terms and axis-weight redistribution using engine primitives."""
+    quality = 1.0 / (1.0 + np.exp(-cat.df["imdb_z"].to_numpy().astype(np.float64)))
+    base_rest: dict[int, np.ndarray] = {}
+    moved_w2: dict[int, np.ndarray] = {}
+    probe_weights = {"w1": 1.0, **FIXED_WEIGHTS}
+    for user in eval_users:
+        uvec = uvec_fn(user)
+        sig = collaborative(uvec, cat)
+        ax_w, knn_w = effective_weights(cat, sig, probe_weights)
+        moved_w2[user.user_id] = ax_w - 1.0
+        rest = FIXED_WEIGHTS["w3"] * quality
+        if sig is not None:
+            rest = rest + knn_w * sig
+        if FIXED_WEIGHTS.get("w5"):
+            rest = rest + FIXED_WEIGHTS["w5"] * person_affinity(uvec, cat)
+        base_rest[user.user_id] = rest
+    return base_rest, moved_w2
+
+
+def _make_scorer(
+    w1: float,
+    base_rest: Mapping[int, np.ndarray],
+    moved_w2: Mapping[int, np.ndarray],
+    affinities: Mapping[int, np.ndarray],
+) -> Callable[[EvalUser], np.ndarray]:
+    return lambda user: (w1 + moved_w2[user.user_id]) * affinities[user.user_id] + base_rest[user.user_id]
+
+
 def evaluate_variants(cat: Catalog, eval_dir: Path) -> dict:
     """Run all variants (A, B, C1, C, D0, D, E) on the 500 tuning users."""
     holdout = pl.read_parquet(eval_dir / "holdout_users.parquet")["user_id"].to_list()
@@ -381,23 +415,13 @@ def evaluate_variants(cat: Catalog, eval_dir: Path) -> dict:
         own_k3[uid] = fit_facets(_anchor_points(pos_anc, cat), max_k=3)
         own_neg_k3[uid] = fit_facets(_anchor_points(neg_anc, cat), max_k=3)
 
-    # Precompute affinities per (variant, sigma, lam) across all 500 users
-    aff_cache: dict[tuple, dict[int, np.ndarray]] = {}
-    for sigma in SIGMAS:
-        aff_cache[("C1", sigma, 0.0)] = {
-            u.user_id: facet_affinity(cat.M, curr_k1[u.user_id], sigma) for u in users
-        }
-        aff_cache[("C", sigma, 0.0)] = {
-            u.user_id: facet_affinity(cat.M, curr_k3[u.user_id], sigma) for u in users
-        }
-        aff_cache[("D", sigma, 0.0)] = {
-            u.user_id: facet_affinity(cat.M, own_k3[u.user_id], sigma) for u in users
-        }
-        for lam in LAMBDAS:
-            aff_cache[("E", sigma, lam)] = {
-                u.user_id: facet_affinity(cat.M, own_k3[u.user_id], sigma, own_neg_k3[u.user_id], lam)
-                for u in users
-            }
+    # Precompute non-axial terms per user-group (A/C1/C, B, D0/D/E)
+    base_a, moved_a = _prepare_base(users, cat, lambda u: u.vector)
+    base_b, moved_b = _prepare_base(users_b, cat, lambda u: u.vector)
+    base_own, moved_own = _prepare_base(users, cat, lambda u: uvec_own[u.user_id])
+
+    axis_a = {u.user_id: axis_affinity(u.vector, cat).astype(np.float64) for u in users}
+    axis_b = {u.user_id: axis_affinity(u.vector, cat).astype(np.float64) for u in users_b}
 
     def run_variant(
         eval_users: list[EvalUser],
@@ -424,22 +448,44 @@ def evaluate_variants(cat: Catalog, eval_dir: Path) -> dict:
     best_runs: dict[str, dict[str, np.ndarray]] = {}
     best_cfgs: dict[str, dict] = {}
 
-    specs = [
-        ("A", users, configs_w1, lambda c: (lambda u: score(u.vector, cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}))),
-        ("B", users_b, configs_w1, lambda c: (lambda u: score(u.vector, cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}))),
-        ("C1", users, configs_sigma, lambda c: (lambda u: score(u.vector, cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}, affinity=aff_cache[("C1", c["sigma"], 0.0)][u.user_id]))),
-        ("C", users, configs_sigma, lambda c: (lambda u: score(u.vector, cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}, affinity=aff_cache[("C", c["sigma"], 0.0)][u.user_id]))),
-        ("D0", users, configs_w1, lambda c: (lambda u: score(uvec_own[u.user_id], cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}))),
-        ("D", users, configs_sigma, lambda c: (lambda u: score(uvec_own[u.user_id], cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}, affinity=aff_cache[("D", c["sigma"], 0.0)][u.user_id]))),
-        ("E", users, configs_e, lambda c: (lambda u: score(uvec_own[u.user_id], cat, weights={"w1": c["w1"], **FIXED_WEIGHTS}, affinity=aff_cache[("E", c["sigma"], c["lam"])][u.user_id]))),
-    ]
-
-    for name, eval_users, cfgs, factory in specs:
+    def record(name: str, eval_users: list[EvalUser], cfgs: list[dict], factory) -> None:
         best_cfg, best_run, grid = run_variant(eval_users, cfgs, factory)
         best_runs[name] = best_run
         best_cfgs[name] = best_cfg
         results[name] = {"best_config": best_cfg, "summary": summary(best_run), "grid": grid}
         print(name, best_cfg, results[name]["summary"], flush=True)
+
+    record("A", users, configs_w1, lambda c: _make_scorer(c["w1"], base_a, moved_a, axis_a))
+    record("B", users_b, configs_w1, lambda c: _make_scorer(c["w1"], base_b, moved_b, axis_b))
+    record("D0", users, configs_w1, lambda c: _make_scorer(c["w1"], base_own, moved_own, axis_a))
+
+    # Compute faceted affinities one sigma/variant at a time to bound peak memory
+    c1_aff = {s: {u.user_id: facet_affinity(cat.M, curr_k1[u.user_id], s) for u in users} for s in SIGMAS}
+    record("C1", users, configs_sigma, lambda c: _make_scorer(c["w1"], base_a, moved_a, c1_aff[c["sigma"]]))
+    del c1_aff
+
+    c_aff = {s: {u.user_id: facet_affinity(cat.M, curr_k3[u.user_id], s) for u in users} for s in SIGMAS}
+    record("C", users, configs_sigma, lambda c: _make_scorer(c["w1"], base_a, moved_a, c_aff[c["sigma"]]))
+    del c_aff
+
+    d_aff = {s: {u.user_id: facet_affinity(cat.M, own_k3[u.user_id], s) for u in users} for s in SIGMAS}
+    record("D", users, configs_sigma, lambda c: _make_scorer(c["w1"], base_own, moved_own, d_aff[c["sigma"]]))
+
+    neg_aff = {s: {u.user_id: center_similarity(cat.M, own_neg_k3[u.user_id], s) for u in users} for s in SIGMAS}
+    e_aff = {
+        (s, lam): {
+            u.user_id: (
+                np.clip(d_aff[s][u.user_id] - lam * neg_aff[s][u.user_id], -1.0, 1.0)
+                if len(own_neg_k3[u.user_id])
+                else d_aff[s][u.user_id]
+            )
+            for u in users
+        }
+        for s, lam in itertools.product(SIGMAS, LAMBDAS)
+    }
+    del d_aff, neg_aff
+    record("E", users, configs_e, lambda c: _make_scorer(c["w1"], base_own, moved_own, e_aff[(c["sigma"], c["lam"])]))
+    del e_aff
 
     ref_a = best_runs["A"]
     verdicts: dict[str, dict] = {}
@@ -453,31 +499,39 @@ def evaluate_variants(cat: Catalog, eval_dir: Path) -> dict:
 
     winner = select_winner(best_runs, verdicts)
 
-    # Term influence for A and winner (or best candidate if A wins, let's compute for A and winner)
     def aff_fn_for(variant: str) -> Callable[[EvalUser], np.ndarray]:
         cfg = best_cfgs[variant]
         if variant in ("A", "B", "D0"):
             return lambda u: axis_affinity(u.vector, cat)
-        return lambda u: aff_cache[(variant, cfg["sigma"], cfg.get("lam", 0.0))][u.user_id]
+        if variant == "C1":
+            return lambda u: facet_affinity(cat.M, curr_k1[u.user_id], cfg["sigma"])
+        if variant == "C":
+            return lambda u: facet_affinity(cat.M, curr_k3[u.user_id], cfg["sigma"])
+        if variant == "D":
+            return lambda u: facet_affinity(cat.M, own_k3[u.user_id], cfg["sigma"])
+        return lambda u: facet_affinity(
+            cat.M, own_k3[u.user_id], cfg["sigma"], own_neg_k3[u.user_id], cfg["lam"]
+        )
 
     def uvec_fn_for(variant: str) -> Callable[[EvalUser], UserVector]:
         if variant in ("D0", "D", "E"):
             return lambda u: uvec_own[u.user_id]
         return lambda u: u.vector
 
-    eval_users_w = users_b if winner == "B" else users
     influence = {
         "A": _term_influence(
             users, cat, {"w1": best_cfgs["A"]["w1"], **FIXED_WEIGHTS}, aff_fn_for("A"), uvec_fn_for("A")
-        ),
-        winner: _term_influence(
+        )
+    }
+    if winner != "A":
+        eval_users_w = users_b if winner == "B" else users
+        influence[winner] = _term_influence(
             eval_users_w,
             cat,
             {"w1": best_cfgs[winner]["w1"], **FIXED_WEIGHTS},
             aff_fn_for(winner),
             uvec_fn_for(winner),
-        ),
-    }
+        )
 
     diagnostics = {
         "clusters_current_anchors": _cluster_diagnostics([curr_k3[u.user_id] for u in users]),
@@ -511,7 +565,7 @@ def main() -> None:
 
     cat = load_catalog(args.data_dir)
     report = evaluate_variants(cat, args.eval_dir)
-    args.out.parent.mkdir(exist_ok=True)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=1), "utf-8")
     print("winner:", report["winner"], flush=True)
 
