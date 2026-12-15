@@ -329,15 +329,13 @@ def test_calibration_follows_low_vote_target():
     assert all(b < 5 for b in picked_bins)
 
 
-def test_calibration_caps_directors_at_two():
+def test_calibration_has_no_director_cap():
     n = 40
-    votes = [5000 + 10_000 * i for i in range(n)]
-    directors = [["auteur"] if 10 <= i < 20 else [f"d{i}"] for i in range(n)]
-    cat = make_catalog(np.tile(vec(0.5), (n, 1)), num_votes=votes, director_names=directors)
-    person = user(vec(0.5), seen=[f"t{i}" for i in range(10)])
-    optimal = rank_candidates(person, cat, k=6).optimal
-    auteur_count = sum("auteur" in c.film.director_names for c in optimal)
-    assert auteur_count <= reranker_explainer.MAX_PER_DIRECTOR
+    directors = [["auteur"] if i >= 36 else [f"d{i}"] for i in range(n)]
+    cat = make_catalog(np.tile(vec(0.5), (n, 1)), director_names=directors)
+    scores = np.arange(n, dtype=float)  # the 4 auteur films score highest
+    picked = reranker_explainer._calibrated(cat, scores, np.ones(n, bool), np.ones(1), np.zeros(n, int), k=6, lam=0.0)
+    assert sum("auteur" in directors[i] for i in picked) == 4 > reranker_explainer.MAX_PER_DIRECTOR  # D-136
 
 
 def test_calibration_watchlist_blends_only_from_ten_films():

@@ -35,7 +35,7 @@ FLAT = 0.12  # no axis above this: nothing to step out of
 
 SURPRISE_POOL = 200
 SURPRISE_TEMPERATURE = 0.1
-MAX_PER_DIRECTOR = 2  # cap per director in the surprise pool and calibrated optimal lane
+MAX_PER_DIRECTOR = 2  # cap per director in the surprise pool (not in the calibrated lane: it costs, D-136)
 MAX_PER_DECADE = 50
 
 WATCHLIST_BONUS = 0.15
@@ -229,7 +229,7 @@ def _calibrated(
     k: int,
     lam: float = CALIBRATION_LAMBDA,
 ) -> list[int]:
-    """Greedy calibrated list (Steck 2018) with a per-director cap (D-136)."""
+    """Greedy calibrated list (Steck 2018, D-136); no per-director cap (measured: it costs hits)."""
     n_bins = len(target)
     pool_parts = []
     for b in range(n_bins):
@@ -245,15 +245,9 @@ def _calibrated(
     rel = (s - s.min()) / span if span > 0 else np.ones(len(pool), dtype=np.float64)
 
     pool_bins = bins[pool]
-    directors = [names or [] for names in cat.df["director_names"].gather(pool).to_list()]
-    director_rows: dict[str, list[int]] = {}
-    for idx_in_pool, names in enumerate(directors):
-        for name in names:
-            director_rows.setdefault(name, []).append(idx_in_pool)
 
     counts = np.zeros(n_bins, dtype=np.float64)
     taken = np.zeros(len(pool), dtype=bool)
-    per_director: dict[str, int] = {}
     nz = target > 0
     picked: list[int] = []
 
@@ -273,10 +267,6 @@ def _calibrated(
         taken[i] = True
         counts[pool_bins[i]] += 1
         picked.append(int(pool[i]))
-        for name in directors[i]:
-            per_director[name] = per_director.get(name, 0) + 1
-            if per_director[name] >= MAX_PER_DIRECTOR:
-                taken[director_rows[name]] = True
     return picked
 
 
