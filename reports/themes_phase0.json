@@ -1,0 +1,527 @@
+{
+ "bar": "D-130",
+ "candidates": 11290,
+ "picked": {
+  "themes": "carriles|k=30|hl=6|core0.5",
+  "motor": "motor_w1=0.3"
+ },
+ "celebrities": {
+  "n": 73,
+  "tuning": 36,
+  "report": 37,
+  "tuning_top": {
+   "carriles|k=30|hl=6|core0.5": [
+    1.083,
+    5.389,
+    0.167,
+    415384.042
+   ],
+   "item|k=20|hl=6|core0.5": [
+    1.028,
+    5.278,
+    0.139,
+    445650.375
+   ],
+   "item|k=20|hl=12|core0.5": [
+    1.028,
+    5.222,
+    0.139,
+    444737.472
+   ],
+   "carriles|k=30|hl=12|core0.5": [
+    1.056,
+    5.167,
+    0.167,
+    414130.153
+   ],
+   "item|k=30|hl=12|core0.5": [
+    1.194,
+    5.111,
+    0.278,
+    399072.764
+   ],
+   "item|k=20|hl=21|core0.5": [
+    1.111,
+    5.111,
+    0.167,
+    446858.931
+   ],
+   "item|k=30|hl=21|core0.5": [
+    1.167,
+    5.111,
+    0.194,
+    404182.889
+   ],
+   "carriles|k=20|hl=6|core0.5": [
+    1.139,
+    5.083,
+    0.139,
+    426739.486
+   ],
+   "item|k=20|hl=6|core1": [
+    1.083,
+    5.083,
+    0.167,
+    456578.333
+   ],
+   "item|k=30|hl=6|core1": [
+    1.139,
+    5.028,
+    0.194,
+    444361.653
+   ],
+   "carriles|k=20|hl=12|core0.5": [
+    1.139,
+    5.028,
+    0.167,
+    433726.694
+   ],
+   "carriles|k=30|hl=21|core0.5": [
+    1.056,
+    5.028,
+    0.167,
+    416632.0
+   ],
+   "carriles|k=30|hl=6|core1": [
+    1.167,
+    5.0,
+    0.167,
+    450389.792
+   ],
+   "item|k=30|hl=6|core0.5": [
+    1.139,
+    5.0,
+    0.25,
+    397676.431
+   ],
+   "carriles|k=20|hl=21|core0.5": [
+    1.139,
+    5.0,
+    0.167,
+    428952.694
+   ],
+   "item|k=20|hl=12|core1": [
+    1.083,
+    4.972,
+    0.167,
+    457978.181
+   ],
+   "carriles|k=30|hl=12|core1": [
+    1.111,
+    4.944,
+    0.139,
+    447014.389
+   ],
+   "carriles|k=20|hl=12|core1": [
+    1.056,
+    4.917,
+    0.139,
+    452478.139
+   ],
+   "carriles|k=30|hl=21|core1": [
+    1.139,
+    4.917,
+    0.139,
+    448331.847
+   ],
+   "carriles|k=20|hl=6|core1": [
+    1.139,
+    4.889,
+    0.139,
+    449827.292
+   ],
+   "item|k=30|hl=12|core1": [
+    1.139,
+    4.889,
+    0.167,
+    444889.694
+   ],
+   "item|k=20|hl=21|core1": [
+    1.111,
+    4.889,
+    0.167,
+    458648.181
+   ],
+   "carriles|k=20|hl=21|core1": [
+    1.083,
+    4.861,
+    0.139,
+    454294.125
+   ],
+   "item|k=30|hl=21|core1": [
+    1.167,
+    4.806,
+    0.167,
+    448214.722
+   ],
+   "carriles|k=40|hl=6|core0.5": [
+    0.917,
+    4.722,
+    0.194,
+    426542.944
+   ]
+  },
+  "tuning_motor": {
+   "motor_w1=0.3": [
+    1.194,
+    4.472,
+    0.444,
+    133323.917
+   ],
+   "motor_w1=0.55": [
+    1.083,
+    4.25,
+    0.472,
+    99925.889
+   ],
+   "popularidad": [
+    0.667,
+    2.833,
+    0.0,
+    1181451.306
+   ],
+   "knn_anclas": [
+    0.639,
+    2.639,
+    0.306,
+    131772.542
+   ]
+  },
+  "report_means": {
+   "carriles|k=30|hl=6|core0.5": [
+    1.0,
+    5.541,
+    0.162,
+    472982.527
+   ],
+   "motor_w1=0.3": [
+    0.973,
+    5.135,
+    0.324,
+    183645.703
+   ],
+   "popularidad": [
+    0.568,
+    2.946,
+    0.0,
+    1183321.757
+   ]
+  },
+  "report_vs_motor": {
+   "hits100_new": 5.541,
+   "hits100_old": 5.135,
+   "rel_gain": 0.0789,
+   "diff": 0.40541,
+   "ci_low": -0.32432,
+   "ci_high": 1.18919,
+   "long_tail_diff": -0.162,
+   "wins": false
+  },
+  "all_means_diagnostic": {
+   "motor_w1=0.3": [
+    1.082,
+    4.808,
+    0.384,
+    158829.479
+   ],
+   "motor_w1=0.55": [
+    0.986,
+    4.438,
+    0.425,
+    116093.979
+   ],
+   "popularidad": [
+    0.616,
+    2.89,
+    0.0,
+    1182399.342
+   ],
+   "knn_anclas": [
+    0.658,
+    2.904,
+    0.274,
+    159104.993
+   ],
+   "knn_nucleo|hl=6": [
+    0.945,
+    4.753,
+    0.068,
+    498390.685
+   ],
+   "perfil|k=30|hl=6|none": [
+    0.301,
+    1.671,
+    0.247,
+    50688.747
+   ],
+   "perfil|k=30|hl=6|core0.5": [
+    0.918,
+    4.836,
+    0.164,
+    439685.945
+   ],
+   "perfil|k=30|hl=6|core1": [
+    0.986,
+    4.918,
+    0.11,
+    477076.089
+   ],
+   "perfil|k=30|hl=6|anchors0.5": [
+    0.973,
+    4.192,
+    0.438,
+    163688.678
+   ],
+   "perfil|k=30|hl=6|anchors1": [
+    0.959,
+    4.068,
+    0.411,
+    165193.178
+   ],
+   "carriles|k=30|hl=6|none": [
+    0.233,
+    1.63,
+    0.301,
+    44114.521
+   ],
+   "carriles|k=30|hl=6|core0.5": [
+    1.041,
+    5.466,
+    0.164,
+    444577.795
+   ],
+   "carriles|k=30|hl=6|core1": [
+    1.068,
+    5.164,
+    0.137,
+    479496.466
+   ],
+   "carriles|k=30|hl=6|anchors0.5": [
+    1.0,
+    4.205,
+    0.411,
+    168074.808
+   ],
+   "carriles|k=30|hl=6|anchors1": [
+    0.89,
+    3.932,
+    0.356,
+    167925.473
+   ],
+   "item|k=30|hl=6|none": [
+    0.137,
+    1.014,
+    0.178,
+    43321.986
+   ],
+   "item|k=30|hl=6|core0.5": [
+    1.068,
+    5.11,
+    0.192,
+    428348.801
+   ],
+   "item|k=30|hl=6|core1": [
+    1.068,
+    5.137,
+    0.137,
+    472547.89
+   ],
+   "item|k=30|hl=6|anchors0.5": [
+    0.877,
+    3.781,
+    0.384,
+    158985.322
+   ],
+   "item|k=30|hl=6|anchors1": [
+    0.795,
+    3.685,
+    0.329,
+    161961.507
+   ],
+   "knn_nucleo|hl=12": [
+    0.945,
+    4.753,
+    0.068,
+    498390.685
+   ],
+   "knn_nucleo|hl=21": [
+    0.945,
+    4.753,
+    0.068,
+    498390.685
+   ]
+  },
+  "tuning_vs_motor": {
+   "hits100_new": 5.389,
+   "hits100_old": 4.472,
+   "rel_gain": 0.205,
+   "diff": 0.91667,
+   "ci_low": 0.19444,
+   "ci_high": 1.58333,
+   "long_tail_diff": -0.278,
+   "wins": false
+  }
+ },
+ "watchlists": {
+  "n": 5,
+  "means": {
+   "carriles|k=30|hl=6|core0.5": [
+    1.8,
+    18.8,
+    0.4,
+    677132.5
+   ],
+   "motor_w1=0.3": [
+    2.2,
+    21.4,
+    0.6,
+    434022.3
+   ],
+   "popularidad": [
+    2.4,
+    14.2,
+    0.0,
+    971303.9
+   ]
+  },
+  "rel": -0.1215,
+  "holds": false
+ },
+ "columns": [
+  "hits_12",
+  "hits_100",
+  "long_tail_hits_100",
+  "median_votes_top100"
+ ],
+ "critics": {
+  "brussat": {
+   "favorites": 14,
+   "carriles|k=30|hl=6|core0.5": 0.14286,
+   "motor_w1=0.3": 0.21429
+  },
+  "eric_lurio": {
+   "favorites": 15,
+   "carriles|k=30|hl=6|core0.5": 0.13333,
+   "motor_w1=0.3": 0.06667
+  },
+  "rob_gonsalves": {
+   "favorites": 15,
+   "carriles|k=30|hl=6|core0.5": 0.13333,
+   "motor_w1=0.3": 0.2
+  },
+  "tony_medley": {
+   "favorites": 14,
+   "carriles|k=30|hl=6|core0.5": 0.07143,
+   "motor_w1=0.3": 0.0
+  }
+ },
+ "movielens": {
+  "users": 493,
+  "ndcg10_liked_new": 0.12211,
+  "ndcg10_liked_old": 0.12395,
+  "rel": -0.0149,
+  "diff": -0.00184,
+  "ci_low": -0.01468,
+  "ci_high": 0.01103,
+  "holds": true
+ },
+ "themes": {
+  "20": [
+   "depression · loneliness · relationships · character study · independent film · intimate · depressing · indie",
+   "action · superheroes · super hero · superhero · big budget · based on a comic · dynamic cgi action · fighting",
+   "romantic · romantic comedy · romance · love story · chick flick · love · girlie movie · sweet",
+   "classic · black and white · oscar (best directing) · talky · oscar (best actress) · imdb top 250 · criterion · masterpiece",
+   "comedy · funny · hilarious · humorous · humor · goofy · very funny · parody",
+   "violent · brutal · violence · brutality · visceral · bloody · gratuitous violence · gory",
+   "thriller · investigation · mystery · suspenseful · suspense · plot twist · twist · twists & turns",
+   "horror · creepy · supernatural · splatter · scary · demons · blood · gory",
+   "war · politics · wartime · history · political · propaganda · wwii · world war ii",
+   "scifi · sci-fi · science fiction · sci fi · futuristic · future · technology · space",
+   "foreign · beautifully filmed · meditative · breathtaking · oscar (best foreign language film) · golden palm · intimate · criterion",
+   "children · kids · animation · kids and family · cartoon · animals · animated · talking animals",
+   "sexual · pornography · sex · sexuality · erotic · male nudity · sexy · nudity (topless - notable)",
+   "teen · teen movie · teenager · teens · high school · teenagers · coming of age · school",
+   "horrible · idiotic · predictable · stupid as hell · so bad it's funny · bad plot · lame · stupid",
+   "gangster · crime · gangsters · organized crime · mob · hit men · hitman · crime gone awry",
+   "dramatic · oscar · biographical · great acting · based on true story · touching · based on a true story · true story",
+   "based on a book · adapted from:book · based on book · book · books · book was better · adaptation · literature",
+   "action · good action · action packed · chase · assassin · espionage · car chase · fast paced",
+   "surreal · weird · cerebral · surrealism · strange · bizarre · existentialism · imagination"
+  ],
+  "30": [
+   "depression · relationships · loneliness · character study · independent film · intimate · depressing · bleak",
+   "super hero · superheroes · superhero · based on a comic · comic book · super-hero · adapted from:comic · franchise",
+   "touching · emotional · sentimental · heartwarming · heartbreaking · bittersweet · sad · poignant",
+   "murder · investigation · detective · police investigation · murder mystery · crime · serial killer · mystery",
+   "comedy · funny · hilarious · goofy · parody · very funny · humorous · funniest movies",
+   "brutal · violent · violence · brutality · bloody · visceral · gratuitous violence · sexualized violence",
+   "plot twist · twist · twist ending · twists & turns · thriller · surprise ending · psychological · psychology",
+   "horror · creepy · supernatural · scary · splatter · demons · blood · gory",
+   "downbeat · black and white · bleak · criterion · grim · tense · ominous · golden palm",
+   "sci-fi · scifi · science fiction · sci fi · futuristic · future · space · technology",
+   "foreign · beautifully filmed · oscar (best foreign language film) · meditative · breathtaking · intimate · golden palm · criterion",
+   "animation · kids and family · kids · children · cartoon · animals · animated · talking animals",
+   "sexual · sex · sexuality · pornography · erotic · male nudity · nudity (topless - notable) · sexy",
+   "teen · teen movie · teenager · teens · high school · teenagers · school · coming of age",
+   "imdb top 250 · oscar (best directing) · oscar (best supporting actor) · great movie · oscar (best picture) · great acting · masterpiece · oscar winner",
+   "gangster · gangsters · crime · organized crime · mob · mafia · hit men · hitman",
+   "true story · based on a true story · based on true story · biographical · biopic · biography · dramatic · inspiring",
+   "dark humor · off-beat comedy · quirky · sarcasm · eccentricity · dark comedy · humorous · black comedy",
+   "based on a book · adapted from:book · based on book · book · books · book was better · adaptation · literature",
+   "surreal · surrealism · strange · weird · art house · cerebral · bizarre · hallucinatory",
+   "wartime · war · world war ii · wwii · germany · nazis · best war films · war movie",
+   "music · musical · musicians · good music · rock and roll · great music · dancing · dance",
+   "historical · history · indians · civil war · epic · us history · scenic · beautiful scenery",
+   "based on a play · oscar (best actress) · oscar (best supporting actress) · 1930s · classic · marriage · costume drama · screwball",
+   "romantic comedy · romantic · romance · chick flick · love story · girlie movie · love · happy ending",
+   "fantasy · magic · fantasy world · fairy tale · mythology · high fantasy · dark fantasy · good versus evil",
+   "espionage · spying · spy · spies · secret service · assassin · conspiracy · assassination",
+   "horrible · idiotic · predictable · so bad it's funny · bad plot · stupid as hell · lame · bad acting",
+   "action · good action · action packed · fight scenes · fighting · martial arts · gunfight · kung fu",
+   "politics · political · documentary · world politics · capitalism · propaganda · social commentary · islam"
+  ],
+  "40": [
+   "family drama · dysfunctional family · parenthood · family · family bonds · drama · adoption · father daughter relationship",
+   "super hero · superheroes · superhero · based on a comic · comic book · super-hero · adapted from:comic · based on comic",
+   "touching · sentimental · heartwarming · life · bittersweet · feel-good · unlikely friendships · friendship",
+   "investigation · murder · detective · police investigation · murder mystery · crime · serial killer · mystery",
+   "comedy · funny · hilarious · goofy · parody · very funny · funniest movies · humorous",
+   "oscar (best actress) · oscar (best directing) · great acting · dramatic · oscar (best supporting actor) · oscar · exceptional acting · oscar (best actor)",
+   "plot twist · twist · twist ending · twists & turns · thriller · surprise ending · complicated · interesting",
+   "horror · supernatural · creepy · scary · haunted house · demons · ghosts · eerie",
+   "oscar (best foreign language film) · criterion · golden palm · foreign · intimate · meditative · reflective · bleak",
+   "future · futuristic · dystopia · scifi · dystopic future · sci-fi · science fiction · technology",
+   "animation · animated · animals · cartoon · talking animals · animal movie · computer animation · disney",
+   "children · kids · kids and family · family · childhood · fun movie · cute! · cute",
+   "sexual · sex · erotic · pornography · sexuality · sexy · nudity (topless - notable) · male nudity",
+   "teen · teen movie · teenager · teens · high school · teenagers · school · adolescence",
+   "based on a play · classic · 1930s · oscar (best supporting actress) · oscar (best actress) · black and white · screwball · witty",
+   "action · good action · action packed · car chase · chase · explosions · gunfight · fast paced",
+   "true story · based on a true story · based on true story · biographical · biopic · biography · dramatic · factual",
+   "gangster · crime · organized crime · gangsters · mob · mafia · hit men · hitman",
+   "based on a book · adapted from:book · based on book · book · books · book was better · adaptation · literature",
+   "surreal · surrealism · strange · weird · art house · bizarre · hallucinatory · dreamlike",
+   "wartime · world war ii · war · wwii · nazis · germany · best war films · nazi",
+   "music · musical · musicians · good music · rock and roll · great music · dancing · dance",
+   "great movie · highly quotable · classic · quotable · original plot · imdb top 250 · oscar (best effects - visual effects) · cool",
+   "relationships · loneliness · depression · intimate · character study · melancholic · midlife crisis · existentialism",
+   "brutal · violence · violent · brutality · bloody · visceral · gratuitous violence · gory",
+   "fantasy · magic · fantasy world · fairy tale · mythology · high fantasy · dark fantasy · good versus evil",
+   "espionage · spying · spy · spies · assassin · secret service · assassination · conspiracy",
+   "sequel · sequels · franchise · good sequel · crappy sequel · series · trilogy · stupid as hell",
+   "romantic comedy · romantic · romance · chick flick · love story · girlie movie · love · good romantic comedies",
+   "tense · ominous · downbeat · paranoid · bleak · grim · claustrophobic · noir",
+   "martial arts · kung fu · fight scenes · fighting · hong kong · sword fight · ninja · action",
+   "horrible · idiotic · so bad it's funny · bad plot · predictable · lame · bad acting · bad",
+   "historical · history · civil war · us history · indians · epic · slavery · period piece",
+   "alien · space · aliens · sci-fi · scifi · science fiction · sci fi · mars",
+   "dark humor · off-beat comedy · quirky · dark comedy · black comedy · sarcasm · satirical · satire",
+   "cult classic · splatter · low budget · cult film · monster · campy · horror · zombie",
+   "gay · homosexuality · gay character · queer · glbt · homophobia · aids · relationships",
+   "politics · political · documentary · world politics · propaganda · capitalism · business · corruption",
+   "drugs · drug abuse · drug addiction · addiction · weed · drinking · marijuana · independent film",
+   "stunning · beautifully filmed · visually stunning · visually appealing · cinematography · beautiful · visual · great cinematography"
+  ]
+ },
+ "wins": false
+}
