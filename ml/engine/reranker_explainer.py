@@ -209,7 +209,8 @@ def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     share = match / match.sum() if match.sum() > 0 else np.zeros(7)
     marked = _marked(user.u)
     clashes = (marked * m < 0) & (np.abs(marked) >= STRONG) & (np.abs(m) >= np.float32(STRONG))
-    aligned = float(product.sum()) / 7 > ALIGNED
+    # in proportion to the profile: mild profiles never reach u·m/7 > ALIGNED (D-106)
+    aligned = np.abs(u).max() >= FLAT and float(product.sum()) / float(np.abs(u).sum()) > ALIGNED
     rating = round(cat.df["average_rating"][cat.idx[tconst]], 1)  # float32 7.2 reads as 7.1999998
     return Explanation(
         contributions={axis: float(100 * s) for axis, s in zip(AXES, share)},
