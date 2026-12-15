@@ -1,6 +1,6 @@
 # film-axes
 
-**Motor de recomendación de películas B2B que ubica al catálogo y a cada espectador en un espacio de 7 ejes estéticos y narrativos, y recomienda por sensibilidad en lugar de por popularidad o género.**
+**Motor de recomendación de películas B2B: ordena con señal colaborativa (SVD), familiaridad con el equipo y calibración por popularidad, y ubica al catálogo y a cada espectador en 7 ejes estéticos y narrativos para arrancar en frío, mostrar el perfil y explicar.**
 
 > **Deadline: jueves 17/12/2026.** Sprint de 6 días: Día 1 = sábado 12/12.
 > Antes de escribir código, leé [`AGENTS.md`](AGENTS.md) (cómo trabajamos) y tu parte de [`contracts.md`](contracts.md) (qué te toca entregar y en qué formato).
@@ -30,7 +30,7 @@ Resultado: el usuario recorre grillas sin encontrar nada, abandona la sesión y,
 
 **Clientes y KPIs.** Plataformas regionales y de nicho (Qubit, Filmin, festivales) y operadores VOD (Flow, Claro Video). Los KPIs son menos *churn* temprano, más uso del catálogo (*long-tail discovery*), más *watch-time* y más conversión *watchlist → play*. Se cobra por MAU y por volumen de llamadas.
 
-**¿Por qué un agente propio y no uno externo?** Las plataformas grandes ya están cerrando su catálogo a agentes de terceros y armando el suyo: Mercado Libre bloqueó a los agentes de OpenAI, Anthropic y Perplexity y prueba su propio asistente de compras ([Xataka, 2026](https://www.xataka.com.mx/empresas-y-economia/mercado-libre-bloquea-a-agentes-inteligencia-artificial-que-realizan-compras-usuarios); [Letra P](https://www.letrap.com.ar/letrae/economia-digital/mercado-libre-bloquea-los-agentes-inteligencia-artificial-que-amenazan-la-crema-su-negocio-n5428746)), porque un agente externo no le deja perfilar al usuario ni mostrarle su oferta. Una plataforma de streaming mediana tiene el mismo incentivo pero no el equipo para construirlo. Le vendemos ese agente, sobre su catálogo y sus usuarios. Lo que no se copia está debajo del LLM: los 7 ejes, el scoring determinista y las explicaciones.
+**¿Por qué un agente propio y no uno externo?** Las plataformas grandes ya están cerrando su catálogo a agentes de terceros y armando el suyo: Mercado Libre bloqueó a los agentes de OpenAI, Anthropic y Perplexity y prueba su propio asistente de compras ([Xataka, 2026](https://www.xataka.com.mx/empresas-y-economia/mercado-libre-bloquea-a-agentes-inteligencia-artificial-que-realizan-compras-usuarios); [Letra P](https://www.letrap.com.ar/letrae/economia-digital/mercado-libre-bloquea-los-agentes-inteligencia-artificial-que-amenazan-la-crema-su-negocio-n5428746)), porque un agente externo no le deja perfilar al usuario ni mostrarle su oferta. Una plataforma de streaming mediana tiene el mismo incentivo pero no el equipo para construirlo. Le vendemos ese agente, sobre su catálogo y sus usuarios. Lo que no se copia está debajo del LLM: el scoring determinista, los 7 ejes y las explicaciones.
 
 **¿Por qué no un LLM directo?** Es caro por consulta, lento, inventa títulos que no existen o que no están licenciados, y no es auditable. Acá la recomendación es **matemática determinista en milisegundos** y el LLM solo traduce pedidos en lenguaje natural a parámetros, sin poder proponer títulos por su cuenta.
 
@@ -95,22 +95,22 @@ Objetivo de calidad: correlación de Spearman ρ ≥ 0.65 por eje y ≥ 0.72 de 
 ### 4.3 Online: recomendar (*[doc 4](<4. Motor de Recomendación Híbrido.md>)* §4.3–4.4)
 
 ```
-Score(u, j) = 0.55 · alineación en 7 ejes  (producto punto / 7)
-            + 0.25 · señal colaborativa    (KNN ítem-ítem de MovieLens)
+Score(u, j) = 0.80 · señal colaborativa    (SVD de 64 factores sobre MovieLens, D-144)
+            + 0.30 · alineación en 7 ejes  (producto punto / 7)
             + 0.12 · piso técnico          (sigmoide del Z-score del rating bayesiano de IMDb)
-            + 0.08 · bonus de nicho        (identidad estética marcada, solo si hay afinidad)
+            + 0.10 · familiaridad          (cuánto viste del equipo en 5 roles, D-135)
 ```
 
-Para estrenos post-2023 sin datos en MovieLens, el peso colaborativo (0.25) se pasa a la alineación en 7 ejes.
+**Qué ordena y qué no.** Con estos pesos, el orden lo deciden sobre todo SVD, la familiaridad y la calibración final; los ejes casi no lo cambian. En la evaluación (D-144, D-149), el motor empata con SVD solo en el orden dentro de cada franja de popularidad y gana en calibración, en la explicación "por *X*" y en familiaridad. Los ejes quedan para lo que SVD no puede: el **arranque en frío** (duelos), el **mapa del perfil**, el **tono de las explicaciones** y las **películas sin MovieLens** (estrenos), donde el peso colaborativo pasa a los ejes.
 
-Después, un re-ranking con **MMR** para diversificar, y la salida en **3 carriles** (más tu watchlist, si la importaste):
+Después, el carril principal se **calibra por popularidad** (la mezcla de lo que ves, D-136) y la salida va en **3 carriles** (más tu watchlist, si la importaste):
 - **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
 - **Fuera de tu Radar:** menos votadas que las que solés ver, con preferencia por décadas y géneros que casi no viste, y alineadas con tu gusto.
 - **Un Paso Afuera:** comparte dos cosas con vos, cambia al menos una y está bien calificada.
 
 ### 4.4 Explicación (Rol 2) y copiloto (Rol 3) (*[doc 5](<5. Conversación y Explicabilidad.md>)*)
 
-- **Explicación determinista, sin LLM:** % de contribución por eje, las 3 películas tuyas más cercanas como ancla, y un aviso cuando la película se aparta del consenso.
+- **Explicación determinista, sin LLM:** "por *X*", las 3 películas que te gustaron que más aportan a la señal SVD, % de contribución por eje para el tono, y un aviso cuando la película se aparta del consenso.
 - **Copiloto LLM acotado:** "hoy quiero algo corto y menos solemne" → el LLM devuelve **solo** un ajuste `δ` a los ejes y filtros en JSON. El motor recalcula con `clip(u + δ)` y el LLM redacta la justificación usando únicamente la ficha de TMDB. No puede inventar títulos.
 
 ### 4.5 Cómo lo validamos (*[doc 7](<7. Evaluación, Baselines y Validación.md>)*)
