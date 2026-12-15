@@ -30,9 +30,11 @@ def cat(tmp_path):
         "poster_path": [None] * N,
         "providers": [["netflix"]] * N,
         "average_rating": [6.0] * N,
-        "num_votes": [1000 + i for i in range(N)],
+        "num_votes": [5000 + i for i in range(N)],
+        "movie_id": [i for i in range(N)],
         "num_votes_quartile": [1 + i % 4 for i in range(N)],
         **{f"ax_{a}": rng.uniform(-1, 1, N) for a in AXES},
+        "imdb_z": rng.normal(size=N),
     }).write_parquet(tmp_path / "catalog_7axes.parquet")
     pl.DataFrame({
         "title_norm": [f"film {i}" for i in range(N)], "year": [1980 + i for i in range(N)],

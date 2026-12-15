@@ -1,0 +1,296 @@
+"""Hybrid score, lanes, "Sorprendeme" and explanations on small hand-built catalogs (doc 4 §4.3, §4.4)."""
+
+from datetime import date
+
+import numpy as np
+import polars as pl
+import pytest
+import scipy.sparse as sp
+
+from contracts.schemas import AXES, Filters, UserVector, WatchlistItem
+from ml.engine import hybrid_scorer, reranker_explainer
+from ml.engine.catalog import Catalog
+from ml.engine.hybrid_scorer import collaborative, score
+from ml.engine.reranker_explainer import explain, rank_candidates, surprise
+
+
+def make_catalog(M, **columns) -> Catalog:
+    """Films t0..tN-1: recommendable, average, each with its own director, unless `columns` says otherwise."""
+    M = np.array(M, dtype=np.float32)
+    n = len(M)
+    data = {
+        "tconst": [f"t{i}" for i in range(n)],
+        "movie_id": list(range(n)),
+        "title": [f"Film {i}" for i in range(n)],
+        "year": [2000] * n,
+        "runtime_minutes": [100] * n,
+        "genres": [["Drama"]] * n,
+        "director_names": [[f"d{i}"] for i in range(n)],
+        "poster_path": [None] * n,
+        "providers": [["netflix"]] * n,
+        "average_rating": [7.0] * n,
+        "num_votes": [10_000] * n,
+        "imdb_z": [0.0] * n,
+    } | columns
+    return Catalog(
+        df=pl.DataFrame(data, schema_overrides={"average_rating": pl.Float32, "movie_id": pl.Int32}),
+        M=M,
+        idx={t: i for i, t in enumerate(data["tconst"])},
+        knn=sp.csr_matrix((n, n), dtype=np.float32),
+        lookup=pl.DataFrame(),
+        D=np.zeros((n, 384), dtype=np.float16),
+    )
+
+
+def set_knn(cat: Catalog, entries: dict[tuple[int, int], float]) -> None:
+    """(film, neighbor) -> similarity."""
+    rows, cols = zip(*entries)
+    cat.knn = sp.csr_matrix((list(entries.values()), (rows, cols)), shape=cat.knn.shape, dtype=np.float32)
+
+
+def user(u, anchors=(), seen=(), watchlist=()) -> UserVector:
+    return UserVector(u=list(u), source="import", anchors_pool=list(anchors), seen=list(seen),
+                      watchlist=[WatchlistItem(tconst=t) for t in watchlist])
+
+
+def vec(*values: float) -> list[float]:
+    return [*values, *[0.0] * (7 - len(values))]
+
+
+def sigmoid(z: float) -> float:
+    return 1 / (1 + np.exp(-z))
+
+
+def tconsts(cards) -> list[str]:
+    return [c.film.tconst for c in cards]
+
+
+def test_score_is_the_doc_formula():
+    cat = make_catalog([[1.0] * 7, [1.0] * 7, [-1.0] * 7], movie_id=[1, None, 2], imdb_z=[1.0, 1.0, -1.0])
+    set_knn(cat, {(2, 0): 0.6, (2, 1): 0.9})  # anchor t2 has t0 and t1 as neighbors
+    scores = score(user([0.5] * 7, anchors=["t2"]), cat)
+    niche = 1.0  # ||m|| / sqrt(7), since u·m/7 = 0.5 > 0.25
+    assert scores[0] == pytest.approx(0.55 * 0.5 + 0.25 * 0.6 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
+    # no movie_id: w2 goes to w1 and the neighbor entry is ignored
+    assert scores[1] == pytest.approx(0.80 * 0.5 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
+    assert scores[2] == pytest.approx(0.55 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
+    masked = score(user([0.5] * 7), cat, np.array([True, False, True]))
+    assert masked[1] == -np.inf
+
+
+def test_weights_can_be_replaced_for_ablations(monkeypatch):
+    cat = make_catalog([[1.0] * 7, [1.0] * 7], movie_id=[1, None])
+    u = user([0.5] * 7, anchors=["t1"])
+    set_knn(cat, {(1, 0): 0.4})
+    no_axes = {"w1": 0.0, "w2": 1.0, "w3": 0.0, "w4": 0.0}
+    # w1 = 0: a film without history does not get the axes back through the redistribution
+    assert score(u, cat, weights=no_axes) == pytest.approx([0.4, 0.0])
+    monkeypatch.setattr(hybrid_scorer, "WEIGHTS", no_axes)
+    assert score(u, cat) == pytest.approx([0.4, 0.0])
+
+
+def test_collaborative_signal_averages_the_best_anchors():
+    cat = make_catalog(np.zeros((12, 7)))
+    set_knn(cat, {(anchor, 0): anchor / 10 for anchor in range(1, 9)} | {(1, 9): 0.5})
+    signal = collaborative(user(vec(), anchors=[f"t{i}" for i in range(1, 9)]), cat)
+    assert signal[0] == pytest.approx((0.8 + 0.7 + 0.6 + 0.5 + 0.4) / 5)
+    assert signal[9] == pytest.approx(0.5 / 5) and signal[10] == 0
+    assert collaborative(user(vec(), anchors=["t1"]), cat)[9] == pytest.approx(0.5)  # fewer anchors than 5
+    assert collaborative(user(vec(), anchors=["t11"]), cat) is None
+    assert collaborative(user(vec()), cat) is None
+
+
+def test_without_collaborative_signal_w2_goes_to_the_axes():
+    cat = make_catalog([[1.0] * 7])
+    assert score(user([0.1] * 7), cat)[0] == pytest.approx(0.80 * 0.1 + 0.12 * 0.5, abs=1e-6)
+
+
+def test_only_voted_films_are_discovered_but_the_watchlist_is_not_filtered():
+    cat = make_catalog(np.full((6, 7), 0.5), num_votes=[100, 6000, 7000, 4999, 8000, 9000])
+    lanes = rank_candidates(user([0.5] * 7, watchlist=["t0"]), cat)
+    assert tconsts(lanes.watchlist) == ["t0"]
+    discovered = tconsts(lanes.optimal + lanes.off_radar + lanes.stretch)
+    assert sorted(discovered) == ["t1", "t2", "t4", "t5"]
+    assert surprise(user([0.5] * 7), make_catalog(np.zeros((2, 7)), num_votes=[100, 200])) is None
+
+
+def off_radar_catalog() -> Catalog:
+    """40 films to recommend with 6k..45k votes, then 10 seen ones with 26k votes (all 2000s dramas)."""
+    votes = [6000 + 1000 * i for i in range(40)] + [26_000] * 10
+    return make_catalog(np.tile(vec(0.5), (50, 1)), num_votes=votes, imdb_z=[-2.0] * 5 + [0.0] * 45)
+
+
+def test_off_radar_is_relative_to_what_the_person_watches():
+    cat = off_radar_catalog()
+    seen = [f"t{i}" for i in range(40, 50)]
+    mask = reranker_explainer._mask(user(vec(1), seen=seen), cat, Filters())
+    candidates, _ = reranker_explainer._off_radar(user(vec(1), seen=seen), cat, mask)
+    # below the person's median (26k) and above the quality floor
+    assert np.flatnonzero(candidates).tolist() == list(range(5, 20))
+
+    # fewer than 10 recognized films: median of the recommendable ones
+    few = user(vec(1), seen=seen[:9])
+    candidates, _ = reranker_explainer._off_radar(few, cat, reranker_explainer._mask(few, cat, Filters()))
+    threshold = np.median(cat.df["num_votes"].to_numpy())
+    assert candidates.any() and (cat.df["num_votes"].to_numpy()[candidates] < threshold).all()
+
+
+def test_off_radar_does_not_empty_for_a_niche_history():
+    cat = make_catalog(np.tile(vec(0.5), (50, 1)), num_votes=[6000 + 1000 * i for i in range(40)] + [500] * 10)
+    person = user(vec(1), seen=[f"t{i}" for i in range(40, 50)])
+    candidates, _ = reranker_explainer._off_radar(person, cat, reranker_explainer._mask(person, cat, Filters()))
+    # the median of the history (500) is below every recommendable film: their first quartile is used instead
+    assert np.flatnonzero(candidates).tolist() == list(range(10))
+
+
+def test_watchlist_gives_more_weight_to_recent_additions():
+    cat = make_catalog([vec(0.5), vec(0.6), vec(-0.5), vec(-0.4)])
+    person = user(vec(1))
+    person.watchlist = [
+        WatchlistItem(tconst="t0", added=date(2026, 12, 1)),
+        WatchlistItem(tconst="t1", added=date(2020, 1, 1)),
+        WatchlistItem(tconst="t2", added=date(2026, 12, 1)),
+        WatchlistItem(tconst="t3"),  # no date: no bonus
+    ]
+    # 0.15 of recency outweighs a small score gap, also between negative scores
+    assert tconsts(rank_candidates(person, cat).watchlist) == ["t0", "t2", "t1", "t3"]
+
+
+def test_off_radar_prefers_unfamiliar_decades_and_genres():
+    n = 30
+    cat = make_catalog(
+        np.tile(vec(0.5), (n, 1)),
+        num_votes=[6000] * 20 + [50_000] * 10,
+        year=[2000] * 10 + [1950] * 10 + [2000] * 10,
+        genres=[["Drama"]] * 10 + [["Western"]] * 10 + [["Drama"]] * 10,
+    )
+    person = user(vec(1), seen=[f"t{i}" for i in range(20, 30)])
+    _, key = reranker_explainer._off_radar(person, cat, np.ones(n, dtype=bool))
+    assert key[10] > key[0]
+    assert key[10] - key[0] == pytest.approx(reranker_explainer.NOVELTY_WEIGHT)
+
+
+STRONG_U = [0.8, 0.8, 0.8, 0.8, 0.8, 0.0, 0.0]
+ONE_OUT = [0.6, 0.6, -0.6, 0.0, 0.0, 0.0, 0.0]  # two supports, one break
+
+
+def stretch_of(cat: Catalog, u=STRONG_U):
+    person = user(u)
+    scores = score(person, cat)
+    candidates, key = reranker_explainer._one_step_out(person, cat, np.ones(len(cat.idx), dtype=bool), scores)
+    return np.flatnonzero(candidates).tolist(), key, scores
+
+
+def test_one_step_out_rule_and_order():
+    films = [ONE_OUT] * 20 + [
+        [0.6, 0.6, 0.6, 0.0, 0.0, 0.0, 0.0],  # no break
+        [0.6, 0.6, -0.6, -0.6, -0.6, 0.0, 0.0],  # three breaks
+        [0.6, 0.0, -0.6, 0.0, 0.0, 0.0, 0.0],  # one support
+    ]
+    rows, key, scores = stretch_of(make_catalog(films))
+    assert rows == list(range(20))
+    assert key[0] - scores[0] == pytest.approx(0.80 * (0.8 * 0.6) / 7, abs=1e-6)  # the break does not count against
+
+
+def test_one_step_out_relaxes_supports_then_quality():
+    one_support = [0.6, 0.0, -0.6, 0.0, 0.0, 0.0, 0.0]
+    z = [1.0] * 10 + [0.0] * 25
+    rows, _, _ = stretch_of(make_catalog([ONE_OUT] * 5 + [one_support] * 5 + [vec()] * 25, imdb_z=z))
+    assert rows == list(range(10))  # one support is enough when fewer than 20 have two
+    low = [1.0] * 25 + [0.0] * 5
+    rows, _, _ = stretch_of(make_catalog([vec()] * 25 + [one_support] * 5, imdb_z=low))
+    assert rows == list(range(25, 30))  # no quality floor left
+
+
+def test_flat_profile_has_no_step_out():
+    cat = make_catalog([ONE_OUT] * 5)
+    assert stretch_of(cat, u=[0.1] * 7)[0] == []
+    lanes = rank_candidates(user([0.1] * 7), cat)
+    assert lanes.optimal and lanes.stretch == []
+    assert surprise(user([0.1] * 7), cat, mode="stretch") is None
+
+
+def test_surprise_stretch_says_what_it_contradicts():
+    cat = make_catalog([ONE_OUT] * 3 + [[0.6] * 7] * 3)
+    card = surprise(user(STRONG_U), cat, seed=3, mode="stretch")
+    assert card.film.tconst in {"t0", "t1", "t2"}
+    assert card.explanation.contrasts == ["traction"]
+
+
+def test_surprise_caps_directors_and_is_reproducible():
+    cat = make_catalog(np.tile(vec(0.5), (10, 1)), director_names=[["same"]] * 8 + [["b"], ["c"]])
+    assert reranker_explainer._capped(cat, np.arange(10)) == [0, 1, 8, 9]
+    picks = {surprise(user(vec(1)), cat, seed=s).film.tconst for s in range(40)}
+    assert picks <= {"t0", "t1", "t8", "t9"} and len(picks) > 1
+    assert surprise(user(vec(1)), cat, seed=7) == surprise(user(vec(1)), cat, seed=7)
+
+
+def test_mmr_does_not_stack_one_director():
+    M = [vec(0.9)] * 4 + [vec(0.8, 0.6), vec(0.8, -0.6), vec(-1)]
+    cat = make_catalog(M, director_names=[["same"]] * 4 + [["b"], ["c"], ["d"]])
+    optimal = tconsts(rank_candidates(user(vec(1)), cat, k=3).optimal)
+    assert optimal == ["t0", "t4", "t5"]
+
+
+def test_no_film_appears_twice():
+    rng = np.random.default_rng(0)
+    cat = make_catalog(rng.uniform(-1, 1, (200, 7)), num_votes=rng.integers(5000, 100_000, 200).tolist())
+    person = user(STRONG_U, anchors=["t1"], seen=["t1"], watchlist=["t2", "t3"])
+    lanes = rank_candidates(person, cat)
+    listed = tconsts(lanes.watchlist + lanes.optimal + lanes.off_radar + lanes.stretch)
+    assert len(listed) == len(set(listed)) == 32 and "t1" not in listed
+
+
+def theme_catalog(monkeypatch) -> Catalog:
+    cat = make_catalog(np.tile(vec(0.5), (8, 1)), num_votes=[10_000] * 7 + [100])
+    cat.D = np.zeros((8, 384), dtype=np.float16)
+    cat.D[:, 0] = 0.1
+    cat.D[[5, 6, 7], 1] = 1.0
+    encoded = []
+
+    def fake(texts):
+        encoded.extend(texts)
+        return np.eye(384, dtype=np.float32)[[1]]
+
+    monkeypatch.setattr(reranker_explainer, "encode_texts", fake)
+    monkeypatch.setattr(reranker_explainer, "THEME_FILMS", 2)
+    monkeypatch.setattr(reranker_explainer, "THEME_FILMS_OFF_RADAR", 3)
+    cat.encoded = encoded
+    return cat
+
+
+def test_theme_narrows_the_lanes_but_not_the_watchlist(monkeypatch):
+    cat = theme_catalog(monkeypatch)
+    lanes = rank_candidates(user(vec(1), watchlist=["t0"]), cat, Filters(theme="a heist"))
+    assert tconsts(lanes.watchlist) == ["t0"]
+    # the closest recommendable films: t7 has too few votes
+    assert sorted(tconsts(lanes.optimal)) == ["t5", "t6"]
+    assert not set(tconsts(lanes.stretch)) - {"t5", "t6"}
+    cat.M = np.tile(np.array(ONE_OUT, dtype=np.float32), (8, 1))  # films that do step out of STRONG_U
+    assert surprise(user(STRONG_U), cat, Filters(theme="a heist"), mode="stretch").film.tconst in {"t5", "t6"}
+    assert cat.encoded == ["a heist", "a heist"]
+
+    masks = reranker_explainer._theme_masks(cat, Filters(theme="x"), np.ones(8, dtype=bool))
+    assert [int(m.sum()) for m in masks] == [2, 3]
+
+
+def test_theme_is_ignored_without_document_embeddings(monkeypatch):
+    cat = theme_catalog(monkeypatch)
+    cat.D = np.zeros((8, 384), dtype=np.float16)
+    assert len(rank_candidates(user(vec(1)), cat, Filters(theme="a heist")).optimal) == 7
+    assert cat.encoded == []
+
+
+def test_explanation():
+    cat = make_catalog(
+        [[0.9, -0.9, 0.5] + [0.0] * 4, [0.9] * 7, vec(0.9), vec(-0.9), vec(0.8)],
+        average_rating=[7.2, 7.1, 7.0, 7.0, 7.0],
+    )
+    person = user([0.9] * 7, anchors=["t3", "t2", "t4", "t1", "t0"])
+    explanation = explain(person, "t0", cat)
+    assert sum(explanation.contributions.values()) == pytest.approx(100)
+    assert explanation.contrasts == [AXES[1]]
+    assert [a.tconst for a in explanation.anchors] == ["t2", "t4", "t3"]
+    assert explain(person, "t1", cat).consensus_deviation  # IMDb 7.1 and aligned
+    cat_72 = make_catalog([[0.9] * 7], average_rating=[7.2])
+    assert not explain(person.model_copy(update={"anchors_pool": []}), "t0", cat_72).consensus_deviation
