@@ -4176,5 +4176,287 @@
    }
   },
   "factors": 64
+ },
+ "calib3": {
+  "step": "calib3",
+  "users": 0,
+  "bar": "D-133",
+  "rows": {
+   "λ=0.7 minmax": {
+    "ndcg": 0.134,
+    "kl20": 1.0131,
+    "median_votes_top10": 496634,
+    "ndcg_change": 0.0003
+   },
+   "λ=0.8 minmax": {
+    "ndcg": 0.1274,
+    "kl20": 0.9174,
+    "median_votes_top10": 390871,
+    "ndcg_change": -0.0489,
+    "ndcg_vs_current": {
+     "diff": -0.00653,
+     "ci_low": -0.00855,
+     "ci_high": -0.0046
+    },
+    "kl20_vs_current": {
+     "diff": -0.09572,
+     "ci_low": -0.11728,
+     "ci_high": -0.0753
+    }
+   },
+   "λ=0.9 minmax": {
+    "ndcg": 0.1227,
+    "kl20": 0.8744,
+    "median_votes_top10": 270854,
+    "ndcg_change": -0.084,
+    "ndcg_vs_current": {
+     "diff": -0.01127,
+     "ci_low": -0.01396,
+     "ci_high": -0.00874
+    },
+    "kl20_vs_current": {
+     "diff": -0.13872,
+     "ci_low": -0.16902,
+     "ci_high": -0.10934
+    }
+   },
+   "λ=0.7 rank": {
+    "ndcg": 0.1195,
+    "kl20": 0.8437,
+    "median_votes_top10": 251972,
+    "ndcg_change": -0.1079,
+    "ndcg_vs_current": {
+     "diff": -0.01445,
+     "ci_low": -0.01761,
+     "ci_high": -0.01144
+    },
+    "kl20_vs_current": {
+     "diff": -0.16941,
+     "ci_low": -0.20205,
+     "ci_high": -0.13749
+    }
+   },
+   "λ=0.8 rank": {
+    "ndcg": 0.1182,
+    "kl20": 0.8426,
+    "median_votes_top10": 242453,
+    "ndcg_change": -0.1176,
+    "ndcg_vs_current": {
+     "diff": -0.01575,
+     "ci_low": -0.019,
+     "ci_high": -0.01269
+    },
+    "kl20_vs_current": {
+     "diff": -0.17054,
+     "ci_low": -0.20623,
+     "ci_high": -0.13572
+    }
+   },
+   "λ=0.9 rank": {
+    "ndcg": 0.1171,
+    "kl20": 0.8417,
+    "median_votes_top10": 223742,
+    "ndcg_change": -0.1258,
+    "ndcg_vs_current": {
+     "diff": -0.01684,
+     "ci_low": -0.02037,
+     "ci_high": -0.01354
+    },
+    "kl20_vs_current": {
+     "diff": -0.17143,
+     "ci_low": -0.20756,
+     "ci_high": -0.13605
+    }
+   }
+  },
+  "chosen": "λ=0.7 minmax",
+  "split": "tuning",
+  "n_users": 496
+ },
+ "baselines2": {
+  "step": "baselines2",
+  "users": 0,
+  "bar": "D-133",
+  "rows": {
+   "popularidad (imdb_z)": {
+    "pct": 0.683,
+    "ndcg": 0.0704,
+    "kl20": 2.4897,
+    "median_votes_top10": 2235836,
+    "celebrity_hits100": 2.852,
+    "celebrity_median_votes_top10": 2235836,
+    "pct_vs_motor": {
+     "diff": -0.17322,
+     "ci_low": -0.18103,
+     "ci_high": -0.16521
+    },
+    "ndcg_vs_motor": {
+     "diff": -0.07714,
+     "ci_low": -0.08617,
+     "ci_high": -0.06824
+    },
+    "kl20_vs_motor": {
+     "diff": 1.47318,
+     "ci_low": 1.43093,
+     "ci_high": 1.51592
+    },
+    "celebrity_hits100_vs_motor": {
+     "diff": -2.49383,
+     "ci_low": -3.80247,
+     "ci_high": -1.40741
+    },
+    "celebrity_log10_votes_vs_motor": {
+     "diff": 0.8258,
+     "ci_low": 0.74497,
+     "ci_high": 0.90589
+    }
+   },
+   "item-KNN solo": {
+    "pct": 0.7515,
+    "ndcg": 0.0874,
+    "kl20": 1.6114,
+    "median_votes_top10": 323924,
+    "celebrity_hits100": 2.654,
+    "celebrity_median_votes_top10": 168085,
+    "pct_vs_motor": {
+     "diff": -0.10472,
+     "ci_low": -0.1097,
+     "ci_high": -0.09961
+    },
+    "ndcg_vs_motor": {
+     "diff": -0.06011,
+     "ci_low": -0.06868,
+     "ci_high": -0.05157
+    },
+    "kl20_vs_motor": {
+     "diff": 0.59494,
+     "ci_low": 0.55653,
+     "ci_high": 0.63283
+    },
+    "celebrity_hits100_vs_motor": {
+     "diff": -2.69136,
+     "ci_low": -3.98765,
+     "ci_high": -1.65432
+    },
+    "celebrity_log10_votes_vs_motor": {
+     "diff": -0.25264,
+     "ci_low": -0.33257,
+     "ci_high": -0.17174
+    }
+   },
+   "SVD 64 solo": {
+    "pct": 0.8523,
+    "ndcg": 0.1608,
+    "kl20": 1.8661,
+    "median_votes_top10": 754278,
+    "celebrity_hits100": 5.185,
+    "celebrity_median_votes_top10": 818195,
+    "pct_vs_motor": {
+     "diff": -0.00396,
+     "ci_low": -0.00597,
+     "ci_high": -0.00194
+    },
+    "ndcg_vs_motor": {
+     "diff": 0.0133,
+     "ci_low": 0.00959,
+     "ci_high": 0.017
+    },
+    "kl20_vs_motor": {
+     "diff": 0.84962,
+     "ci_low": 0.81709,
+     "ci_high": 0.88186
+    },
+    "celebrity_hits100_vs_motor": {
+     "diff": -0.16049,
+     "ci_low": -0.34568,
+     "ci_high": 0.02469
+    },
+    "celebrity_log10_votes_vs_motor": {
+     "diff": 0.36217,
+     "ci_low": 0.30021,
+     "ci_high": 0.42665
+    }
+   },
+   "motor anterior (D-123, item-KNN, sin calibrar)": {
+    "pct": 0.7803,
+    "ndcg": 0.1232,
+    "kl20": 1.6277,
+    "median_votes_top10": 437336,
+    "celebrity_hits100": 4.074,
+    "celebrity_median_votes_top10": 150190,
+    "pct_vs_motor": {
+     "diff": -0.07593,
+     "ci_low": -0.08058,
+     "ci_high": -0.07138
+    },
+    "ndcg_vs_motor": {
+     "diff": -0.02434,
+     "ci_low": -0.0328,
+     "ci_high": -0.01599
+    },
+    "kl20_vs_motor": {
+     "diff": 0.61122,
+     "ci_low": 0.57605,
+     "ci_high": 0.64722
+    },
+    "celebrity_hits100_vs_motor": {
+     "diff": -1.2716,
+     "ci_low": -1.81481,
+     "ci_high": -0.76543
+    },
+    "celebrity_log10_votes_vs_motor": {
+     "diff": -0.38818,
+     "ci_low": -0.48531,
+     "ci_high": -0.29412
+    }
+   },
+   "motor con item-KNN (antes del #96, calibrado)": {
+    "pct": 0.807,
+    "ndcg": 0.1226,
+    "kl20": 0.9396,
+    "median_votes_top10": 332967,
+    "celebrity_hits100": 5.346,
+    "celebrity_median_votes_top10": 112361,
+    "pct_vs_motor": {
+     "diff": -0.04927,
+     "ci_low": -0.05327,
+     "ci_high": -0.04542
+    },
+    "ndcg_vs_motor": {
+     "diff": -0.0249,
+     "ci_low": -0.03257,
+     "ci_high": -0.01727
+    },
+    "kl20_vs_motor": {
+     "diff": -0.07688,
+     "ci_low": -0.09245,
+     "ci_high": -0.0619
+    },
+    "celebrity_hits100_vs_motor": {
+     "diff": 0.0,
+     "ci_low": -0.48148,
+     "ci_high": 0.48148
+    },
+    "celebrity_log10_votes_vs_motor": {
+     "diff": -0.4221,
+     "ci_low": -0.47691,
+     "ci_high": -0.36819
+    }
+   },
+   "motor (SVD 64, calibrado)": {
+    "pct": 0.8562,
+    "ndcg": 0.1475,
+    "kl20": 1.0165,
+    "median_votes_top10": 459781,
+    "celebrity_hits100": 5.346,
+    "celebrity_median_votes_top10": 328101
+   }
+  },
+  "calibration": {
+   "lambda": 0.7,
+   "relevance": "minmax"
+  },
+  "n_users": 1490,
+  "celebrities": 81
  }
 }
