@@ -129,7 +129,10 @@ def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.nda
 def _one_step_out(
     user: UserVector, cat: Catalog, mask: np.ndarray, scores: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """(candidates, order key): two things of yours, one or two changes, well rated (doc 4 §4.4)."""
+    """(candidates, order key): two things of yours, one or two changes, well rated (doc 4 §4.4).
+
+    No candidates if no film contradicts the profile (e.g. an almost flat one): affine films are never used instead.
+    """
     u = np.array(user.u, dtype=np.float32)
     product = cat.M * u
     broken = (product < BREAK) & (np.abs(u) >= STRONG) & (np.abs(cat.M) >= STRONG)
@@ -143,9 +146,6 @@ def _one_step_out(
         candidates = base & (supports >= min_supports) & floor
         if candidates.sum() >= MIN_STRETCH:
             break
-    if not candidates.any():  # almost flat profile: plain affinity
-        return mask, scores
-
     # the score without the contradicted axes in the dot product
     axis_weight, _ = effective_weights(cat, collaborative(user, cat))
     return candidates, scores - axis_weight * np.where(broken, product, 0).sum(axis=1) / 7

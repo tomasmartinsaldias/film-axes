@@ -202,11 +202,12 @@ def test_one_step_out_relaxes_supports_then_quality():
     assert rows == list(range(25, 30))  # no quality floor left
 
 
-def test_flat_profile_falls_back_to_affinity():
+def test_flat_profile_has_no_step_out():
     cat = make_catalog([ONE_OUT] * 5)
-    rows, key, scores = stretch_of(cat, u=[0.1] * 7)
-    assert rows == list(range(5)) and np.array_equal(key, scores)
-    assert surprise(user([0.1] * 7), cat, mode="stretch") is not None
+    assert stretch_of(cat, u=[0.1] * 7)[0] == []
+    lanes = rank_candidates(user([0.1] * 7), cat)
+    assert lanes.optimal and lanes.stretch == []
+    assert surprise(user([0.1] * 7), cat, mode="stretch") is None
 
 
 def test_surprise_stretch_says_what_it_contradicts():
