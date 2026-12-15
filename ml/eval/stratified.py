@@ -898,9 +898,112 @@ def movielens_rule(cat: Catalog, k: int = 100) -> dict:
             "restrict_to_movielens": bool(app.mean() <= pop.mean())}
 
 
+SVD_FACTORS = 64
+SVD_W2_GRID = (0.40, 0.60, 0.80)
+HOLDOUT2_EVAL = Path("data/eval/holdout2")
+HOLDOUT2_KNN = Path("data/artifacts/probes/holdout2")
+
+
+def svd_signal(V: np.ndarray, rows: np.ndarray, values: np.ndarray, cand: np.ndarray) -> np.ndarray | None:
+    """(N,) SVD collaborative signal `V @ (ratings @ V[rows])`, divided by its max |value| over the candidates."""
+    if not len(rows):
+        return None
+    s = (V @ (values @ V[rows])).astype(np.float64)
+    top = np.abs(s[cand]).max() if cand.any() else 0.0
+    return np.clip(s / top, -1, 1) if top > 0 else None
+
+
+def score_with(u, cat: Catalog, w: dict, signal: np.ndarray | None) -> np.ndarray:
+    """hs.score with the collaborative signal given (same axis hand-over for films without MovieLens)."""
+    aff = hs.axis_affinity(u.vector, cat)
+    axis_w, collab_w = hs.effective_weights(cat, signal, w)
+    quality = 1 / (1 + np.exp(-cat.df["imdb_z"].to_numpy().astype(np.float64)))
+    niche = np.linalg.norm(cat.M, axis=1) / np.sqrt(7) * (aff > hs.ALIGNED)
+    s = axis_w * aff + w["w3"] * quality + w["w4"] * niche + w["w5"] * hs.familiarity(u.vector, cat)
+    return s + collab_w * signal if signal is not None else s
+
+
+def svd_step(cat: Catalog, bands: Bands, data_dir: Path) -> dict:
+    """D-143: item-KNN (M) against SVD 64 (S) as the collaborative signal, on the second hold-out."""
+    from ml.engine.catalog import _load_knn
+
+    from . import baselines
+
+    cat.knn = _load_knn(HOLDOUT2_KNN, cat.idx)  # rebuilt without the second hold-out
+    V = baselines.item_factors(baselines.train_matrix(cat, HOLDOUT2_EVAL), SVD_FACTORS)
+    base = base_candidates(cat, data_dir)
+    fine = fine_bins(bands, base)
+    fine_bands = Bands.__new__(Bands)
+    fine_bands.lv, fine_bands.band, fine_bands.cal = bands.lv, bands.band, fine
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    W = dict(hs.WEIGHTS)
+
+    def measure(users, variants):
+        res = {n: {m: np.full(len(users), np.nan) for m in ("pct", "ndcg", "kl20")} for n in variants}
+        by_band = {n: np.zeros((2, BANDS)) for n in variants}
+        for i, u in enumerate(users):
+            target = target_mix(u, bands, cat, "vistas", NO_DATE, fine)
+            sig = svd_signal(V, u.ratings[0], u.ratings[1], u.candidates)
+            for n, w2 in variants.items():
+                s = (np.asarray(hs.score(u.vector, cat, weights=W), dtype=np.float64) if w2 is None
+                     else score_with(u, cat, {**W, "w2": w2}, sig)) + jitter
+                picked = calibrated(s, u.candidates, target, bands, CAL_LAMBDA, 10, fine)
+                res[n]["pct"][i] = band_percentile(s, u.candidates, u.liked, bands)
+                res[n]["ndcg"][i] = ndcg(picked, u.liked)
+                res[n]["kl20"][i] = calibration_fine(picked, u.liked, fine_bands)
+                by_band[n] += percentile_by_band(s, u.candidates, u.liked, bands)
+            if (i + 1) % 100 == 0:
+                print(f"  {i + 1}/{len(users)}", flush=True)
+        rows = {}
+        for n in variants:
+            r = {m: round(float(np.nanmean(v)), 4) for m, v in res[n].items()}
+            if n != "M":
+                for m in ("pct", "ndcg", "kl20"):
+                    r[f"{m}_vs_M"] = paired(res[n][m], res["M"][m])
+            r["pct_by_band"] = [round(float(a / b), 4) if b else None for a, b in zip(*by_band[n])]
+            rows[n] = r
+        return rows
+
+    tune_users = tuning_users(cat, HOLDOUT2_EVAL, base)
+    tune = measure(tune_users, {"M": None, **{f"S w2={w}": w for w in SVD_W2_GRID}})
+    best = max((n for n in tune if n != "M"), key=lambda n: tune[n]["pct"])
+    w2 = float(best.split("=")[1])
+    report_users = tuning_users(cat, HOLDOUT2_EVAL, base, report=True)
+    report = measure(report_users, {"M": None, "S": w2})
+    s, m = report["S"], report["M"]
+    enters = bool(s["pct_vs_M"]["ci_low"] > 0 and s["kl20"] <= 1.1 * m["kl20"] and s["ndcg"] >= 0.8 * m["ndcg"])
+    return {"rows": report, "tuning": tune, "w2": w2, "enters": enters, "celebrities": svd_celebrities(cat, V, w2),
+            "factors": SVD_FACTORS, "users": {"tuning": len(tune_users), "report": len(report_users)}}
+
+
+def svd_celebrities(cat: Catalog, V: np.ndarray, w2: float, k: int = 100) -> dict:
+    """Secondary check (does not decide): hits in the app's top 100 of the main lane, M against S."""
+    from ml.engine import reranker_explainer as re
+
+    from .themes import celebrities
+
+    rec, bins, W = re._recommendable(cat), re._popularity_bins(cat), dict(hs.WEIGHTS)
+    hits = {"M": [], "S": []}
+    for person in celebrities(cat, rec):
+        u = _U(person, cat)
+        rated = [(cat.idx[h.tconst], h.rating) for h in person.items if h.tconst in cat.idx and h.rating is not None]
+        rows = np.array([r for r, _ in rated], dtype=int)
+        vals = np.array([v for _, v in rated], dtype=np.float32)
+        rel = set(u.liked.tolist())
+        target = re._target_mix(u.vector, cat, bins)
+        for n, s in (("M", np.asarray(hs.score(u.vector, cat, weights=W), dtype=np.float64)),
+                     ("S", score_with(u, cat, {**W, "w2": w2}, svd_signal(V, rows, vals, u.candidates)))):
+            lane = (re._calibrated(cat, s, u.candidates, target, bins, k) if target is not None
+                    else re._mmr(cat, re._ranked(s, u.candidates), s, k))
+            hits[n].append(sum(r in rel for r in lane))
+    a = {n: np.array(v, float) for n, v in hits.items()}
+    return {"celebrities": len(a["M"]), "hits100_M": round(float(a["M"].mean()), 3),
+            "hits100_S": round(float(a["S"].mean()), 3), "S_vs_M": paired(a["S"], a["M"])}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd"])
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
@@ -911,7 +1014,7 @@ def main() -> None:
     cat = load_catalog(args.data_dir)
     base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
-    users = tuning_users(cat, args.eval_dir, base, report=args.step == "final")
+    users = [] if args.step == "svd" else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
     if args.step == "ablation":
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
@@ -926,6 +1029,8 @@ def main() -> None:
         out = roles_step(users, cat, bands)
     elif args.step == "themes":
         out = themes_step(users, cat, bands, args.data_dir)
+    elif args.step == "svd":
+        out = svd_step(cat, bands, args.data_dir)
     elif args.step == "final":
         out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
@@ -935,6 +1040,17 @@ def main() -> None:
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(f"usuarios: {len(users)}   pct = percentil en la franja · kl · dlv = Δ mediana log votos · ndcg10_liked")
+    if args.step == "svd":
+        print(f"w2 elegido en ajuste: {out['w2']}   entra: {out['enters']}")
+        print(json.dumps(out["celebrities"], ensure_ascii=False))
+        for part in ("tuning", "rows"):
+            print(part)
+            for name, r in out[part].items():
+                d = r.get("pct_vs_M")
+                print(f"  {name:10s} pct {r['pct']:.4f}  ndcg {r['ndcg']:.4f}  kl20 {r['kl20']:.3f}"
+                      + (f"  Δpct {d['diff']:+.4f} [{d['ci_low']:+.4f}, {d['ci_high']:+.4f}]" if d else "")
+                      + f"  franjas {r['pct_by_band']}")
+        return
     if args.step == "final":
         print(json.dumps(out["movielens_rule"], ensure_ascii=False))
         print(f"relevantes por franja: {out['band_counts']}")

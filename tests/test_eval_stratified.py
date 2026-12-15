@@ -100,3 +100,13 @@ def test_theme_signals_without_loved_films_are_zero():
     sp = {"t1": np.eye(3), "t3": np.eye(3), "pcs": np.eye(3)}
     out = theme_signals(SimpleNamespace(items=items), cat, np.ones(3, bool), sp)
     assert all(np.array_equal(v, np.zeros(3)) for v in out.values())
+
+
+def test_svd_signal_is_bounded_and_none_without_history():
+    from ml.eval.stratified import svd_signal
+
+    V = np.array([[1.0, 0.0], [0.0, 1.0], [2.0, 0.0], [-1.0, 0.0]])
+    cand = np.array([False, True, True, True])
+    s = svd_signal(V, np.array([0]), np.array([4.0]), cand)
+    assert np.isclose(np.abs(s[cand]).max(), 1.0) and s[2] == 1.0 and s[3] == -0.5
+    assert svd_signal(V, np.array([], dtype=int), np.array([]), cand) is None
