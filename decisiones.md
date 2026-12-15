@@ -139,7 +139,6 @@ Las decisiones hasta D-33 se reconstruyeron el 12/12 a partir de los PRs #1–#2
 
 ## Pendiente de decidir
 
-- **Cuántos arquetipos.** El criterio fijado antes de ver los números (grupos de 2 % o más, estables entre dos mitades de la población, ninguno inalcanzable, y entre esos el menor BIC) elige 18, fuera del rango 8–12 de los docs, así que quedan 12 hasta que se decida. Con 10 duelos, más grupos aciertan menos: 46 % con 8, 36 % con 12, 29 % con 18. Además 18 es estable en 2 de 3 particiones (0,84; 0,75; 0,59) y 8 en las tres (0,90 a 0,92).
 - **Banco con más contraste.** En la simulación, pares con separación mayor a 1,6 suben el acierto de 36 % a 41 %, y pares que difieren en varios ejes a la vez, a 46 %. Lo segundo va contra doc 4 §4.2 y supone que la gente responde como el modelo; ningún banco alternativo pasó la confirmación de D-79.
 
 - Si un duelo entre películas vistas debe pesar más que uno decidido por el póster (menos σ si vio las dos, más si no vio ninguna; las respuestas ya informan qué marcó como vista). Los valores solo salen de respuestas reales: en el piloto, mirar si quienes habían visto las películas quedan con un vector más parecido al de su Letterboxd.
