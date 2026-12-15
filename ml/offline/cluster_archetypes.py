@@ -183,7 +183,9 @@ def main() -> None:
     ratings = ratings.filter(pl.col("tconst").is_in(cat.df["tconst"].implode()))
     cat.pop_mean = population_mean(ratings, cat)
     users, U = population_vectors(ratings, cat)
-    sigma0 = np.cov(U, rowvar=False)
+    # neither depends on the mixture: saved now so that a failure in the naming step does not lose them
+    np.save(args.artifacts / "pop_mean.npy", cat.pop_mean)
+    np.save(args.artifacts / "sigma0.npy", np.cov(U, rowvar=False))
     print(f"{len(U):,} users, mean u {U.mean(0).round(3).tolist()}")
 
     model, selection = fit_mixtures(U)
@@ -192,8 +194,6 @@ def main() -> None:
     films = exemplars(ratings, users, model.predict(U), cat)
     artifact = build_artifact(model, films, named, critics)
 
-    np.save(args.artifacts / "pop_mean.npy", cat.pop_mean)
-    np.save(args.artifacts / "sigma0.npy", sigma0)
     (args.artifacts / "archetypes_gmm.json").write_text(
         json.dumps(artifact, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     REPORT_PATH.parent.mkdir(exist_ok=True)
