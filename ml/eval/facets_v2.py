@@ -197,10 +197,10 @@ def impute_knn_signal(sig: np.ndarray | None, cat: Catalog, candidates: np.ndarr
     return np.where(has_history, sig, fill)
 
 
-def an_suma_anchors(user: EvalUser, cat: Catalog) -> list[str]:
+def an_suma_pool(items: list, current_anchors: list[str], cat: Catalog) -> list[str]:
     """Current anchors followed by extra films with local_rating_z > 1.0 or hearted, ordered by z_local desc."""
-    current = list(dict.fromkeys(user.vector.anchors_pool))
-    known = [h for h in user.items if h.tconst in cat.idx]
+    current = list(dict.fromkeys(current_anchors))
+    known = [h for h in items if h.tconst in cat.idx]
     if not known:
         return current
     z = local_rating_z(known)
@@ -212,6 +212,11 @@ def an_suma_anchors(user: EvalUser, cat: Catalog) -> list[str]:
         if (z[i] > ANSUMA_Z_THRESHOLD or known[i].liked) and known[i].tconst not in current_set
     ]
     return current + list(dict.fromkeys(extra))
+
+
+def an_suma_anchors(user: EvalUser, cat: Catalog) -> list[str]:
+    """`an_suma_pool` for an EvalUser."""
+    return an_suma_pool(user.items, user.vector.anchors_pool, cat)
 
 
 def passes_bar_ansuma(cand: Mapping[str, np.ndarray], ref: Mapping[str, np.ndarray]) -> dict:
