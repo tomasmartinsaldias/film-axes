@@ -12,7 +12,7 @@ import numpy as np
 from contracts.schemas import UserVector
 from ml.engine.catalog import Catalog
 
-WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.08, "w5": 0.20}  # D-122, D-123
+WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.20}  # D-122, D-123
 NEIGHBORS = 5  # best-matching anchors that make up the collaborative signal of a film
 ALIGNED = 0.25  # u·m/7 above this is real alignment: polarization bonus and consensus deviation
 PERSON_TAU = 3.0  # shrinkage of the person affinity, in films (D-121)

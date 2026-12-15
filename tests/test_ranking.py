@@ -70,9 +70,9 @@ def test_score_is_the_doc_formula():
     set_knn(cat, {(2, 0): 0.6, (2, 1): 0.9})  # anchor t2 has t0 and t1 as neighbors
     scores = score(user([0.5] * 7, anchors=["t2"]), cat)
     niche = 1.0  # ||m|| / sqrt(7), since u·m/7 = 0.5 > 0.25
-    assert scores[0] == pytest.approx(0.55 * 0.5 + 0.40 * 0.6 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
+    assert scores[0] == pytest.approx(0.55 * 0.5 + 0.40 * 0.6 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
     # no movie_id: w2 goes to w1 and the neighbor entry is ignored
-    assert scores[1] == pytest.approx(0.95 * 0.5 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
+    assert scores[1] == pytest.approx(0.95 * 0.5 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
     assert scores[2] == pytest.approx(0.55 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
     masked = score(user([0.5] * 7), cat, np.array([True, False, True]))
     assert masked[1] == -np.inf
