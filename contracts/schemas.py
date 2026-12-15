@@ -68,6 +68,7 @@ class UserVector(BaseModel):
     anchors_pool: list[str]  # tconsts with delta > 0.5, or hearted with delta > 0 (import); or picked in duels (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
+    ratings: dict[str, float] = {}  # tconst -> stars in [0.5, 5.0]
 
 
 class BayesState(BaseModel):

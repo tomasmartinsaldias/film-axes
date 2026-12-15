@@ -1,5 +1,5 @@
-"""Hybrid score (doc 4 §4.3): axis affinity, item-KNN, IMDb quality floor, polarization bonus and crew
-familiarity across five roles.
+"""Hybrid score (doc 4 §4.3): axis affinity, 64-factor SVD collaborative signal, IMDb quality floor,
+polarization bonus and crew familiarity across five roles.
 
 The weights are module constants read on every call: ml/eval can run ablations or tune them by updating `WEIGHTS`
 (which also reaches `rank_candidates`, whose signature is fixed) or by passing `weights` to `score`.
@@ -12,10 +12,11 @@ import numpy as np
 from contracts.schemas import UserVector
 from ml.engine.catalog import CREW_ROLES, Catalog
 
-WEIGHTS = {"w1": 0.30, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-122, D-123, D-135, D-138
-NEIGHBORS = 5  # best-matching anchors that make up the collaborative signal of a film
+WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-122, D-135, D-138, D-144
+MIN_VOTES = 5000  # recommendable floor (D-72), also used to normalize the collaborative signal
 ALIGNED = 0.25  # u·m/7 above this is real alignment: polarization bonus and consensus deviation
 FAMILIARITY_TAU = 2.0  # shrinkage of crew familiarity, in films (D-135)
+_UNSET = object()
 
 
 def axis_affinity(user: UserVector, cat: Catalog) -> np.ndarray:
@@ -23,24 +24,30 @@ def axis_affinity(user: UserVector, cat: Catalog) -> np.ndarray:
     return cat.M @ np.array(user.u, dtype=np.float32) / 7
 
 
-def collaborative(user: UserVector, cat: Catalog) -> np.ndarray | None:
-    """(N,) item-KNN signal in [-1, 1]; None when the user's anchors have no neighbors at all.
+def svd_inputs(user: UserVector, cat: Catalog) -> tuple[np.ndarray, np.ndarray]:
+    """(rows, values) fed to the SVD signal: user.ratings in catalog, or anchors_pool with weight 1.0."""
+    if user.ratings:
+        pairs = [(cat.idx[t], v) for t, v in user.ratings.items() if t in cat.idx]
+    else:
+        pairs = [(cat.idx[t], 1.0) for t in dict.fromkeys(user.anchors_pool) if t in cat.idx]
+    if not pairs:
+        return np.empty(0, dtype=int), np.empty(0, dtype=np.float32)
+    rows, values = zip(*pairs)
+    return np.array(rows, dtype=int), np.array(values, dtype=np.float32)
 
-    For each film, the mean of its NEIGHBORS highest similarities in the neighbor lists of the anchors (fewer if there
-    are fewer anchors; a missing neighbor counts as 0). A large anchor pool therefore does not dilute the signal.
-    """
-    anchors = [cat.idx[t] for t in dict.fromkeys(user.anchors_pool) if t in cat.idx]
-    if not anchors:
+
+def collaborative(user: UserVector, cat: Catalog) -> np.ndarray | None:
+    """(N,) SVD collaborative signal in [-1, 1]; None when there are no inputs or no recommendable signal."""
+    rows, values = svd_inputs(user, cat)
+    if not len(rows):
         return None
-    rows = cat.knn[anchors].tocoo()
-    if not rows.nnz:
-        return None
-    order = np.lexsort((-rows.data, rows.col))  # by film, best similarity first
-    films, values = rows.col[order], rows.data[order]
-    rank = np.arange(len(films)) - np.searchsorted(films, films)
-    best = rank < NEIGHBORS
-    total = np.bincount(films[best], weights=values[best], minlength=len(cat.idx))
-    return np.clip(total / min(NEIGHBORS, len(anchors)), -1, 1)
+    s = (cat.svd @ (values @ cat.svd[rows])).astype(np.float64)
+    cand = cat.df["num_votes"].to_numpy() >= MIN_VOTES
+    for t in user.seen:
+        if (i := cat.idx.get(t)) is not None:
+            cand[i] = False
+    top = float(np.abs(s[cand]).max()) if cand.any() else 0.0
+    return np.clip(s / top, -1, 1) if top > 0 else None
 
 
 def familiarity(user: UserVector, cat: Catalog, tau: float = FAMILIARITY_TAU) -> np.ndarray:
@@ -83,17 +90,19 @@ def score(
     *,
     weights: Mapping[str, float] | None = None,
     affinity: np.ndarray | None = None,
+    signal: np.ndarray | None = _UNSET,  # type: ignore[assignment]
 ) -> np.ndarray:
     """(N,) scores; rows outside the hard-filter mask get -inf."""
     w = WEIGHTS if weights is None else weights
     affinity = axis_affinity(user, cat) if affinity is None else np.asarray(affinity, dtype=np.float64)
-    signal = collaborative(user, cat)
-    axis_weight, knn_weight = effective_weights(cat, signal, w)
+    if signal is _UNSET:
+        signal = collaborative(user, cat)
+    axis_weight, collab_weight = effective_weights(cat, signal, w)
     quality = 1 / (1 + np.exp(-cat.df["imdb_z"].to_numpy().astype(np.float64)))
     niche = np.linalg.norm(cat.M, axis=1) / np.sqrt(7) * (affinity > ALIGNED)
     scores = axis_weight * affinity + w["w3"] * quality + w["w4"] * niche
     if signal is not None:
-        scores += knn_weight * signal
+        scores += collab_weight * signal
     if w.get("w5"):
         scores += w["w5"] * familiarity(user, cat)
     return scores if mask is None else np.where(mask, scores, -np.inf)

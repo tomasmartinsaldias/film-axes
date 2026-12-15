@@ -372,9 +372,10 @@ def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b",
 def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): la media de la ADF puede salir del rango
 
 # hybrid_scorer.py · §4.3
-WEIGHTS = {"w1": 0.30, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
-def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None) -> np.ndarray
-    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
+WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w2: D-144 (SVD 64); w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
+def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None,
+          affinity: np.ndarray | None = None, signal: np.ndarray | None = ...) -> np.ndarray
+    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
 
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
@@ -452,6 +453,7 @@ class UserVector(BaseModel):            # lo que guarda el cliente
     anchors_pool: list[str]             # tconsts con Δ > 0.5, o con corazón y Δ > 0 (import); o elegidas en duelos (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
+    ratings: dict[str, float] = {}      # tconst -> estrellas en [0.5, 5.0]; opcional (SVD colaborativo, D-144)
 
 class BayesState(BaseModel):
     mu: Mean7

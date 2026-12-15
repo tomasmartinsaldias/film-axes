@@ -106,6 +106,7 @@ def test_engine_smoke_on_mocks(mock_cat, make_export):
 
     user = cold_start_result(state)
     assert np.all(np.abs(user.u) <= 1.0)
+    assert user.ratings == {}
 
     profile = profile_view(user, mock_cat)
     assert profile.archetype.id
@@ -125,4 +126,5 @@ def test_engine_smoke_on_mocks(mock_cat, make_export):
     imported = user_from_history(history, watchlist, mock_cat)
     assert stats.matched > 0
     assert np.all(np.abs(imported.u) <= 1.0)
+    assert imported.ratings == {h.tconst: h.rating for h in history if h.rating is not None}
     assert rank_candidates(imported, mock_cat, k=5).watchlist

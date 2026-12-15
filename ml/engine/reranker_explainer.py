@@ -8,10 +8,8 @@ import polars as pl
 
 from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import ALIGNED, axis_affinity, collaborative, effective_weights, score
+from ml.engine.hybrid_scorer import ALIGNED, MIN_VOTES, axis_affinity, collaborative, effective_weights, score, svd_inputs
 from ml.engine.text_encoder_onnx import encode_texts
-
-MIN_VOTES = 5000  # only these can be recommended in the discovery lanes (D-72)
 
 THEME_FILMS = 300  # closest films to the theme: optimal and stretch
 THEME_FILMS_OFF_RADAR = 1000
@@ -271,9 +269,22 @@ def _calibrated(
 
 
 def _nearest_anchors(user: UserVector, cat: Catalog, tconst: str) -> list[str]:
+    i = cat.idx[tconst]
+    rows, values = svd_inputs(user, cat)
+    if len(rows) and cat.svd[i].any():
+        keep = rows != i
+        rows, values = rows[keep], values[keep]
+        if len(rows):
+            contrib = values * (cat.svd[rows] @ cat.svd[i])
+            pos = np.flatnonzero(contrib > 0)
+            if len(pos):
+                top = pos[np.argsort(-contrib[pos], kind="stable")[:3]]
+                return [cat.df["tconst"][int(rows[k])] for k in top]
     pool = [t for t in dict.fromkeys(user.anchors_pool) if t in cat.idx and t != tconst]
-    distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[cat.idx[tconst]], axis=1)
-    return [pool[i] for i in np.argsort(distance, kind="stable")[:3]]
+    if not pool:
+        return []
+    distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[i], axis=1)
+    return [pool[k] for k in np.argsort(distance, kind="stable")[:3]]
 
 
 def _recency(user: UserVector) -> dict[str, float]:

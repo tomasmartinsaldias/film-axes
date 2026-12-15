@@ -302,4 +302,5 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
         anchors_pool=[known[i].tconst for i in anchors],
         seen=[h.tconst for h in items],
         watchlist=watchlist,
+        ratings={h.tconst: h.rating for h in known if h.rating is not None},
     )

@@ -50,9 +50,15 @@ def set_knn(cat: Catalog, entries: dict[tuple[int, int], float]) -> None:
     cat.knn = sp.csr_matrix((list(entries.values()), (rows, cols)), shape=cat.knn.shape, dtype=np.float32)
 
 
-def user(u, anchors=(), seen=(), watchlist=()) -> UserVector:
-    return UserVector(u=list(u), source="import", anchors_pool=list(anchors), seen=list(seen),
-                      watchlist=[WatchlistItem(tconst=t) for t in watchlist])
+def user(u, anchors=(), seen=(), watchlist=(), ratings=None) -> UserVector:
+    return UserVector(
+        u=list(u),
+        source="import",
+        anchors_pool=list(anchors),
+        seen=list(seen),
+        watchlist=[WatchlistItem(tconst=t) for t in watchlist],
+        ratings={} if ratings is None else dict(ratings),
+    )
 
 
 def vec(*values: float) -> list[float]:
@@ -69,37 +75,54 @@ def tconsts(cards) -> list[str]:
 
 def test_score_is_the_doc_formula():
     cat = make_catalog([[1.0] * 7, [1.0] * 7, [-1.0] * 7], movie_id=[1, None, 2], imdb_z=[1.0, 1.0, -1.0])
-    set_knn(cat, {(2, 0): 0.6, (2, 1): 0.9})  # anchor t2 has t0 and t1 as neighbors
-    scores = score(user([0.5] * 7, anchors=["t2"]), cat)
+    cat.svd[2, 0] = 1.0
+    cat.svd[0, 0] = 1.0
+    cat.svd[1, 0] = 0.9
+    scores = score(user([0.5] * 7, seen=["t2"], ratings={"t2": 4.0}), cat)
     niche = 1.0  # ||m|| / sqrt(7), since u·m/7 = 0.5 > 0.25
-    assert scores[0] == pytest.approx(W1 * 0.5 + W2 * 0.6 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
-    # no movie_id: w2 goes to w1 and the neighbor entry is ignored
+    assert scores[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
+    # no movie_id: w2 goes to w1 and the collaborative entry is ignored
     assert scores[1] == pytest.approx((W1 + W2) * 0.5 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
-    assert scores[2] == pytest.approx(W1 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
+    assert scores[2] == pytest.approx(W1 * -0.5 + W2 * 1.0 + 0.12 * sigmoid(-1), abs=1e-6)
     masked = score(user([0.5] * 7), cat, np.array([True, False, True]))
     assert masked[1] == -np.inf
 
 
 def test_weights_can_be_replaced_for_ablations(monkeypatch):
     cat = make_catalog([[1.0] * 7, [1.0] * 7], movie_id=[1, None])
-    u = user([0.5] * 7, anchors=["t1"])
-    set_knn(cat, {(1, 0): 0.4})
+    u = user([0.5] * 7, anchors=["t1"], seen=["t1"])
+    cat.svd[1, 0] = 1.0
+    cat.svd[0, 0] = 0.4
     no_axes = {"w1": 0.0, "w2": 1.0, "w3": 0.0, "w4": 0.0}
     # w1 = 0: a film without history does not get the axes back through the redistribution
-    assert score(u, cat, weights=no_axes) == pytest.approx([0.4, 0.0])
+    assert score(u, cat, weights=no_axes) == pytest.approx([1.0, 0.0])
     monkeypatch.setattr(hybrid_scorer, "WEIGHTS", no_axes)
-    assert score(u, cat) == pytest.approx([0.4, 0.0])
+    assert score(u, cat) == pytest.approx([1.0, 0.0])
 
 
-def test_collaborative_signal_averages_the_best_anchors():
-    cat = make_catalog(np.zeros((12, 7)))
-    set_knn(cat, {(anchor, 0): anchor / 10 for anchor in range(1, 9)} | {(1, 9): 0.5})
-    signal = collaborative(user(vec(), anchors=[f"t{i}" for i in range(1, 9)]), cat)
-    assert signal[0] == pytest.approx((0.8 + 0.7 + 0.6 + 0.5 + 0.4) / 5)
-    assert signal[9] == pytest.approx(0.5 / 5) and signal[10] == 0
-    assert collaborative(user(vec(), anchors=["t1"]), cat)[9] == pytest.approx(0.5)  # fewer anchors than 5
-    assert collaborative(user(vec(), anchors=["t11"]), cat) is None
+def test_collaborative_svd_bounded_fallback_and_none():
+    cat = make_catalog(np.zeros((4, 7)), num_votes=[10_000, 10_000, 10_000, 100])
+    cat.svd[0, 0] = 1.0
+    cat.svd[1, 0] = 2.0
+    cat.svd[2, 0] = -1.0
+    cat.svd[3, 0] = 5.0  # below MIN_VOTES: excluded from normalization and clipped to [-1, 1]
+
+    sig = collaborative(user(vec(), seen=["t0"], ratings={"t0": 4.0}), cat)
+    assert sig is not None
+    assert np.all((sig >= -1.0) & (sig <= 1.0))
+    assert sig[1] == pytest.approx(1.0)
+    assert sig[2] == pytest.approx(-0.5)
+    assert sig[3] == pytest.approx(1.0)  # clipped from 5/2
+
+    # empty ratings falls back to anchors_pool with weight 1.0
+    sig_anchors = collaborative(user(vec(), anchors=["t0"], seen=["t0"]), cat)
+    assert np.allclose(sig_anchors, sig)
+
+    # no ratings and no anchors -> None
     assert collaborative(user(vec()), cat) is None
+    # zero SVD factors -> max is 0 -> None
+    cat_zero = make_catalog(np.zeros((2, 7)))
+    assert collaborative(user(vec(), ratings={"t0": 5.0}), cat_zero) is None
 
 
 def test_without_collaborative_signal_w2_goes_to_the_axes():
@@ -146,7 +169,7 @@ def test_off_radar_does_not_empty_for_a_niche_history():
 
 
 def test_watchlist_gives_more_weight_to_recent_additions():
-    cat = make_catalog([vec(0.5), vec(0.6), vec(-0.45), vec(-0.4)])
+    cat = make_catalog([vec(0.5), vec(0.6), vec(-0.15), vec(-0.10)])
     person = user(vec(1))
     person.watchlist = [
         WatchlistItem(tconst="t0", added=date(2026, 12, 1)),
@@ -382,3 +405,53 @@ def test_no_film_appears_twice_with_calibration():
     listed = tconsts(lanes.watchlist + lanes.optimal + lanes.off_radar + lanes.stretch)
     assert len(listed) == len(set(listed))
     assert not (set(listed) & set(seen))
+
+
+def test_explanation_picks_top_svd_contributors_and_falls_back():
+    cat = make_catalog([vec(0.9), vec(0.0), vec(0.9), vec(0.2), vec(0.8)])
+    cat.svd[0, :2] = [1.0, 0.0]  # target film t0
+    cat.svd[1, :2] = [0.6, 0.0]  # rating 5.0 -> contrib 3.0
+    cat.svd[2, :2] = [0.8, 0.0]  # rating 2.0 -> contrib 1.6
+    cat.svd[3, :2] = [0.5, 0.0]  # rating 4.0 -> contrib 2.0
+    cat.svd[4, :2] = [-0.5, 0.0]  # negative contribution: excluded
+    person = user(vec(0.9), anchors=["t2", "t3"], ratings={"t1": 5.0, "t2": 2.0, "t3": 4.0, "t4": 5.0})
+    assert [a.tconst for a in explain(person, "t0", cat).anchors] == ["t1", "t3", "t2"]
+
+    # No positive SVD contribution -> falls back to axis distance on anchors_pool
+    only_neg = user(vec(0.9), anchors=["t2", "t3"], ratings={"t4": 5.0})
+    assert [a.tconst for a in explain(only_neg, "t0", cat).anchors] == ["t2", "t3"]
+
+
+def test_user_vector_without_ratings_still_validates():
+    old = UserVector.model_validate({"u": [0.0] * 7, "source": "import", "anchors_pool": [], "seen": []})
+    assert old.ratings == {}
+
+
+def test_build_and_load_svd_factors(tmp_path):
+    pytest.importorskip("sklearn")
+    from ml.engine.catalog import load_catalog
+    from ml.offline.build_svd_factors import build_svd_factors
+
+    eval_dir = tmp_path / "eval"
+    art_dir = tmp_path / "artifacts"
+    eval_dir.mkdir()
+    art_dir.mkdir()
+    pl.DataFrame({
+        "user_id": [1, 1, 2, 2, 3, 3],
+        "tconst": ["t0", "t1", "t0", "t1", "t0", "t1"],
+        "rating": [4.5, 3.0, 5.0, 2.5, 4.0, 3.5],
+    }).write_parquet(eval_dir / "ml_ratings_train.parquet")
+
+    factors, index = build_svd_factors(eval_dir, art_dir, n_components=2)
+    assert factors.shape == (2, 2) and factors.dtype == np.float32
+    assert index == ["t0", "t1"]
+
+    cat_src = make_catalog(np.zeros((3, 7)))  # t0, t1, t2 (t2 has no ratings)
+    df = cat_src.df.with_columns([pl.Series(f"ax_{a}", cat_src.M[:, k]) for k, a in enumerate(AXES)])
+    df.write_parquet(art_dir / "catalog_7axes.parquet")
+    loaded = load_catalog(art_dir)
+    assert loaded.svd.shape == (3, 2)
+    assert np.allclose(loaded.svd[0], factors[0])
+    assert np.allclose(loaded.svd[1], factors[1])
+    assert np.allclose(loaded.svd[2], 0.0)
+

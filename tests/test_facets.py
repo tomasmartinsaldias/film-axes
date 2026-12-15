@@ -118,7 +118,8 @@ def test_own_rating_anchors_completes_up_to_min_anchors():
 
 def test_hybrid_score_optional_affinity_preserves_rest():
     cat = make_catalog([[1.0] * 7, [1.0] * 7], movie_id=[1, 2], imdb_z=[1.0, -1.0])
-    set_knn(cat, {(1, 0): 0.5})
+    cat.svd[0, 0] = 0.5
+    cat.svd[1, 0] = 1.0
     u = user([0.2] * 7, anchors=["t1"])
     custom_aff = np.array([0.9, -0.4], dtype=np.float64)
     w = {"w1": 0.8, "w2": 0.4, "w3": 0.12, "w4": 0.0, "w5": 0.0}
