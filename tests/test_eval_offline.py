@@ -8,7 +8,6 @@ import pytest
 
 from contracts.schemas import HistoryItem
 from ml.eval.harness import ild, ndcg, relevant_rows, split_users, top_k
-from ml.eval.person import PersonAffinity
 from tests.test_ranking import make_catalog, user, vec
 
 
@@ -44,31 +43,49 @@ def test_relevance_uses_the_residual_against_imdb():
     assert rows.tolist() == [3]
 
 
-def test_person_affinity_is_a_shrunk_lift_over_the_users_own_rate():
-    base = make_catalog([vec()] * 5)
-    base.df = base.df.with_columns(
-        director_ids=pl.Series([["a"], ["a"], ["b"], ["a"], ["b"]]),
-        writer_ids=pl.Series([["w"], [], ["w"], [], []], dtype=pl.List(pl.String)),
-    )
-    affinity = PersonAffinity(base)
-    person = user(vec(), anchors=["t0", "t1"], seen=["t0", "t1", "t2"])
-    signal = affinity.signal(person, ("director",), tau=2.0)
-    # a: 2 anchors of 2 seen; b: 0 of 1; the user's rate is 2/3
-    a, b = (2 - 2 * 2 / 3) / 4, (0 - 2 / 3) / 3
-    assert signal == pytest.approx([a, a, b, a, b])
-    assert affinity.signal(user(vec()), ("director", "writer"), tau=2.0) == pytest.approx(np.zeros(5))
+def test_familiarity_takes_max_per_role_shrunk_by_tau_and_averages_five_roles():
+    from ml.engine.hybrid_scorer import FAMILIARITY_TAU, WEIGHTS, familiarity, score
 
-
-def test_engine_person_term_matches_the_experiment():
-    from ml.engine.hybrid_scorer import PERSON_TAU, person_affinity, score
+    assert FAMILIARITY_TAU == 2.0
+    assert WEIGHTS["w5"] == 0.10
 
     cat = make_catalog([vec()] * 4)
     cat.df = cat.df.with_columns(
-        director_ids=pl.Series([["a"], ["a", "b"], ["b"], ["a"]]),
-        writer_ids=pl.Series([["w"], ["w"], ["x"], ["w"]]),
+        director_ids=pl.Series([["d1"], ["d1", "d2"], ["d1", "d2"], ["d3"]]),
+        writer_ids=pl.Series([["w1"], [], ["w1"], []], dtype=pl.List(pl.String)),
     )
-    person = user(vec(), anchors=["t0"], seen=["t0", "t2"])
-    expected = PersonAffinity(cat).signal(person, ("director", "writer"), PERSON_TAU)
-    assert person_affinity(person, cat) == pytest.approx(expected)
-    weights = {"w1": 0.0, "w2": 0.0, "w3": 0.0, "w4": 0.0, "w5": 2.0}
-    assert score(person, cat, weights=weights) == pytest.approx(2 * expected)
+    cat.crew_roles = pl.DataFrame({
+        "tconst": ["t0", "t1", "t2", "t0", "t2", "t0", "t1", "t2"],
+        "person": ["c1", "c1", "c1", "e1", "e1", "m1", "m2", "m1"],
+        "role": [
+            "cinematographer", "cinematographer", "cinematographer",
+            "editor", "editor",
+            "composer", "composer", "composer",
+        ],
+    })
+    person = user(vec(), seen=["t0", "t1"])
+    # For t2: director max(2/4, 1/3)=0.5, writer 1/3, cinematographer 2/4=0.5, editor 1/3, composer 1/3
+    expected_t2 = (0.5 + 1 / 3 + 0.5 + 1 / 3 + 1 / 3) / 5
+    # For t3: nobody seen -> 0
+    fam = familiarity(person, cat)
+    assert fam[2] == pytest.approx(expected_t2)
+    assert fam[3] == 0.0
+    assert np.all((0.0 <= fam) & (fam <= 1.0))
+    assert familiarity(user(vec()), cat) == pytest.approx(np.zeros(4))
+
+    weights = {"w1": 0.0, "w2": 0.0, "w3": 0.0, "w4": 0.0, "w5": 0.10}
+    assert score(person, cat, weights=weights) == pytest.approx(0.10 * fam)
+
+
+def test_familiarity_without_crew_artifact_or_empty_roles():
+    from ml.engine.hybrid_scorer import familiarity
+
+    cat = make_catalog([vec()] * 3)
+    cat.df = cat.df.with_columns(
+        director_ids=pl.Series([["d1"], ["d1"], ["d2"]]),
+        writer_ids=pl.Series([[], [], []], dtype=pl.List(pl.String)),
+    )
+    person = user(vec(), seen=["t0"])
+    fam = familiarity(person, cat)
+    # Only director has data (d1 seen=1 -> 1/3); writer + 3 crew roles are empty (0)
+    assert fam == pytest.approx([1 / 3 / 5, 1 / 3 / 5, 0.0])

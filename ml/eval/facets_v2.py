@@ -18,7 +18,7 @@ import polars as pl
 from contracts.schemas import UserVector
 from ml.engine import letterboxd_parser
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import axis_affinity, collaborative, effective_weights, person_affinity
+from ml.engine.hybrid_scorer import axis_affinity, collaborative, effective_weights, familiarity as person_affinity
 from ml.engine.reranker_explainer import MIN_VOTES, _ranked
 
 from .facets import (
