@@ -302,3 +302,85 @@ def test_mild_profile_still_has_a_step_out():
     mild = [v * 0.3 for v in STRONG_U]
     films = [ONE_OUT] * 25 + [vec()] * 5
     assert stretch_of(make_catalog(films), u=mild)[0] == stretch_of(make_catalog(films))[0] != []
+
+
+def test_calibration_lambda_zero_matches_top_scores():
+    cat = make_catalog(np.tile(vec(0.5), (40, 1)), num_votes=[5000 + 1000 * i for i in range(40)])
+    bins = reranker_explainer._popularity_bins(cat)
+    scores = np.linspace(0.0, 1.0, 40)
+    target = np.zeros(reranker_explainer.CALIBRATION_BINS)
+    target[0] = 1.0
+    picked = reranker_explainer._calibrated(cat, scores, np.ones(40, dtype=bool), target, bins, k=5, lam=0.0)
+    assert picked == [39, 38, 37, 36, 35]
+
+
+def test_calibration_follows_low_vote_target():
+    # 80 recommendable films: seen films are in the lowest bins (alongside unseen films in those
+    # same bins), while the highest-scored unseen films are in the highest-voted bins.
+    n = 80
+    votes = [5000 + 10_000 * i for i in range(n)]
+    imdb_z = [0.0] * 70 + [3.0] * 10  # high-vote films score higher via imdb_z
+    cat = make_catalog(np.tile(vec(0.5), (n, 1)), num_votes=votes, imdb_z=imdb_z)
+    seen = [f"t{i}" for i in range(0, 20, 2)]  # 10 seen films across the lowest 5 bins
+    person = user(vec(0.5), seen=seen)
+    optimal = rank_candidates(person, cat, k=5).optimal
+    bins = reranker_explainer._popularity_bins(cat)
+    picked_bins = [int(bins[cat.idx[c.film.tconst]]) for c in optimal]
+    assert all(b < 5 for b in picked_bins)
+
+
+def test_calibration_caps_directors_at_two():
+    n = 40
+    votes = [5000 + 10_000 * i for i in range(n)]
+    directors = [["auteur"] if 10 <= i < 20 else [f"d{i}"] for i in range(n)]
+    cat = make_catalog(np.tile(vec(0.5), (n, 1)), num_votes=votes, director_names=directors)
+    person = user(vec(0.5), seen=[f"t{i}" for i in range(10)])
+    optimal = rank_candidates(person, cat, k=6).optimal
+    auteur_count = sum("auteur" in c.film.director_names for c in optimal)
+    assert auteur_count <= reranker_explainer.MAX_PER_DIRECTOR
+
+
+def test_calibration_watchlist_blends_only_from_ten_films():
+    n = 60
+    votes = [5000 + 10_000 * i for i in range(n)]
+    cat = make_catalog(np.tile(vec(0.5), (n, 1)), num_votes=votes)
+    bins = reranker_explainer._popularity_bins(cat)
+    seen = [f"t{i}" for i in range(10)]  # lowest bins
+    wl_pool = [f"t{i}" for i in range(50, 60)]  # highest bins
+
+    seen_only = reranker_explainer._target_mix(user(vec(0.5), seen=seen), cat, bins)
+    below = reranker_explainer._target_mix(user(vec(0.5), seen=seen, watchlist=wl_pool[:9]), cat, bins)
+    at_ten = reranker_explainer._target_mix(user(vec(0.5), seen=seen, watchlist=wl_pool), cat, bins)
+
+    assert np.allclose(below, seen_only)
+    assert not np.allclose(at_ten, seen_only)
+    assert at_ten[bins[59]] > seen_only[bins[59]]
+
+
+def test_calibration_falls_back_to_mmr_without_enough_history(monkeypatch):
+    cat = make_catalog(np.tile(vec(0.5), (20, 1)))
+    called = []
+    orig_mmr = reranker_explainer._mmr
+
+    def spy_mmr(*args, **kwargs):
+        called.append(True)
+        return orig_mmr(*args, **kwargs)
+
+    monkeypatch.setattr(reranker_explainer, "_mmr", spy_mmr)
+    # 9 in-catalog seen + 5 unknown tconsts -> still < MIN_HISTORY (10)
+    person = user(vec(0.5), seen=[f"t{i}" for i in range(9)] + [f"missing_{i}" for i in range(5)])
+    rank_candidates(person, cat, k=3)
+    assert len(called) == 3  # optimal, off_radar, stretch all used _mmr
+
+
+def test_no_film_appears_twice_with_calibration():
+    rng = np.random.default_rng(1)
+    n = 200
+    cat = make_catalog(rng.uniform(-1, 1, (n, 7)), num_votes=rng.integers(5000, 100_000, n).tolist())
+    seen = [f"t{i}" for i in range(15)]
+    watchlist = [f"t{i}" for i in range(15, 30)]
+    person = user(STRONG_U, anchors=["t1"], seen=seen, watchlist=watchlist)
+    lanes = rank_candidates(person, cat)
+    listed = tconsts(lanes.watchlist + lanes.optimal + lanes.off_radar + lanes.stretch)
+    assert len(listed) == len(set(listed))
+    assert not (set(listed) & set(seen))
