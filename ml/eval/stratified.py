@@ -706,7 +706,8 @@ def theme_spaces(X: np.ndarray, has: np.ndarray, cache_dir: Path = Path("data/ar
     t1[has] = X[has] - X[has].mean(0)
     pcs = np.zeros((len(X), THEME_PCS))
     pcs[has] = PCA(THEME_PCS, random_state=SEED).fit_transform(t1[has])
-    cache = cache_dir / f"themes_idf_nmf_k{THEME_NMF_K}_{int(has.sum())}.npy"
+    # X is the IDF-weighted Genome, not centered; the name keys every input of the fit
+    cache = cache_dir / f"themes_idf_median_nmf_k{THEME_NMF_K}_n{int(has.sum())}_s{SEED}_it400.npy"
     if cache.exists():
         W = np.load(cache)
     else:
@@ -723,7 +724,7 @@ def theme_lanes(loved: np.ndarray, pcs: np.ndarray) -> list[np.ndarray]:
     """Loved rows grouped by a diagonal GMM on the PCs, k in 1..3 by BIC, at least THEME_MIN_LANE per lane."""
     from sklearn.mixture import GaussianMixture
 
-    best, best_bic = [loved], np.inf
+    best, best_bic = [loved], np.inf  # under 2 * THEME_MIN_LANE loved films: one lane, T2 equals T1
     for k in range(1, THEME_MAX_LANES + 1):
         if len(loved) < k * THEME_MIN_LANE:
             break

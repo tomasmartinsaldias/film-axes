@@ -88,3 +88,15 @@ def test_unit_keeps_zero_rows():
 
     out = _unit(np.array([[3.0, 4.0], [0.0, 0.0]]))
     assert np.allclose(out, [[0.6, 0.8], [0.0, 0.0]])
+
+
+def test_theme_signals_without_loved_films_are_zero():
+    from types import SimpleNamespace
+
+    from ml.eval.stratified import theme_signals
+
+    cat = SimpleNamespace(idx={"tt1": 0, "tt2": 1}, df=SimpleNamespace(height=3))
+    items = [SimpleNamespace(tconst=t, rating=2.0, liked=False) for t in ("tt1", "tt2")]
+    sp = {"t1": np.eye(3), "t3": np.eye(3), "pcs": np.eye(3)}
+    out = theme_signals(SimpleNamespace(items=items), cat, np.ones(3, bool), sp)
+    assert all(np.array_equal(v, np.zeros(3)) for v in out.values())
