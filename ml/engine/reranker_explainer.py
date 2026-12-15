@@ -8,14 +8,13 @@ import polars as pl
 
 from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import ALIGNED, axis_affinity, collaborative, effective_weights, score
+from ml.engine.hybrid_scorer import ALIGNED, MIN_VOTES, axis_affinity, collaborative, effective_weights, score, svd_inputs
 from ml.engine.text_encoder_onnx import encode_texts
-
-MIN_VOTES = 5000  # only these can be recommended in the discovery lanes (D-72)
 
 THEME_FILMS = 300  # closest films to the theme: optimal and stretch
 THEME_FILMS_OFF_RADAR = 1000
 
+EXPLAIN_MIN_STARS = 3.5  # rated films below this never explain a recommendation
 MIN_HISTORY = 10  # recognized seen films needed to define a personal radar
 OFF_RADAR_QUALITY_QUANTILE = 0.25  # imdb_z floor, over the recommendable films
 OFF_RADAR_VOTES_QUANTILE = 0.25  # lowest votes threshold, so the lane does not empty for niche histories
@@ -271,9 +270,26 @@ def _calibrated(
 
 
 def _nearest_anchors(user: UserVector, cat: Catalog, tconst: str) -> list[str]:
+    i = cat.idx[tconst]
+    rows, values = svd_inputs(user, cat)
+    if len(rows) and cat.svd[i].any():
+        # only films the user liked can be the "because of X": raw stars are always positive, so 1★ would count
+        keep = rows != i
+        if user.ratings:  # without ratings the inputs are the anchors themselves
+            anchors = [cat.idx[t] for t in user.anchors_pool if t in cat.idx]
+            keep &= (values >= EXPLAIN_MIN_STARS) | np.isin(rows, anchors)
+        rows, values = rows[keep], values[keep]
+        if len(rows):
+            contrib = values * (cat.svd[rows] @ cat.svd[i])
+            pos = np.flatnonzero(contrib > 0)
+            if len(pos):
+                top = pos[np.argsort(-contrib[pos], kind="stable")[:3]]
+                return [cat.df["tconst"][int(rows[k])] for k in top]
     pool = [t for t in dict.fromkeys(user.anchors_pool) if t in cat.idx and t != tconst]
-    distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[cat.idx[tconst]], axis=1)
-    return [pool[i] for i in np.argsort(distance, kind="stable")[:3]]
+    if not pool:
+        return []
+    distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[i], axis=1)
+    return [pool[k] for k in np.argsort(distance, kind="stable")[:3]]
 
 
 def _recency(user: UserVector) -> dict[str, float]:

@@ -50,16 +50,18 @@ def test_imputar_gives_no_extra_axis_weight_and_matches_mover_against_engine():
         movie_id=[1, 2, 3, None],
         imdb_z=[0.5, -0.5, 0.0, 0.2],
     )
-    set_knn(cat, {(0, 1): 0.8, (0, 2): 0.4})
-    uvec = user([0.4] * 7, anchors=["t0"])
+    cat.svd[0, 0] = 1.0
+    cat.svd[1, 0] = 0.8
+    cat.svd[2, 0] = 0.4
+    uvec = user([0.4] * 7, anchors=["t0"], seen=["t0"])
     candidates = np.array([False, True, True, True])
     eu = EvalUser(user_id=1, items=[], ratings=(np.array([0]), np.array([4.0])), relevant=np.array([]), liked=np.array([]), vector=uvec, candidates=candidates)
 
     sig = collaborative(uvec, cat)
     assert sig is not None
     sig_imp = impute_knn_signal(sig, cat, candidates)
-    # Median among candidates with history (t1=0.8, t2=0.4) is 0.6
-    assert sig_imp[3] == pytest.approx(0.6, abs=1e-6)
+    # Median among candidates with history (t1=1.0, t2=0.5 after max-abs normalization) is 0.75
+    assert sig_imp[3] == pytest.approx(0.75, abs=1e-6)
 
     br_imp, mw_imp = _prepare_base_from_signals([eu], cat, {1: sig}, lambda _: uvec, impute=True)
     aff_0 = np.zeros(4)

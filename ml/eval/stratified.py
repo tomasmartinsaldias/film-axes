@@ -915,12 +915,7 @@ def svd_signal(V: np.ndarray, rows: np.ndarray, values: np.ndarray, cand: np.nda
 
 def score_with(u, cat: Catalog, w: dict, signal: np.ndarray | None) -> np.ndarray:
     """hs.score with the collaborative signal given (same axis hand-over for films without MovieLens)."""
-    aff = hs.axis_affinity(u.vector, cat)
-    axis_w, collab_w = hs.effective_weights(cat, signal, w)
-    quality = 1 / (1 + np.exp(-cat.df["imdb_z"].to_numpy().astype(np.float64)))
-    niche = np.linalg.norm(cat.M, axis=1) / np.sqrt(7) * (aff > hs.ALIGNED)
-    s = axis_w * aff + w["w3"] * quality + w["w4"] * niche + w["w5"] * hs.familiarity(u.vector, cat)
-    return s + collab_w * signal if signal is not None else s
+    return np.asarray(hs.score(u.vector, cat, weights=w, signal=signal), dtype=np.float64)
 
 
 def svd_step(cat: Catalog, bands: Bands, data_dir: Path) -> dict:

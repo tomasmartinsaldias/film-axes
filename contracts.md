@@ -70,7 +70,9 @@ data/artifacts/                # gitignored · se comparten por Drive
   genome_tags.csv              # ➕ Rol 1
   title_lookup.parquet         # ➕ Rol 1 (matching del import de Letterboxd)
   item_knn_top50.npz           # Rol 1
-  item_knn_index.json          # ➕ Rol 1
+  item_knn_index.json          # ➕ Rol 1 (ya no lo usa el motor: D-144)
+  svd_item_factors.npz         # ➕ Rol 2 (SVD 64, señal colaborativa w₂: D-144)
+  svd_item_index.json          # ➕ Rol 2
   catalog_7axes.parquet        # Rol 2
   axes_report.json             # ➕ Rol 2
   sigma0.npy                   # ➕ Rol 2
@@ -99,7 +101,7 @@ Día 1   Rol 3 ─► todos   contracts/schemas.py + data/mocks/
 Día 2   Rol 1 ─► Rol 2   catalog_base v1 (+TMDB/Wiki, documento unificado)
         Rol 2 ─► Rol 3   gold_standard_250.csv (para mocks realistas)
 Día 3   Rol 1 ─► Rol 2   genome_pre2019, title_lookup, eval/ml_ratings_train
-        Rol 1 ─► Rol 2   item_knn_top50 (lo consume ml/engine/hybrid_scorer)
+        Rol 1 ─► Rol 2   item_knn_top50 (lo consumía ml/engine/hybrid_scorer hasta D-144; hoy SVD, ver svd_item_factors)
         Rol 2 ─► Rol 3   catalog_7axes + axes_report (Gate 3)
 Día 4   Rol 1 ─► Rol 2   critics_profiles/*
         Rol 1 ─► Rol 2   eval/profile, eval/future, holdout_users
@@ -161,6 +163,14 @@ Invariantes: `tconst` único; `doc_text` no vacío; `has_genome ⇒ movie_id no 
 - `scipy.sparse.csr_matrix` de shape `(N, N)`, con a lo sumo 50 valores no nulos por fila, **ya normalizados a `[-1, 1]` con `tanh`**.
 - `item_knn_index.json`: lista de `tconst`; la posición `i` corresponde a la fila/columna `i`.
 - Solo incluye películas con `movie_id`. **Se calcula excluyendo a los 2.000 usuarios hold-out.** Tamaño < 50 MB.
+- Desde D-144 el motor no lo usa (la señal colaborativa es SVD); queda para la evaluación.
+
+#### `data/artifacts/svd_item_factors.npz` + `svd_item_index.json` ➕
+**Rol 2 (`hybrid_scorer`, explicación) · D-144 · §4.3 término w₂** — sale de `ml/offline/build_svd_factors.py`
+
+- `svd_item_factors.npz`: clave `V`, `float32` de shape `(películas con notas, 64)`: factores de PureSVD de `eval/ml_ratings_train` (notas crudas, `randomized_svd` con 4 iteraciones y semilla 42, el mismo procedimiento evaluado en D-143).
+- `svd_item_index.json`: lista de `tconst` alineada con las filas de `V`.
+- **Excluye a los 2.000 usuarios hold-out** (sale de `ml_ratings_train`). Pesa unos 7 MB. Si falta, `load_catalog` avisa con un *warning*, la señal colaborativa queda en `None` y w₂ pasa a los ejes (configuración no evaluada).
 
 #### `data/artifacts/title_lookup.parquet` ➕
 **Rol 1 → Rol 2 (`letterboxd_parser`, críticos) · Día 3**
@@ -332,7 +342,8 @@ class Catalog:
     df: pl.DataFrame               # catalog_7axes
     M: np.ndarray                  # (N, 7) float32, filas en el orden de df
     idx: dict[str, int]            # tconst -> fila
-    knn: scipy.sparse.csr_matrix   # reindexada al orden de df
+    knn: scipy.sparse.csr_matrix   # reindexada al orden de df (solo evaluación desde D-144)
+    svd: np.ndarray                # (N, 64) float32, svd_item_factors alineado a df; ceros sin notas
     lookup: pl.DataFrame           # title_lookup (§4.1): lo usan parse_letterboxd_zip y resolve_titles
     D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
     bank: pl.DataFrame             # cold_start_bank
@@ -372,9 +383,10 @@ def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b",
 def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): la media de la ADF puede salir del rango
 
 # hybrid_scorer.py · §4.3
-WEIGHTS = {"w1": 0.30, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
-def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None) -> np.ndarray
-    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
+WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w2: D-144 (SVD 64); w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
+def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None,
+          affinity: np.ndarray | None = None, signal: np.ndarray | None = ...) -> np.ndarray
+    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
 
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
@@ -398,7 +410,7 @@ def profile_view(user: UserVector, cat: Catalog) -> ProfileView    # arquetipo +
 
 Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
-- Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
+- **Señal colaborativa (D-144):** `S̃_SVD = V @ (notas @ V[vistas])` con `user.ratings`, dividida por su máximo absoluto entre las recomendables no vistas y recortada a `[-1, 1]`; las películas de entrada quedan en 0. Para un usuario *cold start* (sin `ratings`) se usa `user.anchors_pool` con valor 1.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
 - **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema. Sin `doc_minilm.npy`, el tema se ignora.
 - **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`. El historial, el vector del usuario y la watchlist usan el catálogo completo.
@@ -452,6 +464,7 @@ class UserVector(BaseModel):            # lo que guarda el cliente
     anchors_pool: list[str]             # tconsts con Δ > 0.5, o con corazón y Δ > 0 (import); o elegidas en duelos (coldstart)
     seen: list[str]
     watchlist: list[WatchlistItem] = []
+    ratings: dict[str, float] = {}      # tconst -> estrellas en [0.5, 5.0]; opcional (SVD colaborativo, D-144)
 
 class BayesState(BaseModel):
     mu: Mean7

@@ -1,6 +1,7 @@
 """Catalog loading: the only I/O in the engine."""
 
 import json
+import logging
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -13,6 +14,7 @@ from contracts.schemas import AXES, FilmCard
 
 AXIS_COLUMNS = [f"ax_{axis}" for axis in AXES]
 POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500"
+SVD_FACTORS = 64
 CREW_ROLES = ("director", "writer", "cinematographer", "editor", "composer")
 _EXTRA_CREW_ROLES = ("cinematographer", "editor", "composer")
 _CATALOG_CREDIT_COLUMNS = (("director", "director_ids"), ("writer", "writer_ids"))
@@ -42,6 +44,11 @@ class Catalog:
     archetypes: dict | None = None
     pop_mean: np.ndarray | None = None
     crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
+    svd: np.ndarray | None = None  # (N, 64) float32, df row order
+
+    def __post_init__(self) -> None:
+        if self.svd is None:
+            self.svd = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
 
     @cached_property
     def credits(self) -> dict[str, scipy.sparse.csr_matrix]:
@@ -101,6 +108,26 @@ def _load_knn(data_dir: Path, idx: dict[str, int]) -> scipy.sparse.csr_matrix:
     return scipy.sparse.csr_matrix((source.data[keep], (rows[keep], cols[keep])), shape=(n, n))
 
 
+def _load_svd(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
+    n = len(idx)
+    factors_path = data_dir / "svd_item_factors.npz"
+    index_path = data_dir / "svd_item_index.json"
+    if not (factors_path.exists() and index_path.exists()):
+        # without factors the collaborative signal is None everywhere and w2 moves to the axes (never evaluated)
+        logging.getLogger(__name__).warning("missing %s: no collaborative signal (run ml.offline.build_svd_factors)",
+                                            factors_path)
+        return np.zeros((n, SVD_FACTORS), dtype=np.float32)
+    with np.load(factors_path) as data:
+        source = (data["V"] if "V" in data else data[data.files[0]]).astype(np.float32)
+    out = np.zeros((n, source.shape[1]), dtype=np.float32)
+    tconsts = json.loads(index_path.read_text("utf-8"))
+    pairs = [(i, idx[t]) for i, t in enumerate(tconsts) if t in idx]
+    if pairs:
+        src_rows, dst_rows = zip(*pairs)
+        out[list(dst_rows)] = source[list(src_rows)]
+    return out
+
+
 def load_catalog(data_dir: Path) -> Catalog:
     """Only catalog_7axes.parquet is required; other artifacts fall back to empty values."""
     data_dir = Path(data_dir)
@@ -111,6 +138,7 @@ def load_catalog(data_dir: Path) -> Catalog:
         M=df.select(AXIS_COLUMNS).to_numpy().astype(np.float32),
         idx=idx,
         knn=_load_knn(data_dir, idx),
+        svd=_load_svd(data_dir, idx),
         lookup=pl.DataFrame(schema=_LOOKUP_SCHEMA),
         D=np.zeros((df.height, 384), dtype=np.float16),
     )
