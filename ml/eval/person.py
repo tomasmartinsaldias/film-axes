@@ -1,16 +1,23 @@
-"""Experiment (D-121): variants of the engine's person affinity (one role only, other shrinkage, propagation).
+"""Experiment (D-121): variants of person lift (one role only, other shrinkage, propagation)."""
 
-The lift itself is the engine's (`hybrid_scorer.person_lift`).
-"""
+from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
 
 from contracts.schemas import UserVector
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import person_lift
 
-ROLES = ("director", "writer")  # order of Catalog.credits
+
+def person_lift(user: UserVector, idx: Mapping[str, int], films, tau: float = 3.0) -> np.ndarray:
+    """(people,) in [-1, 1]: share of the person's seen films that are anchors, against the user's own share."""
+    anchors = [idx[t] for t in dict.fromkeys(user.anchors_pool) if t in idx]
+    seen = list(dict.fromkeys([idx[t] for t in user.seen if t in idx] + anchors))
+    if not seen:
+        return np.zeros(films.shape[1])
+    watched = np.asarray(films[seen].sum(axis=0)).ravel()
+    liked = np.asarray(films[anchors].sum(axis=0)).ravel()
+    return (liked - len(anchors) / len(seen) * watched) / (watched + tau)
 
 
 def graph(films: sp.csr_matrix) -> sp.csr_matrix:
@@ -25,7 +32,10 @@ def graph(films: sp.csr_matrix) -> sp.csr_matrix:
 class PersonAffinity:
     def __init__(self, cat: Catalog):
         self.idx = cat.idx
-        self.credits = dict(zip(ROLES, cat.credits))
+        self.credits = {}
+        for role, films in cat.credits.items():
+            count = np.maximum(np.asarray(films.sum(axis=1)).ravel(), 1.0)
+            self.credits[role] = (films, (sp.diags(1.0 / count) @ films).tocsr())
         self._graphs: dict[str, sp.csr_matrix] = {}
 
     def signal(self, user: UserVector, roles: tuple[str, ...], tau: float, spread: float = 0.0) -> np.ndarray:

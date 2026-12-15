@@ -13,9 +13,12 @@ from contracts.schemas import AXES, FilmCard
 
 AXIS_COLUMNS = [f"ax_{axis}" for axis in AXES]
 POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500"
-CREDIT_COLUMNS = ("director_ids", "writer_ids")
+CREW_ROLES = ("director", "writer", "cinematographer", "editor", "composer")
+_EXTRA_CREW_ROLES = ("cinematographer", "editor", "composer")
+_CATALOG_CREDIT_COLUMNS = (("director", "director_ids"), ("writer", "writer_ids"))
 
 _LOOKUP_SCHEMA = {"title_norm": pl.String, "year": pl.Int16, "tconst": pl.String, "source": pl.String}
+_CREW_SCHEMA = {"tconst": pl.String, "person": pl.String, "role": pl.String}
 _BANK_SCHEMA = {
     "pair_id": pl.String,
     "target_axis": pl.String,
@@ -38,12 +41,25 @@ class Catalog:
     sigma0: np.ndarray = field(default_factory=lambda: np.eye(7))
     archetypes: dict | None = None
     pop_mean: np.ndarray | None = None
+    crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
 
     @cached_property
-    def credits(self) -> list[tuple[scipy.sparse.csr_matrix, scipy.sparse.csr_matrix]]:
-        """Per role (directors, writers), two (N, people) matrices: who is credited (0/1) and the same rows
-        normalized to add up to 1. Built on first use."""
-        return [_credits(self.df, column) for column in CREDIT_COLUMNS]
+    def credits(self) -> dict[str, scipy.sparse.csr_matrix]:
+        """Per role (5 crew roles), a (N, people) 0/1 film-person matrix. Built on first use."""
+        n = self.df.height
+        out: dict[str, scipy.sparse.csr_matrix] = {}
+        for role, column in _CATALOG_CREDIT_COLUMNS:
+            col_vals = self.df[column].to_list() if column in self.df.columns else []
+            out[role] = _role_matrix(n, ((i, p) for i, ids in enumerate(col_vals) for p in (ids or [])))
+        by_role: dict[str, list[tuple[int, str]]] = {role: [] for role in _EXTRA_CREW_ROLES}
+        if self.crew_roles.height:
+            for row in self.crew_roles.iter_rows(named=True):
+                role = row["role"]
+                if role in by_role and (r := self.idx.get(row["tconst"])) is not None:
+                    by_role[role].append((r, row["person"]))
+        for role in _EXTRA_CREW_ROLES:
+            out[role] = _role_matrix(n, by_role[role])
+        return out
 
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]
@@ -63,17 +79,13 @@ class Catalog:
         )
 
 
-def _credits(df: pl.DataFrame, column: str) -> tuple[scipy.sparse.csr_matrix, scipy.sparse.csr_matrix]:
+def _role_matrix(n_films: int, pairs) -> scipy.sparse.csr_matrix:
     people: dict[str, int] = {}
     rows, cols = [], []
-    for i, ids in enumerate(df[column].to_list() if column in df.columns else []):
-        for person in dict.fromkeys(ids or []):
-            rows.append(i)
-            cols.append(people.setdefault(person, len(people)))
-    shape = (df.height, len(people))
-    films = scipy.sparse.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=shape)
-    count = np.maximum(np.bincount(rows, minlength=df.height), 1) if rows else np.ones(df.height)
-    return films, (scipy.sparse.diags(1 / count) @ films).tocsr()
+    for i, person in dict.fromkeys(pairs):
+        rows.append(i)
+        cols.append(people.setdefault(person, len(people)))
+    return scipy.sparse.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=(n_films, len(people)))
 
 
 def _load_knn(data_dir: Path, idx: dict[str, int]) -> scipy.sparse.csr_matrix:
@@ -114,4 +126,6 @@ def load_catalog(data_dir: Path) -> Catalog:
         cat.pop_mean = np.load(path)
     if (path := data_dir / "archetypes_gmm.json").exists():
         cat.archetypes = json.loads(path.read_text("utf-8"))
+    if (path := data_dir / "crew_roles.parquet").exists():
+        cat.crew_roles = pl.read_parquet(path)
     return cat

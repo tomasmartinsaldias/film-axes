@@ -372,7 +372,7 @@ def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b",
 def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): la media de la ADF puede salir del rango
 
 # hybrid_scorer.py · §4.3
-WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.20}   # w5: afinidad por director y guionista (doc 4 §4.3)
+WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
 def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None) -> np.ndarray
     # (N,); mask = filtros duros. weights: para ablaciones y ajuste; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
 

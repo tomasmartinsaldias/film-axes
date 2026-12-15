@@ -20,7 +20,7 @@ from scipy.optimize import linear_sum_assignment
 from contracts.schemas import HistoryItem, UserVector
 from ml.engine import letterboxd_parser
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import axis_affinity, collaborative, effective_weights, person_affinity
+from ml.engine.hybrid_scorer import axis_affinity, collaborative, effective_weights, familiarity as person_affinity
 from ml.engine.reranker_explainer import _ranked
 
 from .harness import SEED, EvalUser, Evaluator, build_vectors, load_users, paired, split_users, summary
