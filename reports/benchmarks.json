@@ -68,5 +68,22 @@
   ]
  },
  "coldstart_pilot": null,
- "critics": null
+ "critics": {
+  "brussat": {
+   "recall50": 0.2,
+   "mean_rank_pct": 0.06242
+  },
+  "eric_lurio": {
+   "recall50": 0.06667,
+   "mean_rank_pct": 0.10631
+  },
+  "rob_gonsalves": {
+   "recall50": 0.13333,
+   "mean_rank_pct": 0.19377
+  },
+  "tony_medley": {
+   "recall50": 0.0,
+   "mean_rank_pct": 0.17841
+  }
+ }
 }
