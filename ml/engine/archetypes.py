@@ -23,7 +23,11 @@ def _membership(u: np.ndarray, archetypes: list[dict]) -> np.ndarray:
 def profile_view(user: UserVector, cat: Catalog) -> ProfileView:
     data = cat.archetypes or {"archetypes": [_PLACEHOLDER], "critics": []}
     u = np.array(user.u)
-    membership = _membership(u, data["archetypes"])
+    # a duel result is shrunk and noisy: it is compared with where each archetype's duel results fall
+    space = data["archetypes"]
+    if user.source == "coldstart" and all("coldstart" in a for a in space):
+        space = [a["coldstart"] for a in space]
+    membership = _membership(u, space)
     best = data["archetypes"][int(np.argmax(membership))]
     critics = []
     for critic in data["critics"]:

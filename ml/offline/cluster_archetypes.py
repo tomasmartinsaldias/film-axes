@@ -4,14 +4,19 @@ Every MovieLens train user (the 2,000 hold-out users are never read) goes throug
 user_from_history, the same code that serves an import, so sigma0 and the clusters live in the space of the
 vectors they are compared with.
 
-Writes sigma0.npy, pop_mean.npy and archetypes_gmm.json to the artifacts folder, and
+Writes sigma0.npy, pop_mean.npy and archetypes_gmm.json to --out (the artifacts folder by default), and
 reports/archetypes_selection.json with the numbers behind the choice of k. Cluster names and descriptions are
 hand written in data/curated/archetypes.yaml, matched to the clusters by centroid. The exemplars of a cluster are
 the films its users rate high more often than the rest do: films nearest to a centroid are all middle-of-the-road,
 because centroids are small.
 
+A vector from the duels is shrunk toward zero and noisy, so it does not follow the mixture fitted on histories:
+the small, far clusters were almost never picked. With a duel bank present, each archetype also gets "coldstart":
+where the duel results of its own users fall, learned by simulating the duels (doc 4 §4.2) on train users with the
+real engine. Run again whenever the bank or the duel model changes.
+
 Usage:
-    python -m ml.offline.cluster_archetypes [--artifacts data/artifacts] [--eval data/eval]
+    python -m ml.offline.cluster_archetypes [--artifacts data/artifacts] [--eval data/eval] [--out DIR]
 """
 
 import argparse
@@ -28,6 +33,7 @@ import yaml
 from scipy.optimize import linear_sum_assignment
 
 from contracts.schemas import AXES, HistoryItem
+from ml.engine import cold_start_bayes as duels
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
 
@@ -45,6 +51,7 @@ EXEMPLAR_MIN_VOTES = 100_000  # same bar as the duels: titles people recognize
 EXEMPLAR_MIN_SHARE = 0.05  # of the cluster's users liked it: a high lift on a handful of them is noise
 LIKED_RATING = 4.0
 MAX_NAME_DISTANCE = 0.1
+SIMULATED_USERS = 8_000  # train users who take the duels to fit the cold start view
 
 
 def population_mean(ratings: pl.DataFrame, cat: Catalog) -> np.ndarray:
@@ -148,7 +155,36 @@ def critic_vector(folder: Path, cat: Catalog) -> dict:
     return {"slug": meta["slug"], "name": meta["name"], "u": user_from_history(history, watchlist, cat).u}
 
 
-def build_artifact(model, films: dict[int, list[str]], named: list[dict], critics: list[dict]) -> dict:
+def simulate_duels(U: np.ndarray, cat: Catalog, seed: int = SEED) -> np.ndarray:
+    """The duel result of users whose true vector is U: each answer follows the model the engine assumes."""
+    rng = np.random.default_rng(seed)
+    difference = {pair: cat.M[cat.idx[a]].astype(np.float64) - cat.M[cat.idx[b]]
+                  for pair, a, b in cat.bank.select("pair_id", "tconst_a", "tconst_b").iter_rows()}
+    out = []
+    for u in U:
+        state = duels.cold_start_init(cat)
+        while (pair := duels.cold_start_next(state, cat)) is not None:
+            x = difference[pair] @ u + rng.normal(0, duels.NOISE_STD)
+            choice = "a" if x > duels.DRAW_MARGIN else "b" if x < -duels.DRAW_MARGIN else "both"
+            state = duels.cold_start_update(state, pair, choice, [], cat)
+        out.append(duels.cold_start_result(state).u)
+    return np.array(out)
+
+
+def cold_start_view(responsibilities: np.ndarray, estimates: np.ndarray) -> list[dict]:
+    """Per archetype, the Gaussian of its users' duel results; a user counts as much as they belong to it."""
+    size = responsibilities.sum(0)
+    out = []
+    for k, n in enumerate(size):
+        mean = responsibilities[:, k] @ estimates / n
+        d = estimates - mean
+        cov = (d * responsibilities[:, [k]]).T @ d / n + 1e-4 * np.eye(estimates.shape[1])
+        out.append({"weight": float(n / size.sum()), "mean": mean.tolist(), "cov": cov.tolist()})
+    return out
+
+
+def build_artifact(model, films: dict[int, list[str]], named: list[dict], critics: list[dict],
+                   coldstart: list[dict] | None = None) -> dict:
     """archetypes_gmm.json, largest cluster first (ids a1, a2, ...)."""
     order = np.argsort(-model.weights_, kind="stable")
     means = model.means_[order]
@@ -164,6 +200,9 @@ def build_artifact(model, films: dict[int, list[str]], named: list[dict], critic
         }
         for position, (k, entry) in enumerate(zip(order, assign_names(means, named)))
     ]
+    for archetype, k in zip(archetypes, order):
+        if coldstart:
+            archetype["coldstart"] = coldstart[k]
     return {"version": "1.0.0", "k": len(archetypes), "archetypes": archetypes, "critics": critics}
 
 
@@ -171,7 +210,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--artifacts", type=Path, default=ROOT / "data" / "artifacts")
     parser.add_argument("--eval", type=Path, default=ROOT / "data" / "eval")
+    parser.add_argument("--out", type=Path, help="where to write; defaults to --artifacts")
     args = parser.parse_args()
+    out = args.out or args.artifacts
+    out.mkdir(parents=True, exist_ok=True)
 
     ratings = pl.read_parquet(args.eval / "ml_ratings_train.parquet",
                               columns=["user_id", "tconst", "rating", "timestamp"])
@@ -184,17 +226,22 @@ def main() -> None:
     cat.pop_mean = population_mean(ratings, cat)
     users, U = population_vectors(ratings, cat)
     # neither depends on the mixture: saved now so that a failure in the naming step does not lose them
-    np.save(args.artifacts / "pop_mean.npy", cat.pop_mean)
-    np.save(args.artifacts / "sigma0.npy", np.cov(U, rowvar=False))
+    cat.sigma0 = np.cov(U, rowvar=False)  # also the prior of the simulated duels
+    np.save(out / "pop_mean.npy", cat.pop_mean)
+    np.save(out / "sigma0.npy", cat.sigma0)
     print(f"{len(U):,} users, mean u {U.mean(0).round(3).tolist()}")
 
     model, selection = fit_mixtures(U)
     named = yaml.safe_load(NAMES_PATH.read_text(encoding="utf-8"))["archetypes"]
     critics = [critic_vector(folder, cat) for folder in sorted(CRITICS_DIR.iterdir()) if folder.is_dir()]
     films = exemplars(ratings, users, model.predict(U), cat)
-    artifact = build_artifact(model, films, named, critics)
+    coldstart = None
+    if cat.bank.height:
+        sample = U[np.random.default_rng(SEED).choice(len(U), min(SIMULATED_USERS, len(U)), replace=False)]
+        coldstart = cold_start_view(model.predict_proba(sample), simulate_duels(sample, cat))
+    artifact = build_artifact(model, films, named, critics, coldstart)
 
-    (args.artifacts / "archetypes_gmm.json").write_text(
+    (out / "archetypes_gmm.json").write_text(
         json.dumps(artifact, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     REPORT_PATH.parent.mkdir(exist_ok=True)
     REPORT_PATH.write_text(json.dumps({
@@ -202,7 +249,7 @@ def main() -> None:
         "axes": list(AXES), "u_mean": U.mean(0).round(4).tolist(), "u_std": U.std(0).round(4).tolist(),
         "pop_mean": cat.pop_mean.round(4).tolist(), **selection,
     }, indent=2) + "\n", encoding="utf-8")
-    print(f"k = {artifact['k']}; artifacts written to {args.artifacts}")
+    print(f"k = {artifact['k']}; artifacts written to {out}")
 
 
 if __name__ == "__main__":

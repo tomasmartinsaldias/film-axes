@@ -271,6 +271,8 @@ Ambas películas con `num_votes >= 100000` y con `average_rating` a no más de 0
 }
 ```
 
+Campo opcional en cada arquetipo: `"coldstart": {"weight", "mean", "cov"}`, la distribución de los resultados de duelos de sus usuarios (simulados con `cold_start_bank`). `profile_view` la usa cuando `user.source == "coldstart"`; si falta, usa la mezcla de historiales. Hay que regenerarla si cambia el banco o el modelo de los duelos (D-103).
+
 #### `data/artifacts/models/` ➕
 **Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3, §6.3**
 

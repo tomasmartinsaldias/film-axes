@@ -59,6 +59,38 @@ def test_membership_uses_weight_and_covariance(cat):
     assert profile_view(user([0.0] * 7), cat).archetype.id == "common"
 
 
+def test_duel_results_are_compared_with_the_cold_start_view(cat):
+    """A duel result is shrunk: 0.3 reads as the middle cluster in history space but as the far one after duels."""
+    middle, far = archetype("middle", 0.1, 0.02, 0.5), archetype("far", 0.8, 0.02, 0.5)
+    middle["coldstart"] = {k: v for k, v in archetype("", 0.0, 0.02, 0.5).items() if k in ("weight", "mean", "cov")}
+    far["coldstart"] = {k: v for k, v in archetype("", 0.35, 0.02, 0.5).items() if k in ("weight", "mean", "cov")}
+    cat.archetypes = {"critics": [], "archetypes": [middle, far]}
+    duelled = user([0.3] + [0.0] * 6).model_copy(update={"source": "coldstart"})
+    assert profile_view(duelled, cat).archetype.id == "far"
+    assert profile_view(user(duelled.u), cat).archetype.id == "middle"
+    del far["coldstart"]  # an artifact without the view for everyone falls back to the history mixture
+    assert profile_view(duelled, cat).archetype.id == "middle"
+
+
+def test_cold_start_view_weighs_users_by_membership():
+    estimates = np.array([[0.0] * 7, [0.2] * 7, [1.0] * 7])
+    view = ca.cold_start_view(np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]]), estimates)
+    assert view[0]["mean"] == pytest.approx([0.1] * 7) and view[1]["mean"] == pytest.approx([1.0] * 7)
+    assert [v["weight"] for v in view] == pytest.approx([2 / 3, 1 / 3])
+    assert np.all(np.linalg.eigvalsh(view[1]["cov"]) > 0)  # a single user still gives a usable covariance
+
+
+def test_simulated_duels_point_to_the_true_vector(cat):
+    cat.bank = pl.DataFrame({"pair_id": [f"p{i}" for i in range(12)], "target_axis": ["artifice"] * 12,
+                             "tconst_a": [f"tt{i:07d}" for i in range(12)],
+                             "tconst_b": [f"tt{i:07d}" for i in range(12, 24)]})
+    truth = np.array([[0.8] + [0.0] * 6, [-0.8] + [0.0] * 6] * 20)
+    estimates = ca.simulate_duels(truth, cat)
+    assert estimates.shape == truth.shape and np.abs(estimates).max() <= 1
+    assert estimates[::2, 0].mean() > 0 > estimates[1::2, 0].mean()
+    assert np.array_equal(estimates, ca.simulate_duels(truth, cat))  # seeded
+
+
 def test_membership_far_from_every_cluster_does_not_underflow(cat):
     cat.archetypes = {"critics": [], "archetypes": [archetype("a", 0.0, 1e-4, 0.5), archetype("b", 0.1, 1e-4, 0.5)]}
     membership = profile_view(user([-1.0] * 7), cat).archetype.membership
