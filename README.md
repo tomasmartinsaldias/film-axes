@@ -103,10 +103,11 @@ Score(u, j) = 0.80 · señal colaborativa    (SVD de 64 factores sobre MovieLens
 
 **Qué ordena y qué no.** Con estos pesos, el orden lo deciden sobre todo SVD, la familiaridad y la calibración final; los ejes casi no lo cambian. En la evaluación (D-144, D-149), el motor empata con SVD solo en el orden dentro de cada franja de popularidad y gana en calibración, en la explicación "por *X*" y en familiaridad. Los ejes quedan para lo que SVD no puede: el **arranque en frío** (duelos), el **mapa del perfil**, el **tono de las explicaciones** y las **películas sin MovieLens** (estrenos), donde el peso colaborativo pasa a los ejes.
 
-Después, el carril principal se **calibra por popularidad** (la mezcla de lo que ves, D-136) y la salida va en **3 carriles** (más tu watchlist, si la importaste):
+Después, el carril principal se **calibra por popularidad** (la mezcla de lo que ves, D-136) y la salida va en **4 carriles** (más tu watchlist, si la importaste):
 - **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
 - **Fuera de tu Radar:** menos votadas que las que solés ver, con preferencia por décadas y géneros que casi no viste, y alineadas con tu gusto.
 - **Un Paso Afuera:** comparte dos cosas con vos, cambia al menos una y está bien calificada.
+- **Estrenos para vos:** películas de 2023 en adelante, estén o no en MovieLens, ordenadas por popularidad dentro de su año, familiaridad con el equipo, calidad y SVD cuando existe; se explican con "Estreno 2025 · del director de *X*, que viste" (D-145, D-151).
 
 ### 4.4 Explicación (Rol 2) y copiloto (Rol 3) (*[doc 5](<5. Conversación y Explicabilidad.md>)*)
 
