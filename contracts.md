@@ -242,7 +242,7 @@ Invariantes (las verifica `ml/offline/audit_geometry.py` antes de publicar): sin
 #### `data/artifacts/sigma0.npy` ➕
 **Rol 2 → `ml/engine/cold_start_bayes` · Día 4 · §4.2**
 
-Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios hold-out**.
+Matriz de covarianza poblacional 7×7 `float64`, calculada **sin los usuarios hold-out**: covarianza de los `u` que `user_from_history` le da a cada usuario de `ml_ratings_train` con 10 o más calificaciones (`ml/offline/cluster_archetypes.py`, D-101).
 
 #### `data/artifacts/pop_mean.npy` ➕
 **Rol 2 → `ml/engine/letterboxd_parser` · Día 4 · doc 4 §4.1**
@@ -270,6 +270,8 @@ Ambas películas con `num_votes >= 100000` y con `average_rating` a no más de 0
   "critics": [{"slug": "…", "name": "…", "u": [7 floats]}]
 }
 ```
+
+Campo opcional en cada arquetipo: `"coldstart": {"weight", "mean", "cov"}`, la distribución de los resultados de duelos de sus usuarios (simulados con `cold_start_bank`). `profile_view` la usa cuando `user.source == "coldstart"`; si falta, usa la mezcla de historiales. Hay que regenerarla si cambia el banco o el modelo de los duelos (D-103).
 
 #### `data/artifacts/models/` ➕
 **Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3, §6.3**
