@@ -72,6 +72,14 @@ def test_distinctive_words_author_style_correction():
     assert "luminosa" not in words
 
 
+def test_distinctive_words_empty_other_tokens_does_not_wipe_results():
+    bg = load_background(MOCKS_DIR)
+    loved = [_item(i, 5.0, "La película transmite esperanza y poesía.") for i in range(6)]
+    others = [_item(100 + i, 2.5, "ok 5/5") for i in range(12)]
+    words = distinctive_words(loved + others, bg, k=10)
+    assert "esperanza" in words
+
+
 def test_distinctive_words_uses_80th_percentile_and_heart():
     bg = load_background(MOCKS_DIR)
     # 10 films rated 4.5 and 5 films rated 5.0 -> 80th percentile > 4.5, so 4.5 is NOT loved unless hearted

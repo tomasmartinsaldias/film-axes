@@ -7,9 +7,7 @@ Sources:
 Words with document frequency < min_df (default 2) are dropped to keep the artifact compact.
 
 Usage:
-    python -m ml.offline.build_review_background \
-        --artifacts C:/dev/austral/film-axes/data/artifacts \
-        --exports-dir C:/dev/austral/film-axes/data/raw/letterboxd
+    python -m ml.offline.build_review_background --artifacts data/artifacts --exports-dir data/raw/letterboxd
 """
 
 import argparse

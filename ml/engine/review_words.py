@@ -153,8 +153,10 @@ def distinctive_words(
         other_df: Counter[str] = Counter()
         for review in other_reviews:
             other_df.update(set(tokenize(review)))
-        z_author = log_odds(target_df, other_df)
-        z_bg = {w: z for w, z in z_bg.items() if z_author.get(w, 0.0) > 0.0}
+        if other_df:
+            z_author = log_odds(target_df, other_df)
+            if z_author:
+                z_bg = {w: z for w, z in z_bg.items() if z_author.get(w, 0.0) > 0.0}
 
     ranked = sorted(((w, z) for w, z in z_bg.items() if z > 0.0), key=lambda x: (-x[1], x[0]))
     return [w for w, _ in ranked[:k]]
