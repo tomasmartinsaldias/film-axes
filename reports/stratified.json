@@ -4458,5 +4458,54 @@
   },
   "n_users": 1490,
   "celebrities": 81
+ },
+ "releases": {
+  "step": "releases",
+  "users": 0,
+  "bar": "D-133",
+  "decision": "default",
+  "celebrities": 81,
+  "hits_opt20": 1.728,
+  "hits_union": 2.321,
+  "union_vs_opt20": {
+   "diff": 0.59259,
+   "ci_low": 0.19753,
+   "ci_high": 0.97531
+  },
+  "jaccard": 0.1826,
+  "jaccard_votes": 0.4331,
+  "movielens": {
+   "users": 1490,
+   "pct_old": 0.8562,
+   "pct_new": 0.8562,
+   "pct_vs_old": {
+    "diff": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   },
+   "ndcg_old": 0.1475,
+   "ndcg_new": 0.1475,
+   "ndcg_vs_old": {
+    "diff": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0
+   }
+  },
+  "variant": {
+   "weights": {
+    "votes": 0.15,
+    "familiarity": 0.45,
+    "quality": 0.15,
+    "svd": 0.2,
+    "axes": 0.05
+   },
+   "hits_union": 2.16,
+   "union_vs_opt20": {
+    "diff": 0.4321,
+    "ci_low": 0.06173,
+    "ci_high": 0.79012
+   },
+   "jaccard": 0.1592
+  }
  }
 }
