@@ -1,5 +1,7 @@
 """Hybrid score, lanes, "Sorprendeme" and explanations on small hand-built catalogs (doc 4 §4.3, §4.4)."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import pytest
@@ -131,6 +133,27 @@ def test_off_radar_is_relative_to_what_the_person_watches():
     candidates, _ = reranker_explainer._off_radar(few, cat, reranker_explainer._mask(few, cat, Filters()))
     threshold = np.median(cat.df["num_votes"].to_numpy())
     assert candidates.any() and (cat.df["num_votes"].to_numpy()[candidates] < threshold).all()
+
+
+def test_off_radar_does_not_empty_for_a_niche_history():
+    cat = make_catalog(np.tile(vec(0.5), (50, 1)), num_votes=[6000 + 1000 * i for i in range(40)] + [500] * 10)
+    person = user(vec(1), seen=[f"t{i}" for i in range(40, 50)])
+    candidates, _ = reranker_explainer._off_radar(person, cat, reranker_explainer._mask(person, cat, Filters()))
+    # the median of the history (500) is below every recommendable film: their first quartile is used instead
+    assert np.flatnonzero(candidates).tolist() == list(range(10))
+
+
+def test_watchlist_gives_more_weight_to_recent_additions():
+    cat = make_catalog([vec(0.5), vec(0.6), vec(-0.5), vec(-0.4)])
+    person = user(vec(1))
+    person.watchlist = [
+        WatchlistItem(tconst="t0", added=date(2026, 12, 1)),
+        WatchlistItem(tconst="t1", added=date(2020, 1, 1)),
+        WatchlistItem(tconst="t2", added=date(2026, 12, 1)),
+        WatchlistItem(tconst="t3"),  # no date: no bonus
+    ]
+    # 0.15 of recency outweighs a small score gap, also between negative scores
+    assert tconsts(rank_candidates(person, cat).watchlist) == ["t0", "t2", "t1", "t3"]
 
 
 def test_off_radar_prefers_unfamiliar_decades_and_genres():

@@ -18,6 +18,7 @@ THEME_FILMS_OFF_RADAR = 1000
 
 MIN_HISTORY = 10  # recognized seen films needed to define a personal radar
 OFF_RADAR_QUALITY_QUANTILE = 0.25  # imdb_z floor, over the recommendable films
+OFF_RADAR_VOTES_QUANTILE = 0.25  # lowest votes threshold, so the lane does not empty for niche histories
 NOVELTY_WEIGHT = 0.05  # bonus for decades and genres the person barely watched
 
 MMR_LAMBDA = 0.7  # relevance against similarity to the films already picked
@@ -115,7 +116,8 @@ def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.nda
     history = [cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx]
     key = axis_affinity(user, cat).astype(np.float64)
     if len(history) >= MIN_HISTORY:
-        threshold = np.median(votes[history])
+        lowest = np.quantile(votes[recommendable], OFF_RADAR_VOTES_QUANTILE) if recommendable.any() else 0
+        threshold = max(np.median(votes[history]), lowest)
         key += NOVELTY_WEIGHT * _rarity(cat, history)
     else:
         threshold = np.median(votes[recommendable]) if recommendable.any() else 0
