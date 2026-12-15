@@ -1,0 +1,6662 @@
+{
+ "n_films": 17393,
+ "svd_components": 64,
+ "rotated_dims": 20,
+ "cv_folds": 5,
+ "low_r2_threshold": 0.2,
+ "control_features": [
+  "imdb_z",
+  "log_votes",
+  "year",
+  "genre:Action",
+  "genre:Adventure",
+  "genre:Animation",
+  "genre:Biography",
+  "genre:Comedy",
+  "genre:Crime",
+  "genre:Documentary",
+  "genre:Drama",
+  "genre:Family",
+  "genre:Fantasy",
+  "genre:Film-Noir",
+  "genre:History",
+  "genre:Horror",
+  "genre:Music",
+  "genre:Musical",
+  "genre:Mystery",
+  "genre:News",
+  "genre:Romance",
+  "genre:Sci-Fi",
+  "genre:Sport",
+  "genre:Thriller",
+  "genre:War",
+  "genre:Western"
+ ],
+ "has_genome": true,
+ "n_tmdb_keywords": 1611,
+ "low_r2_dims": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  11,
+  12,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "mean_r2_axes": 0.04933,
+ "mean_r2_controls": 0.08574,
+ "mean_r2_both": 0.10764,
+ "mean_axes_delta_r2": 0.0219,
+ "dimensions": [
+  {
+   "dim": 0,
+   "r2_axes": 0.0492,
+   "r2_controls": 0.1821,
+   "r2_both": 0.21296,
+   "axes_delta_r2": 0.03086
+  },
+  {
+   "dim": 1,
+   "r2_axes": 0.00375,
+   "r2_controls": 0.02906,
+   "r2_both": 0.03228,
+   "axes_delta_r2": 0.00322,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt1375666",
+      "title": "Inception",
+      "year": 2010,
+      "average_rating": 8.8,
+      "num_votes": 2897397,
+      "loading": 0.26116,
+      "residual": 0.25693
+     },
+     {
+      "tconst": "tt0468569",
+      "title": "The Dark Knight",
+      "year": 2008,
+      "average_rating": 9.1,
+      "num_votes": 3258798,
+      "loading": 0.22653,
+      "residual": 0.22403
+     },
+     {
+      "tconst": "tt0816692",
+      "title": "Interstellar",
+      "year": 2014,
+      "average_rating": 8.7,
+      "num_votes": 2644849,
+      "loading": 0.17998,
+      "residual": 0.17688
+     },
+     {
+      "tconst": "tt0361748",
+      "title": "Inglourious Basterds",
+      "year": 2009,
+      "average_rating": 8.4,
+      "num_votes": 1835153,
+      "loading": 0.15769,
+      "residual": 0.15626
+     },
+     {
+      "tconst": "tt1853728",
+      "title": "Django Unchained",
+      "year": 2012,
+      "average_rating": 8.5,
+      "num_votes": 1931166,
+      "loading": 0.15259,
+      "residual": 0.15086
+     },
+     {
+      "tconst": "tt1130884",
+      "title": "Shutter Island",
+      "year": 2010,
+      "average_rating": 8.2,
+      "num_votes": 1703586,
+      "loading": 0.14206,
+      "residual": 0.13825
+     },
+     {
+      "tconst": "tt1345836",
+      "title": "The Dark Knight Rises",
+      "year": 2012,
+      "average_rating": 8.4,
+      "num_votes": 2043147,
+      "loading": 0.13785,
+      "residual": 0.13533
+     },
+     {
+      "tconst": "tt0482571",
+      "title": "The Prestige",
+      "year": 2006,
+      "average_rating": 8.5,
+      "num_votes": 1647056,
+      "loading": 0.13352,
+      "residual": 0.12912
+     },
+     {
+      "tconst": "tt0993846",
+      "title": "The Wolf of Wall Street",
+      "year": 2013,
+      "average_rating": 8.2,
+      "num_votes": 1843839,
+      "loading": 0.12693,
+      "residual": 0.12516
+     },
+     {
+      "tconst": "tt0137523",
+      "title": "Fight Club",
+      "year": 1999,
+      "average_rating": 8.8,
+      "num_votes": 2691486,
+      "loading": 0.12699,
+      "residual": 0.1239
+     },
+     {
+      "tconst": "tt0407887",
+      "title": "The Departed",
+      "year": 2006,
+      "average_rating": 8.5,
+      "num_votes": 1594424,
+      "loading": 0.11919,
+      "residual": 0.11756
+     },
+     {
+      "tconst": "tt0910970",
+      "title": "WALL\u00b7E",
+      "year": 2008,
+      "average_rating": 8.4,
+      "num_votes": 1353109,
+      "loading": 0.11573,
+      "residual": 0.11714
+     },
+     {
+      "tconst": "tt3659388",
+      "title": "The Martian",
+      "year": 2015,
+      "average_rating": 8.0,
+      "num_votes": 1039089,
+      "loading": 0.1099,
+      "residual": 0.10675
+     },
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": 0.11104,
+      "residual": 0.1067
+     },
+     {
+      "tconst": "tt1049413",
+      "title": "Up",
+      "year": 2009,
+      "average_rating": 8.3,
+      "num_votes": 1266347,
+      "loading": 0.10528,
+      "residual": 0.10614
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0190332",
+      "title": "Crouching Tiger, Hidden Dragon",
+      "year": 2000,
+      "average_rating": 7.8,
+      "num_votes": 299127,
+      "loading": -0.07743,
+      "residual": -0.07809
+     },
+     {
+      "tconst": "tt0181865",
+      "title": "Traffic",
+      "year": 2000,
+      "average_rating": 7.5,
+      "num_votes": 233042,
+      "loading": -0.06273,
+      "residual": -0.06326
+     },
+     {
+      "tconst": "tt0119488",
+      "title": "L.A. Confidential",
+      "year": 1997,
+      "average_rating": 8.2,
+      "num_votes": 668084,
+      "loading": -0.05593,
+      "residual": -0.05881
+     },
+     {
+      "tconst": "tt0099348",
+      "title": "Dances with Wolves",
+      "year": 1990,
+      "average_rating": 8.0,
+      "num_votes": 315099,
+      "loading": -0.05715,
+      "residual": -0.05864
+     },
+     {
+      "tconst": "tt0106977",
+      "title": "The Fugitive",
+      "year": 1993,
+      "average_rating": 7.8,
+      "num_votes": 353035,
+      "loading": -0.04748,
+      "residual": -0.04868
+     },
+     {
+      "tconst": "tt0181875",
+      "title": "Almost Famous",
+      "year": 2000,
+      "average_rating": 7.9,
+      "num_votes": 319856,
+      "loading": -0.04651,
+      "residual": -0.04715
+     },
+     {
+      "tconst": "tt0138097",
+      "title": "Shakespeare in Love",
+      "year": 1998,
+      "average_rating": 7.1,
+      "num_votes": 245265,
+      "loading": -0.04486,
+      "residual": -0.04546
+     },
+     {
+      "tconst": "tt0310793",
+      "title": "Bowling for Columbine",
+      "year": 2002,
+      "average_rating": 7.9,
+      "num_votes": 153095,
+      "loading": -0.04438,
+      "residual": -0.04462
+     },
+     {
+      "tconst": "tt0290334",
+      "title": "X2: X-Men United",
+      "year": 2003,
+      "average_rating": 7.4,
+      "num_votes": 628319,
+      "loading": -0.04089,
+      "residual": -0.04427
+     },
+     {
+      "tconst": "tt0130827",
+      "title": "Run Lola Run",
+      "year": 1998,
+      "average_rating": 7.6,
+      "num_votes": 219401,
+      "loading": -0.04157,
+      "residual": -0.04294
+     },
+     {
+      "tconst": "tt0298148",
+      "title": "Shrek 2",
+      "year": 2004,
+      "average_rating": 7.4,
+      "num_votes": 568471,
+      "loading": -0.04367,
+      "residual": -0.04276
+     },
+     {
+      "tconst": "tt0116282",
+      "title": "Fargo",
+      "year": 1996,
+      "average_rating": 8.1,
+      "num_votes": 805042,
+      "loading": -0.03958,
+      "residual": -0.04265
+     },
+     {
+      "tconst": "tt0120601",
+      "title": "Being John Malkovich",
+      "year": 1999,
+      "average_rating": 7.7,
+      "num_votes": 373268,
+      "loading": -0.03993,
+      "residual": -0.04195
+     },
+     {
+      "tconst": "tt0126029",
+      "title": "Shrek",
+      "year": 2001,
+      "average_rating": 7.9,
+      "num_votes": 828455,
+      "loading": -0.04159,
+      "residual": -0.04138
+     },
+     {
+      "tconst": "tt0146882",
+      "title": "High Fidelity",
+      "year": 2000,
+      "average_rating": 7.4,
+      "num_votes": 202117,
+      "loading": -0.03839,
+      "residual": -0.03953
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 752,
+      "tag": "oscar (best effects - visual effects)",
+      "r": 0.14727
+     },
+     {
+      "tag_id": 751,
+      "tag": "oscar (best editing)",
+      "r": 0.13523
+     },
+     {
+      "tag_id": 51,
+      "tag": "alternate history",
+      "r": 0.13041
+     },
+     {
+      "tag_id": 93,
+      "tag": "awesome",
+      "r": 0.12874
+     },
+     {
+      "tag_id": 1026,
+      "tag": "time",
+      "r": 0.12506
+     },
+     {
+      "tag_id": 551,
+      "tag": "intelligent",
+      "r": 0.12248
+     },
+     {
+      "tag_id": 1087,
+      "tag": "virtual reality",
+      "r": 0.11636
+     },
+     {
+      "tag_id": 780,
+      "tag": "philosophy",
+      "r": 0.11356
+     },
+     {
+      "tag_id": 163,
+      "tag": "brilliant",
+      "r": 0.11218
+     },
+     {
+      "tag_id": 117,
+      "tag": "batman",
+      "r": 0.11199
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "crime fighter",
+      "count": 24,
+      "r": 0.09333
+     },
+     {
+      "keyword": "allegory",
+      "count": 27,
+      "r": 0.0742
+     },
+     {
+      "keyword": "inspirational",
+      "count": 139,
+      "r": 0.06139
+     },
+     {
+      "keyword": "spacecraft",
+      "count": 80,
+      "r": 0.05858
+     },
+     {
+      "keyword": "anti hero",
+      "count": 70,
+      "r": 0.05632
+     },
+     {
+      "keyword": "unsociability",
+      "count": 31,
+      "r": -0.05265
+     },
+     {
+      "keyword": "incredulous",
+      "count": 26,
+      "r": 0.05038
+     },
+     {
+      "keyword": "space",
+      "count": 94,
+      "r": 0.05035
+     },
+     {
+      "keyword": "memory",
+      "count": 54,
+      "r": 0.05003
+     },
+     {
+      "keyword": "artificial intelligence (a.i.)",
+      "count": 85,
+      "r": 0.04838
+     }
+    ]
+   }
+  },
+  {
+   "dim": 2,
+   "r2_axes": 0.01868,
+   "r2_controls": 0.03353,
+   "r2_both": 0.04259,
+   "axes_delta_r2": 0.00906,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0107290",
+      "title": "Jurassic Park",
+      "year": 1993,
+      "average_rating": 8.2,
+      "num_votes": 1209222,
+      "loading": 0.19693,
+      "residual": 0.19102
+     },
+     {
+      "tconst": "tt0103064",
+      "title": "Terminator 2: Judgment Day",
+      "year": 1991,
+      "average_rating": 8.6,
+      "num_votes": 1313798,
+      "loading": 0.19165,
+      "residual": 0.18503
+     },
+     {
+      "tconst": "tt0111503",
+      "title": "True Lies",
+      "year": 1994,
+      "average_rating": 7.3,
+      "num_votes": 305584,
+      "loading": 0.18806,
+      "residual": 0.18296
+     },
+     {
+      "tconst": "tt0106977",
+      "title": "The Fugitive",
+      "year": 1993,
+      "average_rating": 7.8,
+      "num_votes": 353035,
+      "loading": 0.17967,
+      "residual": 0.17492
+     },
+     {
+      "tconst": "tt0112864",
+      "title": "Die Hard with a Vengeance",
+      "year": 1995,
+      "average_rating": 7.6,
+      "num_votes": 435695,
+      "loading": 0.17461,
+      "residual": 0.16886
+     },
+     {
+      "tconst": "tt0096895",
+      "title": "Batman",
+      "year": 1989,
+      "average_rating": 7.5,
+      "num_votes": 439143,
+      "loading": 0.16261,
+      "residual": 0.16081
+     },
+     {
+      "tconst": "tt0111257",
+      "title": "Speed",
+      "year": 1994,
+      "average_rating": 7.3,
+      "num_votes": 430784,
+      "loading": 0.16238,
+      "residual": 0.15726
+     },
+     {
+      "tconst": "tt0112384",
+      "title": "Apollo 13",
+      "year": 1995,
+      "average_rating": 7.7,
+      "num_votes": 345416,
+      "loading": 0.15091,
+      "residual": 0.14861
+     },
+     {
+      "tconst": "tt0109830",
+      "title": "Forrest Gump",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2559066,
+      "loading": 0.15073,
+      "residual": 0.14533
+     },
+     {
+      "tconst": "tt0111282",
+      "title": "Stargate",
+      "year": 1994,
+      "average_rating": 7.0,
+      "num_votes": 222874,
+      "loading": 0.14511,
+      "residual": 0.13987
+     },
+     {
+      "tconst": "tt0109040",
+      "title": "Ace Ventura: Pet Detective",
+      "year": 1994,
+      "average_rating": 6.9,
+      "num_votes": 360976,
+      "loading": 0.13956,
+      "residual": 0.1373
+     },
+     {
+      "tconst": "tt0109444",
+      "title": "Clear and Present Danger",
+      "year": 1994,
+      "average_rating": 6.9,
+      "num_votes": 118751,
+      "loading": 0.14049,
+      "residual": 0.13667
+     },
+     {
+      "tconst": "tt0113189",
+      "title": "GoldenEye",
+      "year": 1995,
+      "average_rating": 7.2,
+      "num_votes": 291684,
+      "loading": 0.13857,
+      "residual": 0.13335
+     },
+     {
+      "tconst": "tt0099348",
+      "title": "Dances with Wolves",
+      "year": 1990,
+      "average_rating": 8.0,
+      "num_votes": 315099,
+      "loading": 0.131,
+      "residual": 0.12831
+     },
+     {
+      "tconst": "tt0112462",
+      "title": "Batman Forever",
+      "year": 1995,
+      "average_rating": 5.5,
+      "num_votes": 286788,
+      "loading": 0.12737,
+      "residual": 0.12473
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0116282",
+      "title": "Fargo",
+      "year": 1996,
+      "average_rating": 8.1,
+      "num_votes": 805042,
+      "loading": -0.06913,
+      "residual": -0.07242
+     },
+     {
+      "tconst": "tt0068646",
+      "title": "The Godfather",
+      "year": 1972,
+      "average_rating": 9.2,
+      "num_votes": 2277580,
+      "loading": -0.0601,
+      "residual": -0.06503
+     },
+     {
+      "tconst": "tt0099685",
+      "title": "GoodFellas",
+      "year": 1990,
+      "average_rating": 8.7,
+      "num_votes": 1427240,
+      "loading": -0.0455,
+      "residual": -0.04989
+     },
+     {
+      "tconst": "tt0120586",
+      "title": "American History X",
+      "year": 1998,
+      "average_rating": 8.5,
+      "num_votes": 1295378,
+      "loading": -0.04589,
+      "residual": -0.04756
+     },
+     {
+      "tconst": "tt0112818",
+      "title": "Dead Man Walking",
+      "year": 1995,
+      "average_rating": 7.5,
+      "num_votes": 110369,
+      "loading": -0.04786,
+      "residual": -0.04718
+     },
+     {
+      "tconst": "tt0137523",
+      "title": "Fight Club",
+      "year": 1999,
+      "average_rating": 8.8,
+      "num_votes": 2691486,
+      "loading": -0.04275,
+      "residual": -0.04661
+     },
+     {
+      "tconst": "tt0073486",
+      "title": "One Flew Over the Cuckoo's Nest",
+      "year": 1975,
+      "average_rating": 8.6,
+      "num_votes": 1176193,
+      "loading": -0.03997,
+      "residual": -0.04209
+     },
+     {
+      "tconst": "tt0117951",
+      "title": "Trainspotting",
+      "year": 1996,
+      "average_rating": 8.1,
+      "num_votes": 779376,
+      "loading": -0.03931,
+      "residual": -0.04187
+     },
+     {
+      "tconst": "tt0119217",
+      "title": "Good Will Hunting",
+      "year": 1997,
+      "average_rating": 8.4,
+      "num_votes": 1257901,
+      "loading": -0.03792,
+      "residual": -0.04061
+     },
+     {
+      "tconst": "tt0117666",
+      "title": "Sling Blade",
+      "year": 1996,
+      "average_rating": 8.0,
+      "num_votes": 105449,
+      "loading": -0.03972,
+      "residual": -0.04037
+     },
+     {
+      "tconst": "tt0116209",
+      "title": "The English Patient",
+      "year": 1996,
+      "average_rating": 7.4,
+      "num_votes": 216487,
+      "loading": -0.03586,
+      "residual": -0.03632
+     },
+     {
+      "tconst": "tt0169547",
+      "title": "American Beauty",
+      "year": 1999,
+      "average_rating": 8.3,
+      "num_votes": 1294532,
+      "loading": -0.03352,
+      "residual": -0.03547
+     },
+     {
+      "tconst": "tt0093779",
+      "title": "The Princess Bride",
+      "year": 1987,
+      "average_rating": 8.0,
+      "num_votes": 494667,
+      "loading": -0.03247,
+      "residual": -0.03464
+     },
+     {
+      "tconst": "tt0114388",
+      "title": "Sense and Sensibility",
+      "year": 1995,
+      "average_rating": 7.7,
+      "num_votes": 140257,
+      "loading": -0.0345,
+      "residual": -0.0344
+     },
+     {
+      "tconst": "tt0067992",
+      "title": "Willy Wonka & the Chocolate Factory",
+      "year": 1971,
+      "average_rating": 7.8,
+      "num_votes": 249036,
+      "loading": -0.03027,
+      "residual": -0.03424
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 881,
+      "tag": "saturn award (best special effects)",
+      "r": 0.18098
+     },
+     {
+      "tag_id": 757,
+      "tag": "oscar (best sound)",
+      "r": 0.18042
+     },
+     {
+      "tag_id": 880,
+      "tag": "saturn award (best science fiction film)",
+      "r": 0.17395
+     },
+     {
+      "tag_id": 74,
+      "tag": "arnold",
+      "r": 0.13628
+     },
+     {
+      "tag_id": 752,
+      "tag": "oscar (best effects - visual effects)",
+      "r": 0.12884
+     },
+     {
+      "tag_id": 369,
+      "tag": "explosions",
+      "r": 0.12877
+     },
+     {
+      "tag_id": 367,
+      "tag": "exciting",
+      "r": 0.12503
+     },
+     {
+      "tag_id": 246,
+      "tag": "computers",
+      "r": 0.12464
+     },
+     {
+      "tag_id": 954,
+      "tag": "spielberg",
+      "r": 0.12374
+     },
+     {
+      "tag_id": 904,
+      "tag": "series",
+      "r": 0.11961
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "action hero",
+      "count": 151,
+      "r": 0.09248
+     },
+     {
+      "keyword": "good versus evil",
+      "count": 104,
+      "r": 0.08396
+     },
+     {
+      "keyword": "teleportation",
+      "count": 22,
+      "r": 0.07881
+     },
+     {
+      "keyword": "urban setting",
+      "count": 47,
+      "r": 0.07573
+     },
+     {
+      "keyword": "man vs machine",
+      "count": 23,
+      "r": 0.07278
+     },
+     {
+      "keyword": "james bond",
+      "count": 26,
+      "r": 0.07187
+     },
+     {
+      "keyword": "space opera",
+      "count": 49,
+      "r": 0.06795
+     },
+     {
+      "keyword": "shootout",
+      "count": 145,
+      "r": 0.06355
+     },
+     {
+      "keyword": "lapd",
+      "count": 21,
+      "r": 0.06236
+     },
+     {
+      "keyword": "explosion",
+      "count": 108,
+      "r": 0.056
+     }
+    ]
+   }
+  },
+  {
+   "dim": 3,
+   "r2_axes": 0.01692,
+   "r2_controls": 0.01973,
+   "r2_both": 0.03118,
+   "axes_delta_r2": 0.01145,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0111161",
+      "title": "The Shawshank Redemption",
+      "year": 1994,
+      "average_rating": 9.3,
+      "num_votes": 3273165,
+      "loading": 0.36457,
+      "residual": 0.35983
+     },
+     {
+      "tconst": "tt0102926",
+      "title": "The Silence of the Lambs",
+      "year": 1991,
+      "average_rating": 8.6,
+      "num_votes": 1771198,
+      "loading": 0.267,
+      "residual": 0.26391
+     },
+     {
+      "tconst": "tt0110912",
+      "title": "Pulp Fiction",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2488651,
+      "loading": 0.24876,
+      "residual": 0.24664
+     },
+     {
+      "tconst": "tt0108052",
+      "title": "Schindler's List",
+      "year": 1993,
+      "average_rating": 9.0,
+      "num_votes": 1616826,
+      "loading": 0.2493,
+      "residual": 0.24608
+     },
+     {
+      "tconst": "tt0114814",
+      "title": "The Usual Suspects",
+      "year": 1995,
+      "average_rating": 8.5,
+      "num_votes": 1265353,
+      "loading": 0.21376,
+      "residual": 0.21115
+     },
+     {
+      "tconst": "tt0109830",
+      "title": "Forrest Gump",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2559066,
+      "loading": 0.16897,
+      "residual": 0.16426
+     },
+     {
+      "tconst": "tt0112573",
+      "title": "Braveheart",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 1178990,
+      "loading": 0.15524,
+      "residual": 0.15136
+     },
+     {
+      "tconst": "tt0137523",
+      "title": "Fight Club",
+      "year": 1999,
+      "average_rating": 8.8,
+      "num_votes": 2691486,
+      "loading": 0.13967,
+      "residual": 0.13748
+     },
+     {
+      "tconst": "tt0114369",
+      "title": "Seven",
+      "year": 1995,
+      "average_rating": 8.6,
+      "num_votes": 2084167,
+      "loading": 0.13282,
+      "residual": 0.12863
+     },
+     {
+      "tconst": "tt0169547",
+      "title": "American Beauty",
+      "year": 1999,
+      "average_rating": 8.3,
+      "num_votes": 1294532,
+      "loading": 0.1197,
+      "residual": 0.11888
+     },
+     {
+      "tconst": "tt0068646",
+      "title": "The Godfather",
+      "year": 1972,
+      "average_rating": 9.2,
+      "num_votes": 2277580,
+      "loading": 0.11871,
+      "residual": 0.11613
+     },
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": 0.10541,
+      "residual": 0.10587
+     },
+     {
+      "tconst": "tt0120815",
+      "title": "Saving Private Ryan",
+      "year": 1998,
+      "average_rating": 8.6,
+      "num_votes": 1676679,
+      "loading": 0.10388,
+      "residual": 0.09992
+     },
+     {
+      "tconst": "tt0099348",
+      "title": "Dances with Wolves",
+      "year": 1990,
+      "average_rating": 8.0,
+      "num_votes": 315099,
+      "loading": 0.09931,
+      "residual": 0.09862
+     },
+     {
+      "tconst": "tt0106977",
+      "title": "The Fugitive",
+      "year": 1993,
+      "average_rating": 7.8,
+      "num_votes": 353035,
+      "loading": 0.10122,
+      "residual": 0.09856
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0116629",
+      "title": "Independence Day",
+      "year": 1996,
+      "average_rating": 7.0,
+      "num_votes": 658206,
+      "loading": -0.07329,
+      "residual": -0.07352
+     },
+     {
+      "tconst": "tt0117060",
+      "title": "Mission: Impossible",
+      "year": 1996,
+      "average_rating": 7.2,
+      "num_votes": 527158,
+      "loading": -0.07124,
+      "residual": -0.07172
+     },
+     {
+      "tconst": "tt0119654",
+      "title": "Men in Black",
+      "year": 1997,
+      "average_rating": 7.3,
+      "num_votes": 677328,
+      "loading": -0.06227,
+      "residual": -0.06271
+     },
+     {
+      "tconst": "tt0096874",
+      "title": "Back to the Future Part II",
+      "year": 1989,
+      "average_rating": 7.8,
+      "num_votes": 634847,
+      "loading": -0.06119,
+      "residual": -0.06103
+     },
+     {
+      "tconst": "tt0117500",
+      "title": "The Rock",
+      "year": 1996,
+      "average_rating": 7.4,
+      "num_votes": 386829,
+      "loading": -0.05988,
+      "residual": -0.06072
+     },
+     {
+      "tconst": "tt0117731",
+      "title": "Star Trek: First Contact",
+      "year": 1996,
+      "average_rating": 7.6,
+      "num_votes": 139995,
+      "loading": -0.05897,
+      "residual": -0.06005
+     },
+     {
+      "tconst": "tt0099088",
+      "title": "Back to the Future Part III",
+      "year": 1990,
+      "average_rating": 7.5,
+      "num_votes": 530377,
+      "loading": -0.05636,
+      "residual": -0.05528
+     },
+     {
+      "tconst": "tt0119116",
+      "title": "The Fifth Element",
+      "year": 1997,
+      "average_rating": 7.6,
+      "num_votes": 555810,
+      "loading": -0.05747,
+      "residual": -0.05503
+     },
+     {
+      "tconst": "tt0117998",
+      "title": "Twister",
+      "year": 1996,
+      "average_rating": 6.6,
+      "num_votes": 255465,
+      "loading": -0.05328,
+      "residual": -0.05427
+     },
+     {
+      "tconst": "tt0295297",
+      "title": "Harry Potter and the Chamber of Secrets",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 786933,
+      "loading": -0.04963,
+      "residual": -0.05193
+     },
+     {
+      "tconst": "tt0241527",
+      "title": "Harry Potter and the Sorcerer's Stone",
+      "year": 2001,
+      "average_rating": 7.7,
+      "num_votes": 978858,
+      "loading": -0.04925,
+      "residual": -0.05192
+     },
+     {
+      "tconst": "tt0145487",
+      "title": "Spider-Man",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 1007002,
+      "loading": -0.04987,
+      "residual": -0.04906
+     },
+     {
+      "tconst": "tt0304141",
+      "title": "Harry Potter and the Prisoner of Azkaban",
+      "year": 2004,
+      "average_rating": 8.0,
+      "num_votes": 788070,
+      "loading": -0.04618,
+      "residual": -0.04856
+     },
+     {
+      "tconst": "tt0116213",
+      "title": "Eraser",
+      "year": 1996,
+      "average_rating": 6.2,
+      "num_votes": 126022,
+      "loading": -0.04707,
+      "residual": -0.04808
+     },
+     {
+      "tconst": "tt0234215",
+      "title": "The Matrix Reloaded",
+      "year": 2003,
+      "average_rating": 7.2,
+      "num_votes": 681015,
+      "loading": -0.04583,
+      "residual": -0.04646
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 163,
+      "tag": "brilliant",
+      "r": 0.24921
+     },
+     {
+      "tag_id": 489,
+      "tag": "hannibal lecter",
+      "r": 0.14696
+     },
+     {
+      "tag_id": 746,
+      "tag": "oscar (best actor)",
+      "r": 0.1298
+     },
+     {
+      "tag_id": 756,
+      "tag": "oscar (best picture)",
+      "r": 0.12334
+     },
+     {
+      "tag_id": 872,
+      "tag": "sad but good",
+      "r": 0.12075
+     },
+     {
+      "tag_id": 398,
+      "tag": "flashbacks",
+      "r": 0.11945
+     },
+     {
+      "tag_id": 453,
+      "tag": "good story",
+      "r": 0.11803
+     },
+     {
+      "tag_id": 430,
+      "tag": "genius",
+      "r": 0.11767
+     },
+     {
+      "tag_id": 751,
+      "tag": "oscar (best editing)",
+      "r": 0.11006
+     },
+     {
+      "tag_id": 676,
+      "tag": "moving",
+      "r": 0.10286
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "freedom",
+      "count": 30,
+      "r": 0.08635
+     },
+     {
+      "keyword": "framed for murder",
+      "count": 29,
+      "r": 0.08408
+     },
+     {
+      "keyword": "nonlinear timeline",
+      "count": 24,
+      "r": 0.07514
+     },
+     {
+      "keyword": "hope",
+      "count": 26,
+      "r": 0.07377
+     },
+     {
+      "keyword": "redemption",
+      "count": 62,
+      "r": 0.07148
+     },
+     {
+      "keyword": "mentally disabled",
+      "count": 21,
+      "r": 0.07053
+     },
+     {
+      "keyword": "neo-noir",
+      "count": 233,
+      "r": 0.06707
+     },
+     {
+      "keyword": "space opera",
+      "count": 49,
+      "r": -0.06662
+     },
+     {
+      "keyword": "concentration camp",
+      "count": 20,
+      "r": 0.06579
+     },
+     {
+      "keyword": "disturbed",
+      "count": 81,
+      "r": 0.06244
+     }
+    ]
+   }
+  },
+  {
+   "dim": 4,
+   "r2_axes": 0.08907,
+   "r2_controls": 0.14146,
+   "r2_both": 0.16283,
+   "axes_delta_r2": 0.02138,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0440963",
+      "title": "The Bourne Ultimatum",
+      "year": 2007,
+      "average_rating": 8.0,
+      "num_votes": 692192,
+      "loading": 0.10788,
+      "residual": 0.09682
+     },
+     {
+      "tconst": "tt0258463",
+      "title": "The Bourne Identity",
+      "year": 2002,
+      "average_rating": 7.8,
+      "num_votes": 625915,
+      "loading": 0.10532,
+      "residual": 0.09563
+     },
+     {
+      "tconst": "tt0372183",
+      "title": "The Bourne Supremacy",
+      "year": 2004,
+      "average_rating": 7.7,
+      "num_votes": 521846,
+      "loading": 0.10421,
+      "residual": 0.09438
+     },
+     {
+      "tconst": "tt0416449",
+      "title": "300",
+      "year": 2006,
+      "average_rating": 7.6,
+      "num_votes": 926141,
+      "loading": 0.10028,
+      "residual": 0.0883
+     },
+     {
+      "tconst": "tt0381061",
+      "title": "Casino Royale",
+      "year": 2006,
+      "average_rating": 8.0,
+      "num_votes": 763301,
+      "loading": 0.09736,
+      "residual": 0.0873
+     },
+     {
+      "tconst": "tt0372784",
+      "title": "Batman Begins",
+      "year": 2005,
+      "average_rating": 8.2,
+      "num_votes": 1758792,
+      "loading": 0.09494,
+      "residual": 0.08487
+     },
+     {
+      "tconst": "tt0401792",
+      "title": "Sin City",
+      "year": 2005,
+      "average_rating": 8.0,
+      "num_votes": 826509,
+      "loading": 0.09017,
+      "residual": 0.08304
+     },
+     {
+      "tconst": "tt0371746",
+      "title": "Iron Man",
+      "year": 2008,
+      "average_rating": 7.9,
+      "num_votes": 1262662,
+      "loading": 0.09306,
+      "residual": 0.07876
+     },
+     {
+      "tconst": "tt0796366",
+      "title": "Star Trek",
+      "year": 2009,
+      "average_rating": 7.9,
+      "num_votes": 643606,
+      "loading": 0.09054,
+      "residual": 0.07737
+     },
+     {
+      "tconst": "tt0181689",
+      "title": "Minority Report",
+      "year": 2002,
+      "average_rating": 7.6,
+      "num_votes": 631639,
+      "loading": 0.08559,
+      "residual": 0.07608
+     },
+     {
+      "tconst": "tt0379786",
+      "title": "Serenity",
+      "year": 2005,
+      "average_rating": 7.8,
+      "num_votes": 318176,
+      "loading": 0.08568,
+      "residual": 0.07376
+     },
+     {
+      "tconst": "tt0343818",
+      "title": "I, Robot",
+      "year": 2004,
+      "average_rating": 7.1,
+      "num_votes": 626847,
+      "loading": 0.08663,
+      "residual": 0.07352
+     },
+     {
+      "tconst": "tt0238380",
+      "title": "Equilibrium",
+      "year": 2002,
+      "average_rating": 7.3,
+      "num_votes": 367207,
+      "loading": 0.08399,
+      "residual": 0.07109
+     },
+     {
+      "tconst": "tt0480249",
+      "title": "I Am Legend",
+      "year": 2007,
+      "average_rating": 7.2,
+      "num_votes": 895300,
+      "loading": 0.08034,
+      "residual": 0.0706
+     },
+     {
+      "tconst": "tt0434409",
+      "title": "V for Vendetta",
+      "year": 2005,
+      "average_rating": 8.1,
+      "num_votes": 1264016,
+      "loading": 0.08624,
+      "residual": 0.07046
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0109830",
+      "title": "Forrest Gump",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2559066,
+      "loading": -0.06254,
+      "residual": -0.06902
+     },
+     {
+      "tconst": "tt2582802",
+      "title": "Whiplash",
+      "year": 2014,
+      "average_rating": 8.5,
+      "num_votes": 1197225,
+      "loading": -0.05555,
+      "residual": -0.06027
+     },
+     {
+      "tconst": "tt6751668",
+      "title": "Parasite",
+      "year": 2019,
+      "average_rating": 8.5,
+      "num_votes": 1213712,
+      "loading": -0.05293,
+      "residual": -0.0588
+     },
+     {
+      "tconst": "tt2096673",
+      "title": "Inside Out",
+      "year": 2015,
+      "average_rating": 8.1,
+      "num_votes": 941497,
+      "loading": -0.04527,
+      "residual": -0.0487
+     },
+     {
+      "tconst": "tt2278388",
+      "title": "The Grand Budapest Hotel",
+      "year": 2014,
+      "average_rating": 8.1,
+      "num_votes": 994658,
+      "loading": -0.04252,
+      "residual": -0.04594
+     },
+     {
+      "tconst": "tt1675434",
+      "title": "The Intouchables",
+      "year": 2011,
+      "average_rating": 8.5,
+      "num_votes": 1051420,
+      "loading": -0.03891,
+      "residual": -0.04372
+     },
+     {
+      "tconst": "tt1798709",
+      "title": "Her",
+      "year": 2013,
+      "average_rating": 7.9,
+      "num_votes": 739108,
+      "loading": -0.03545,
+      "residual": -0.04196
+     },
+     {
+      "tconst": "tt2084970",
+      "title": "The Imitation Game",
+      "year": 2014,
+      "average_rating": 8.0,
+      "num_votes": 890109,
+      "loading": -0.03281,
+      "residual": -0.03902
+     },
+     {
+      "tconst": "tt0816692",
+      "title": "Interstellar",
+      "year": 2014,
+      "average_rating": 8.7,
+      "num_votes": 2644849,
+      "loading": -0.02492,
+      "residual": -0.03831
+     },
+     {
+      "tconst": "tt0100405",
+      "title": "Pretty Woman",
+      "year": 1990,
+      "average_rating": 7.1,
+      "num_votes": 415578,
+      "loading": -0.03608,
+      "residual": -0.03828
+     },
+     {
+      "tconst": "tt7286456",
+      "title": "Joker",
+      "year": 2019,
+      "average_rating": 8.3,
+      "num_votes": 1741454,
+      "loading": -0.0299,
+      "residual": -0.03824
+     },
+     {
+      "tconst": "tt3783958",
+      "title": "La La Land",
+      "year": 2016,
+      "average_rating": 8.0,
+      "num_votes": 787189,
+      "loading": -0.03355,
+      "residual": -0.03814
+     },
+     {
+      "tconst": "tt2380307",
+      "title": "Coco",
+      "year": 2017,
+      "average_rating": 8.4,
+      "num_votes": 738158,
+      "loading": -0.03392,
+      "residual": -0.03781
+     },
+     {
+      "tconst": "tt8946378",
+      "title": "Knives Out",
+      "year": 2019,
+      "average_rating": 7.9,
+      "num_votes": 899774,
+      "loading": -0.03124,
+      "residual": -0.0374
+     },
+     {
+      "tconst": "tt0211915",
+      "title": "Am\u00e9lie",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 851680,
+      "loading": -0.03625,
+      "residual": -0.0368
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 307,
+      "tag": "disappointing",
+      "r": 0.27985
+     },
+     {
+      "tag_id": 129,
+      "tag": "better than expected",
+      "r": 0.2702
+     },
+     {
+      "tag_id": 1100,
+      "tag": "watch the credits",
+      "r": 0.25888
+     },
+     {
+      "tag_id": 233,
+      "tag": "comic book adaption",
+      "r": 0.25676
+     },
+     {
+      "tag_id": 334,
+      "tag": "dynamic cgi action",
+      "r": 0.25158
+     },
+     {
+      "tag_id": 193,
+      "tag": "cgi",
+      "r": 0.25043
+     },
+     {
+      "tag_id": 816,
+      "tag": "product placement",
+      "r": 0.2443
+     },
+     {
+      "tag_id": 382,
+      "tag": "fast paced",
+      "r": 0.24294
+     },
+     {
+      "tag_id": 232,
+      "tag": "comic book",
+      "r": 0.24013
+     },
+     {
+      "tag_id": 987,
+      "tag": "super hero",
+      "r": 0.23967
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "dystopia",
+      "count": 271,
+      "r": 0.09452
+     },
+     {
+      "keyword": "based on comic",
+      "count": 272,
+      "r": 0.09224
+     },
+     {
+      "keyword": "saving the world",
+      "count": 54,
+      "r": 0.08137
+     },
+     {
+      "keyword": "secret identity",
+      "count": 67,
+      "r": 0.08098
+     },
+     {
+      "keyword": "superhero",
+      "count": 236,
+      "r": 0.0699
+     },
+     {
+      "keyword": "futuristic",
+      "count": 22,
+      "r": 0.06972
+     },
+     {
+      "keyword": "police chase",
+      "count": 30,
+      "r": 0.06242
+     },
+     {
+      "keyword": "marvel cinematic universe (mcu)",
+      "count": 32,
+      "r": 0.05949
+     },
+     {
+      "keyword": "valentine's day",
+      "count": 21,
+      "r": -0.05544
+     },
+     {
+      "keyword": "steampunk",
+      "count": 51,
+      "r": 0.05275
+     }
+    ]
+   }
+  },
+  {
+   "dim": 5,
+   "r2_axes": 0.02491,
+   "r2_controls": 0.0548,
+   "r2_both": 0.06336,
+   "axes_delta_r2": 0.00856,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0068646",
+      "title": "The Godfather",
+      "year": 1972,
+      "average_rating": 9.2,
+      "num_votes": 2277580,
+      "loading": 0.26893,
+      "residual": 0.26216
+     },
+     {
+      "tconst": "tt0071562",
+      "title": "The Godfather Part II",
+      "year": 1974,
+      "average_rating": 9.0,
+      "num_votes": 1527324,
+      "loading": 0.23118,
+      "residual": 0.22477
+     },
+     {
+      "tconst": "tt0099685",
+      "title": "GoodFellas",
+      "year": 1990,
+      "average_rating": 8.7,
+      "num_votes": 1427240,
+      "loading": 0.1663,
+      "residual": 0.16041
+     },
+     {
+      "tconst": "tt0073486",
+      "title": "One Flew Over the Cuckoo's Nest",
+      "year": 1975,
+      "average_rating": 8.6,
+      "num_votes": 1176193,
+      "loading": 0.15507,
+      "residual": 0.15075
+     },
+     {
+      "tconst": "tt0078788",
+      "title": "Apocalypse Now",
+      "year": 1979,
+      "average_rating": 8.4,
+      "num_votes": 783685,
+      "loading": 0.14011,
+      "residual": 0.13558
+     },
+     {
+      "tconst": "tt0034583",
+      "title": "Casablanca",
+      "year": 1942,
+      "average_rating": 8.5,
+      "num_votes": 665554,
+      "loading": 0.13763,
+      "residual": 0.13249
+     },
+     {
+      "tconst": "tt0075314",
+      "title": "Taxi Driver",
+      "year": 1976,
+      "average_rating": 8.2,
+      "num_votes": 1051490,
+      "loading": 0.1358,
+      "residual": 0.12974
+     },
+     {
+      "tconst": "tt0060196",
+      "title": "The Good, the Bad and the Ugly",
+      "year": 1966,
+      "average_rating": 8.8,
+      "num_votes": 908685,
+      "loading": 0.12908,
+      "residual": 0.1224
+     },
+     {
+      "tconst": "tt0057012",
+      "title": "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb",
+      "year": 1964,
+      "average_rating": 8.3,
+      "num_votes": 558041,
+      "loading": 0.13034,
+      "residual": 0.1216
+     },
+     {
+      "tconst": "tt0105236",
+      "title": "Reservoir Dogs",
+      "year": 1992,
+      "average_rating": 8.2,
+      "num_votes": 1189925,
+      "loading": 0.12183,
+      "residual": 0.11651
+     },
+     {
+      "tconst": "tt0047396",
+      "title": "Rear Window",
+      "year": 1954,
+      "average_rating": 8.4,
+      "num_votes": 578080,
+      "loading": 0.12121,
+      "residual": 0.11635
+     },
+     {
+      "tconst": "tt0071315",
+      "title": "Chinatown",
+      "year": 1974,
+      "average_rating": 8.1,
+      "num_votes": 383143,
+      "loading": 0.11285,
+      "residual": 0.10813
+     },
+     {
+      "tconst": "tt0033467",
+      "title": "Citizen Kane",
+      "year": 1941,
+      "average_rating": 8.2,
+      "num_votes": 499474,
+      "loading": 0.10892,
+      "residual": 0.10253
+     },
+     {
+      "tconst": "tt0054215",
+      "title": "Psycho",
+      "year": 1960,
+      "average_rating": 8.5,
+      "num_votes": 801748,
+      "loading": 0.10364,
+      "residual": 0.10019
+     },
+     {
+      "tconst": "tt0093058",
+      "title": "Full Metal Jacket",
+      "year": 1987,
+      "average_rating": 8.2,
+      "num_votes": 866403,
+      "loading": 0.10414,
+      "residual": 0.09783
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0107290",
+      "title": "Jurassic Park",
+      "year": 1993,
+      "average_rating": 8.2,
+      "num_votes": 1209222,
+      "loading": -0.0551,
+      "residual": -0.05821
+     },
+     {
+      "tconst": "tt0112384",
+      "title": "Apollo 13",
+      "year": 1995,
+      "average_rating": 7.7,
+      "num_votes": 345416,
+      "loading": -0.05502,
+      "residual": -0.05761
+     },
+     {
+      "tconst": "tt1136608",
+      "title": "District 9",
+      "year": 2009,
+      "average_rating": 7.9,
+      "num_votes": 761273,
+      "loading": -0.05011,
+      "residual": -0.05223
+     },
+     {
+      "tconst": "tt0119177",
+      "title": "Gattaca",
+      "year": 1997,
+      "average_rating": 7.7,
+      "num_votes": 353640,
+      "loading": -0.05159,
+      "residual": -0.05069
+     },
+     {
+      "tconst": "tt0796366",
+      "title": "Star Trek",
+      "year": 2009,
+      "average_rating": 7.9,
+      "num_votes": 643606,
+      "loading": -0.04852,
+      "residual": -0.04959
+     },
+     {
+      "tconst": "tt0118884",
+      "title": "Contact",
+      "year": 1997,
+      "average_rating": 7.5,
+      "num_votes": 319664,
+      "loading": -0.04884,
+      "residual": -0.04731
+     },
+     {
+      "tconst": "tt0379786",
+      "title": "Serenity",
+      "year": 2005,
+      "average_rating": 7.8,
+      "num_votes": 318176,
+      "loading": -0.04466,
+      "residual": -0.045
+     },
+     {
+      "tconst": "tt0099348",
+      "title": "Dances with Wolves",
+      "year": 1990,
+      "average_rating": 8.0,
+      "num_votes": 315099,
+      "loading": -0.03762,
+      "residual": -0.04263
+     },
+     {
+      "tconst": "tt0112431",
+      "title": "Babe",
+      "year": 1995,
+      "average_rating": 6.9,
+      "num_votes": 145095,
+      "loading": -0.04195,
+      "residual": -0.04256
+     },
+     {
+      "tconst": "tt0103064",
+      "title": "Terminator 2: Judgment Day",
+      "year": 1991,
+      "average_rating": 8.6,
+      "num_votes": 1313798,
+      "loading": -0.04009,
+      "residual": -0.04142
+     },
+     {
+      "tconst": "tt0371746",
+      "title": "Iron Man",
+      "year": 2008,
+      "average_rating": 7.9,
+      "num_votes": 1262662,
+      "loading": -0.03831,
+      "residual": -0.04062
+     },
+     {
+      "tconst": "tt1631867",
+      "title": "Edge of Tomorrow",
+      "year": 2014,
+      "average_rating": 7.9,
+      "num_votes": 823452,
+      "loading": -0.03784,
+      "residual": -0.03977
+     },
+     {
+      "tconst": "tt0167404",
+      "title": "The Sixth Sense",
+      "year": 1999,
+      "average_rating": 8.2,
+      "num_votes": 1182310,
+      "loading": -0.0376,
+      "residual": -0.03941
+     },
+     {
+      "tconst": "tt0109831",
+      "title": "Four Weddings and a Funeral",
+      "year": 1994,
+      "average_rating": 7.1,
+      "num_votes": 186075,
+      "loading": -0.03815,
+      "residual": -0.03866
+     },
+     {
+      "tconst": "tt0103639",
+      "title": "Aladdin",
+      "year": 1992,
+      "average_rating": 8.0,
+      "num_votes": 508737,
+      "loading": -0.03552,
+      "residual": -0.03844
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 31,
+      "tag": "afi 100",
+      "r": 0.42911
+     },
+     {
+      "tag_id": 33,
+      "tag": "afi 100 (movie quotes)",
+      "r": 0.2647
+     },
+     {
+      "tag_id": 407,
+      "tag": "francis ford copolla",
+      "r": 0.23137
+     },
+     {
+      "tag_id": 756,
+      "tag": "oscar (best picture)",
+      "r": 0.23061
+     },
+     {
+      "tag_id": 591,
+      "tag": "kubrick",
+      "r": 0.21948
+     },
+     {
+      "tag_id": 773,
+      "tag": "perfect",
+      "r": 0.19654
+     },
+     {
+      "tag_id": 746,
+      "tag": "oscar (best actor)",
+      "r": 0.18885
+     },
+     {
+      "tag_id": 634,
+      "tag": "masterpiece",
+      "r": 0.18711
+     },
+     {
+      "tag_id": 504,
+      "tag": "highly quotable",
+      "r": 0.18271
+     },
+     {
+      "tag_id": 215,
+      "tag": "classic",
+      "r": 0.1753
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "symbolism",
+      "count": 21,
+      "r": 0.11238
+     },
+     {
+      "keyword": "anti war",
+      "count": 31,
+      "r": 0.09288
+     },
+     {
+      "keyword": "mafia",
+      "count": 99,
+      "r": 0.08931
+     },
+     {
+      "keyword": "black and white",
+      "count": 501,
+      "r": 0.07716
+     },
+     {
+      "keyword": "organized crime",
+      "count": 114,
+      "r": 0.07501
+     },
+     {
+      "keyword": "gangster",
+      "count": 262,
+      "r": 0.07296
+     },
+     {
+      "keyword": "dreary",
+      "count": 51,
+      "r": 0.0705
+     },
+     {
+      "keyword": "excited",
+      "count": 136,
+      "r": 0.07009
+     },
+     {
+      "keyword": "italian american",
+      "count": 24,
+      "r": 0.06943
+     },
+     {
+      "keyword": "james bond",
+      "count": 26,
+      "r": 0.06343
+     }
+    ]
+   }
+  },
+  {
+   "dim": 6,
+   "r2_axes": 0.08657,
+   "r2_controls": 0.08222,
+   "r2_both": 0.11927,
+   "axes_delta_r2": 0.03705,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0245429",
+      "title": "Spirited Away",
+      "year": 2001,
+      "average_rating": 8.6,
+      "num_votes": 996542,
+      "loading": 0.20119,
+      "residual": 0.18565
+     },
+     {
+      "tconst": "tt0211915",
+      "title": "Am\u00e9lie",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 851680,
+      "loading": 0.16198,
+      "residual": 0.15394
+     },
+     {
+      "tconst": "tt0119698",
+      "title": "Princess Mononoke",
+      "year": 1997,
+      "average_rating": 8.3,
+      "num_votes": 495921,
+      "loading": 0.15912,
+      "residual": 0.14726
+     },
+     {
+      "tconst": "tt0347149",
+      "title": "Howl's Moving Castle",
+      "year": 2004,
+      "average_rating": 8.2,
+      "num_votes": 527467,
+      "loading": 0.13859,
+      "residual": 0.12328
+     },
+     {
+      "tconst": "tt0083658",
+      "title": "Blade Runner",
+      "year": 1982,
+      "average_rating": 8.1,
+      "num_votes": 900938,
+      "loading": 0.13116,
+      "residual": 0.12218
+     },
+     {
+      "tconst": "tt0096283",
+      "title": "My Neighbor Totoro",
+      "year": 1988,
+      "average_rating": 8.1,
+      "num_votes": 444849,
+      "loading": 0.13091,
+      "residual": 0.11788
+     },
+     {
+      "tconst": "tt0110413",
+      "title": "L\u00e9on: The Professional",
+      "year": 1994,
+      "average_rating": 8.5,
+      "num_votes": 1376148,
+      "loading": 0.1083,
+      "residual": 0.10601
+     },
+     {
+      "tconst": "tt0113568",
+      "title": "Ghost in the Shell",
+      "year": 1995,
+      "average_rating": 7.9,
+      "num_votes": 178957,
+      "loading": 0.09559,
+      "residual": 0.08492
+     },
+     {
+      "tconst": "tt0114746",
+      "title": "12 Monkeys",
+      "year": 1995,
+      "average_rating": 8.0,
+      "num_votes": 688240,
+      "loading": 0.09045,
+      "residual": 0.08342
+     },
+     {
+      "tconst": "tt0057012",
+      "title": "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb",
+      "year": 1964,
+      "average_rating": 8.3,
+      "num_votes": 558041,
+      "loading": 0.08356,
+      "residual": 0.08307
+     },
+     {
+      "tconst": "tt0079470",
+      "title": "Monty Python's Life of Brian",
+      "year": 1979,
+      "average_rating": 8.0,
+      "num_votes": 437332,
+      "loading": 0.07713,
+      "residual": 0.07786
+     },
+     {
+      "tconst": "tt0088846",
+      "title": "Brazil",
+      "year": 1985,
+      "average_rating": 7.8,
+      "num_votes": 224535,
+      "loading": 0.08669,
+      "residual": 0.07702
+     },
+     {
+      "tconst": "tt0094625",
+      "title": "Akira",
+      "year": 1988,
+      "average_rating": 8.0,
+      "num_votes": 234808,
+      "loading": 0.08872,
+      "residual": 0.07697
+     },
+     {
+      "tconst": "tt0457430",
+      "title": "Pan's Labyrinth",
+      "year": 2006,
+      "average_rating": 8.2,
+      "num_votes": 758648,
+      "loading": 0.08528,
+      "residual": 0.07608
+     },
+     {
+      "tconst": "tt0338013",
+      "title": "Eternal Sunshine of the Spotless Mind",
+      "year": 2004,
+      "average_rating": 8.3,
+      "num_votes": 1205209,
+      "loading": 0.08783,
+      "residual": 0.07608
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0109830",
+      "title": "Forrest Gump",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2559066,
+      "loading": -0.08136,
+      "residual": -0.08221
+     },
+     {
+      "tconst": "tt0163651",
+      "title": "American Pie",
+      "year": 1999,
+      "average_rating": 7.0,
+      "num_votes": 475744,
+      "loading": -0.07217,
+      "residual": -0.07101
+     },
+     {
+      "tconst": "tt0120338",
+      "title": "Titanic",
+      "year": 1997,
+      "average_rating": 8.0,
+      "num_votes": 1423245,
+      "loading": -0.06584,
+      "residual": -0.06708
+     },
+     {
+      "tconst": "tt0212338",
+      "title": "Meet the Parents",
+      "year": 2000,
+      "average_rating": 7.0,
+      "num_votes": 387063,
+      "loading": -0.06725,
+      "residual": -0.06514
+     },
+     {
+      "tconst": "tt0120815",
+      "title": "Saving Private Ryan",
+      "year": 1998,
+      "average_rating": 8.6,
+      "num_votes": 1676679,
+      "loading": -0.0589,
+      "residual": -0.0605
+     },
+     {
+      "tconst": "tt0116483",
+      "title": "Happy Gilmore",
+      "year": 1996,
+      "average_rating": 7.0,
+      "num_votes": 314850,
+      "loading": -0.06211,
+      "residual": -0.05938
+     },
+     {
+      "tconst": "tt0172495",
+      "title": "Gladiator",
+      "year": 2000,
+      "average_rating": 8.5,
+      "num_votes": 1899179,
+      "loading": -0.05301,
+      "residual": -0.05851
+     },
+     {
+      "tconst": "tt0405422",
+      "title": "The 40-Year-Old Virgin",
+      "year": 2005,
+      "average_rating": 7.1,
+      "num_votes": 511999,
+      "loading": -0.05783,
+      "residual": -0.05621
+     },
+     {
+      "tconst": "tt0396269",
+      "title": "Wedding Crashers",
+      "year": 2005,
+      "average_rating": 7.0,
+      "num_votes": 405256,
+      "loading": -0.05574,
+      "residual": -0.05494
+     },
+     {
+      "tconst": "tt0167404",
+      "title": "The Sixth Sense",
+      "year": 1999,
+      "average_rating": 8.2,
+      "num_votes": 1182310,
+      "loading": -0.05132,
+      "residual": -0.05441
+     },
+     {
+      "tconst": "tt0109686",
+      "title": "Dumb and Dumber",
+      "year": 1994,
+      "average_rating": 7.3,
+      "num_votes": 451117,
+      "loading": -0.05401,
+      "residual": -0.05322
+     },
+     {
+      "tconst": "tt0129387",
+      "title": "There's Something About Mary",
+      "year": 1998,
+      "average_rating": 7.1,
+      "num_votes": 353185,
+      "loading": -0.05442,
+      "residual": -0.05287
+     },
+     {
+      "tconst": "tt0162222",
+      "title": "Cast Away",
+      "year": 2000,
+      "average_rating": 7.8,
+      "num_votes": 701485,
+      "loading": -0.04875,
+      "residual": -0.05032
+     },
+     {
+      "tconst": "tt1119646",
+      "title": "The Hangover",
+      "year": 2009,
+      "average_rating": 7.7,
+      "num_votes": 953154,
+      "loading": -0.0506,
+      "residual": -0.05004
+     },
+     {
+      "tconst": "tt0829482",
+      "title": "Superbad",
+      "year": 2007,
+      "average_rating": 7.6,
+      "num_votes": 709582,
+      "loading": -0.05053,
+      "residual": -0.04945
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 657,
+      "tag": "miyazaki",
+      "r": 0.24444
+     },
+     {
+      "tag_id": 976,
+      "tag": "studio ghibli",
+      "r": 0.21798
+     },
+     {
+      "tag_id": 660,
+      "tag": "modern fantasy",
+      "r": 0.21145
+     },
+     {
+      "tag_id": 698,
+      "tag": "neil gaiman",
+      "r": 0.20286
+     },
+     {
+      "tag_id": 535,
+      "tag": "imagination",
+      "r": 0.19275
+     },
+     {
+      "tag_id": 438,
+      "tag": "gilliam",
+      "r": 0.18918
+     },
+     {
+      "tag_id": 372,
+      "tag": "fairy tales",
+      "r": 0.18607
+     },
+     {
+      "tag_id": 337,
+      "tag": "dystopic future",
+      "r": 0.18148
+     },
+     {
+      "tag_id": 1108,
+      "tag": "whimsical",
+      "r": 0.17696
+     },
+     {
+      "tag_id": 748,
+      "tag": "oscar (best animated feature)",
+      "r": 0.17274
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "space opera",
+      "count": 49,
+      "r": 0.11485
+     },
+     {
+      "keyword": "teleportation",
+      "count": 22,
+      "r": 0.11379
+     },
+     {
+      "keyword": "dystopia",
+      "count": 271,
+      "r": 0.11217
+     },
+     {
+      "keyword": "cyberpunk",
+      "count": 64,
+      "r": 0.1009
+     },
+     {
+      "keyword": "space travel",
+      "count": 70,
+      "r": 0.0808
+     },
+     {
+      "keyword": "villain",
+      "count": 235,
+      "r": 0.08029
+     },
+     {
+      "keyword": "steampunk",
+      "count": 51,
+      "r": 0.07144
+     },
+     {
+      "keyword": "pixar",
+      "count": 27,
+      "r": 0.06879
+     },
+     {
+      "keyword": "adventure",
+      "count": 57,
+      "r": 0.06809
+     },
+     {
+      "keyword": "android",
+      "count": 55,
+      "r": 0.06677
+     }
+    ]
+   }
+  },
+  {
+   "dim": 7,
+   "r2_axes": 0.09357,
+   "r2_controls": 0.05426,
+   "r2_both": 0.11299,
+   "axes_delta_r2": 0.05873,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0120815",
+      "title": "Saving Private Ryan",
+      "year": 1998,
+      "average_rating": 8.6,
+      "num_votes": 1676679,
+      "loading": 0.15185,
+      "residual": 0.14207
+     },
+     {
+      "tconst": "tt0099810",
+      "title": "The Hunt for Red October",
+      "year": 1990,
+      "average_rating": 7.5,
+      "num_votes": 236231,
+      "loading": 0.13386,
+      "residual": 0.12659
+     },
+     {
+      "tconst": "tt0119217",
+      "title": "Good Will Hunting",
+      "year": 1997,
+      "average_rating": 8.4,
+      "num_votes": 1257901,
+      "loading": 0.12513,
+      "residual": 0.11924
+     },
+     {
+      "tconst": "tt0095953",
+      "title": "Rain Man",
+      "year": 1988,
+      "average_rating": 8.0,
+      "num_votes": 594266,
+      "loading": 0.11897,
+      "residual": 0.11294
+     },
+     {
+      "tconst": "tt0120689",
+      "title": "The Green Mile",
+      "year": 1999,
+      "average_rating": 8.6,
+      "num_votes": 1601409,
+      "loading": 0.11014,
+      "residual": 0.1012
+     },
+     {
+      "tconst": "tt0104257",
+      "title": "A Few Good Men",
+      "year": 1992,
+      "average_rating": 7.8,
+      "num_votes": 325858,
+      "loading": 0.10762,
+      "residual": 0.10063
+     },
+     {
+      "tconst": "tt0172495",
+      "title": "Gladiator",
+      "year": 2000,
+      "average_rating": 8.5,
+      "num_votes": 1899179,
+      "loading": 0.10082,
+      "residual": 0.09348
+     },
+     {
+      "tconst": "tt0094226",
+      "title": "The Untouchables",
+      "year": 1987,
+      "average_rating": 7.8,
+      "num_votes": 359384,
+      "loading": 0.09827,
+      "residual": 0.0926
+     },
+     {
+      "tconst": "tt0093409",
+      "title": "Lethal Weapon",
+      "year": 1987,
+      "average_rating": 7.6,
+      "num_votes": 300891,
+      "loading": 0.09428,
+      "residual": 0.08912
+     },
+     {
+      "tconst": "tt0268978",
+      "title": "A Beautiful Mind",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 1070605,
+      "loading": 0.09117,
+      "residual": 0.08571
+     },
+     {
+      "tconst": "tt0097165",
+      "title": "Dead Poets Society",
+      "year": 1989,
+      "average_rating": 8.1,
+      "num_votes": 679329,
+      "loading": 0.08802,
+      "residual": 0.08326
+     },
+     {
+      "tconst": "tt0095016",
+      "title": "Die Hard",
+      "year": 1988,
+      "average_rating": 8.2,
+      "num_votes": 1048114,
+      "loading": 0.08784,
+      "residual": 0.08126
+     },
+     {
+      "tconst": "tt0112573",
+      "title": "Braveheart",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 1178990,
+      "loading": 0.09063,
+      "residual": 0.08064
+     },
+     {
+      "tconst": "tt0091763",
+      "title": "Platoon",
+      "year": 1986,
+      "average_rating": 8.0,
+      "num_votes": 480515,
+      "loading": 0.08348,
+      "residual": 0.07532
+     },
+     {
+      "tconst": "tt0075148",
+      "title": "Rocky",
+      "year": 1976,
+      "average_rating": 8.1,
+      "num_votes": 712020,
+      "loading": 0.08042,
+      "residual": 0.07258
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0110912",
+      "title": "Pulp Fiction",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2488651,
+      "loading": -0.12001,
+      "residual": -0.11976
+     },
+     {
+      "tconst": "tt0109040",
+      "title": "Ace Ventura: Pet Detective",
+      "year": 1994,
+      "average_rating": 6.9,
+      "num_votes": 360976,
+      "loading": -0.06737,
+      "residual": -0.06643
+     },
+     {
+      "tconst": "tt0137523",
+      "title": "Fight Club",
+      "year": 1999,
+      "average_rating": 8.8,
+      "num_votes": 2691486,
+      "loading": -0.06226,
+      "residual": -0.06219
+     },
+     {
+      "tconst": "tt0112697",
+      "title": "Clueless",
+      "year": 1995,
+      "average_rating": 6.9,
+      "num_votes": 285062,
+      "loading": -0.06301,
+      "residual": -0.06147
+     },
+     {
+      "tconst": "tt0109686",
+      "title": "Dumb and Dumber",
+      "year": 1994,
+      "average_rating": 7.3,
+      "num_votes": 451117,
+      "loading": -0.05481,
+      "residual": -0.05392
+     },
+     {
+      "tconst": "tt0107688",
+      "title": "The Nightmare Before Christmas",
+      "year": 1993,
+      "average_rating": 7.9,
+      "num_votes": 422431,
+      "loading": -0.05639,
+      "residual": -0.05384
+     },
+     {
+      "tconst": "tt0112462",
+      "title": "Batman Forever",
+      "year": 1995,
+      "average_rating": 5.5,
+      "num_votes": 286788,
+      "loading": -0.05079,
+      "residual": -0.05144
+     },
+     {
+      "tconst": "tt0110475",
+      "title": "The Mask",
+      "year": 1994,
+      "average_rating": 7.0,
+      "num_votes": 482847,
+      "loading": -0.05081,
+      "residual": -0.05128
+     },
+     {
+      "tconst": "tt0106220",
+      "title": "Addams Family Values",
+      "year": 1993,
+      "average_rating": 6.9,
+      "num_votes": 126281,
+      "loading": -0.05248,
+      "residual": -0.04997
+     },
+     {
+      "tconst": "tt0057012",
+      "title": "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb",
+      "year": 1964,
+      "average_rating": 8.3,
+      "num_votes": 558041,
+      "loading": -0.04942,
+      "residual": -0.04855
+     },
+     {
+      "tconst": "tt0246578",
+      "title": "Donnie Darko",
+      "year": 2001,
+      "average_rating": 8.0,
+      "num_votes": 927311,
+      "loading": -0.04753,
+      "residual": -0.04763
+     },
+     {
+      "tconst": "tt0109445",
+      "title": "Clerks",
+      "year": 1994,
+      "average_rating": 7.7,
+      "num_votes": 242579,
+      "loading": -0.05107,
+      "residual": -0.04741
+     },
+     {
+      "tconst": "tt0103639",
+      "title": "Aladdin",
+      "year": 1992,
+      "average_rating": 8.0,
+      "num_votes": 508737,
+      "loading": -0.04421,
+      "residual": -0.04672
+     },
+     {
+      "tconst": "tt0112281",
+      "title": "Ace Ventura: When Nature Calls",
+      "year": 1995,
+      "average_rating": 6.4,
+      "num_votes": 253366,
+      "loading": -0.04613,
+      "residual": -0.04461
+     },
+     {
+      "tconst": "tt0066921",
+      "title": "A Clockwork Orange",
+      "year": 1971,
+      "average_rating": 8.2,
+      "num_votes": 951616,
+      "loading": -0.04503,
+      "residual": -0.04335
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 757,
+      "tag": "oscar (best sound)",
+      "r": 0.32749
+     },
+     {
+      "tag_id": 761,
+      "tag": "oscar winner",
+      "r": 0.28666
+     },
+     {
+      "tag_id": 751,
+      "tag": "oscar (best editing)",
+      "r": 0.28293
+     },
+     {
+      "tag_id": 954,
+      "tag": "spielberg",
+      "r": 0.2743
+     },
+     {
+      "tag_id": 752,
+      "tag": "oscar (best effects - visual effects)",
+      "r": 0.26539
+     },
+     {
+      "tag_id": 364,
+      "tag": "excellent",
+      "r": 0.23113
+     },
+     {
+      "tag_id": 9,
+      "tag": "1980s",
+      "r": 0.23
+     },
+     {
+      "tag_id": 756,
+      "tag": "oscar (best picture)",
+      "r": 0.22984
+     },
+     {
+      "tag_id": 745,
+      "tag": "oscar",
+      "r": 0.22494
+     },
+     {
+      "tag_id": 746,
+      "tag": "oscar (best actor)",
+      "r": 0.21036
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "black and white",
+      "count": 501,
+      "r": -0.09049
+     },
+     {
+      "keyword": "u.s. navy",
+      "count": 35,
+      "r": 0.07979
+     },
+     {
+      "keyword": "political thriller",
+      "count": 36,
+      "r": 0.07285
+     },
+     {
+      "keyword": "self-discovery",
+      "count": 29,
+      "r": 0.06944
+     },
+     {
+      "keyword": "legal thriller",
+      "count": 29,
+      "r": 0.06582
+     },
+     {
+      "keyword": "lapd",
+      "count": 21,
+      "r": 0.06283
+     },
+     {
+      "keyword": "james bond",
+      "count": 26,
+      "r": 0.06118
+     },
+     {
+      "keyword": "space marine",
+      "count": 35,
+      "r": 0.0611
+     },
+     {
+      "keyword": "genius",
+      "count": 21,
+      "r": 0.06076
+     },
+     {
+      "keyword": "exhilarated",
+      "count": 67,
+      "r": 0.05999
+     }
+    ]
+   }
+  },
+  {
+   "dim": 8,
+   "r2_axes": 0.07191,
+   "r2_controls": 0.06176,
+   "r2_both": 0.10529,
+   "axes_delta_r2": 0.04354,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0108160",
+      "title": "Sleepless in Seattle",
+      "year": 1993,
+      "average_rating": 6.8,
+      "num_votes": 212916,
+      "loading": 0.12016,
+      "residual": 0.11298
+     },
+     {
+      "tconst": "tt0059742",
+      "title": "The Sound of Music",
+      "year": 1965,
+      "average_rating": 8.1,
+      "num_votes": 298173,
+      "loading": 0.11373,
+      "residual": 0.10577
+     },
+     {
+      "tconst": "tt0034583",
+      "title": "Casablanca",
+      "year": 1942,
+      "average_rating": 8.5,
+      "num_votes": 665554,
+      "loading": 0.11038,
+      "residual": 0.10434
+     },
+     {
+      "tconst": "tt0100405",
+      "title": "Pretty Woman",
+      "year": 1990,
+      "average_rating": 7.1,
+      "num_votes": 415578,
+      "loading": 0.11045,
+      "residual": 0.10362
+     },
+     {
+      "tconst": "tt0114388",
+      "title": "Sense and Sensibility",
+      "year": 1995,
+      "average_rating": 7.7,
+      "num_votes": 140257,
+      "loading": 0.10795,
+      "residual": 0.1028
+     },
+     {
+      "tconst": "tt0098635",
+      "title": "When Harry Met Sally...",
+      "year": 1989,
+      "average_rating": 7.7,
+      "num_votes": 279517,
+      "loading": 0.10966,
+      "residual": 0.1021
+     },
+     {
+      "tconst": "tt0109831",
+      "title": "Four Weddings and a Funeral",
+      "year": 1994,
+      "average_rating": 7.1,
+      "num_votes": 186075,
+      "loading": 0.10713,
+      "residual": 0.1015
+     },
+     {
+      "tconst": "tt0032138",
+      "title": "The Wizard of Oz",
+      "year": 1939,
+      "average_rating": 8.1,
+      "num_votes": 476071,
+      "loading": 0.10865,
+      "residual": 0.09942
+     },
+     {
+      "tconst": "tt0058331",
+      "title": "Mary Poppins",
+      "year": 1964,
+      "average_rating": 7.8,
+      "num_votes": 201847,
+      "loading": 0.10521,
+      "residual": 0.09804
+     },
+     {
+      "tconst": "tt0031381",
+      "title": "Gone with the Wind",
+      "year": 1939,
+      "average_rating": 8.2,
+      "num_votes": 361062,
+      "loading": 0.09932,
+      "residual": 0.09217
+     },
+     {
+      "tconst": "tt0058385",
+      "title": "My Fair Lady",
+      "year": 1964,
+      "average_rating": 7.7,
+      "num_votes": 109221,
+      "loading": 0.09621,
+      "residual": 0.08984
+     },
+     {
+      "tconst": "tt0114924",
+      "title": "While You Were Sleeping",
+      "year": 1995,
+      "average_rating": 6.8,
+      "num_votes": 130688,
+      "loading": 0.0865,
+      "residual": 0.07925
+     },
+     {
+      "tconst": "tt0086879",
+      "title": "Amadeus",
+      "year": 1984,
+      "average_rating": 8.4,
+      "num_votes": 477002,
+      "loading": 0.08325,
+      "residual": 0.07899
+     },
+     {
+      "tconst": "tt0029583",
+      "title": "Snow White and the Seven Dwarfs",
+      "year": 1937,
+      "average_rating": 7.6,
+      "num_votes": 242080,
+      "loading": 0.08404,
+      "residual": 0.07737
+     },
+     {
+      "tconst": "tt0097165",
+      "title": "Dead Poets Society",
+      "year": 1989,
+      "average_rating": 8.1,
+      "num_votes": 679329,
+      "loading": 0.08184,
+      "residual": 0.07642
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0113277",
+      "title": "Heat",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 827642,
+      "loading": -0.0799,
+      "residual": -0.07858
+     },
+     {
+      "tconst": "tt0105236",
+      "title": "Reservoir Dogs",
+      "year": 1992,
+      "average_rating": 8.2,
+      "num_votes": 1189925,
+      "loading": -0.05699,
+      "residual": -0.05524
+     },
+     {
+      "tconst": "tt0120815",
+      "title": "Saving Private Ryan",
+      "year": 1998,
+      "average_rating": 8.6,
+      "num_votes": 1676679,
+      "loading": -0.05156,
+      "residual": -0.05411
+     },
+     {
+      "tconst": "tt0099685",
+      "title": "GoodFellas",
+      "year": 1990,
+      "average_rating": 8.7,
+      "num_votes": 1427240,
+      "loading": -0.05171,
+      "residual": -0.05122
+     },
+     {
+      "tconst": "tt0103064",
+      "title": "Terminator 2: Judgment Day",
+      "year": 1991,
+      "average_rating": 8.6,
+      "num_votes": 1313798,
+      "loading": -0.04746,
+      "residual": -0.05073
+     },
+     {
+      "tconst": "tt0086250",
+      "title": "Scarface",
+      "year": 1983,
+      "average_rating": 8.3,
+      "num_votes": 1045321,
+      "loading": -0.04925,
+      "residual": -0.04938
+     },
+     {
+      "tconst": "tt1049413",
+      "title": "Up",
+      "year": 2009,
+      "average_rating": 8.3,
+      "num_votes": 1266347,
+      "loading": -0.04383,
+      "residual": -0.04849
+     },
+     {
+      "tconst": "tt0108399",
+      "title": "True Romance",
+      "year": 1993,
+      "average_rating": 7.9,
+      "num_votes": 266948,
+      "loading": -0.04408,
+      "residual": -0.0455
+     },
+     {
+      "tconst": "tt0112641",
+      "title": "Casino",
+      "year": 1995,
+      "average_rating": 8.2,
+      "num_votes": 633414,
+      "loading": -0.0476,
+      "residual": -0.04547
+     },
+     {
+      "tconst": "tt0435761",
+      "title": "Toy Story 3",
+      "year": 2010,
+      "average_rating": 8.3,
+      "num_votes": 998774,
+      "loading": -0.04133,
+      "residual": -0.04454
+     },
+     {
+      "tconst": "tt0120586",
+      "title": "American History X",
+      "year": 1998,
+      "average_rating": 8.5,
+      "num_votes": 1295378,
+      "loading": -0.04262,
+      "residual": -0.0439
+     },
+     {
+      "tconst": "tt0093058",
+      "title": "Full Metal Jacket",
+      "year": 1987,
+      "average_rating": 8.2,
+      "num_votes": 866403,
+      "loading": -0.04537,
+      "residual": -0.04261
+     },
+     {
+      "tconst": "tt0112864",
+      "title": "Die Hard with a Vengeance",
+      "year": 1995,
+      "average_rating": 7.6,
+      "num_votes": 435695,
+      "loading": -0.04089,
+      "residual": -0.04095
+     },
+     {
+      "tconst": "tt0093773",
+      "title": "Predator",
+      "year": 1987,
+      "average_rating": 7.8,
+      "num_votes": 510271,
+      "loading": -0.04133,
+      "residual": -0.04066
+     },
+     {
+      "tconst": "tt0114369",
+      "title": "Seven",
+      "year": 1995,
+      "average_rating": 8.6,
+      "num_votes": 2084167,
+      "loading": -0.04302,
+      "residual": -0.04035
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 31,
+      "tag": "afi 100",
+      "r": 0.2555
+     },
+     {
+      "tag_id": 864,
+      "tag": "romantic",
+      "r": 0.21576
+     },
+     {
+      "tag_id": 1003,
+      "tag": "sweet",
+      "r": 0.21537
+     },
+     {
+      "tag_id": 450,
+      "tag": "good romantic comedies",
+      "r": 0.21349
+     },
+     {
+      "tag_id": 201,
+      "tag": "chick flick",
+      "r": 0.19946
+     },
+     {
+      "tag_id": 439,
+      "tag": "girlie movie",
+      "r": 0.19329
+     },
+     {
+      "tag_id": 875,
+      "tag": "sappy",
+      "r": 0.1874
+     },
+     {
+      "tag_id": 863,
+      "tag": "romance",
+      "r": 0.18643
+     },
+     {
+      "tag_id": 773,
+      "tag": "perfect",
+      "r": 0.18115
+     },
+     {
+      "tag_id": 206,
+      "tag": "chocolate",
+      "r": 0.17342
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "valentine's day",
+      "count": 21,
+      "r": 0.09682
+     },
+     {
+      "keyword": "pixar",
+      "count": 27,
+      "r": -0.08819
+     },
+     {
+      "keyword": "female villain",
+      "count": 28,
+      "r": 0.07501
+     },
+     {
+      "keyword": "cartoon",
+      "count": 91,
+      "r": 0.0733
+     },
+     {
+      "keyword": "love of one's life",
+      "count": 90,
+      "r": 0.07124
+     },
+     {
+      "keyword": "musical",
+      "count": 388,
+      "r": 0.06901
+     },
+     {
+      "keyword": "based on play or musical",
+      "count": 265,
+      "r": 0.0652
+     },
+     {
+      "keyword": "secret love",
+      "count": 38,
+      "r": 0.0612
+     },
+     {
+      "keyword": "3d animation",
+      "count": 286,
+      "r": -0.06025
+     },
+     {
+      "keyword": "duringcreditsstinger",
+      "count": 560,
+      "r": -0.05773
+     }
+    ]
+   }
+  },
+  {
+   "dim": 9,
+   "r2_axes": 0.00609,
+   "r2_controls": 0.0137,
+   "r2_both": 0.019,
+   "axes_delta_r2": 0.0053,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0120737",
+      "title": "The Lord of the Rings: The Fellowship of the Ring",
+      "year": 2001,
+      "average_rating": 8.9,
+      "num_votes": 2258504,
+      "loading": 0.30445,
+      "residual": 0.30053
+     },
+     {
+      "tconst": "tt0167261",
+      "title": "The Lord of the Rings: The Two Towers",
+      "year": 2002,
+      "average_rating": 8.8,
+      "num_votes": 2001948,
+      "loading": 0.30317,
+      "residual": 0.30038
+     },
+     {
+      "tconst": "tt0167260",
+      "title": "The Lord of the Rings: The Return of the King",
+      "year": 2003,
+      "average_rating": 9.0,
+      "num_votes": 2213169,
+      "loading": 0.29761,
+      "residual": 0.29471
+     },
+     {
+      "tconst": "tt0325980",
+      "title": "Pirates of the Caribbean: The Curse of the Black Pearl",
+      "year": 2003,
+      "average_rating": 8.1,
+      "num_votes": 1356776,
+      "loading": 0.1614,
+      "residual": 0.15922
+     },
+     {
+      "tconst": "tt0126029",
+      "title": "Shrek",
+      "year": 2001,
+      "average_rating": 7.9,
+      "num_votes": 828455,
+      "loading": 0.12644,
+      "residual": 0.12684
+     },
+     {
+      "tconst": "tt0304141",
+      "title": "Harry Potter and the Prisoner of Azkaban",
+      "year": 2004,
+      "average_rating": 8.0,
+      "num_votes": 788070,
+      "loading": 0.11916,
+      "residual": 0.11666
+     },
+     {
+      "tconst": "tt0241527",
+      "title": "Harry Potter and the Sorcerer's Stone",
+      "year": 2001,
+      "average_rating": 7.7,
+      "num_votes": 978858,
+      "loading": 0.1197,
+      "residual": 0.11573
+     },
+     {
+      "tconst": "tt0266543",
+      "title": "Finding Nemo",
+      "year": 2003,
+      "average_rating": 8.2,
+      "num_votes": 1234222,
+      "loading": 0.11215,
+      "residual": 0.11262
+     },
+     {
+      "tconst": "tt0145487",
+      "title": "Spider-Man",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 1007002,
+      "loading": 0.11118,
+      "residual": 0.11125
+     },
+     {
+      "tconst": "tt0295297",
+      "title": "Harry Potter and the Chamber of Secrets",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 786933,
+      "loading": 0.11283,
+      "residual": 0.1107
+     },
+     {
+      "tconst": "tt0198781",
+      "title": "Monsters, Inc.",
+      "year": 2001,
+      "average_rating": 8.1,
+      "num_votes": 1100509,
+      "loading": 0.10351,
+      "residual": 0.10462
+     },
+     {
+      "tconst": "tt0266697",
+      "title": "Kill Bill: Vol. 1",
+      "year": 2003,
+      "average_rating": 8.2,
+      "num_votes": 1335532,
+      "loading": 0.10345,
+      "residual": 0.10245
+     },
+     {
+      "tconst": "tt0372784",
+      "title": "Batman Begins",
+      "year": 2005,
+      "average_rating": 8.2,
+      "num_votes": 1758792,
+      "loading": 0.10038,
+      "residual": 0.09719
+     },
+     {
+      "tconst": "tt0317705",
+      "title": "The Incredibles",
+      "year": 2004,
+      "average_rating": 8.0,
+      "num_votes": 925535,
+      "loading": 0.09616,
+      "residual": 0.09674
+     },
+     {
+      "tconst": "tt0172495",
+      "title": "Gladiator",
+      "year": 2000,
+      "average_rating": 8.5,
+      "num_votes": 1899179,
+      "loading": 0.09724,
+      "residual": 0.0943
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0116282",
+      "title": "Fargo",
+      "year": 1996,
+      "average_rating": 8.1,
+      "num_votes": 805042,
+      "loading": -0.06673,
+      "residual": -0.06691
+     },
+     {
+      "tconst": "tt0107048",
+      "title": "Groundhog Day",
+      "year": 1993,
+      "average_rating": 8.0,
+      "num_votes": 744972,
+      "loading": -0.06387,
+      "residual": -0.06505
+     },
+     {
+      "tconst": "tt0114709",
+      "title": "Toy Story",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 1210020,
+      "loading": -0.04777,
+      "residual": -0.04707
+     },
+     {
+      "tconst": "tt0119488",
+      "title": "L.A. Confidential",
+      "year": 1997,
+      "average_rating": 8.2,
+      "num_votes": 668084,
+      "loading": -0.04613,
+      "residual": -0.04651
+     },
+     {
+      "tconst": "tt0119654",
+      "title": "Men in Black",
+      "year": 1997,
+      "average_rating": 7.3,
+      "num_votes": 677328,
+      "loading": -0.04435,
+      "residual": -0.04504
+     },
+     {
+      "tconst": "tt0169547",
+      "title": "American Beauty",
+      "year": 1999,
+      "average_rating": 8.3,
+      "num_votes": 1294532,
+      "loading": -0.04206,
+      "residual": -0.04249
+     },
+     {
+      "tconst": "tt0114746",
+      "title": "12 Monkeys",
+      "year": 1995,
+      "average_rating": 8.0,
+      "num_votes": 688240,
+      "loading": -0.04091,
+      "residual": -0.04112
+     },
+     {
+      "tconst": "tt0100802",
+      "title": "Total Recall",
+      "year": 1990,
+      "average_rating": 7.5,
+      "num_votes": 387554,
+      "loading": -0.03667,
+      "residual": -0.03746
+     },
+     {
+      "tconst": "tt0083866",
+      "title": "E.T. the Extra-Terrestrial",
+      "year": 1982,
+      "average_rating": 7.9,
+      "num_votes": 480673,
+      "loading": -0.03469,
+      "residual": -0.03728
+     },
+     {
+      "tconst": "tt0138097",
+      "title": "Shakespeare in Love",
+      "year": 1998,
+      "average_rating": 7.1,
+      "num_votes": 245265,
+      "loading": -0.03623,
+      "residual": -0.03621
+     },
+     {
+      "tconst": "tt0112431",
+      "title": "Babe",
+      "year": 1995,
+      "average_rating": 6.9,
+      "num_votes": 145095,
+      "loading": -0.0354,
+      "residual": -0.03588
+     },
+     {
+      "tconst": "tt1022603",
+      "title": "500 Days of Summer",
+      "year": 2009,
+      "average_rating": 7.6,
+      "num_votes": 632395,
+      "loading": -0.0347,
+      "residual": -0.03431
+     },
+     {
+      "tconst": "tt1119646",
+      "title": "The Hangover",
+      "year": 2009,
+      "average_rating": 7.7,
+      "num_votes": 953154,
+      "loading": -0.03398,
+      "residual": -0.03398
+     },
+     {
+      "tconst": "tt0109445",
+      "title": "Clerks",
+      "year": 1994,
+      "average_rating": 7.7,
+      "num_votes": 242579,
+      "loading": -0.03473,
+      "residual": -0.0339
+     },
+     {
+      "tconst": "tt0945513",
+      "title": "Source Code",
+      "year": 2011,
+      "average_rating": 7.5,
+      "num_votes": 591935,
+      "loading": -0.03378,
+      "residual": -0.03352
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 1030,
+      "tag": "tolkien",
+      "r": 0.38829
+     },
+     {
+      "tag_id": 607,
+      "tag": "liv tyler",
+      "r": 0.24994
+     },
+     {
+      "tag_id": 492,
+      "tag": "harry potter",
+      "r": 0.23307
+     },
+     {
+      "tag_id": 706,
+      "tag": "new zealand",
+      "r": 0.22016
+     },
+     {
+      "tag_id": 1115,
+      "tag": "wizards",
+      "r": 0.16479
+     },
+     {
+      "tag_id": 1046,
+      "tag": "trilogy",
+      "r": 0.14645
+     },
+     {
+      "tag_id": 1005,
+      "tag": "sword fight",
+      "r": 0.14449
+     },
+     {
+      "tag_id": 502,
+      "tag": "high fantasy",
+      "r": 0.14233
+     },
+     {
+      "tag_id": 754,
+      "tag": "oscar (best music - original score)",
+      "r": 0.13701
+     },
+     {
+      "tag_id": 965,
+      "tag": "star wars",
+      "r": 0.1325
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "elves",
+      "count": 26,
+      "r": 0.20228
+     },
+     {
+      "keyword": "wizard",
+      "count": 48,
+      "r": 0.17176
+     },
+     {
+      "keyword": "bravery",
+      "count": 30,
+      "r": 0.16479
+     },
+     {
+      "keyword": "allegory",
+      "count": 27,
+      "r": 0.16026
+     },
+     {
+      "keyword": "fantasy world",
+      "count": 39,
+      "r": 0.15294
+     },
+     {
+      "keyword": "sword and sorcery",
+      "count": 39,
+      "r": 0.13957
+     },
+     {
+      "keyword": "journey",
+      "count": 47,
+      "r": 0.12331
+     },
+     {
+      "keyword": "christianity",
+      "count": 74,
+      "r": 0.12146
+     },
+     {
+      "keyword": "castle",
+      "count": 81,
+      "r": 0.10823
+     },
+     {
+      "keyword": "magic",
+      "count": 200,
+      "r": 0.10739
+     }
+    ]
+   }
+  },
+  {
+   "dim": 10,
+   "r2_axes": 0.09799,
+   "r2_controls": 0.21717,
+   "r2_both": 0.26443,
+   "axes_delta_r2": 0.04725
+  },
+  {
+   "dim": 11,
+   "r2_axes": 0.0796,
+   "r2_controls": 0.06734,
+   "r2_both": 0.11154,
+   "axes_delta_r2": 0.0442,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0091042",
+      "title": "Ferris Bueller's Day Off",
+      "year": 1986,
+      "average_rating": 7.8,
+      "num_votes": 423321,
+      "loading": 0.15466,
+      "residual": 0.14877
+     },
+     {
+      "tconst": "tt0151804",
+      "title": "Office Space",
+      "year": 1999,
+      "average_rating": 7.6,
+      "num_votes": 314028,
+      "loading": 0.14144,
+      "residual": 0.13234
+     },
+     {
+      "tconst": "tt0093779",
+      "title": "The Princess Bride",
+      "year": 1987,
+      "average_rating": 8.0,
+      "num_votes": 494667,
+      "loading": 0.12274,
+      "residual": 0.11902
+     },
+     {
+      "tconst": "tt0109445",
+      "title": "Clerks",
+      "year": 1994,
+      "average_rating": 7.7,
+      "num_votes": 242579,
+      "loading": 0.12492,
+      "residual": 0.1168
+     },
+     {
+      "tconst": "tt0071853",
+      "title": "Monty Python and the Holy Grail",
+      "year": 1975,
+      "average_rating": 8.1,
+      "num_votes": 611259,
+      "loading": 0.11625,
+      "residual": 0.10971
+     },
+     {
+      "tconst": "tt0118715",
+      "title": "The Big Lebowski",
+      "year": 1998,
+      "average_rating": 8.1,
+      "num_votes": 929671,
+      "loading": 0.11576,
+      "residual": 0.10774
+     },
+     {
+      "tconst": "tt0088847",
+      "title": "The Breakfast Club",
+      "year": 1985,
+      "average_rating": 7.8,
+      "num_votes": 480203,
+      "loading": 0.11288,
+      "residual": 0.10757
+     },
+     {
+      "tconst": "tt0080339",
+      "title": "Airplane!",
+      "year": 1980,
+      "average_rating": 7.7,
+      "num_votes": 295204,
+      "loading": 0.10598,
+      "residual": 0.09804
+     },
+     {
+      "tconst": "tt0088258",
+      "title": "This Is Spinal Tap",
+      "year": 1984,
+      "average_rating": 7.9,
+      "num_votes": 162494,
+      "loading": 0.10125,
+      "residual": 0.09299
+     },
+     {
+      "tconst": "tt0128445",
+      "title": "Rushmore",
+      "year": 1998,
+      "average_rating": 7.6,
+      "num_votes": 210583,
+      "loading": 0.09796,
+      "residual": 0.09137
+     },
+     {
+      "tconst": "tt0190590",
+      "title": "O Brother, Where Art Thou?",
+      "year": 2000,
+      "average_rating": 7.7,
+      "num_votes": 357894,
+      "loading": 0.09612,
+      "residual": 0.09113
+     },
+     {
+      "tconst": "tt0265666",
+      "title": "The Royal Tenenbaums",
+      "year": 2001,
+      "average_rating": 7.6,
+      "num_votes": 340790,
+      "loading": 0.09623,
+      "residual": 0.08833
+     },
+     {
+      "tconst": "tt0146882",
+      "title": "High Fidelity",
+      "year": 2000,
+      "average_rating": 7.4,
+      "num_votes": 202117,
+      "loading": 0.09081,
+      "residual": 0.08451
+     },
+     {
+      "tconst": "tt0118655",
+      "title": "Austin Powers: International Man of Mystery",
+      "year": 1997,
+      "average_rating": 7.0,
+      "num_votes": 277841,
+      "loading": 0.08795,
+      "residual": 0.08057
+     },
+     {
+      "tconst": "tt0107048",
+      "title": "Groundhog Day",
+      "year": 1993,
+      "average_rating": 8.0,
+      "num_votes": 744972,
+      "loading": 0.08667,
+      "residual": 0.08042
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0108052",
+      "title": "Schindler's List",
+      "year": 1993,
+      "average_rating": 9.0,
+      "num_votes": 1616826,
+      "loading": -0.08186,
+      "residual": -0.07994
+     },
+     {
+      "tconst": "tt1675434",
+      "title": "The Intouchables",
+      "year": 2011,
+      "average_rating": 8.5,
+      "num_votes": 1051420,
+      "loading": -0.05274,
+      "residual": -0.05771
+     },
+     {
+      "tconst": "tt0120338",
+      "title": "Titanic",
+      "year": 1997,
+      "average_rating": 8.0,
+      "num_votes": 1423245,
+      "loading": -0.05594,
+      "residual": -0.05342
+     },
+     {
+      "tconst": "tt0116629",
+      "title": "Independence Day",
+      "year": 1996,
+      "average_rating": 7.0,
+      "num_votes": 658206,
+      "loading": -0.05519,
+      "residual": -0.05278
+     },
+     {
+      "tconst": "tt0253474",
+      "title": "The Pianist",
+      "year": 2002,
+      "average_rating": 8.5,
+      "num_votes": 1034348,
+      "loading": -0.04781,
+      "residual": -0.04619
+     },
+     {
+      "tconst": "tt0120689",
+      "title": "The Green Mile",
+      "year": 1999,
+      "average_rating": 8.6,
+      "num_votes": 1601409,
+      "loading": -0.04559,
+      "residual": -0.04385
+     },
+     {
+      "tconst": "tt0117060",
+      "title": "Mission: Impossible",
+      "year": 1996,
+      "average_rating": 7.2,
+      "num_votes": 527158,
+      "loading": -0.03686,
+      "residual": -0.03966
+     },
+     {
+      "tconst": "tt0112573",
+      "title": "Braveheart",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 1178990,
+      "loading": -0.0414,
+      "residual": -0.03952
+     },
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": -0.03843,
+      "residual": -0.03872
+     },
+     {
+      "tconst": "tt0109830",
+      "title": "Forrest Gump",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2559066,
+      "loading": -0.03184,
+      "residual": -0.03467
+     },
+     {
+      "tconst": "tt0289879",
+      "title": "The Butterfly Effect",
+      "year": 2004,
+      "average_rating": 7.6,
+      "num_votes": 566316,
+      "loading": -0.03369,
+      "residual": -0.03251
+     },
+     {
+      "tconst": "tt0107290",
+      "title": "Jurassic Park",
+      "year": 1993,
+      "average_rating": 8.2,
+      "num_votes": 1209222,
+      "loading": -0.03179,
+      "residual": -0.03191
+     },
+     {
+      "tconst": "tt0230600",
+      "title": "The Others",
+      "year": 2001,
+      "average_rating": 7.6,
+      "num_votes": 437112,
+      "loading": -0.03339,
+      "residual": -0.03045
+     },
+     {
+      "tconst": "tt0117500",
+      "title": "The Rock",
+      "year": 1996,
+      "average_rating": 7.4,
+      "num_votes": 386829,
+      "loading": -0.02976,
+      "residual": -0.03
+     },
+     {
+      "tconst": "tt1130884",
+      "title": "Shutter Island",
+      "year": 2010,
+      "average_rating": 8.2,
+      "num_votes": 1703586,
+      "loading": -0.02965,
+      "residual": -0.02928
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 830,
+      "tag": "quotable",
+      "r": 0.37709
+     },
+     {
+      "tag_id": 416,
+      "tag": "funniest movies",
+      "r": 0.3504
+     },
+     {
+      "tag_id": 925,
+      "tag": "slackers",
+      "r": 0.34475
+     },
+     {
+      "tag_id": 506,
+      "tag": "hillarious",
+      "r": 0.31836
+     },
+     {
+      "tag_id": 504,
+      "tag": "highly quotable",
+      "r": 0.30728
+     },
+     {
+      "tag_id": 418,
+      "tag": "funny as hell",
+      "r": 0.28453
+     },
+     {
+      "tag_id": 528,
+      "tag": "humor",
+      "r": 0.28002
+     },
+     {
+      "tag_id": 566,
+      "tag": "irreverent",
+      "r": 0.26857
+     },
+     {
+      "tag_id": 471,
+      "tag": "great soundtrack",
+      "r": 0.26502
+     },
+     {
+      "tag_id": 505,
+      "tag": "hilarious",
+      "r": 0.24792
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "parody",
+      "count": 109,
+      "r": 0.0963
+     },
+     {
+      "keyword": "breaking the fourth wall",
+      "count": 52,
+      "r": 0.09131
+     },
+     {
+      "keyword": "buddy",
+      "count": 45,
+      "r": 0.0912
+     },
+     {
+      "keyword": "anarchic comedy",
+      "count": 33,
+      "r": 0.08451
+     },
+     {
+      "keyword": "rock 'n' roll",
+      "count": 93,
+      "r": 0.07203
+     },
+     {
+      "keyword": "hilarious",
+      "count": 197,
+      "r": 0.07036
+     },
+     {
+      "keyword": "coming of age",
+      "count": 341,
+      "r": 0.06991
+     },
+     {
+      "keyword": "black and white",
+      "count": 501,
+      "r": -0.06589
+     },
+     {
+      "keyword": "nerd",
+      "count": 32,
+      "r": 0.0655
+     },
+     {
+      "keyword": "teenager",
+      "count": 102,
+      "r": 0.06285
+     }
+    ]
+   }
+  },
+  {
+   "dim": 12,
+   "r2_axes": 0.00674,
+   "r2_controls": 0.02454,
+   "r2_both": 0.0244,
+   "axes_delta_r2": -0.00014,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0117500",
+      "title": "The Rock",
+      "year": 1996,
+      "average_rating": 7.4,
+      "num_votes": 386829,
+      "loading": 0.16374,
+      "residual": 0.16301
+     },
+     {
+      "tconst": "tt0116629",
+      "title": "Independence Day",
+      "year": 1996,
+      "average_rating": 7.0,
+      "num_votes": 658206,
+      "loading": 0.15594,
+      "residual": 0.15623
+     },
+     {
+      "tconst": "tt0117060",
+      "title": "Mission: Impossible",
+      "year": 1996,
+      "average_rating": 7.2,
+      "num_votes": 527158,
+      "loading": 0.15703,
+      "residual": 0.15621
+     },
+     {
+      "tconst": "tt0114746",
+      "title": "12 Monkeys",
+      "year": 1995,
+      "average_rating": 8.0,
+      "num_votes": 688240,
+      "loading": 0.15746,
+      "residual": 0.15578
+     },
+     {
+      "tconst": "tt0116282",
+      "title": "Fargo",
+      "year": 1996,
+      "average_rating": 8.1,
+      "num_votes": 805042,
+      "loading": 0.15302,
+      "residual": 0.14975
+     },
+     {
+      "tconst": "tt0113277",
+      "title": "Heat",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 827642,
+      "loading": 0.14918,
+      "residual": 0.14675
+     },
+     {
+      "tconst": "tt0112818",
+      "title": "Dead Man Walking",
+      "year": 1995,
+      "average_rating": 7.5,
+      "num_votes": 110369,
+      "loading": 0.14734,
+      "residual": 0.14564
+     },
+     {
+      "tconst": "tt0113627",
+      "title": "Leaving Las Vegas",
+      "year": 1995,
+      "average_rating": 7.5,
+      "num_votes": 148047,
+      "loading": 0.14624,
+      "residual": 0.14467
+     },
+     {
+      "tconst": "tt0117998",
+      "title": "Twister",
+      "year": 1996,
+      "average_rating": 6.6,
+      "num_votes": 255465,
+      "loading": 0.1443,
+      "residual": 0.14396
+     },
+     {
+      "tconst": "tt0115685",
+      "title": "The Birdcage",
+      "year": 1996,
+      "average_rating": 7.3,
+      "num_votes": 119666,
+      "loading": 0.12533,
+      "residual": 0.12553
+     },
+     {
+      "tconst": "tt0115759",
+      "title": "Broken Arrow",
+      "year": 1996,
+      "average_rating": 6.1,
+      "num_votes": 112044,
+      "loading": 0.12373,
+      "residual": 0.12361
+     },
+     {
+      "tconst": "tt0113862",
+      "title": "Mr. Holland's Opus",
+      "year": 1995,
+      "average_rating": 7.4,
+      "num_votes": 44797,
+      "loading": 0.12292,
+      "residual": 0.12213
+     },
+     {
+      "tconst": "tt0116213",
+      "title": "Eraser",
+      "year": 1996,
+      "average_rating": 6.2,
+      "num_votes": 126022,
+      "loading": 0.11236,
+      "residual": 0.11057
+     },
+     {
+      "tconst": "tt0117979",
+      "title": "The Truth About Cats & Dogs",
+      "year": 1996,
+      "average_rating": 6.3,
+      "num_votes": 29239,
+      "loading": 0.10782,
+      "residual": 0.10783
+     },
+     {
+      "tconst": "tt0117951",
+      "title": "Trainspotting",
+      "year": 1996,
+      "average_rating": 8.1,
+      "num_votes": 779376,
+      "loading": 0.10991,
+      "residual": 0.10773
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0093779",
+      "title": "The Princess Bride",
+      "year": 1987,
+      "average_rating": 8.0,
+      "num_votes": 494667,
+      "loading": -0.06583,
+      "residual": -0.06468
+     },
+     {
+      "tconst": "tt0082971",
+      "title": "Raiders of the Lost Ark",
+      "year": 1981,
+      "average_rating": 8.4,
+      "num_votes": 1127655,
+      "loading": -0.06238,
+      "residual": -0.06286
+     },
+     {
+      "tconst": "tt0087332",
+      "title": "Ghostbusters",
+      "year": 1984,
+      "average_rating": 7.8,
+      "num_votes": 495385,
+      "loading": -0.05438,
+      "residual": -0.05461
+     },
+     {
+      "tconst": "tt0091042",
+      "title": "Ferris Bueller's Day Off",
+      "year": 1986,
+      "average_rating": 7.8,
+      "num_votes": 423321,
+      "loading": -0.05293,
+      "residual": -0.05322
+     },
+     {
+      "tconst": "tt0088763",
+      "title": "Back to the Future",
+      "year": 1985,
+      "average_rating": 8.5,
+      "num_votes": 1491493,
+      "loading": -0.04899,
+      "residual": -0.04846
+     },
+     {
+      "tconst": "tt0080339",
+      "title": "Airplane!",
+      "year": 1980,
+      "average_rating": 7.7,
+      "num_votes": 295204,
+      "loading": -0.04448,
+      "residual": -0.04516
+     },
+     {
+      "tconst": "tt0080684",
+      "title": "Star Wars: Episode V - The Empire Strikes Back",
+      "year": 1980,
+      "average_rating": 8.7,
+      "num_votes": 1536494,
+      "loading": -0.04446,
+      "residual": -0.0448
+     },
+     {
+      "tconst": "tt0071853",
+      "title": "Monty Python and the Holy Grail",
+      "year": 1975,
+      "average_rating": 8.1,
+      "num_votes": 611259,
+      "loading": -0.04352,
+      "residual": -0.04313
+     },
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": -0.03691,
+      "residual": -0.03857
+     },
+     {
+      "tconst": "tt0072431",
+      "title": "Young Frankenstein",
+      "year": 1974,
+      "average_rating": 8.0,
+      "num_votes": 183296,
+      "loading": -0.03742,
+      "residual": -0.03796
+     },
+     {
+      "tconst": "tt0071230",
+      "title": "Blazing Saddles",
+      "year": 1974,
+      "average_rating": 7.6,
+      "num_votes": 167753,
+      "loading": -0.03818,
+      "residual": -0.03754
+     },
+     {
+      "tconst": "tt0032138",
+      "title": "The Wizard of Oz",
+      "year": 1939,
+      "average_rating": 8.1,
+      "num_votes": 476071,
+      "loading": -0.03813,
+      "residual": -0.0366
+     },
+     {
+      "tconst": "tt0085334",
+      "title": "A Christmas Story",
+      "year": 1983,
+      "average_rating": 7.9,
+      "num_votes": 181675,
+      "loading": -0.0368,
+      "residual": -0.03611
+     },
+     {
+      "tconst": "tt0109830",
+      "title": "Forrest Gump",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2559066,
+      "loading": -0.03243,
+      "residual": -0.03477
+     },
+     {
+      "tconst": "tt0034583",
+      "title": "Casablanca",
+      "year": 1942,
+      "average_rating": 8.5,
+      "num_votes": 665554,
+      "loading": -0.03222,
+      "residual": -0.03353
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 215,
+      "tag": "classic",
+      "r": -0.13571
+     },
+     {
+      "tag_id": 32,
+      "tag": "afi 100 (laughs)",
+      "r": -0.13489
+     },
+     {
+      "tag_id": 31,
+      "tag": "afi 100",
+      "r": -0.12816
+     },
+     {
+      "tag_id": 776,
+      "tag": "pg",
+      "r": -0.12355
+     },
+     {
+      "tag_id": 1009,
+      "tag": "tarantino",
+      "r": 0.11382
+     },
+     {
+      "tag_id": 679,
+      "tag": "multiple storylines",
+      "r": 0.10465
+     },
+     {
+      "tag_id": 252,
+      "tag": "conspiracy theory",
+      "r": 0.10334
+     },
+     {
+      "tag_id": 163,
+      "tag": "brilliant",
+      "r": 0.0972
+     },
+     {
+      "tag_id": 364,
+      "tag": "excellent",
+      "r": 0.09626
+     },
+     {
+      "tag_id": 717,
+      "tag": "nostalgic",
+      "r": -0.09576
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "unsociability",
+      "count": 31,
+      "r": 0.09941
+     },
+     {
+      "keyword": "legal drama",
+      "count": 20,
+      "r": 0.07283
+     },
+     {
+      "keyword": "legal thriller",
+      "count": 29,
+      "r": 0.07125
+     },
+     {
+      "keyword": "court",
+      "count": 46,
+      "r": 0.06787
+     },
+     {
+      "keyword": "underground",
+      "count": 24,
+      "r": 0.06522
+     },
+     {
+      "keyword": "neo-noir",
+      "count": 233,
+      "r": 0.06455
+     },
+     {
+      "keyword": "black and white",
+      "count": 501,
+      "r": -0.06092
+     },
+     {
+      "keyword": "ransom",
+      "count": 32,
+      "r": 0.05865
+     },
+     {
+      "keyword": "court case",
+      "count": 55,
+      "r": 0.05568
+     },
+     {
+      "keyword": "mafia",
+      "count": 99,
+      "r": 0.055
+     }
+    ]
+   }
+  },
+  {
+   "dim": 13,
+   "r2_axes": 0.13181,
+   "r2_controls": 0.25473,
+   "r2_both": 0.29736,
+   "axes_delta_r2": 0.04262
+  },
+  {
+   "dim": 14,
+   "r2_axes": 0.03995,
+   "r2_controls": 0.13394,
+   "r2_both": 0.14276,
+   "axes_delta_r2": 0.00882,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt4154756",
+      "title": "Avengers: Infinity War",
+      "year": 2018,
+      "average_rating": 8.4,
+      "num_votes": 1430734,
+      "loading": 0.13869,
+      "residual": 0.12467
+     },
+     {
+      "tconst": "tt2543164",
+      "title": "Arrival",
+      "year": 2016,
+      "average_rating": 7.9,
+      "num_votes": 890052,
+      "loading": 0.13307,
+      "residual": 0.12256
+     },
+     {
+      "tconst": "tt3501632",
+      "title": "Thor: Ragnarok",
+      "year": 2017,
+      "average_rating": 7.9,
+      "num_votes": 924057,
+      "loading": 0.12937,
+      "residual": 0.11913
+     },
+     {
+      "tconst": "tt4154796",
+      "title": "Avengers: Endgame",
+      "year": 2019,
+      "average_rating": 8.4,
+      "num_votes": 1516417,
+      "loading": 0.12629,
+      "residual": 0.11236
+     },
+     {
+      "tconst": "tt4633694",
+      "title": "Spider-Man: Into the Spider-Verse",
+      "year": 2018,
+      "average_rating": 8.4,
+      "num_votes": 828192,
+      "loading": 0.1241,
+      "residual": 0.11215
+     },
+     {
+      "tconst": "tt6751668",
+      "title": "Parasite",
+      "year": 2019,
+      "average_rating": 8.5,
+      "num_votes": 1213712,
+      "loading": 0.12063,
+      "residual": 0.11001
+     },
+     {
+      "tconst": "tt8946378",
+      "title": "Knives Out",
+      "year": 2019,
+      "average_rating": 7.9,
+      "num_votes": 899774,
+      "loading": 0.11829,
+      "residual": 0.10882
+     },
+     {
+      "tconst": "tt3896198",
+      "title": "Guardians of the Galaxy: Vol. 2",
+      "year": 2017,
+      "average_rating": 7.6,
+      "num_votes": 856312,
+      "loading": 0.11477,
+      "residual": 0.10433
+     },
+     {
+      "tconst": "tt3315342",
+      "title": "Logan",
+      "year": 2017,
+      "average_rating": 8.1,
+      "num_votes": 950212,
+      "loading": 0.11661,
+      "residual": 0.10383
+     },
+     {
+      "tconst": "tt5052448",
+      "title": "Get Out",
+      "year": 2017,
+      "average_rating": 7.8,
+      "num_votes": 849201,
+      "loading": 0.11196,
+      "residual": 0.10199
+     },
+     {
+      "tconst": "tt7286456",
+      "title": "Joker",
+      "year": 2019,
+      "average_rating": 8.3,
+      "num_votes": 1741454,
+      "loading": 0.11104,
+      "residual": 0.10054
+     },
+     {
+      "tconst": "tt1211837",
+      "title": "Doctor Strange",
+      "year": 2016,
+      "average_rating": 7.5,
+      "num_votes": 907611,
+      "loading": 0.10689,
+      "residual": 0.09768
+     },
+     {
+      "tconst": "tt1856101",
+      "title": "Blade Runner 2049",
+      "year": 2017,
+      "average_rating": 8.0,
+      "num_votes": 781266,
+      "loading": 0.1059,
+      "residual": 0.09434
+     },
+     {
+      "tconst": "tt1431045",
+      "title": "Deadpool",
+      "year": 2016,
+      "average_rating": 8.0,
+      "num_votes": 1282167,
+      "loading": 0.10661,
+      "residual": 0.09372
+     },
+     {
+      "tconst": "tt3890160",
+      "title": "Baby Driver",
+      "year": 2017,
+      "average_rating": 7.5,
+      "num_votes": 701570,
+      "loading": 0.10089,
+      "residual": 0.09255
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0467406",
+      "title": "Juno",
+      "year": 2007,
+      "average_rating": 7.4,
+      "num_votes": 577468,
+      "loading": -0.05973,
+      "residual": -0.06426
+     },
+     {
+      "tconst": "tt1010048",
+      "title": "Slumdog Millionaire",
+      "year": 2008,
+      "average_rating": 8.0,
+      "num_votes": 919321,
+      "loading": -0.05476,
+      "residual": -0.0618
+     },
+     {
+      "tconst": "tt0449059",
+      "title": "Little Miss Sunshine",
+      "year": 2006,
+      "average_rating": 7.8,
+      "num_votes": 570132,
+      "loading": -0.05061,
+      "residual": -0.05842
+     },
+     {
+      "tconst": "tt0440963",
+      "title": "The Bourne Ultimatum",
+      "year": 2007,
+      "average_rating": 8.0,
+      "num_votes": 692192,
+      "loading": -0.04194,
+      "residual": -0.05142
+     },
+     {
+      "tconst": "tt0401792",
+      "title": "Sin City",
+      "year": 2005,
+      "average_rating": 8.0,
+      "num_votes": 826509,
+      "loading": -0.04106,
+      "residual": -0.05009
+     },
+     {
+      "tconst": "tt0457430",
+      "title": "Pan's Labyrinth",
+      "year": 2006,
+      "average_rating": 8.2,
+      "num_votes": 758648,
+      "loading": -0.03985,
+      "residual": -0.04837
+     },
+     {
+      "tconst": "tt0434409",
+      "title": "V for Vendetta",
+      "year": 2005,
+      "average_rating": 8.1,
+      "num_votes": 1264016,
+      "loading": -0.03597,
+      "residual": -0.04796
+     },
+     {
+      "tconst": "tt0910970",
+      "title": "WALL\u00b7E",
+      "year": 2008,
+      "average_rating": 8.4,
+      "num_votes": 1353109,
+      "loading": -0.03542,
+      "residual": -0.045
+     },
+     {
+      "tconst": "tt0211915",
+      "title": "Am\u00e9lie",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 851680,
+      "loading": -0.03579,
+      "residual": -0.04318
+     },
+     {
+      "tconst": "tt0443543",
+      "title": "The Illusionist",
+      "year": 2006,
+      "average_rating": 7.5,
+      "num_votes": 408594,
+      "loading": -0.03381,
+      "residual": -0.04235
+     },
+     {
+      "tconst": "tt1049413",
+      "title": "Up",
+      "year": 2009,
+      "average_rating": 8.3,
+      "num_votes": 1266347,
+      "loading": -0.03383,
+      "residual": -0.04178
+     },
+     {
+      "tconst": "tt0468569",
+      "title": "The Dark Knight",
+      "year": 2008,
+      "average_rating": 9.1,
+      "num_votes": 3258798,
+      "loading": -0.02912,
+      "residual": -0.04085
+     },
+     {
+      "tconst": "tt0375679",
+      "title": "Crash",
+      "year": 2004,
+      "average_rating": 7.7,
+      "num_votes": 466043,
+      "loading": -0.03352,
+      "residual": -0.03975
+     },
+     {
+      "tconst": "tt0416449",
+      "title": "300",
+      "year": 2006,
+      "average_rating": 7.6,
+      "num_votes": 926141,
+      "loading": -0.03074,
+      "residual": -0.0393
+     },
+     {
+      "tconst": "tt0317248",
+      "title": "City of God",
+      "year": 2002,
+      "average_rating": 8.6,
+      "num_votes": 889397,
+      "loading": -0.03002,
+      "residual": -0.0389
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 632,
+      "tag": "marvel",
+      "r": 0.26354
+     },
+     {
+      "tag_id": 233,
+      "tag": "comic book adaption",
+      "r": 0.16863
+     },
+     {
+      "tag_id": 989,
+      "tag": "superhero",
+      "r": 0.16002
+     },
+     {
+      "tag_id": 1100,
+      "tag": "watch the credits",
+      "r": 0.14493
+     },
+     {
+      "tag_id": 114,
+      "tag": "based on comic",
+      "r": 0.1427
+     },
+     {
+      "tag_id": 858,
+      "tag": "robert downey jr",
+      "r": 0.1355
+     },
+     {
+      "tag_id": 990,
+      "tag": "superheroes",
+      "r": 0.1344
+     },
+     {
+      "tag_id": 108,
+      "tag": "based on a comic",
+      "r": 0.12324
+     },
+     {
+      "tag_id": 234,
+      "tag": "comics",
+      "r": 0.12233
+     },
+     {
+      "tag_id": 987,
+      "tag": "super hero",
+      "r": 0.12101
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "marvel cinematic universe (mcu)",
+      "count": 32,
+      "r": 0.27384
+     },
+     {
+      "keyword": "superhero",
+      "count": 236,
+      "r": 0.14309
+     },
+     {
+      "keyword": "based on comic",
+      "count": 272,
+      "r": 0.143
+     },
+     {
+      "keyword": "aftercreditsstinger",
+      "count": 398,
+      "r": 0.10464
+     },
+     {
+      "keyword": "superhero team",
+      "count": 25,
+      "r": 0.09456
+     },
+     {
+      "keyword": "spin off",
+      "count": 44,
+      "r": 0.07081
+     },
+     {
+      "keyword": "sign languages",
+      "count": 33,
+      "r": 0.0656
+     },
+     {
+      "keyword": "space",
+      "count": 94,
+      "r": 0.06529
+     },
+     {
+      "keyword": "character study",
+      "count": 21,
+      "r": 0.06501
+     },
+     {
+      "keyword": "sequel",
+      "count": 933,
+      "r": 0.0538
+     }
+    ]
+   }
+  },
+  {
+   "dim": 15,
+   "r2_axes": 0.00248,
+   "r2_controls": 0.01889,
+   "r2_both": 0.01921,
+   "axes_delta_r2": 0.00032,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0076759",
+      "title": "Star Wars: Episode IV - A New Hope",
+      "year": 1977,
+      "average_rating": 8.6,
+      "num_votes": 1601209,
+      "loading": 0.3937,
+      "residual": 0.39003
+     },
+     {
+      "tconst": "tt0080684",
+      "title": "Star Wars: Episode V - The Empire Strikes Back",
+      "year": 1980,
+      "average_rating": 8.7,
+      "num_votes": 1536494,
+      "loading": 0.32737,
+      "residual": 0.32257
+     },
+     {
+      "tconst": "tt0086190",
+      "title": "Star Wars: Episode VI - Return of the Jedi",
+      "year": 1983,
+      "average_rating": 8.3,
+      "num_votes": 1232073,
+      "loading": 0.31544,
+      "residual": 0.31079
+     },
+     {
+      "tconst": "tt0082971",
+      "title": "Raiders of the Lost Ark",
+      "year": 1981,
+      "average_rating": 8.4,
+      "num_votes": 1127655,
+      "loading": 0.25208,
+      "residual": 0.249
+     },
+     {
+      "tconst": "tt0097576",
+      "title": "Indiana Jones and the Last Crusade",
+      "year": 1989,
+      "average_rating": 8.2,
+      "num_votes": 876835,
+      "loading": 0.15887,
+      "residual": 0.15507
+     },
+     {
+      "tconst": "tt0093779",
+      "title": "The Princess Bride",
+      "year": 1987,
+      "average_rating": 8.0,
+      "num_votes": 494667,
+      "loading": 0.15415,
+      "residual": 0.15152
+     },
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": 0.14746,
+      "residual": 0.14346
+     },
+     {
+      "tconst": "tt0088763",
+      "title": "Back to the Future",
+      "year": 1985,
+      "average_rating": 8.5,
+      "num_votes": 1491493,
+      "loading": 0.13596,
+      "residual": 0.13123
+     },
+     {
+      "tconst": "tt0116629",
+      "title": "Independence Day",
+      "year": 1996,
+      "average_rating": 7.0,
+      "num_votes": 658206,
+      "loading": 0.11237,
+      "residual": 0.10744
+     },
+     {
+      "tconst": "tt0088247",
+      "title": "The Terminator",
+      "year": 1984,
+      "average_rating": 8.1,
+      "num_votes": 1027514,
+      "loading": 0.11143,
+      "residual": 0.1068
+     },
+     {
+      "tconst": "tt0090605",
+      "title": "Aliens",
+      "year": 1986,
+      "average_rating": 8.4,
+      "num_votes": 854246,
+      "loading": 0.11058,
+      "residual": 0.10675
+     },
+     {
+      "tconst": "tt0120737",
+      "title": "The Lord of the Rings: The Fellowship of the Ring",
+      "year": 2001,
+      "average_rating": 8.9,
+      "num_votes": 2258504,
+      "loading": 0.11095,
+      "residual": 0.10641
+     },
+     {
+      "tconst": "tt0167260",
+      "title": "The Lord of the Rings: The Return of the King",
+      "year": 2003,
+      "average_rating": 9.0,
+      "num_votes": 2213169,
+      "loading": 0.11053,
+      "residual": 0.10575
+     },
+     {
+      "tconst": "tt0078748",
+      "title": "Alien",
+      "year": 1979,
+      "average_rating": 8.4,
+      "num_votes": 1085721,
+      "loading": 0.10341,
+      "residual": 0.0994
+     },
+     {
+      "tconst": "tt0167261",
+      "title": "The Lord of the Rings: The Two Towers",
+      "year": 2002,
+      "average_rating": 8.8,
+      "num_votes": 2001948,
+      "loading": 0.10154,
+      "residual": 0.0967
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0114369",
+      "title": "Seven",
+      "year": 1995,
+      "average_rating": 8.6,
+      "num_votes": 2084167,
+      "loading": -0.06011,
+      "residual": -0.06159
+     },
+     {
+      "tconst": "tt0120689",
+      "title": "The Green Mile",
+      "year": 1999,
+      "average_rating": 8.6,
+      "num_votes": 1601409,
+      "loading": -0.05835,
+      "residual": -0.06063
+     },
+     {
+      "tconst": "tt0268978",
+      "title": "A Beautiful Mind",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 1070605,
+      "loading": -0.05811,
+      "residual": -0.05958
+     },
+     {
+      "tconst": "tt0264464",
+      "title": "Catch Me If You Can",
+      "year": 2002,
+      "average_rating": 8.1,
+      "num_votes": 1278180,
+      "loading": -0.05646,
+      "residual": -0.05686
+     },
+     {
+      "tconst": "tt0120382",
+      "title": "The Truman Show",
+      "year": 1998,
+      "average_rating": 8.2,
+      "num_votes": 1423862,
+      "loading": -0.04871,
+      "residual": -0.0504
+     },
+     {
+      "tconst": "tt0208092",
+      "title": "Snatch",
+      "year": 2000,
+      "average_rating": 8.2,
+      "num_votes": 992500,
+      "loading": -0.04833,
+      "residual": -0.04985
+     },
+     {
+      "tconst": "tt0180093",
+      "title": "Requiem for a Dream",
+      "year": 2000,
+      "average_rating": 8.3,
+      "num_votes": 992017,
+      "loading": -0.04704,
+      "residual": -0.0488
+     },
+     {
+      "tconst": "tt0110357",
+      "title": "The Lion King",
+      "year": 1994,
+      "average_rating": 8.5,
+      "num_votes": 1288525,
+      "loading": -0.04806,
+      "residual": -0.04871
+     },
+     {
+      "tconst": "tt0110413",
+      "title": "L\u00e9on: The Professional",
+      "year": 1994,
+      "average_rating": 8.5,
+      "num_votes": 1376148,
+      "loading": -0.04615,
+      "residual": -0.04762
+     },
+     {
+      "tconst": "tt1130884",
+      "title": "Shutter Island",
+      "year": 2010,
+      "average_rating": 8.2,
+      "num_votes": 1703586,
+      "loading": -0.04591,
+      "residual": -0.04726
+     },
+     {
+      "tconst": "tt0120586",
+      "title": "American History X",
+      "year": 1998,
+      "average_rating": 8.5,
+      "num_votes": 1295378,
+      "loading": -0.04529,
+      "residual": -0.04676
+     },
+     {
+      "tconst": "tt0268380",
+      "title": "Ice Age",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 577298,
+      "loading": -0.04587,
+      "residual": -0.04642
+     },
+     {
+      "tconst": "tt0162222",
+      "title": "Cast Away",
+      "year": 2000,
+      "average_rating": 7.8,
+      "num_votes": 701485,
+      "loading": -0.04046,
+      "residual": -0.04421
+     },
+     {
+      "tconst": "tt0101414",
+      "title": "Beauty and the Beast",
+      "year": 1991,
+      "average_rating": 8.0,
+      "num_votes": 512326,
+      "loading": -0.04352,
+      "residual": -0.04354
+     },
+     {
+      "tconst": "tt0120735",
+      "title": "Lock, Stock and Two Smoking Barrels",
+      "year": 1998,
+      "average_rating": 8.1,
+      "num_votes": 658099,
+      "loading": -0.04143,
+      "residual": -0.04311
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 965,
+      "tag": "star wars",
+      "r": 0.39588
+     },
+     {
+      "tag_id": 880,
+      "tag": "saturn award (best science fiction film)",
+      "r": 0.32882
+     },
+     {
+      "tag_id": 757,
+      "tag": "oscar (best sound)",
+      "r": 0.30425
+     },
+     {
+      "tag_id": 881,
+      "tag": "saturn award (best special effects)",
+      "r": 0.24288
+     },
+     {
+      "tag_id": 954,
+      "tag": "spielberg",
+      "r": 0.23047
+     },
+     {
+      "tag_id": 891,
+      "tag": "scifi cult",
+      "r": 0.20081
+     },
+     {
+      "tag_id": 542,
+      "tag": "indiana jones",
+      "r": 0.19502
+     },
+     {
+      "tag_id": 943,
+      "tag": "space opera",
+      "r": 0.19353
+     },
+     {
+      "tag_id": 752,
+      "tag": "oscar (best effects - visual effects)",
+      "r": 0.19215
+     },
+     {
+      "tag_id": 60,
+      "tag": "androids",
+      "r": 0.18842
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "space opera",
+      "count": 49,
+      "r": 0.24637
+     },
+     {
+      "keyword": "rebel",
+      "count": 32,
+      "r": 0.19449
+     },
+     {
+      "keyword": "rebellion",
+      "count": 28,
+      "r": 0.14204
+     },
+     {
+      "keyword": "spacecraft",
+      "count": 80,
+      "r": 0.14152
+     },
+     {
+      "keyword": "android",
+      "count": 55,
+      "r": 0.13324
+     },
+     {
+      "keyword": "planet",
+      "count": 20,
+      "r": 0.09257
+     },
+     {
+      "keyword": "quest",
+      "count": 39,
+      "r": 0.08743
+     },
+     {
+      "keyword": "saving the world",
+      "count": 54,
+      "r": 0.07979
+     },
+     {
+      "keyword": "archaeologist",
+      "count": 37,
+      "r": 0.0739
+     },
+     {
+      "keyword": "wizard",
+      "count": 48,
+      "r": 0.07095
+     }
+    ]
+   }
+  },
+  {
+   "dim": 16,
+   "r2_axes": 0.03353,
+   "r2_controls": 0.04882,
+   "r2_both": 0.06036,
+   "axes_delta_r2": 0.01154,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0417741",
+      "title": "Harry Potter and the Half-Blood Prince",
+      "year": 2009,
+      "average_rating": 7.6,
+      "num_votes": 678320,
+      "loading": 0.1705,
+      "residual": 0.16514
+     },
+     {
+      "tconst": "tt0926084",
+      "title": "Harry Potter and the Deathly Hallows: Part 1",
+      "year": 2010,
+      "average_rating": 7.7,
+      "num_votes": 682419,
+      "loading": 0.17019,
+      "residual": 0.16471
+     },
+     {
+      "tconst": "tt1201607",
+      "title": "Harry Potter and the Deathly Hallows: Part 2",
+      "year": 2011,
+      "average_rating": 8.1,
+      "num_votes": 1073142,
+      "loading": 0.15988,
+      "residual": 0.15385
+     },
+     {
+      "tconst": "tt0330373",
+      "title": "Harry Potter and the Goblet of Fire",
+      "year": 2005,
+      "average_rating": 7.7,
+      "num_votes": 773585,
+      "loading": 0.15675,
+      "residual": 0.15063
+     },
+     {
+      "tconst": "tt0304141",
+      "title": "Harry Potter and the Prisoner of Azkaban",
+      "year": 2004,
+      "average_rating": 8.0,
+      "num_votes": 788070,
+      "loading": 0.15305,
+      "residual": 0.14791
+     },
+     {
+      "tconst": "tt0373889",
+      "title": "Harry Potter and the Order of the Phoenix",
+      "year": 2007,
+      "average_rating": 7.5,
+      "num_votes": 719444,
+      "loading": 0.15301,
+      "residual": 0.14678
+     },
+     {
+      "tconst": "tt0241527",
+      "title": "Harry Potter and the Sorcerer's Stone",
+      "year": 2001,
+      "average_rating": 7.7,
+      "num_votes": 978858,
+      "loading": 0.13289,
+      "residual": 0.12521
+     },
+     {
+      "tconst": "tt0295297",
+      "title": "Harry Potter and the Chamber of Secrets",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 786933,
+      "loading": 0.12954,
+      "residual": 0.12458
+     },
+     {
+      "tconst": "tt1049413",
+      "title": "Up",
+      "year": 2009,
+      "average_rating": 8.3,
+      "num_votes": 1266347,
+      "loading": 0.11482,
+      "residual": 0.10858
+     },
+     {
+      "tconst": "tt0892769",
+      "title": "How to Train Your Dragon",
+      "year": 2010,
+      "average_rating": 8.1,
+      "num_votes": 916672,
+      "loading": 0.10759,
+      "residual": 0.09904
+     },
+     {
+      "tconst": "tt1392170",
+      "title": "The Hunger Games",
+      "year": 2012,
+      "average_rating": 7.2,
+      "num_votes": 1115591,
+      "loading": 0.10293,
+      "residual": 0.09871
+     },
+     {
+      "tconst": "tt0382932",
+      "title": "Ratatouille",
+      "year": 2007,
+      "average_rating": 8.1,
+      "num_votes": 976945,
+      "loading": 0.10396,
+      "residual": 0.09625
+     },
+     {
+      "tconst": "tt2096673",
+      "title": "Inside Out",
+      "year": 2015,
+      "average_rating": 8.1,
+      "num_votes": 941497,
+      "loading": 0.09562,
+      "residual": 0.09028
+     },
+     {
+      "tconst": "tt1323594",
+      "title": "Despicable Me",
+      "year": 2010,
+      "average_rating": 7.6,
+      "num_votes": 644730,
+      "loading": 0.0939,
+      "residual": 0.0873
+     },
+     {
+      "tconst": "tt0848228",
+      "title": "The Avengers",
+      "year": 2012,
+      "average_rating": 8.0,
+      "num_votes": 1596859,
+      "loading": 0.08894,
+      "residual": 0.08367
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0209144",
+      "title": "Memento",
+      "year": 2000,
+      "average_rating": 8.4,
+      "num_votes": 1470573,
+      "loading": -0.08462,
+      "residual": -0.08599
+     },
+     {
+      "tconst": "tt0407887",
+      "title": "The Departed",
+      "year": 2006,
+      "average_rating": 8.5,
+      "num_votes": 1594424,
+      "loading": -0.07197,
+      "residual": -0.07418
+     },
+     {
+      "tconst": "tt0477348",
+      "title": "No Country for Old Men",
+      "year": 2007,
+      "average_rating": 8.2,
+      "num_votes": 1226234,
+      "loading": -0.06691,
+      "residual": -0.06704
+     },
+     {
+      "tconst": "tt0206634",
+      "title": "Children of Men",
+      "year": 2006,
+      "average_rating": 7.9,
+      "num_votes": 576644,
+      "loading": -0.06107,
+      "residual": -0.06092
+     },
+     {
+      "tconst": "tt0137523",
+      "title": "Fight Club",
+      "year": 1999,
+      "average_rating": 8.8,
+      "num_votes": 2691486,
+      "loading": -0.05267,
+      "residual": -0.05416
+     },
+     {
+      "tconst": "tt0208092",
+      "title": "Snatch",
+      "year": 2000,
+      "average_rating": 8.2,
+      "num_votes": 992500,
+      "loading": -0.05004,
+      "residual": -0.05378
+     },
+     {
+      "tconst": "tt0469494",
+      "title": "There Will Be Blood",
+      "year": 2007,
+      "average_rating": 8.2,
+      "num_votes": 725928,
+      "loading": -0.05049,
+      "residual": -0.05168
+     },
+     {
+      "tconst": "tt0181689",
+      "title": "Minority Report",
+      "year": 2002,
+      "average_rating": 7.6,
+      "num_votes": 631639,
+      "loading": -0.05016,
+      "residual": -0.05136
+     },
+     {
+      "tconst": "tt0172495",
+      "title": "Gladiator",
+      "year": 2000,
+      "average_rating": 8.5,
+      "num_votes": 1899179,
+      "loading": -0.04585,
+      "residual": -0.05071
+     },
+     {
+      "tconst": "tt0151804",
+      "title": "Office Space",
+      "year": 1999,
+      "average_rating": 7.6,
+      "num_votes": 314028,
+      "loading": -0.0488,
+      "residual": -0.05012
+     },
+     {
+      "tconst": "tt0246578",
+      "title": "Donnie Darko",
+      "year": 2001,
+      "average_rating": 8.0,
+      "num_votes": 927311,
+      "loading": -0.04781,
+      "residual": -0.04875
+     },
+     {
+      "tconst": "tt1182345",
+      "title": "Moon",
+      "year": 2009,
+      "average_rating": 7.8,
+      "num_votes": 400491,
+      "loading": -0.04502,
+      "residual": -0.04411
+     },
+     {
+      "tconst": "tt0364569",
+      "title": "Oldboy",
+      "year": 2003,
+      "average_rating": 8.3,
+      "num_votes": 741137,
+      "loading": -0.04442,
+      "residual": -0.04332
+     },
+     {
+      "tconst": "tt0289043",
+      "title": "28 Days Later",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 561416,
+      "loading": -0.04201,
+      "residual": -0.04263
+     },
+     {
+      "tconst": "tt2872718",
+      "title": "Nightcrawler",
+      "year": 2014,
+      "average_rating": 7.8,
+      "num_votes": 689272,
+      "loading": -0.04164,
+      "residual": -0.04226
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 492,
+      "tag": "harry potter",
+      "r": 0.41386
+     },
+     {
+      "tag_id": 347,
+      "tag": "emma watson",
+      "r": 0.32877
+     },
+     {
+      "tag_id": 785,
+      "tag": "pixar",
+      "r": 0.26658
+     },
+     {
+      "tag_id": 786,
+      "tag": "pixar animation",
+      "r": 0.24559
+     },
+     {
+      "tag_id": 1100,
+      "tag": "watch the credits",
+      "r": 0.21084
+     },
+     {
+      "tag_id": 11,
+      "tag": "3d",
+      "r": 0.2018
+     },
+     {
+      "tag_id": 1030,
+      "tag": "tolkien",
+      "r": 0.19364
+     },
+     {
+      "tag_id": 193,
+      "tag": "cgi",
+      "r": 0.18894
+     },
+     {
+      "tag_id": 147,
+      "tag": "boarding school",
+      "r": 0.17642
+     },
+     {
+      "tag_id": 748,
+      "tag": "oscar (best animated feature)",
+      "r": 0.16718
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "wizard",
+      "count": 48,
+      "r": 0.20198
+     },
+     {
+      "keyword": "based on young adult novel",
+      "count": 128,
+      "r": 0.18561
+     },
+     {
+      "keyword": "pixar",
+      "count": 27,
+      "r": 0.1614
+     },
+     {
+      "keyword": "black magic",
+      "count": 31,
+      "r": 0.11989
+     },
+     {
+      "keyword": "3d animation",
+      "count": 286,
+      "r": 0.11843
+     },
+     {
+      "keyword": "marvel cinematic universe (mcu)",
+      "count": 32,
+      "r": 0.11443
+     },
+     {
+      "keyword": "witch",
+      "count": 124,
+      "r": 0.10998
+     },
+     {
+      "keyword": "magic",
+      "count": 200,
+      "r": 0.087
+     },
+     {
+      "keyword": "sequel",
+      "count": 933,
+      "r": 0.08015
+     },
+     {
+      "keyword": "aftercreditsstinger",
+      "count": 398,
+      "r": 0.07946
+     }
+    ]
+   }
+  },
+  {
+   "dim": 17,
+   "r2_axes": 0.0136,
+   "r2_controls": 0.02263,
+   "r2_both": 0.03571,
+   "axes_delta_r2": 0.01309,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": 0.22528,
+      "residual": 0.2198
+     },
+     {
+      "tconst": "tt0169547",
+      "title": "American Beauty",
+      "year": 1999,
+      "average_rating": 8.3,
+      "num_votes": 1294532,
+      "loading": 0.22219,
+      "residual": 0.21795
+     },
+     {
+      "tconst": "tt0137523",
+      "title": "Fight Club",
+      "year": 1999,
+      "average_rating": 8.8,
+      "num_votes": 2691486,
+      "loading": 0.18362,
+      "residual": 0.17941
+     },
+     {
+      "tconst": "tt0167404",
+      "title": "The Sixth Sense",
+      "year": 1999,
+      "average_rating": 8.2,
+      "num_votes": 1182310,
+      "loading": 0.16156,
+      "residual": 0.15867
+     },
+     {
+      "tconst": "tt0119654",
+      "title": "Men in Black",
+      "year": 1997,
+      "average_rating": 7.3,
+      "num_votes": 677328,
+      "loading": 0.13953,
+      "residual": 0.13706
+     },
+     {
+      "tconst": "tt0120601",
+      "title": "Being John Malkovich",
+      "year": 1999,
+      "average_rating": 7.7,
+      "num_votes": 373268,
+      "loading": 0.12707,
+      "residual": 0.12164
+     },
+     {
+      "tconst": "tt0120338",
+      "title": "Titanic",
+      "year": 1997,
+      "average_rating": 8.0,
+      "num_votes": 1423245,
+      "loading": 0.11339,
+      "residual": 0.1134
+     },
+     {
+      "tconst": "tt0163651",
+      "title": "American Pie",
+      "year": 1999,
+      "average_rating": 7.0,
+      "num_votes": 475744,
+      "loading": 0.11258,
+      "residual": 0.11095
+     },
+     {
+      "tconst": "tt0119116",
+      "title": "The Fifth Element",
+      "year": 1997,
+      "average_rating": 7.6,
+      "num_votes": 555810,
+      "loading": 0.11408,
+      "residual": 0.10874
+     },
+     {
+      "tconst": "tt0138097",
+      "title": "Shakespeare in Love",
+      "year": 1998,
+      "average_rating": 7.1,
+      "num_votes": 245265,
+      "loading": 0.10545,
+      "residual": 0.10434
+     },
+     {
+      "tconst": "tt0120382",
+      "title": "The Truman Show",
+      "year": 1998,
+      "average_rating": 8.2,
+      "num_votes": 1423862,
+      "loading": 0.10644,
+      "residual": 0.1028
+     },
+     {
+      "tconst": "tt0145660",
+      "title": "Austin Powers: The Spy Who Shagged Me",
+      "year": 1999,
+      "average_rating": 6.7,
+      "num_votes": 266325,
+      "loading": 0.09469,
+      "residual": 0.09302
+     },
+     {
+      "tconst": "tt0172495",
+      "title": "Gladiator",
+      "year": 2000,
+      "average_rating": 8.5,
+      "num_votes": 1899179,
+      "loading": 0.09366,
+      "residual": 0.09247
+     },
+     {
+      "tconst": "tt0209144",
+      "title": "Memento",
+      "year": 2000,
+      "average_rating": 8.4,
+      "num_votes": 1470573,
+      "loading": 0.09528,
+      "residual": 0.09157
+     },
+     {
+      "tconst": "tt0120915",
+      "title": "Star Wars: Episode I - The Phantom Menace",
+      "year": 1999,
+      "average_rating": 6.5,
+      "num_votes": 945399,
+      "loading": 0.09001,
+      "residual": 0.08959
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0099348",
+      "title": "Dances with Wolves",
+      "year": 1990,
+      "average_rating": 8.0,
+      "num_votes": 315099,
+      "loading": -0.075,
+      "residual": -0.07269
+     },
+     {
+      "tconst": "tt0112740",
+      "title": "Crimson Tide",
+      "year": 1995,
+      "average_rating": 7.4,
+      "num_votes": 139486,
+      "loading": -0.06981,
+      "residual": -0.06777
+     },
+     {
+      "tconst": "tt0113862",
+      "title": "Mr. Holland's Opus",
+      "year": 1995,
+      "average_rating": 7.4,
+      "num_votes": 44797,
+      "loading": -0.06266,
+      "residual": -0.0626
+     },
+     {
+      "tconst": "tt0108358",
+      "title": "Tombstone",
+      "year": 1993,
+      "average_rating": 7.8,
+      "num_votes": 197488,
+      "loading": -0.06231,
+      "residual": -0.06139
+     },
+     {
+      "tconst": "tt0109444",
+      "title": "Clear and Present Danger",
+      "year": 1994,
+      "average_rating": 6.9,
+      "num_votes": 118751,
+      "loading": -0.06202,
+      "residual": -0.05999
+     },
+     {
+      "tconst": "tt0112384",
+      "title": "Apollo 13",
+      "year": 1995,
+      "average_rating": 7.7,
+      "num_votes": 345416,
+      "loading": -0.06003,
+      "residual": -0.05885
+     },
+     {
+      "tconst": "tt0091763",
+      "title": "Platoon",
+      "year": 1986,
+      "average_rating": 8.0,
+      "num_votes": 480515,
+      "loading": -0.05422,
+      "residual": -0.05344
+     },
+     {
+      "tconst": "tt0106918",
+      "title": "The Firm",
+      "year": 1993,
+      "average_rating": 6.9,
+      "num_votes": 166582,
+      "loading": -0.05362,
+      "residual": -0.05319
+     },
+     {
+      "tconst": "tt0107818",
+      "title": "Philadelphia",
+      "year": 1993,
+      "average_rating": 7.7,
+      "num_votes": 278776,
+      "loading": -0.05268,
+      "residual": -0.05221
+     },
+     {
+      "tconst": "tt0110932",
+      "title": "Quiz Show",
+      "year": 1994,
+      "average_rating": 7.5,
+      "num_votes": 78848,
+      "loading": -0.05001,
+      "residual": -0.05017
+     },
+     {
+      "tconst": "tt0107206",
+      "title": "In the Line of Fire",
+      "year": 1993,
+      "average_rating": 7.2,
+      "num_votes": 125539,
+      "loading": -0.04882,
+      "residual": -0.04818
+     },
+     {
+      "tconst": "tt0097351",
+      "title": "Field of Dreams",
+      "year": 1989,
+      "average_rating": 7.5,
+      "num_votes": 143995,
+      "loading": -0.04744,
+      "residual": -0.04712
+     },
+     {
+      "tconst": "tt0110322",
+      "title": "Legends of the Fall",
+      "year": 1994,
+      "average_rating": 7.5,
+      "num_votes": 203822,
+      "loading": -0.04587,
+      "residual": -0.04584
+     },
+     {
+      "tconst": "tt0109446",
+      "title": "The Client",
+      "year": 1994,
+      "average_rating": 6.7,
+      "num_votes": 88396,
+      "loading": -0.04551,
+      "residual": -0.04575
+     },
+     {
+      "tconst": "tt0106977",
+      "title": "The Fugitive",
+      "year": 1993,
+      "average_rating": 7.8,
+      "num_votes": 353035,
+      "loading": -0.04481,
+      "residual": -0.04468
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 184,
+      "tag": "carrie-anne moss",
+      "r": 0.21453
+     },
+     {
+      "tag_id": 163,
+      "tag": "brilliant",
+      "r": 0.16126
+     },
+     {
+      "tag_id": 1087,
+      "tag": "virtual reality",
+      "r": 0.14728
+     },
+     {
+      "tag_id": 626,
+      "tag": "man versus machine",
+      "r": 0.14398
+     },
+     {
+      "tag_id": 1027,
+      "tag": "time loop",
+      "r": 0.12272
+     },
+     {
+      "tag_id": 880,
+      "tag": "saturn award (best science fiction film)",
+      "r": 0.11833
+     },
+     {
+      "tag_id": 647,
+      "tag": "metaphysics",
+      "r": 0.11775
+     },
+     {
+      "tag_id": 77,
+      "tag": "artificial intelligence",
+      "r": 0.11236
+     },
+     {
+      "tag_id": 780,
+      "tag": "philosophy",
+      "r": 0.10702
+     },
+     {
+      "tag_id": 550,
+      "tag": "intellectual",
+      "r": 0.10532
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "man vs machine",
+      "count": 23,
+      "r": 0.09706
+     },
+     {
+      "keyword": "new identity",
+      "count": 22,
+      "r": 0.0824
+     },
+     {
+      "keyword": "dystopia",
+      "count": 271,
+      "r": 0.07075
+     },
+     {
+      "keyword": "cyberpunk",
+      "count": 64,
+      "r": 0.06952
+     },
+     {
+      "keyword": "saving the world",
+      "count": 54,
+      "r": 0.06843
+     },
+     {
+      "keyword": "space marine",
+      "count": 35,
+      "r": 0.06736
+     },
+     {
+      "keyword": "allegory",
+      "count": 27,
+      "r": 0.06713
+     },
+     {
+      "keyword": "fortune teller",
+      "count": 22,
+      "r": 0.05649
+     },
+     {
+      "keyword": "prophecy",
+      "count": 32,
+      "r": 0.0562
+     },
+     {
+      "keyword": "suburbia",
+      "count": 23,
+      "r": 0.05578
+     }
+    ]
+   }
+  },
+  {
+   "dim": 18,
+   "r2_axes": 0.102,
+   "r2_controls": 0.12619,
+   "r2_both": 0.16516,
+   "axes_delta_r2": 0.03897,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0081505",
+      "title": "The Shining",
+      "year": 1980,
+      "average_rating": 8.4,
+      "num_votes": 1257343,
+      "loading": 0.19572,
+      "residual": 0.18158
+     },
+     {
+      "tconst": "tt0078748",
+      "title": "Alien",
+      "year": 1979,
+      "average_rating": 8.4,
+      "num_votes": 1085721,
+      "loading": 0.15919,
+      "residual": 0.14225
+     },
+     {
+      "tconst": "tt0070047",
+      "title": "The Exorcist",
+      "year": 1973,
+      "average_rating": 8.1,
+      "num_votes": 511247,
+      "loading": 0.13514,
+      "residual": 0.12035
+     },
+     {
+      "tconst": "tt0090605",
+      "title": "Aliens",
+      "year": 1986,
+      "average_rating": 8.4,
+      "num_votes": 854246,
+      "loading": 0.12478,
+      "residual": 0.11433
+     },
+     {
+      "tconst": "tt0066921",
+      "title": "A Clockwork Orange",
+      "year": 1971,
+      "average_rating": 8.2,
+      "num_votes": 951616,
+      "loading": 0.11938,
+      "residual": 0.10781
+     },
+     {
+      "tconst": "tt0073195",
+      "title": "Jaws",
+      "year": 1975,
+      "average_rating": 8.1,
+      "num_votes": 756114,
+      "loading": 0.11423,
+      "residual": 0.10514
+     },
+     {
+      "tconst": "tt0102926",
+      "title": "The Silence of the Lambs",
+      "year": 1991,
+      "average_rating": 8.6,
+      "num_votes": 1771198,
+      "loading": 0.11682,
+      "residual": 0.10398
+     },
+     {
+      "tconst": "tt0054215",
+      "title": "Psycho",
+      "year": 1960,
+      "average_rating": 8.5,
+      "num_votes": 801748,
+      "loading": 0.11534,
+      "residual": 0.10321
+     },
+     {
+      "tconst": "tt0084787",
+      "title": "The Thing",
+      "year": 1982,
+      "average_rating": 8.2,
+      "num_votes": 544766,
+      "loading": 0.10727,
+      "residual": 0.09369
+     },
+     {
+      "tconst": "tt0083866",
+      "title": "E.T. the Extra-Terrestrial",
+      "year": 1982,
+      "average_rating": 7.9,
+      "num_votes": 480673,
+      "loading": 0.09428,
+      "residual": 0.08654
+     },
+     {
+      "tconst": "tt0088247",
+      "title": "The Terminator",
+      "year": 1984,
+      "average_rating": 8.1,
+      "num_votes": 1027514,
+      "loading": 0.09236,
+      "residual": 0.08431
+     },
+     {
+      "tconst": "tt0084516",
+      "title": "Poltergeist",
+      "year": 1982,
+      "average_rating": 7.3,
+      "num_votes": 199592,
+      "loading": 0.08912,
+      "residual": 0.08092
+     },
+     {
+      "tconst": "tt0074285",
+      "title": "Carrie",
+      "year": 1976,
+      "average_rating": 7.4,
+      "num_votes": 239744,
+      "loading": 0.09007,
+      "residual": 0.08003
+     },
+     {
+      "tconst": "tt0077651",
+      "title": "Halloween",
+      "year": 1978,
+      "average_rating": 7.7,
+      "num_votes": 350493,
+      "loading": 0.08973,
+      "residual": 0.07788
+     },
+     {
+      "tconst": "tt0289043",
+      "title": "28 Days Later",
+      "year": 2002,
+      "average_rating": 7.5,
+      "num_votes": 561416,
+      "loading": 0.09003,
+      "residual": 0.07778
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0114814",
+      "title": "The Usual Suspects",
+      "year": 1995,
+      "average_rating": 8.5,
+      "num_votes": 1265353,
+      "loading": -0.06937,
+      "residual": -0.07612
+     },
+     {
+      "tconst": "tt0111161",
+      "title": "The Shawshank Redemption",
+      "year": 1994,
+      "average_rating": 9.3,
+      "num_votes": 3273165,
+      "loading": -0.04404,
+      "residual": -0.05077
+     },
+     {
+      "tconst": "tt0109444",
+      "title": "Clear and Present Danger",
+      "year": 1994,
+      "average_rating": 6.9,
+      "num_votes": 118751,
+      "loading": -0.05069,
+      "residual": -0.05018
+     },
+     {
+      "tconst": "tt0113189",
+      "title": "GoldenEye",
+      "year": 1995,
+      "average_rating": 7.2,
+      "num_votes": 291684,
+      "loading": -0.04866,
+      "residual": -0.04816
+     },
+     {
+      "tconst": "tt0258463",
+      "title": "The Bourne Identity",
+      "year": 2002,
+      "average_rating": 7.8,
+      "num_votes": 625915,
+      "loading": -0.04668,
+      "residual": -0.04753
+     },
+     {
+      "tconst": "tt0133093",
+      "title": "The Matrix",
+      "year": 1999,
+      "average_rating": 8.7,
+      "num_votes": 2299475,
+      "loading": -0.03357,
+      "residual": -0.04699
+     },
+     {
+      "tconst": "tt0440963",
+      "title": "The Bourne Ultimatum",
+      "year": 2007,
+      "average_rating": 8.0,
+      "num_votes": 692192,
+      "loading": -0.04455,
+      "residual": -0.04608
+     },
+     {
+      "tconst": "tt0155267",
+      "title": "The Thomas Crown Affair",
+      "year": 1999,
+      "average_rating": 6.9,
+      "num_votes": 112115,
+      "loading": -0.04473,
+      "residual": -0.0442
+     },
+     {
+      "tconst": "tt0211915",
+      "title": "Am\u00e9lie",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 851680,
+      "loading": -0.03799,
+      "residual": -0.04272
+     },
+     {
+      "tconst": "tt0372183",
+      "title": "The Bourne Supremacy",
+      "year": 2004,
+      "average_rating": 7.7,
+      "num_votes": 521846,
+      "loading": -0.04043,
+      "residual": -0.0414
+     },
+     {
+      "tconst": "tt0240772",
+      "title": "Ocean's Eleven",
+      "year": 2001,
+      "average_rating": 7.7,
+      "num_votes": 690298,
+      "loading": -0.04067,
+      "residual": -0.04088
+     },
+     {
+      "tconst": "tt0117500",
+      "title": "The Rock",
+      "year": 1996,
+      "average_rating": 7.4,
+      "num_votes": 386829,
+      "loading": -0.03937,
+      "residual": -0.03909
+     },
+     {
+      "tconst": "tt0317740",
+      "title": "The Italian Job",
+      "year": 2003,
+      "average_rating": 7.0,
+      "num_votes": 412688,
+      "loading": -0.0408,
+      "residual": -0.03885
+     },
+     {
+      "tconst": "tt0117060",
+      "title": "Mission: Impossible",
+      "year": 1996,
+      "average_rating": 7.2,
+      "num_votes": 527158,
+      "loading": -0.037,
+      "residual": -0.03774
+     },
+     {
+      "tconst": "tt0120660",
+      "title": "Enemy of the State",
+      "year": 1998,
+      "average_rating": 7.3,
+      "num_votes": 278579,
+      "loading": -0.03684,
+      "residual": -0.03669
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 413,
+      "tag": "frightening",
+      "r": 0.30503
+     },
+     {
+      "tag_id": 882,
+      "tag": "scary",
+      "r": 0.28049
+     },
+     {
+      "tag_id": 477,
+      "tag": "gruesome",
+      "r": 0.22708
+     },
+     {
+      "tag_id": 275,
+      "tag": "cult classic",
+      "r": 0.21726
+     },
+     {
+      "tag_id": 276,
+      "tag": "cult film",
+      "r": 0.21331
+     },
+     {
+      "tag_id": 267,
+      "tag": "creepy",
+      "r": 0.20939
+     },
+     {
+      "tag_id": 458,
+      "tag": "gory",
+      "r": 0.19956
+     },
+     {
+      "tag_id": 274,
+      "tag": "cult",
+      "r": 0.19402
+     },
+     {
+      "tag_id": 522,
+      "tag": "horror",
+      "r": 0.19281
+     },
+     {
+      "tag_id": 9,
+      "tag": "1980s",
+      "r": 0.19215
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "halloween",
+      "count": 300,
+      "r": 0.15952
+     },
+     {
+      "keyword": "space marine",
+      "count": 35,
+      "r": 0.10064
+     },
+     {
+      "keyword": "psychological thriller",
+      "count": 137,
+      "r": 0.09669
+     },
+     {
+      "keyword": "lovecraftian",
+      "count": 32,
+      "r": 0.09125
+     },
+     {
+      "keyword": "james bond",
+      "count": 26,
+      "r": -0.08967
+     },
+     {
+      "keyword": "psychological horror",
+      "count": 52,
+      "r": 0.08782
+     },
+     {
+      "keyword": "frightened",
+      "count": 72,
+      "r": 0.08775
+     },
+     {
+      "keyword": "macabre",
+      "count": 56,
+      "r": 0.08762
+     },
+     {
+      "keyword": "creature",
+      "count": 129,
+      "r": 0.08627
+     },
+     {
+      "keyword": "supernatural horror",
+      "count": 118,
+      "r": 0.08168
+     }
+    ]
+   }
+  },
+  {
+   "dim": 19,
+   "r2_axes": 0.01832,
+   "r2_controls": 0.12791,
+   "r2_both": 0.13004,
+   "axes_delta_r2": 0.00214,
+   "low_r2_characterization": {
+    "top_positive": [
+     {
+      "tconst": "tt0114709",
+      "title": "Toy Story",
+      "year": 1995,
+      "average_rating": 8.3,
+      "num_votes": 1210020,
+      "loading": 0.30136,
+      "residual": 0.28807
+     },
+     {
+      "tconst": "tt0110357",
+      "title": "The Lion King",
+      "year": 1994,
+      "average_rating": 8.5,
+      "num_votes": 1288525,
+      "loading": 0.18979,
+      "residual": 0.17723
+     },
+     {
+      "tconst": "tt0120363",
+      "title": "Toy Story 2",
+      "year": 1999,
+      "average_rating": 7.9,
+      "num_votes": 690028,
+      "loading": 0.18051,
+      "residual": 0.16641
+     },
+     {
+      "tconst": "tt0103639",
+      "title": "Aladdin",
+      "year": 1992,
+      "average_rating": 8.0,
+      "num_votes": 508737,
+      "loading": 0.17618,
+      "residual": 0.16412
+     },
+     {
+      "tconst": "tt0101414",
+      "title": "Beauty and the Beast",
+      "year": 1991,
+      "average_rating": 8.0,
+      "num_votes": 512326,
+      "loading": 0.1556,
+      "residual": 0.14023
+     },
+     {
+      "tconst": "tt0198781",
+      "title": "Monsters, Inc.",
+      "year": 2001,
+      "average_rating": 8.1,
+      "num_votes": 1100509,
+      "loading": 0.14895,
+      "residual": 0.13512
+     },
+     {
+      "tconst": "tt0266543",
+      "title": "Finding Nemo",
+      "year": 2003,
+      "average_rating": 8.2,
+      "num_votes": 1234222,
+      "loading": 0.13809,
+      "residual": 0.12577
+     },
+     {
+      "tconst": "tt0317705",
+      "title": "The Incredibles",
+      "year": 2004,
+      "average_rating": 8.0,
+      "num_votes": 925535,
+      "loading": 0.13068,
+      "residual": 0.11965
+     },
+     {
+      "tconst": "tt0120623",
+      "title": "A Bug's Life",
+      "year": 1998,
+      "average_rating": 7.2,
+      "num_votes": 343740,
+      "loading": 0.12629,
+      "residual": 0.11449
+     },
+     {
+      "tconst": "tt0126029",
+      "title": "Shrek",
+      "year": 2001,
+      "average_rating": 7.9,
+      "num_votes": 828455,
+      "loading": 0.12016,
+      "residual": 0.10775
+     },
+     {
+      "tconst": "tt0067992",
+      "title": "Willy Wonka & the Chocolate Factory",
+      "year": 1971,
+      "average_rating": 7.8,
+      "num_votes": 249036,
+      "loading": 0.11217,
+      "residual": 0.10654
+     },
+     {
+      "tconst": "tt0116629",
+      "title": "Independence Day",
+      "year": 1996,
+      "average_rating": 7.0,
+      "num_votes": 658206,
+      "loading": 0.09343,
+      "residual": 0.09548
+     },
+     {
+      "tconst": "tt0382932",
+      "title": "Ratatouille",
+      "year": 2007,
+      "average_rating": 8.1,
+      "num_votes": 976945,
+      "loading": 0.10694,
+      "residual": 0.09445
+     },
+     {
+      "tconst": "tt1049413",
+      "title": "Up",
+      "year": 2009,
+      "average_rating": 8.3,
+      "num_votes": 1266347,
+      "loading": 0.10492,
+      "residual": 0.09131
+     },
+     {
+      "tconst": "tt0435761",
+      "title": "Toy Story 3",
+      "year": 2010,
+      "average_rating": 8.3,
+      "num_votes": 998774,
+      "loading": 0.10396,
+      "residual": 0.08988
+     }
+    ],
+    "top_negative": [
+     {
+      "tconst": "tt0083658",
+      "title": "Blade Runner",
+      "year": 1982,
+      "average_rating": 8.1,
+      "num_votes": 900938,
+      "loading": -0.0788,
+      "residual": -0.07746
+     },
+     {
+      "tconst": "tt0109831",
+      "title": "Four Weddings and a Funeral",
+      "year": 1994,
+      "average_rating": 7.1,
+      "num_votes": 186075,
+      "loading": -0.05188,
+      "residual": -0.05204
+     },
+     {
+      "tconst": "tt0211915",
+      "title": "Am\u00e9lie",
+      "year": 2001,
+      "average_rating": 8.2,
+      "num_votes": 851680,
+      "loading": -0.04677,
+      "residual": -0.04874
+     },
+     {
+      "tconst": "tt0090605",
+      "title": "Aliens",
+      "year": 1986,
+      "average_rating": 8.4,
+      "num_votes": 854246,
+      "loading": -0.04328,
+      "residual": -0.04712
+     },
+     {
+      "tconst": "tt0816692",
+      "title": "Interstellar",
+      "year": 2014,
+      "average_rating": 8.7,
+      "num_votes": 2644849,
+      "loading": -0.04479,
+      "residual": -0.04622
+     },
+     {
+      "tconst": "tt0110413",
+      "title": "L\u00e9on: The Professional",
+      "year": 1994,
+      "average_rating": 8.5,
+      "num_votes": 1376148,
+      "loading": -0.04341,
+      "residual": -0.04612
+     },
+     {
+      "tconst": "tt0066921",
+      "title": "A Clockwork Orange",
+      "year": 1971,
+      "average_rating": 8.2,
+      "num_votes": 951616,
+      "loading": -0.04532,
+      "residual": -0.04516
+     },
+     {
+      "tconst": "tt0062622",
+      "title": "2001: A Space Odyssey",
+      "year": 1968,
+      "average_rating": 8.3,
+      "num_votes": 799199,
+      "loading": -0.04287,
+      "residual": -0.04444
+     },
+     {
+      "tconst": "tt0078748",
+      "title": "Alien",
+      "year": 1979,
+      "average_rating": 8.4,
+      "num_votes": 1085721,
+      "loading": -0.04186,
+      "residual": -0.04262
+     },
+     {
+      "tconst": "tt0243155",
+      "title": "Bridget Jones's Diary",
+      "year": 2001,
+      "average_rating": 6.8,
+      "num_votes": 291590,
+      "loading": -0.04154,
+      "residual": -0.04129
+     },
+     {
+      "tconst": "tt0095159",
+      "title": "A Fish Called Wanda",
+      "year": 1988,
+      "average_rating": 7.5,
+      "num_votes": 168247,
+      "loading": -0.03797,
+      "residual": -0.03893
+     },
+     {
+      "tconst": "tt0100405",
+      "title": "Pretty Woman",
+      "year": 1990,
+      "average_rating": 7.1,
+      "num_votes": 415578,
+      "loading": -0.03597,
+      "residual": -0.03714
+     },
+     {
+      "tconst": "tt0110912",
+      "title": "Pulp Fiction",
+      "year": 1994,
+      "average_rating": 8.8,
+      "num_votes": 2488651,
+      "loading": -0.03506,
+      "residual": -0.03678
+     },
+     {
+      "tconst": "tt3659388",
+      "title": "The Martian",
+      "year": 2015,
+      "average_rating": 8.0,
+      "num_votes": 1039089,
+      "loading": -0.03414,
+      "residual": -0.035
+     },
+     {
+      "tconst": "tt0098635",
+      "title": "When Harry Met Sally...",
+      "year": 1989,
+      "average_rating": 7.7,
+      "num_votes": 279517,
+      "loading": -0.0336,
+      "residual": -0.03459
+     }
+    ],
+    "top_genome_tags": [
+     {
+      "tag_id": 785,
+      "tag": "pixar",
+      "r": 0.37159
+     },
+     {
+      "tag_id": 786,
+      "tag": "pixar animation",
+      "r": 0.36572
+     },
+     {
+      "tag_id": 310,
+      "tag": "disney animated feature",
+      "r": 0.36571
+     },
+     {
+      "tag_id": 748,
+      "tag": "oscar (best animated feature)",
+      "r": 0.32006
+     },
+     {
+      "tag_id": 309,
+      "tag": "disney",
+      "r": 0.28508
+     },
+     {
+      "tag_id": 755,
+      "tag": "oscar (best music - original song)",
+      "r": 0.27974
+     },
+     {
+      "tag_id": 1036,
+      "tag": "toys",
+      "r": 0.26612
+     },
+     {
+      "tag_id": 186,
+      "tag": "cartoon",
+      "r": 0.23271
+     },
+     {
+      "tag_id": 776,
+      "tag": "pg",
+      "r": 0.22477
+     },
+     {
+      "tag_id": 63,
+      "tag": "animated",
+      "r": 0.22397
+     }
+    ],
+    "top_tmdb_keywords": [
+     {
+      "keyword": "pixar",
+      "count": 27,
+      "r": 0.29804
+     },
+     {
+      "keyword": "villain",
+      "count": 235,
+      "r": 0.22729
+     },
+     {
+      "keyword": "cartoon",
+      "count": 91,
+      "r": 0.15261
+     },
+     {
+      "keyword": "princess",
+      "count": 54,
+      "r": 0.12862
+     },
+     {
+      "keyword": "anthropomorphism",
+      "count": 70,
+      "r": 0.11614
+     },
+     {
+      "keyword": "female villain",
+      "count": 28,
+      "r": 0.09892
+     },
+     {
+      "keyword": "based on fairy tale",
+      "count": 29,
+      "r": 0.08654
+     },
+     {
+      "keyword": "anime",
+      "count": 176,
+      "r": -0.08129
+     },
+     {
+      "keyword": "musical",
+      "count": 388,
+      "r": 0.07879
+     },
+     {
+      "keyword": "buddy",
+      "count": 45,
+      "r": 0.07837
+     }
+    ]
+   }
+  }
+ ]
+}
