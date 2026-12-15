@@ -230,9 +230,16 @@ def base_candidates(cat: Catalog, has: np.ndarray) -> np.ndarray:
     return (cat.df["num_votes"].to_numpy() >= MIN_VOTES) & has & cat.df["movie_id"].is_not_null().to_numpy()
 
 
-def celebrities(cat: Catalog, base: np.ndarray) -> list[Person]:
-    """Hide the most recent 20 % of rated entries; relevant = hidden with max(4.5, own p80) or more (cap 5)."""
-    e = pl.read_parquet("data/curated/public_profiles/fameboxd_entries.parquet").filter(
+CELEBRITIES = Path("data/curated/public_profiles/fameboxd_entries.parquet")
+
+
+def celebrities(cat: Catalog, base: np.ndarray, path: Path = CELEBRITIES) -> list[Person]:
+    """Hide the most recent 20 % of rated entries; relevant = hidden with max(4.5, own p80) or more (cap 5).
+
+    The profile keeps every rated entry before the cut and unrated entries dated before it; hidden films never
+    reach the profile and are only candidates if unseen otherwise.
+    """
+    e = pl.read_parquet(path).filter(
         pl.col("date").is_not_null() & pl.col("tconst").is_in(list(cat.idx)))
     people = []
     for (user,), grp in sorted(e.group_by("username"), key=lambda x: x[0][0]):

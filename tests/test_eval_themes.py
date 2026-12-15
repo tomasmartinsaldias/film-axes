@@ -44,3 +44,31 @@ def test_compare_needs_gain_ci_and_long_tail():
     assert compare({"n": new, "o": old}, "n", "o")["wins"]
     new_tail = new - [0, 0, 1, 0]
     assert not compare({"n": new_tail, "o": old}, "n", "o")["wins"]
+
+
+def test_celebrities_hide_the_future_and_use_the_own_bar(tmp_path):
+    import polars as pl
+
+    from ml.eval.themes import celebrities
+
+    n = 60
+    films = [f"tt{i:03d}" for i in range(n + 2)]
+    rows = [("a", films[i], 3.0 if i < 30 else 5.0 if i % 2 else 4.5, f"2024-01-{1 + i // 3:02d}") for i in range(n)]
+    rows += [("a", films[n], None, "2023-12-01"),  # unrated before the cut: seen
+             ("a", films[n + 1], None, "2024-12-31")]  # unrated after the cut: not in the profile
+    rows += [("b", films[i], 4.0, "2024-01-01") for i in range(10)]  # under 50 ratings: out
+    path = tmp_path / "e.parquet"
+    pl.DataFrame(rows, schema=["username", "tconst", "rating", "date"], orient="row").write_parquet(path)
+
+    class Cat:
+        idx = {t: i for i, t in enumerate(films)}
+
+    people = celebrities(Cat(), np.ones(len(films), bool), path)
+    assert [p.name for p in people] == ["a"]
+    p = people[0]
+    profile = {h.tconst for h in p.items}
+    hidden = set(films[48:n])  # last 20 % of 60 rated entries by date
+    assert not profile & hidden and films[n] in profile and films[n + 1] not in profile
+    assert not p.cand[[Cat.idx[t] for t in profile]].any()
+    # own p80 is 5.0 (>= 4.5), so only hidden 5-star films are relevant
+    assert p.relevant == {Cat.idx[films[i]] for i in range(48, n) if i % 2}
