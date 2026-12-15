@@ -169,7 +169,12 @@ def test_import_letterboxd_valid_and_errors(client, monkeypatch, make_export):
     assert no_contrast.json()["error"] == "not_enough_signal"
 
 
-def test_import_letterboxd_review_voice_with_and_without_background(tmp_path):
+def test_import_letterboxd_review_voice_with_and_without_background(tmp_path, monkeypatch):
+    import ml.engine.review_words as rw
+
+    # a 12-film fixture cannot reach the D-153 display gate: switch it off here (it has its own tests)
+    for name, value in (("MIN_REVIEW_CHARS", 0), ("MIN_VOICE_REVIEWS", 0), ("MIN_VOICE_WORDS", 1)):
+        monkeypatch.setattr(rw, name, value)
     cat = load_catalog(MOCKS_DIR)
     films = [(r["title_norm"], r["year"]) for r in cat.lookup.iter_rows(named=True) if r["source"] == "primary"]
     films = list(dict.fromkeys(films))[:12]
@@ -200,6 +205,17 @@ def test_import_letterboxd_review_voice_with_and_without_background(tmp_path):
         assert 2 <= len(voice["quotes"]) <= 3
         assert len({q["tconst"] for q in voice["quotes"]}) == len(voice["quotes"])
         assert all(len(q["text"]) <= 240 for q in voice["quotes"])
+
+    # If review_voice raises, the import still answers, without the words
+    def boom(*_args, **_kwargs):
+        raise ValueError("synthetic")
+
+    monkeypatch.setattr("backend.app.review_voice", boom)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_failing:
+        resp = client_failing.post("/import/letterboxd", files={"file": ("export.zip", zip_bytes, "application/zip")})
+        assert resp.status_code == 200
+        assert resp.json()["result"]["review_voice"] is None
+    monkeypatch.undo()
 
     # Without review_background.json: review_voice is None and no error
     no_bg_dir = tmp_path / "mocks_no_bg"

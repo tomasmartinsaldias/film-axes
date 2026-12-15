@@ -1,5 +1,6 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -34,6 +35,8 @@ from ml.engine.cold_start_bayes import (
 from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
 from ml.engine.reranker_explainer import rank_candidates, surprise
 from ml.engine.review_words import load_background, review_voice
+
+logger = logging.getLogger(__name__)
 
 
 def _load_axes_meta(anchors_path: Path) -> list[AxisMeta]:
@@ -143,7 +146,10 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         result = profile_view(user, cat)
         bg = request.app.state.review_background
         if bg:
-            result.review_voice = await run_in_threadpool(review_voice, history, bg)
+            try:
+                result.review_voice = await run_in_threadpool(review_voice, history, bg)
+            except Exception as exc:  # the words are optional: never fail the import, never log review text
+                logger.warning("review_voice failed: %s", type(exc).__name__)
         return ImportLetterboxdResponse(
             result=result,
             matched=stats.matched,

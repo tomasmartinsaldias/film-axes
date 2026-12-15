@@ -77,6 +77,7 @@ data/artifacts/                # gitignored · se comparten por Drive
   axes_report.json             # ➕ Rol 2
   sigma0.npy                   # ➕ Rol 2
   pop_mean.npy                 # ➕ Rol 2
+  review_background.json       # ➕ Rol 2 (fondo de palabras de reseñas, D-134; sin él, review_voice = null)
   cold_start_bank.parquet      # Rol 2
   archetypes_gmm.json          # Rol 2
   models/                      # ➕ Rol 2 (ONNX + tokenizer MiniLM)
@@ -318,7 +319,7 @@ Claves de `models` (doc 7 §7.2): `hybrid` es el motor completo; `popularity`, `
 **Rol 3 → todos · Día 1 (Gate 1) · §8.1**
 
 - `schemas.py` implementa exactamente los modelos de la [§6](#6-contrato-de-la-api-http) más `AXES`.
-- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy`, `pop_mean.npy` y `minilm_calibrator.json` (con `a=1, b=0`). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
+- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy`, `pop_mean.npy`, `minilm_calibrator.json` (con `a=1, b=0`) y `review_background.json` (conteos inventados, sin texto de reseñas). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
 
 #### `reports/pilot.csv` ➕
 **Rol 3 → Rol 2 · Día 5 · §7.4**
@@ -490,12 +491,12 @@ class ReviewQuote(BaseModel):
     words: list[str]                   # palabras distintivas presentes en el fragmento
 
 class ReviewVoice(BaseModel):
-    words: list[str]                   # palabras distintivas del usuario (hasta ~12)
-    quotes: list[ReviewQuote]          # 2 o 3 citas de reseñas amadas
+    words: list[str]                   # palabras distintivas del usuario (8 a 12)
+    quotes: list[ReviewQuote]          # 0 a 3 citas de reseñas amadas, cada una con 2 palabras o más (D-153)
 
 class ProfileView(BaseModel):           # Tarjeta de Identidad
     user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
-    review_voice: ReviewVoice | None = None  # solo viene lleno en /import/letterboxd
+    review_voice: ReviewVoice | None = None  # solo viene lleno en /import/letterboxd; null si la persona tiene menos de 15 reseñas amadas de 100 caracteres o más (D-153)
 
 class ReleaseNote(BaseModel):
     year: int
