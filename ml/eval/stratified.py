@@ -798,9 +798,109 @@ def themes_step(users: list[EvalUser], cat: Catalog, bands: Bands, data_dir: Pat
             "lambdas": list(THEME_LAMBDAS), "nmf_k": THEME_NMF_K, "controls": "ndcg10_liked and kl20 on the calibrated top 10"}
 
 
+T2_DECLARED = 0.05  # D-141: motor + T2 lanes, measured as a declared comparison, never adopted from this run
+OLD_WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.08, "w5": 0.0}  # D-123 without its person affinity (gone)
+
+
+def final_step(users: list[EvalUser], cat: Catalog, bands: Bands, data_dir: Path, eval_dir: Path,
+               tuning_path: Path = Path("reports/tuning.json")) -> dict:
+    """The single run on the 1,500 report users (D-133 bar, D-141 declared comparison) with the frozen engine."""
+    from . import baselines
+
+    X, has = genome_idf(cat, data_dir)
+    sp = theme_spaces(X, has)
+    fine = fine_bins(bands, base_candidates(cat, data_dir))
+    fine_bands = Bands.__new__(Bands)
+    fine_bands.lv, fine_bands.band, fine_bands.cal = bands.lv, bands.band, fine
+    tuning = json.loads(tuning_path.read_text("utf-8"))
+    train = baselines.train_matrix(cat, eval_dir)
+    svd_f = int(tuning["svd"]["chosen"])
+    grid = tuning["svd"]["grid"]
+    svd_liked = int(max(grid, key=lambda k: grid[k]["ndcg10_liked"]))
+    others = {"popularidad (imdb_z)": baselines.popularity(cat),
+              f"SVD {svd_f}": baselines.svd(baselines.item_factors(train, svd_f)),
+              f"SVD {svd_liked}": baselines.svd(baselines.item_factors(train, svd_liked)),
+              "motor anterior (D-123, sin calibrar)": lambda u: hs.score(u.vector, cat, weights=OLD_WEIGHTS)}
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    names = ["motor", "motor sin calibrar", f"motor + T2 λ={T2_DECLARED}", *others]
+    res = {n: {m: np.full(len(users), np.nan) for m in ("pct", "ndcg", "kl20", "dlv")} for n in names}
+    by_band = {n: np.zeros((2, BANDS)) for n in names}
+    for i, u in enumerate(users):
+        motor = np.asarray(hs.score(u.vector, cat, weights=hs.WEIGHTS), dtype=np.float64) + jitter
+        t2 = motor + T2_DECLARED * theme_signals(u, cat, has, sp)["T2"]
+        target = target_mix(u, bands, cat, "vistas", NO_DATE, fine)
+        cal = lambda s: calibrated(s, u.candidates, target, bands, CAL_LAMBDA, 10, fine)
+        plain = lambda s: list(np.argsort(-np.where(u.candidates, s, -np.inf))[:10])
+        runs = {"motor": (motor, cal(motor)), "motor sin calibrar": (motor, top_k(cat, motor, u.candidates)),
+                f"motor + T2 λ={T2_DECLARED}": (t2, cal(t2))}
+        for n, f in others.items():
+            s = np.asarray(f(u), dtype=np.float64) + jitter
+            runs[n] = (s, plain(s))
+        for n, (s, picked) in runs.items():
+            res[n]["pct"][i] = band_percentile(s, u.candidates, u.liked, bands)
+            res[n]["ndcg"][i] = ndcg(picked, u.liked)
+            res[n]["kl20"][i] = calibration_fine(picked, u.liked, fine_bands)
+            res[n]["dlv"][i] = calibration(picked, u.liked, bands)[1]
+            by_band[n] += percentile_by_band(s, u.candidates, u.liked, bands)
+        if (i + 1) % 100 == 0:
+            print(f"  {i + 1}/{len(users)}", flush=True)
+    rows = {}
+    for n in names:
+        r = {m: round(float(np.nanmean(v)), 4) for m, v in res[n].items()}
+        if n != "motor":
+            for m in ("pct", "ndcg", "kl20"):
+                r[f"{m}_vs_motor"] = paired(res[n][m], res["motor"][m])
+        r["pct_by_band"] = [round(float(a / b), 4) if b else None for a, b in zip(*by_band[n])]
+        rows[n] = r
+    return {"rows": rows, "band_counts": by_band["motor"][1].astype(int).tolist(), "movielens_rule": movielens_rule(cat),
+            "svd_factors": svd_f, "svd_factors_liked": svd_liked, "weights": dict(hs.WEIGHTS)}
+
+
+def movielens_rule(cat: Catalog, k: int = 100) -> dict:
+    """D-141 (b): does the app's main lane earn its films without MovieLens? Celebrities, app candidates."""
+    from ml.engine import reranker_explainer as re
+
+    from .themes import celebrities
+
+    rec = re._recommendable(cat)
+    has_ml = cat.df["movie_id"].is_not_null().to_numpy()
+    votes = cat.df["num_votes"].to_numpy()
+    bins = re._popularity_bins(cat)
+
+    def lane(u, s, cand):
+        target = re._target_mix(u.vector, cat, bins)
+        if target is None:
+            return re._mmr(cat, re._ranked(s, cand), s, k)
+        return re._calibrated(cat, s, cand, target, bins, k)
+
+    rows = []
+    for person in celebrities(cat, rec):
+        u = _U(person, cat)
+        s = np.asarray(hs.score(u.vector, cat), dtype=np.float64)
+        rel = set(u.liked.tolist())
+        full = lane(u, s, u.candidates)
+        restricted = lane(u, s, u.candidates & has_ml)
+        no_ml = [r for r in full if not has_ml[r]]
+        pool = np.flatnonzero(u.candidates & ~has_ml)
+        pop = pool[np.argsort(-votes[pool], kind="stable")[:len(no_ml)]]
+        rows.append((sum(r in rel for r in full), sum(r in rel for r in restricted), len(no_ml),
+                     sum(r in rel for r in no_ml), sum(int(r) in rel for r in pop),
+                     sum(not has_ml[r] for r in rel), len(rel)))
+    a = np.array(rows, float)
+    app, pop = a[:, 3], a[:, 4]
+    return {"celebrities": len(a), "k": k,
+            "hits_full": round(float(a[:, 0].mean()), 3), "hits_restricted": round(float(a[:, 1].mean()), 3),
+            "full_vs_restricted": paired(a[:, 0], a[:, 1]),
+            "no_ml_in_top": round(float(a[:, 2].mean()), 2),
+            "no_ml_hits_app": round(float(app.mean()), 3), "no_ml_hits_popularity": round(float(pop.mean()), 3),
+            "app_vs_popularity": paired(app, pop),
+            "relevant_no_ml": round(float(a[:, 5].mean()), 2), "relevant": round(float(a[:, 6].mean()), 2),
+            "restrict_to_movielens": bool(app.mean() <= pop.mean())}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final"])
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
@@ -811,7 +911,7 @@ def main() -> None:
     cat = load_catalog(args.data_dir)
     base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
-    users = tuning_users(cat, args.eval_dir, base)
+    users = tuning_users(cat, args.eval_dir, base, report=args.step == "final")
     if args.step == "ablation":
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
@@ -826,6 +926,8 @@ def main() -> None:
         out = roles_step(users, cat, bands)
     elif args.step == "themes":
         out = themes_step(users, cat, bands, args.data_dir)
+    elif args.step == "final":
+        out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
     out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
@@ -833,11 +935,15 @@ def main() -> None:
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(f"usuarios: {len(users)}   pct = percentil en la franja · kl · dlv = Δ mediana log votos · ndcg10_liked")
-    if args.step == "themes":
-        print(f"mejor: {out['best']}   entra: {out['enters']}   relevantes por franja: {out['band_counts']}")
+    if args.step == "final":
+        print(json.dumps(out["movielens_rule"], ensure_ascii=False))
+        print(f"relevantes por franja: {out['band_counts']}")
+    if args.step in ("themes", "final"):
+        if "best" in out:
+            print(f"mejor: {out['best']}   entra: {out['enters']}   relevantes por franja: {out['band_counts']}")
         for name, r in out["rows"].items():
             d = r.get("pct_vs_motor")
-            print(f"  {name:12s} pct {r['pct']:.4f}  ndcg {r['ndcg']:.4f}  kl20 {r['kl20']:.3f}"
+            print(f"  {name:38s} pct {r['pct']:.4f}  ndcg {r['ndcg']:.4f}  kl20 {r['kl20']:.3f}"
                   + (f"  Δpct {d['diff']:+.4f} [{d['ci_low']:+.4f}, {d['ci_high']:+.4f}]" if d else "")
                   + f"  franjas {r['pct_by_band']}")
         return
