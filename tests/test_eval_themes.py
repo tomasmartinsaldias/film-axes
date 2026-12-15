@@ -1,6 +1,7 @@
 from datetime import date
 
 import numpy as np
+import pytest
 
 from contracts.schemas import HistoryItem
 from ml.eval.themes import Profile, compare, lanes, loved_mask, theme_score
@@ -18,6 +19,7 @@ def test_loved_mask_uses_own_scale_and_hearts():
 
 
 def test_lanes_split_separate_groups_and_respect_minimum():
+    pytest.importorskip("sklearn")
     rng = np.random.default_rng(0)
     a = np.abs(rng.normal([1, 0, 0], 0.05, (10, 3)))
     b = np.abs(rng.normal([0, 0, 1], 0.05, (10, 3)))

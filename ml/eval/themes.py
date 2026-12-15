@@ -19,8 +19,6 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
-from sklearn.decomposition import NMF
-from sklearn.mixture import GaussianMixture
 
 from contracts.schemas import HistoryItem, UserVector
 from ml.engine import hybrid_scorer as hs
@@ -58,17 +56,20 @@ def fit_themes(cat: Catalog, data_dir: Path, k: int, cache_dir: Path) -> tuple[n
     tags = pl.read_csv(data_dir / "genome_tags.csv")["tag"].to_list()
     keep = [i for i, t in enumerate(g["tconst"]) if t in cat.idx]
     rows = np.array([cat.idx[t] for t in g["tconst"].gather(keep)])
-    if cache.exists():
-        z = np.load(cache)
+    key = np.array(g["tconst"].gather(keep).to_list())
+    z = np.load(cache) if cache.exists() else None
+    if z is not None and "tconst" in z.files and np.array_equal(z["tconst"], key):
         W, H = z["W"], z["H"]
-    else:
+    else:  # missing, or built on another catalog or Genome
+        from sklearn.decomposition import NMF
+
         X = g.drop("tconst").to_numpy().astype(np.float32)[keep]
         X = np.maximum(0, X - np.median(X, axis=0))
         model = NMF(k, init="nndsvda", random_state=SEED, max_iter=500)
         W = model.fit_transform(X)
         H = model.components_
         cache_dir.mkdir(parents=True, exist_ok=True)
-        np.savez(cache, W=W, H=H)
+        np.savez(cache, W=W, H=H, tconst=key)
     T = np.zeros((cat.df.height, k), np.float32)
     T[rows] = W / (np.linalg.norm(W, axis=1, keepdims=True) + 1e-9)
     names = [[tags[j] for j in np.argsort(-H[c])[:8]] for c in range(k)]
@@ -140,6 +141,8 @@ def theme_score(kind: str, p: Profile, T: np.ndarray, cand: np.ndarray) -> tuple
 
 def lanes(L: np.ndarray) -> np.ndarray:
     """GMM with BIC, k from 1 to MAX_LANES, at least MIN_PER_LANE loved films per lane."""
+    from sklearn.mixture import GaussianMixture
+
     best, best_bic = np.zeros(len(L), int), np.inf
     for k in range(1, MAX_LANES + 1):
         if len(L) < k * MIN_PER_LANE:
@@ -180,11 +183,13 @@ def all_scores(person: Person, cat: Catalog, themes: dict, has: np.ndarray,
     out = {f"motor_w1={w1}": hs.score(user, cat, weights={**hs.WEIGHTS, "w1": w1}) for w1 in MOTOR_W1}
     out["popularidad"] = cat.df["num_votes"].to_numpy().astype(float)
     knn_anchors = z(knn_signal(user, user.anchors_pool, cat), cand)
+    out["knn_anclas"] = knn_anchors  # diagnostics: item-KNN alone, never picked
     for hl in HALF_LIVES:
         if only is not None and not any(f"|hl={hl}|" in o for o in only):
             continue
         p = profile(person.items, cat, has, hl)
         knn_core = z(knn_signal(user, p.core, cat), cand) if p.core else knn_anchors
+        out[f"knn_nucleo|hl={hl}"] = knn_core
         for k, (T, _) in themes.items():
             for kind in PROFILES:
                 if only is not None and not any(o.startswith(f"{kind}|k={k}|hl={hl}|") for o in only):
@@ -254,15 +259,15 @@ def celebrities(cat: Catalog, base: np.ndarray) -> list[Person]:
     return people
 
 
-def exports(cat: Catalog, base: np.ndarray, exports_dir: Path) -> list[Person]:
+def exports(cat: Catalog, base: np.ndarray, exports_dir: Path, owner: str | None = None) -> list[Person]:
     people = []
     for i, path in enumerate(sorted(glob.glob(str(exports_dir / "*.zip"))), 1):
         items, wl, _ = lp.parse_letterboxd_zip(Path(path).read_bytes(), cat)
         cand = base.copy()
         cand[[cat.idx[h.tconst] for h in items if h.tconst in cat.idx]] = False
         rel = {cat.idx[w.tconst] for w in wl if w.tconst in cat.idx and cand[cat.idx[w.tconst]]}
-        tag = "tomas" if "trener" in path else f"export_{i}"
-        if len(rel) >= MIN_WATCHLIST or tag == "tomas":
+        tag = "owner" if owner and owner in Path(path).name else f"export_{i}"
+        if len(rel) >= MIN_WATCHLIST or tag == "owner":
             people.append(Person(tag, items, rel, cand))
     return people
 
@@ -356,7 +361,8 @@ def main() -> None:
     ap.add_argument("--exports-dir", type=Path, default=Path("data/raw/letterboxd"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/themes_phase0.json"))
-    ap.add_argument("--show", action="store_true", help="print the lanes and top 12 of the owner's export (local)")
+    ap.add_argument("--show", metavar="OWNER", help="print the lanes and top 12 of the export whose file name "
+                    "contains OWNER (local only)")
     args = ap.parse_args()
     logging.disable(logging.WARNING)
 
@@ -386,6 +392,8 @@ def main() -> None:
                         "tuning_motor": {k: v for k, v in mean_table(tune).items() if "|" not in k},
                         "report_means": {k: mean_table(report)[k] for k in (theme, motor, "popularidad")},
                         "report_vs_motor": compare(report, theme, motor),
+                        "all_means_diagnostic": {k: v for k, v in mean_table(res).items()
+                                                 if "|k=30|hl=6|" in k or "|" not in k or k.startswith("knn")},
                         "tuning_vs_motor": compare(tune, theme, motor)},
         "watchlists": {"n": len(exp), "means": {k: mean_table(wl)[k] for k in (theme, motor, "popularidad")},
                        "rel": round(float(wl_rel), 4), "holds": bool(wl_rel >= WATCHLIST_FLOOR)},
@@ -401,7 +409,7 @@ def main() -> None:
     print(json.dumps({k: v for k, v in out.items() if k not in ("themes",)}, ensure_ascii=False, indent=1)[:6000])
 
     if args.show:
-        owner = [p for p in exports(cat, base, args.exports_dir) if p.name == "tomas"]
+        owner = [p for p in exports(cat, base, args.exports_dir, args.show) if p.name == "owner"]
         if owner:
             show(owner[0], cat, themes, has, theme)
 
