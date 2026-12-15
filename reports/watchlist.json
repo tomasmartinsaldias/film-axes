@@ -1,0 +1,155 @@
+{
+ "winner_paso2": "A",
+ "note": "No variant beat A under D-126 in step 2; A uses engine WEIGHTS and A_w1_0.3 uses step 2 best w1=0.3.",
+ "min_watchlist": 50,
+ "median_recommendable_votes": 15530.5,
+ "n_exports_total": 8,
+ "n_exports_evaluated": 5,
+ "summary": {
+  "A": {
+   "mean_hits_12": 2.0,
+   "mean_hits_100": 20.6,
+   "median_votes_top100": 501043.0,
+   "mean_hits_100_long_tail": 0.4
+  },
+  "A_w1_0.3": {
+   "mean_hits_12": 2.0,
+   "mean_hits_100": 21.6,
+   "median_votes_top100": 516111.0,
+   "mean_hits_100_long_tail": 0.4
+  },
+  "popularity": {
+   "mean_hits_12": 1.6,
+   "mean_hits_100": 13.0,
+   "median_votes_top100": 396693.5,
+   "mean_hits_100_long_tail": 0.0
+  }
+ },
+ "exports": {
+  "export_1": {
+   "n_history": 386,
+   "n_watchlist_matched": 386,
+   "n_watchlist_candidates": 370,
+   "models": {
+    "A": {
+     "hits_12": 3,
+     "hits_100": 23,
+     "median_votes_top100": 561762.0,
+     "hits_100_long_tail": 0
+    },
+    "A_w1_0.3": {
+     "hits_12": 3,
+     "hits_100": 29,
+     "median_votes_top100": 576664.0,
+     "hits_100_long_tail": 0
+    },
+    "popularity": {
+     "hits_12": 2,
+     "hits_100": 17,
+     "median_votes_top100": 396693.5,
+     "hits_100_long_tail": 0
+    }
+   }
+  },
+  "export_2": {
+   "n_history": 112,
+   "n_watchlist_matched": 134,
+   "n_watchlist_candidates": 131,
+   "models": {
+    "A": {
+     "hits_12": 0,
+     "hits_100": 9,
+     "median_votes_top100": 598420.0,
+     "hits_100_long_tail": 0
+    },
+    "A_w1_0.3": {
+     "hits_12": 1,
+     "hits_100": 6,
+     "median_votes_top100": 668771.0,
+     "hits_100_long_tail": 0
+    },
+    "popularity": {
+     "hits_12": 1,
+     "hits_100": 4,
+     "median_votes_top100": 623029.0,
+     "hits_100_long_tail": 0
+    }
+   }
+  },
+  "export_3": {
+   "n_history": 711,
+   "n_watchlist_matched": 133,
+   "n_watchlist_candidates": 126,
+   "models": {
+    "A": {
+     "hits_12": 1,
+     "hits_100": 16,
+     "median_votes_top100": 51201.0,
+     "hits_100_long_tail": 2
+    },
+    "A_w1_0.3": {
+     "hits_12": 1,
+     "hits_100": 17,
+     "median_votes_top100": 66013.5,
+     "hits_100_long_tail": 2
+    },
+    "popularity": {
+     "hits_12": 1,
+     "hits_100": 9,
+     "median_votes_top100": 256581.0,
+     "hits_100_long_tail": 0
+    }
+   }
+  },
+  "export_4": {
+   "n_history": 728,
+   "n_watchlist_matched": 289,
+   "n_watchlist_candidates": 284,
+   "models": {
+    "A": {
+     "hits_12": 0,
+     "hits_100": 9,
+     "median_votes_top100": 404101.5,
+     "hits_100_long_tail": 0
+    },
+    "A_w1_0.3": {
+     "hits_12": 0,
+     "hits_100": 9,
+     "median_votes_top100": 424263.5,
+     "hits_100_long_tail": 0
+    },
+    "popularity": {
+     "hits_12": 0,
+     "hits_100": 4,
+     "median_votes_top100": 485479.0,
+     "hits_100_long_tail": 0
+    }
+   }
+  },
+  "export_5": {
+   "n_history": 937,
+   "n_watchlist_matched": 909,
+   "n_watchlist_candidates": 861,
+   "models": {
+    "A": {
+     "hits_12": 6,
+     "hits_100": 46,
+     "median_votes_top100": 501043.0,
+     "hits_100_long_tail": 0
+    },
+    "A_w1_0.3": {
+     "hits_12": 5,
+     "hits_100": 47,
+     "median_votes_top100": 516111.0,
+     "hits_100_long_tail": 0
+    },
+    "popularity": {
+     "hits_12": 4,
+     "hits_100": 31,
+     "median_votes_top100": 329096.5,
+     "hits_100_long_tail": 0
+    }
+   }
+  }
+ }
+}
