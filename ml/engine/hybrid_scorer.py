@@ -12,7 +12,7 @@ import numpy as np
 from contracts.schemas import UserVector
 from ml.engine.catalog import CREW_ROLES, Catalog
 
-WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-122, D-123, D-135
+WEIGHTS = {"w1": 0.30, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-122, D-123, D-135, D-138
 NEIGHBORS = 5  # best-matching anchors that make up the collaborative signal of a film
 ALIGNED = 0.25  # u·m/7 above this is real alignment: polarization bonus and consensus deviation
 FAMILIARITY_TAU = 2.0  # shrinkage of crew familiarity, in films (D-135)
