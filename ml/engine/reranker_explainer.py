@@ -14,6 +14,7 @@ from ml.engine.text_encoder_onnx import encode_texts
 THEME_FILMS = 300  # closest films to the theme: optimal and stretch
 THEME_FILMS_OFF_RADAR = 1000
 
+EXPLAIN_MIN_STARS = 3.5  # rated films below this never explain a recommendation
 MIN_HISTORY = 10  # recognized seen films needed to define a personal radar
 OFF_RADAR_QUALITY_QUANTILE = 0.25  # imdb_z floor, over the recommendable films
 OFF_RADAR_VOTES_QUANTILE = 0.25  # lowest votes threshold, so the lane does not empty for niche histories
@@ -272,7 +273,11 @@ def _nearest_anchors(user: UserVector, cat: Catalog, tconst: str) -> list[str]:
     i = cat.idx[tconst]
     rows, values = svd_inputs(user, cat)
     if len(rows) and cat.svd[i].any():
+        # only films the user liked can be the "because of X": raw stars are always positive, so 1★ would count
         keep = rows != i
+        if user.ratings:  # without ratings the inputs are the anchors themselves
+            anchors = [cat.idx[t] for t in user.anchors_pool if t in cat.idx]
+            keep &= (values >= EXPLAIN_MIN_STARS) | np.isin(rows, anchors)
         rows, values = rows[keep], values[keep]
         if len(rows):
             contrib = values * (cat.svd[rows] @ cat.svd[i])

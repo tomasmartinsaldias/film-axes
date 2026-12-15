@@ -43,6 +43,8 @@ def collaborative(user: UserVector, cat: Catalog) -> np.ndarray | None:
         return None
     s = (cat.svd @ (values @ cat.svd[rows])).astype(np.float64)
     cand = cat.df["num_votes"].to_numpy() >= MIN_VOTES
+    cand[rows] = False  # the input films themselves are never recommended by their own signal (as item-KNN)
+    s[rows] = 0.0
     for t in user.seen:
         if (i := cat.idx.get(t)) is not None:
             cand[i] = False

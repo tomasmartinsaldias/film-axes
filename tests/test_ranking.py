@@ -83,7 +83,8 @@ def test_score_is_the_doc_formula():
     assert scores[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
     # no movie_id: w2 goes to w1 and the collaborative entry is ignored
     assert scores[1] == pytest.approx((W1 + W2) * 0.5 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
-    assert scores[2] == pytest.approx(W1 * -0.5 + W2 * 1.0 + 0.12 * sigmoid(-1), abs=1e-6)
+    # t2 is the input film: its own signal is zeroed (it is seen, never recommended)
+    assert scores[2] == pytest.approx(W1 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
     masked = score(user([0.5] * 7), cat, np.array([True, False, True]))
     assert masked[1] == -np.inf
 
@@ -442,16 +443,35 @@ def test_build_and_load_svd_factors(tmp_path):
         "rating": [4.5, 3.0, 5.0, 2.5, 4.0, 3.5],
     }).write_parquet(eval_dir / "ml_ratings_train.parquet")
 
-    factors, index = build_svd_factors(eval_dir, art_dir, n_components=2)
-    assert factors.shape == (2, 2) and factors.dtype == np.float32
-    assert index == ["t0", "t1"]
-
     cat_src = make_catalog(np.zeros((3, 7)))  # t0, t1, t2 (t2 has no ratings)
     df = cat_src.df.with_columns([pl.Series(f"ax_{a}", cat_src.M[:, k]) for k, a in enumerate(AXES)])
     df.write_parquet(art_dir / "catalog_7axes.parquet")
+
+    factors, index = build_svd_factors(eval_dir, art_dir, art_dir, n_components=2)
+    assert factors.shape == (2, 2) and factors.dtype == np.float32
+    assert index == ["t0", "t1"]
     loaded = load_catalog(art_dir)
     assert loaded.svd.shape == (3, 2)
     assert np.allclose(loaded.svd[0], factors[0])
     assert np.allclose(loaded.svd[1], factors[1])
     assert np.allclose(loaded.svd[2], 0.0)
 
+
+
+def test_svd_signal_never_scores_its_own_inputs():
+    cat = make_catalog(np.zeros((4, 7)))
+    cat.svd = np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0], [0.5, 0.5]], dtype=np.float32)
+    cat.df = cat.df.with_columns(pl.lit(10_000).alias("num_votes"))
+    user = UserVector(u=[0.0] * 7, source="coldstart", anchors_pool=[cat.df["tconst"][0]], seen=[])
+    s = hybrid_scorer.collaborative(user, cat)
+    assert s[0] == 0.0 and s[1] == 1.0
+
+
+def test_low_rated_film_does_not_explain():
+    from ml.engine.reranker_explainer import _nearest_anchors
+
+    cat = make_catalog(np.zeros((3, 7)))
+    cat.svd = np.array([[1.0, 0.0], [1.0, 0.0], [0.8, 0.2]], dtype=np.float32)
+    t = cat.df["tconst"].to_list()
+    user = UserVector(u=[0.0] * 7, source="import", anchors_pool=[], seen=t[:2], ratings={t[0]: 1.0, t[1]: 4.5})
+    assert _nearest_anchors(user, cat, t[2]) == [t[1]]

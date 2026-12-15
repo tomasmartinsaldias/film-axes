@@ -1,6 +1,7 @@
 """Catalog loading: the only I/O in the engine."""
 
 import json
+import logging
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -112,6 +113,9 @@ def _load_svd(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
     factors_path = data_dir / "svd_item_factors.npz"
     index_path = data_dir / "svd_item_index.json"
     if not (factors_path.exists() and index_path.exists()):
+        # without factors the collaborative signal is None everywhere and w2 moves to the axes (never evaluated)
+        logging.getLogger(__name__).warning("missing %s: no collaborative signal (run ml.offline.build_svd_factors)",
+                                            factors_path)
         return np.zeros((n, SVD_FACTORS), dtype=np.float32)
     with np.load(factors_path) as data:
         source = (data["V"] if "V" in data else data[data.files[0]]).astype(np.float32)
