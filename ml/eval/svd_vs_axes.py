@@ -56,9 +56,9 @@ def varimax(Phi: np.ndarray, gamma: float = 1.0, max_iter: int = 100, tol: float
 
 def build_controls(df_sub: pl.DataFrame) -> tuple[np.ndarray, list[str]]:
     """Non-axis control features: imdb_z, log1p(num_votes), year and one-hot genres."""
-    imdb_z = df_sub["imdb_z"].to_numpy().astype(np.float64)
-    log_votes = np.log1p(df_sub["num_votes"].to_numpy().astype(np.float64))
-    year = df_sub["year"].to_numpy().astype(np.float64)
+    imdb_z = df_sub["imdb_z"].fill_null(0.0).to_numpy().astype(np.float64)
+    log_votes = np.log1p(df_sub["num_votes"].fill_null(0).to_numpy().astype(np.float64))
+    year = df_sub["year"].fill_null(df_sub["year"].median() or 2000).to_numpy().astype(np.float64)
     genres_list = df_sub["genres"].to_list()
     vocab = sorted({g for row in genres_list for g in (row or [])})
     g_idx = {g: j for j, g in enumerate(vocab)}
