@@ -65,15 +65,24 @@ def test_evaluate_watchlists_anonymizes_and_filters_by_min_watchlist(tmp_path):
     report = evaluate_watchlists(cat, tmp_path, min_watchlist=5)
     assert report["n_exports_total"] == 2
     assert report["n_exports_evaluated"] == 1
-    assert list(report["exports"]) == ["export_1"]
-    assert report["exports"]["export_1"]["n_watchlist_candidates"] == 10
+    assert list(report["exports"]) == ["export_2"]
+    assert report["exports"]["export_2"]["n_watchlist_candidates"] == 10
     expected_models = {"A", "A_w1_0.3", "K-pop", "F-cupos", "AN-suma", "popularity"}
     assert set(report["summary"]) == expected_models
     serialized = str(report)
     assert "secretuser" not in serialized and "otheruser" not in serialized
-    assert set(report["exports"]["export_1"]["models"]) == expected_models
+    assert set(report["exports"]["export_2"]["models"]) == expected_models
     assert list(report["loved_films_check"]["exports"]) == ["export_1", "export_2"]
-    assert report["loved_films_check"]["summary"]["total_loved_45_plus"] >= 0
+    assert not report["loved_films_check"]["exports"]["export_1"]["watchlist_evaluated"]
+    assert report["loved_films_check"]["exports"]["export_2"]["watchlist_evaluated"]
+    assert report["loved_films_check"]["summary"] == {
+        "n_exports": 2,
+        "total_loved_45_plus": sum(v["n_loved_45_plus"] for v in report["loved_films_check"]["exports"].values()),
+        "total_delta_le_0": sum(v["n_delta_le_0"] for v in report["loved_films_check"]["exports"].values()),
+        "total_delta_le_05": sum(v["n_delta_le_05"] for v in report["loved_films_check"]["exports"].values()),
+        "total_not_anchor_current": sum(v["n_not_anchor_current"] for v in report["loved_films_check"]["exports"].values()),
+        "total_not_anchor_an_suma": sum(v["n_not_anchor_an_suma"] for v in report["loved_films_check"]["exports"].values()),
+    }
 
 
 def test_loved_films_check_counts_delta_and_anchors():

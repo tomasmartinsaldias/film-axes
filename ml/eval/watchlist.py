@@ -12,7 +12,6 @@ leave local disk.
 import argparse
 import json
 import os
-from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -20,24 +19,32 @@ import numpy as np
 from contracts.schemas import HistoryItem, UserVector
 from ml.engine import letterboxd_parser
 from ml.engine.catalog import Catalog, load_catalog
-from ml.engine.hybrid_scorer import WEIGHTS, axis_affinity, collaborative, effective_weights, person_affinity, score
+from ml.engine.hybrid_scorer import WEIGHTS, axis_affinity, collaborative, score
 from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
 from ml.engine.reranker_explainer import MIN_VOTES
 
-from .facets import _anchor_points, center_similarity
-from .facets_v2 import an_suma_pool, f_cupos_top_k, fit_facets_v2, impute_knn_signal, kpop_signal, rescale_affinity
-from .harness import top_k
+from .facets import FIXED_WEIGHTS, _anchor_points, center_similarity
+from .facets_v2 import (
+    _prepare_base_from_signals,
+    _score_from_prepared,
+    an_suma_pool,
+    f_cupos_top_k,
+    fit_facets_v2,
+    kpop_signal,
+    rescale_affinity,
+)
+from .harness import EvalUser, top_k
 
 MIN_WATCHLIST = 50
 
 
 def _metrics_from_picks(
     cat: Catalog,
+    picked_12: list[int],
     picked_100: list[int],
     watchlist_rows: set[int],
     median_rec_votes: float,
 ) -> dict[str, float | int]:
-    picked_12 = picked_100[:12]
     votes = cat.df["num_votes"].to_numpy()
     hits_12 = sum(row in watchlist_rows for row in picked_12)
     hits_100 = sum(row in watchlist_rows for row in picked_100)
@@ -59,35 +66,7 @@ def watchlist_metrics(
 ) -> dict[str, float | int]:
     """Hits at 12 and 100, median IMDb votes in top 100, and long-tail hits in top 100."""
     picked_100 = top_k(cat, scores, candidates, k=100)
-    return _metrics_from_picks(cat, picked_100, watchlist_rows, median_rec_votes)
-
-
-def _score_variant(
-    user: UserVector,
-    cat: Catalog,
-    weights: Mapping[str, float],
-    affinity: np.ndarray,
-    signal: np.ndarray | None,
-    candidates: np.ndarray,
-    *,
-    impute: bool = False,
-) -> np.ndarray:
-    """Compute (N,) scores reusing engine primitives with optional custom affinity, KNN signal or imputation."""
-    if impute:
-        ax_w = np.full(cat.df.height, weights["w1"], dtype=np.float64)
-        sig_used = impute_knn_signal(signal, cat, candidates) if signal is not None else None
-        knn_w = np.full(cat.df.height, weights["w2"] if sig_used is not None else 0.0, dtype=np.float64)
-    else:
-        ax_w, knn_w = effective_weights(cat, signal, weights)
-        sig_used = signal
-
-    quality = 1.0 / (1.0 + np.exp(-cat.df["imdb_z"].to_numpy().astype(np.float64)))
-    total = ax_w * affinity + weights["w3"] * quality
-    if sig_used is not None:
-        total = total + knn_w * sig_used
-    if weights.get("w5"):
-        total = total + weights["w5"] * person_affinity(user, cat)
-    return total
+    return _metrics_from_picks(cat, picked_100[:12], picked_100, watchlist_rows, median_rec_votes)
 
 
 def loved_films_check(items: list[HistoryItem], user: UserVector, cat: Catalog) -> dict[str, int]:
@@ -133,17 +112,15 @@ def evaluate_watchlists(
 
     pop_scorer = baselines.popularity(cat)
     w_a03 = {**WEIGHTS, "w1": 0.3}
-    w_kpop = {**WEIGHTS, "w1": 0.2}
-    w_fcupos = {**WEIGHTS, "w1": 0.3}
     w_ansuma = {**WEIGHTS, "w1": 0.3}
 
     exports_out: dict[str, dict] = {}
     loved_out: dict[str, dict] = {}
-    idx_wl = 0
     for idx_all, zpath in enumerate(zips, start=1):
+        anon_id = f"export_{idx_all}"
         items, watchlist, _ = parse_letterboxd_zip(zpath.read_bytes(), cat)
         user = user_from_history(items, [], cat)
-        loved_out[f"export_{idx_all}"] = {
+        loved_out[anon_id] = {
             "n_history": len(items),
             "watchlist_evaluated": len(watchlist) >= min_watchlist,
             **loved_films_check(items, user, cat),
@@ -151,35 +128,43 @@ def evaluate_watchlists(
 
         if len(watchlist) < min_watchlist:
             continue
-        idx_wl += 1
-        anon_id = f"export_{idx_wl}"
         seen_set = set(user.seen)
         candidates = recommendable & np.array([t not in seen_set for t in tconsts])
         wl_rows = {cat.idx[w.tconst] for w in watchlist if w.tconst in cat.idx}
         wl_in_cand = sum(bool(candidates[r]) for r in wl_rows)
 
+        eu = EvalUser(
+            user_id=idx_all,
+            items=items,
+            ratings=(np.empty(0, dtype=int), np.empty(0, dtype=np.float32)),
+            relevant=np.empty(0, dtype=int),
+            liked=np.empty(0, dtype=int),
+            vector=user,
+            candidates=candidates,
+        )
         ref_aff = axis_affinity(user, cat).astype(np.float64)
         sig_curr = collaborative(user, cat)
 
-        # K-pop (alpha=0.1, w1=0.2)
+        # K-pop (alpha=0.1, w1=0.2) reusing facets_v2 scoring primitives
         sig_kpop = kpop_signal(sig_curr, cat, 0.1)
-        scores_kpop = _score_variant(user, cat, w_kpop, ref_aff, sig_kpop, candidates, impute=False)
+        br_kp, mw_kp = _prepare_base_from_signals([eu], cat, {idx_all: sig_kpop}, lambda _: user, impute=False)
+        scores_kpop = _score_from_prepared(0.2, ref_aff, br_kp[idx_all], mw_kp[idx_all], impute=False)
 
-        # F-cupos (sigma=0.5, mode=imputar, w1=0.3)
+        # F-cupos (sigma=0.5, mode=imputar, w1=0.3) using exact quotas at k=12 and k=100
         centers, counts = fit_facets_v2(_anchor_points(user.anchors_pool, cat))
+        br_imp, mw_imp = _prepare_base_from_signals([eu], cat, {idx_all: sig_curr}, lambda _: user, impute=True)
         f_scores = [
-            _score_variant(
-                user,
-                cat,
-                w_fcupos,
+            _score_from_prepared(
+                0.3,
                 rescale_affinity(center_similarity(cat.M, centers[k : k + 1], 0.5), ref_aff, candidates),
-                sig_curr,
-                candidates,
+                br_imp[idx_all],
+                mw_imp[idx_all],
                 impute=True,
             )
             for k in range(len(centers))
         ]
-        picks_fcupos = f_cupos_top_k(cat, f_scores, counts, candidates, k=100)
+        picks_f12 = f_cupos_top_k(cat, f_scores, counts, candidates, k=12)
+        picks_f100 = f_cupos_top_k(cat, f_scores, counts, candidates, k=100)
 
         # AN-suma (w1=0.3, best ndcg10_liked)
         uvec_an = user.model_copy(update={"anchors_pool": an_suma_pool(items, user.anchors_pool, cat)})
@@ -189,7 +174,7 @@ def evaluate_watchlists(
             "A": watchlist_metrics(cat, score(user, cat), candidates, wl_rows, median_rec_votes),
             "A_w1_0.3": watchlist_metrics(cat, score(user, cat, weights=w_a03), candidates, wl_rows, median_rec_votes),
             "K-pop": watchlist_metrics(cat, scores_kpop, candidates, wl_rows, median_rec_votes),
-            "F-cupos": _metrics_from_picks(cat, picks_fcupos, wl_rows, median_rec_votes),
+            "F-cupos": _metrics_from_picks(cat, picks_f12, picks_f100, wl_rows, median_rec_votes),
             "AN-suma": watchlist_metrics(cat, scores_ansuma, candidates, wl_rows, median_rec_votes),
             "popularity": watchlist_metrics(cat, pop_scorer(None), candidates, wl_rows, median_rec_votes),
         }
@@ -228,8 +213,10 @@ def evaluate_watchlists(
         "winner_paso2_v2": "A",
         "note": (
             "No variant beat A under D-128 in step 2'. K-pop (alpha=0.1, w1=0.2) and F-cupos "
-            "(sigma=0.5, imputar, w1=0.3) are the top 2 by ndcg10_highres; AN-suma (w1=0.3) is top by ndcg10_liked."
+            "(sigma=0.5, imputar, w1=0.3) are the top 2 by ndcg10_highres; AN-suma (w1=0.3) is top by ndcg10_liked. "
+            "Fixed weights match facets.FIXED_WEIGHTS == hybrid_scorer.WEIGHTS (w4=0)."
         ),
+        "fixed_weights": FIXED_WEIGHTS,
         "min_watchlist": min_watchlist,
         "median_recommendable_votes": round(median_rec_votes, 1),
         "n_exports_total": len(zips),

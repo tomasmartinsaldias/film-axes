@@ -1,6 +1,12 @@
 {
  "winner_paso2_v2": "A",
- "note": "No variant beat A under D-128 in step 2'. K-pop (alpha=0.1, w1=0.2) and F-cupos (sigma=0.5, imputar, w1=0.3) are the top 2 by ndcg10_highres; AN-suma (w1=0.3) is top by ndcg10_liked.",
+ "note": "No variant beat A under D-128 in step 2'. K-pop (alpha=0.1, w1=0.2) and F-cupos (sigma=0.5, imputar, w1=0.3) are the top 2 by ndcg10_highres; AN-suma (w1=0.3) is top by ndcg10_liked. Fixed weights match facets.FIXED_WEIGHTS == hybrid_scorer.WEIGHTS (w4=0).",
+ "fixed_weights": {
+  "w2": 0.4,
+  "w3": 0.12,
+  "w4": 0.0,
+  "w5": 0.2
+ },
  "min_watchlist": 50,
  "median_recommendable_votes": 15530.5,
  "n_exports_total": 8,
@@ -25,7 +31,7 @@
    "mean_hits_100_long_tail": 0.4
   },
   "F-cupos": {
-   "mean_hits_12": 1.4,
+   "mean_hits_12": 1.8,
    "mean_hits_100": 21.6,
    "median_votes_top100": 529456.0,
    "mean_hits_100_long_tail": 1.0
@@ -130,7 +136,7 @@
     }
    }
   },
-  "export_3": {
+  "export_4": {
    "n_history": 711,
    "n_watchlist_matched": 133,
    "n_watchlist_candidates": 126,
@@ -154,7 +160,7 @@
      "hits_100_long_tail": 2
     },
     "F-cupos": {
-     "hits_12": 0,
+     "hits_12": 2,
      "hits_100": 14,
      "median_votes_top100": 69913.5,
      "hits_100_long_tail": 5
@@ -173,7 +179,7 @@
     }
    }
   },
-  "export_4": {
+  "export_5": {
    "n_history": 728,
    "n_watchlist_matched": 289,
    "n_watchlist_candidates": 284,
@@ -197,7 +203,7 @@
      "hits_100_long_tail": 0
     },
     "F-cupos": {
-     "hits_12": 1,
+     "hits_12": 0,
      "hits_100": 7,
      "median_votes_top100": 495069.5,
      "hits_100_long_tail": 0
@@ -216,7 +222,7 @@
     }
    }
   },
-  "export_5": {
+  "export_7": {
    "n_history": 937,
    "n_watchlist_matched": 909,
    "n_watchlist_candidates": 861,
@@ -240,7 +246,7 @@
      "hits_100_long_tail": 0
     },
     "F-cupos": {
-     "hits_12": 3,
+     "hits_12": 4,
      "hits_100": 49,
      "median_votes_top100": 529456.0,
      "hits_100_long_tail": 0
