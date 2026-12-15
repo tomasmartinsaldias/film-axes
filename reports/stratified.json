@@ -1,0 +1,175 @@
+{
+ "ablation": {
+  "step": "ablation",
+  "users": 493,
+  "bar": "D-133",
+  "rows": {
+   "motor": {
+    "pct": 0.782,
+    "kl": 0.7497,
+    "dlv": 0.5757,
+    "ndcg": 0.124
+   },
+   "sin ejes": {
+    "pct": 0.7743,
+    "kl": 0.7997,
+    "dlv": 0.7568,
+    "ndcg": 0.1244,
+    "pct_vs_ref": {
+     "diff": -0.00772,
+     "ci_low": -0.01198,
+     "ci_high": -0.00343
+    },
+    "kl_vs_ref": {
+     "diff": 0.05006,
+     "ci_low": 0.02838,
+     "ci_high": 0.07245
+    }
+   },
+   "sin item-KNN": {
+    "pct": 0.7024,
+    "kl": 0.5428,
+    "dlv": -0.1036,
+    "ndcg": 0.0519,
+    "pct_vs_ref": {
+     "diff": -0.07964,
+     "ci_low": -0.08584,
+     "ci_high": -0.07346
+    },
+    "kl_vs_ref": {
+     "diff": -0.20684,
+     "ci_low": -0.26157,
+     "ci_high": -0.15353
+    }
+   },
+   "sin calidad": {
+    "pct": 0.7306,
+    "kl": 0.5883,
+    "dlv": 0.1022,
+    "ndcg": 0.0942,
+    "pct_vs_ref": {
+     "diff": -0.05142,
+     "ci_low": -0.05871,
+     "ci_high": -0.04397
+    },
+    "kl_vs_ref": {
+     "diff": -0.1614,
+     "ci_low": -0.20696,
+     "ci_high": -0.11928
+    }
+   },
+   "sin director/guion": {
+    "pct": 0.7892,
+    "kl": 0.8115,
+    "dlv": 0.7248,
+    "ndcg": 0.1203,
+    "pct_vs_ref": {
+     "diff": 0.00714,
+     "ci_low": 0.00556,
+     "ci_high": 0.00871
+    },
+    "kl_vs_ref": {
+     "diff": 0.06179,
+     "ci_low": 0.03735,
+     "ci_high": 0.08699
+    }
+   },
+   "motor w1=0,55 (main)": {
+    "pct": 0.7686,
+    "kl": 0.7267,
+    "dlv": 0.459,
+    "ndcg": 0.1157,
+    "pct_vs_ref": {
+     "diff": -0.01342,
+     "ci_low": -0.01583,
+     "ci_high": -0.01107
+    },
+    "kl_vs_ref": {
+     "diff": -0.023,
+     "ci_low": -0.04487,
+     "ci_high": -0.00284
+    }
+   },
+   "solo item-KNN": {
+    "pct": 0.7514,
+    "kl": 0.704,
+    "dlv": 0.348,
+    "ndcg": 0.0856,
+    "pct_vs_ref": {
+     "diff": -0.03067,
+     "ci_low": -0.03954,
+     "ci_high": -0.02166
+    },
+    "kl_vs_ref": {
+     "diff": -0.04567,
+     "ci_low": -0.09518,
+     "ci_high": -0.00038
+    }
+   },
+   "solo ejes": {
+    "pct": 0.6085,
+    "kl": 1.2319,
+    "dlv": -1.8647,
+    "ndcg": 0.0102,
+    "pct_vs_ref": {
+     "diff": -0.17351,
+     "ci_low": -0.18475,
+     "ci_high": -0.1624
+    },
+    "kl_vs_ref": {
+     "diff": 0.48218,
+     "ci_low": 0.36161,
+     "ci_high": 0.60163
+    }
+   },
+   "solo calidad": {
+    "pct": 0.6827,
+    "kl": 1.0151,
+    "dlv": 1.9582,
+    "ndcg": 0.0704,
+    "pct_vs_ref": {
+     "diff": -0.09937,
+     "ci_low": -0.10934,
+     "ci_high": -0.08919
+    },
+    "kl_vs_ref": {
+     "diff": 0.26544,
+     "ci_low": 0.21873,
+     "ci_high": 0.31265
+    }
+   },
+   "solo director/guion": {
+    "pct": 0.5064,
+    "kl": 0.7017,
+    "dlv": -1.133,
+    "ndcg": 0.0259,
+    "pct_vs_ref": {
+     "diff": -0.2756,
+     "ci_low": -0.28783,
+     "ci_high": -0.26331
+    },
+    "kl_vs_ref": {
+     "diff": -0.04796,
+     "ci_low": -0.13251,
+     "ci_high": 0.03735
+    }
+   },
+   "popularidad (votos)": {
+    "pct": 0.616,
+    "kl": 1.0524,
+    "dlv": 2.2021,
+    "ndcg": 0.0748,
+    "pct_vs_ref": {
+     "diff": -0.16607,
+     "ci_low": -0.17842,
+     "ci_high": -0.15357
+    },
+    "kl_vs_ref": {
+     "diff": 0.30277,
+     "ci_low": 0.25412,
+     "ci_high": 0.35107
+    }
+   }
+  }
+ }
+}
