@@ -35,10 +35,17 @@ FLAT = 0.12  # no axis above this: nothing to step out of
 
 SURPRISE_POOL = 200
 SURPRISE_TEMPERATURE = 0.1
-MAX_PER_DIRECTOR = 2
+MAX_PER_DIRECTOR = 2  # cap per director in the surprise pool (not in the calibrated lane: it costs, D-136)
 MAX_PER_DECADE = 50
 
 WATCHLIST_BONUS = 0.15
+
+CALIBRATION_BINS = 20  # log(num_votes) quantile bins over recommendable films (D-136, D-137)
+CALIBRATION_LAMBDA = 0.7  # relevance vs KL calibration penalty in Steck 2018 (D-136)
+CALIBRATION_POOL_PER_BIN = 100  # top-scored candidates per bin entering the calibration pool (D-136)
+CALIBRATION_SMOOTH = 0.01  # smoothing weight toward target in KL(target || q~) (D-136)
+WATCHLIST_TARGET_SHARE = 0.5  # weight of the watchlist mix in the calibration target (D-137)
+MIN_WATCHLIST_FOR_TARGET = 10  # in-catalog watchlist films needed to blend into the target (D-137)
 
 
 def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
@@ -181,6 +188,88 @@ def _mmr(cat: Catalog, ranked: np.ndarray, key: np.ndarray, k: int) -> list[int]
     return picked
 
 
+def _popularity_bins(cat: Catalog) -> np.ndarray:
+    """(N,) popularity bin in [0, CALIBRATION_BINS) by log(num_votes) quantiles of recommendable films."""
+    cached = cat.__dict__.get("_popularity_bins")
+    if cached is not None:
+        return cached
+    recommendable = _recommendable(cat)
+    if not recommendable.any():
+        bins = np.zeros(cat.df.height, dtype=int)
+    else:
+        lv = np.log(np.maximum(cat.df["num_votes"].to_numpy(), 1))
+        edges = np.quantile(lv[recommendable], np.linspace(0, 1, CALIBRATION_BINS + 1)[1:-1])
+        bins = np.digitize(lv, edges)
+    cat.__dict__["_popularity_bins"] = bins
+    return bins
+
+
+def _target_mix(user: UserVector, cat: Catalog, bins: np.ndarray) -> np.ndarray | None:
+    """(CALIBRATION_BINS,) target popularity mix from seen films and (when >= 10) watchlist (D-136, D-137)."""
+    history = [cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx]
+    if len(history) < MIN_HISTORY:
+        return None
+    seen_mix = np.bincount(bins[history], minlength=CALIBRATION_BINS).astype(np.float64)
+    seen_mix /= seen_mix.sum()
+
+    wl_rows = list(dict.fromkeys(cat.idx[w.tconst] for w in user.watchlist if w.tconst in cat.idx))
+    if len(wl_rows) >= MIN_WATCHLIST_FOR_TARGET:
+        wl_mix = np.bincount(bins[wl_rows], minlength=CALIBRATION_BINS).astype(np.float64)
+        wl_mix /= wl_mix.sum()
+        return (1 - WATCHLIST_TARGET_SHARE) * seen_mix + WATCHLIST_TARGET_SHARE * wl_mix
+    return seen_mix
+
+
+def _calibrated(
+    cat: Catalog,
+    scores: np.ndarray,
+    candidates: np.ndarray,
+    target: np.ndarray,
+    bins: np.ndarray,
+    k: int,
+    lam: float = CALIBRATION_LAMBDA,
+) -> list[int]:
+    """Greedy calibrated list (Steck 2018, D-136); no per-director cap (measured: it costs hits)."""
+    n_bins = len(target)
+    pool_parts = []
+    for b in range(n_bins):
+        rows = np.flatnonzero(candidates & (bins == b))
+        if len(rows):
+            pool_parts.append(rows[np.argsort(-scores[rows], kind="stable")[:CALIBRATION_POOL_PER_BIN]])
+    if not pool_parts or k <= 0:
+        return []
+    pool = np.concatenate(pool_parts)
+
+    s = scores[pool].astype(np.float64)
+    span = float(s.max() - s.min())
+    rel = (s - s.min()) / span if span > 0 else np.ones(len(pool), dtype=np.float64)
+
+    pool_bins = bins[pool]
+
+    counts = np.zeros(n_bins, dtype=np.float64)
+    taken = np.zeros(len(pool), dtype=bool)
+    nz = target > 0
+    picked: list[int] = []
+
+    for _ in range(min(k, len(pool))):
+        if taken.all():
+            break
+        kl = np.empty(n_bins, dtype=np.float64)
+        for b in range(n_bins):
+            q = counts.copy()
+            q[b] += 1
+            q = (1 - CALIBRATION_SMOOTH) * q / q.sum() + CALIBRATION_SMOOTH * target
+            kl[b] = (target[nz] * np.log(target[nz] / q[nz])).sum()
+        obj = np.where(~taken, (1 - lam) * rel - lam * kl[pool_bins], -np.inf)
+        i = int(np.argmax(obj))
+        if taken[i]:
+            break
+        taken[i] = True
+        counts[pool_bins[i]] += 1
+        picked.append(int(pool[i]))
+    return picked
+
+
 def _nearest_anchors(user: UserVector, cat: Catalog, tconst: str) -> list[str]:
     pool = [t for t in dict.fromkeys(user.anchors_pool) if t in cat.idx and t != tconst]
     distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[cat.idx[tconst]], axis=1)
@@ -244,7 +333,12 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     watchlist = [int(i) for i in _ranked(scores + bonus, mask & listed)[:k]]
     free[watchlist] = False
 
-    optimal = _mmr(cat, _ranked(scores, themed & free), scores, k)
+    bins = _popularity_bins(cat)
+    target = _target_mix(user, cat, bins)
+    if target is not None:
+        optimal = _calibrated(cat, scores, themed & free, target, bins, k)
+    else:
+        optimal = _mmr(cat, _ranked(scores, themed & free), scores, k)
     free[optimal] = False
 
     candidates, key = _off_radar(user, cat, themed_wide)
