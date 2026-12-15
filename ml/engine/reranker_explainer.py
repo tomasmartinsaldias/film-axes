@@ -383,7 +383,11 @@ def _new_releases_scores(
 
     sig = collaborative(user, cat) if use_default_signal else signal
     has_svd = (sig is not None) & cat.df["movie_id"].is_not_null().to_numpy()[rows]
-    p_svd = _percentile(sig[rows]) if sig is not None else np.zeros(len(rows), dtype=np.float64)
+    # percentile only among the candidates that use SVD: films without MovieLens have signal 0 and would push the
+    # rest up (they get the 0.20 spread over the other four instead, D-150)
+    p_svd = np.zeros(len(rows), dtype=np.float64)
+    if has_svd.any():
+        p_svd[has_svd] = _percentile(sig[rows][has_svd])
 
     base = (
         weights["votes"] * p_votes
@@ -452,10 +456,15 @@ def _release_note(user: UserVector, cat: Catalog, i: int) -> ReleaseNote:
         matches.tolist(),
         key=lambda r: (user.ratings.get(cat.df["tconst"][r], 0.0), -r),
     )
+    person = cat.credit_people[role][col]
+    if role == "director":  # the catalog only carries names for directors; other roles stay as IMDb ids
+        ids, names = (cat.df[c].gather([i]).to_list()[0] or [] for c in ("director_ids", "director_names"))
+        names = dict(zip(ids, names))
+        person = names.get(person, person)
     return ReleaseNote(
         year=year,
         role=role,
-        person=cat.credit_people[role][col],
+        person=person,
         via=cat.card(cat.df["tconst"][via_row]),
     )
 

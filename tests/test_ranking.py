@@ -547,7 +547,7 @@ def test_new_releases_explanation_from_credits():
     u = user(vec(), seen=["t0", "t1"], ratings={"t0": 3.0, "t1": 5.0})
     lanes = rank_candidates(u, cat, k=10)
     by_tc = {c.film.tconst: c.explanation.release for c in lanes.new_releases}
-    assert by_tc["t2"].year == 2024 and by_tc["t2"].role == "director" and by_tc["t2"].person == "d_a"
+    assert by_tc["t2"].year == 2024 and by_tc["t2"].role == "director" and by_tc["t2"].person == "d2"  # director: name, not id (D-150)
     assert by_tc["t2"].via is not None and by_tc["t2"].via.tconst == "t0"
     assert by_tc["t3"].role == "composer" and by_tc["t3"].person == "comp_1"
     assert by_tc["t3"].via is not None and by_tc["t3"].via.tconst == "t1"  # higher rated than t0

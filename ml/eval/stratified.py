@@ -1068,32 +1068,6 @@ def baselines2_step(cat: Catalog, bands: Bands, data_dir: Path, chosen: str | No
     from ml.engine import reranker_explainer as re
     from ml.engine.catalog import _load_knn
 
-
-def _mean_jaccard(lists: list[list[int]]) -> float:
-    """Mean pairwise Jaccard similarity across non-empty recommendation lists."""
-    if len(lists) < 2:
-        return 0.0
-    sets = [set(xs) for xs in lists]
-    total, pairs = 0.0, 0
-    for i in range(len(sets)):
-        for j in range(i + 1, len(sets)):
-            union = len(sets[i] | sets[j])
-            total += len(sets[i] & sets[j]) / union if union else 0.0
-            pairs += 1
-    return total / pairs
-
-
-def releases_step(
-    cat: Catalog,
-    bands: Bands,
-    data_dir: Path,
-    eval_dir: Path,
-    limit: int | None = None,
-) -> dict:
-    """D-145: 'Estrenos para vos' lane (principal on celebrities, MovieLens control, and Jaccard)."""
-    from contracts.schemas import Filters
-    from ml.engine import reranker_explainer as re
-
     from . import baselines
     from .themes import celebrities
 
@@ -1175,6 +1149,38 @@ def releases_step(
             "celebrities": len(hits[ref])}
 
 
+def _mean_jaccard(lists: list[list[int]]) -> float:
+    """Mean pairwise Jaccard similarity across non-empty recommendation lists."""
+    if len(lists) < 2:
+        return 0.0
+    sets = [set(xs) for xs in lists]
+    total, pairs = 0.0, 0
+    for i in range(len(sets)):
+        for j in range(i + 1, len(sets)):
+            union = len(sets[i] | sets[j])
+            total += len(sets[i] & sets[j]) / union if union else 0.0
+            pairs += 1
+    return total / pairs
+
+
+RELEASES_MAX_JACCARD = 0.30  # D-145
+RELEASES_MAX_PCT_DROP, RELEASES_MAX_NDCG_DROP = 0.005, 0.02  # D-145 control (a)
+
+
+def releases_step(
+    cat: Catalog,
+    bands: Bands,
+    data_dir: Path,
+    eval_dir: Path,
+    limit: int | None = None,
+) -> dict:
+    """D-145: 'Estrenos para vos' lane (principal on celebrities, MovieLens control, and Jaccard)."""
+    from contracts.schemas import Filters
+    from ml.engine import reranker_explainer as re
+
+    from . import baselines
+    from .themes import celebrities
+
     years = cat.df["year"].to_numpy()
     votes = cat.df["num_votes"].to_numpy()
     base_celeb = (votes >= hs.MIN_VOTES) | ((years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
@@ -1255,7 +1261,17 @@ def releases_step(
         "ndcg_vs_old": paired(ndcg_new, ndcg_old),
     }
 
+    # D-145 rule (with D-150): the lane enters if the union does not hit less than opt20, MovieLens does not drop
+    # (true by construction: the restriction only removes films without MovieLens), and the mean Jaccard is at most
+    # RELEASES_MAX_JACCARD; otherwise the single declared variant is tried under the same rule
+    ml_ok = (ml_ctrl["pct_new"] >= ml_ctrl["pct_old"] - RELEASES_MAX_PCT_DROP
+             and ml_ctrl["ndcg_new"] >= (1 - RELEASES_MAX_NDCG_DROP) * ml_ctrl["ndcg_old"])
+    passes = lambda union, jac: bool(union.mean() >= a_opt20.mean() and ml_ok and jac <= RELEASES_MAX_JACCARD)
+    decision = ("default" if passes(a_union, jac_default) else
+                "variant" if jac_default > RELEASES_MAX_JACCARD and passes(a_var, jac_var) else "does not enter")
+
     return {
+        "decision": decision,
         "celebrities": len(celebs),
         "hits_opt20": round(float(a_opt20.mean()), 3),
         "hits_union": round(float(a_union.mean()), 3),
@@ -1337,6 +1353,7 @@ def main() -> None:
                   + f"  mediana votos top10 {r['median_votes_top10']:,}")
         return
     if args.step == "releases":
+        print(f"decisión (D-145): {out['decision']}")
         d = out["union_vs_opt20"]
         ml = out["movielens"]
         v = out["variant"]

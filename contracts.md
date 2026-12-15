@@ -415,7 +415,7 @@ Reglas:
 - **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema. Sin `doc_minilm.npy`, el tema se ignora.
 - **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`; además, `optimal` deja de recibir películas sin MovieLens (`movie_id` nulo) con `year < 2023` (D-145). `new_releases` toma películas con `year >= 2023` y `num_votes >= 1000`, con o sin MovieLens. El historial, el vector del usuario y la watchlist usan el catálogo completo.
 - **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `new_releases` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
-- **Carril `new_releases` ("Estrenos para vos", D-145):** candidatas con `year >= 2023`, `num_votes >= 1000`, no vistas, que pasan los filtros duros y no salieron en `watchlist` ni en `optimal`, estén o no en MovieLens. Se ordenan por suma ponderada de cinco señales pasadas a percentil (`rango / n`) dentro de las candidatas del usuario: `0,30 · log(num_votes)` dentro de su año de estreno + `0,30 · familiarity` + `0,15 · imdb_z` + `0,20 · SVD` + `0,05 · (u·m/7)`. Sin MovieLens (o sin señal SVD del usuario), el `0,20` de SVD se reparte proporcionalmente entre las otras cuatro (dividiendo por `0,80`). Corte en `k`, sin MMR ni calibración. Su `Explanation.release` informa año y la persona del equipo con más películas vistas por el usuario (desempate: director, writer, cinematographer, editor, composer).
+- **Carril `new_releases` ("Estrenos para vos", D-145):** candidatas con `year >= 2023`, `num_votes >= 1000`, no vistas, que pasan los filtros duros y no salieron en `watchlist` ni en `optimal`, estén o no en MovieLens. Se ordenan por suma ponderada de cinco señales pasadas a percentil (`rango / n`) dentro de las candidatas del usuario: `0,30 · log(num_votes)` dentro de su año de estreno + `0,30 · familiarity` + `0,15 · imdb_z` + `0,20 · SVD` + `0,05 · (u·m/7)`. Sin MovieLens (o sin señal SVD del usuario), el `0,20` de SVD se reparte proporcionalmente entre las otras cuatro (dividiendo por `0,80`). En SVD, el percentil se calcula solo entre las candidatas con MovieLens (D-150). Corte en `k`, sin MMR ni calibración. No aplica `filters.theme` (como la watchlist): el tema ya recorta mucho y los estrenos son pocos. Su `Explanation.release` informa año y la persona del equipo con más películas vistas por el usuario (desempate: director, writer, cinematographer, editor, composer).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
@@ -489,9 +489,9 @@ class ProfileView(BaseModel):           # Tarjeta de Identidad
 
 class ReleaseNote(BaseModel):
     year: int
-    role: str | None = None
-    person: str | None = None
-    via: FilmCard | None = None
+    role: str | None = None             # clave en inglés: director | writer | cinematographer | editor | composer (la UI la traduce)
+    person: str | None = None           # nombre si es director; en los otros roles, id de IMDb `nm…` (no mostrar tal cual)
+    via: FilmCard | None = None         # la película vista de esa persona (la de mejor nota)
 
 class Explanation(BaseModel):
     contributions: dict[str, float]     # clave de eje -> % (suman ~100; todas 0 si ningún eje coincide), §5.1
