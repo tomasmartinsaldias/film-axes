@@ -3020,8 +3020,11 @@
   "rows": {
    "sin calibrar": {
     "kl": 0.8491,
+    "kl20": 1.6822,
     "dlv": 0.7741,
     "ndcg": 0.1182,
+    "directors10": 10.6957,
+    "ild10": 1.5073,
     "famosos": [
      1.123,
      5.699,
@@ -3037,17 +3040,30 @@
    },
    "calibrado 5 franjas": {
     "kl": 0.3286,
+    "kl20": 1.6396,
     "dlv": 0.5583,
     "ndcg": 0.1122,
+    "directors10": 9.6187,
+    "ild10": 1.4337,
     "kl_vs_plain": {
      "diff": -0.52052,
      "ci_low": -0.58058,
      "ci_high": -0.46242
     },
+    "kl20_vs_plain": {
+     "diff": -0.0426,
+     "ci_low": -0.0846,
+     "ci_high": 0.00026
+    },
     "ndcg_vs_plain": {
      "diff": -0.00607,
      "ci_low": -0.01089,
      "ci_high": -0.00129
+    },
+    "directors10_vs_plain": {
+     "diff": -1.07708,
+     "ci_low": -1.18256,
+     "ci_high": -0.97363
     },
     "famosos_hits100_vs_plain": {
      "diff": -0.08219,
@@ -3069,17 +3085,30 @@
    },
    "calibrado 20 franjas": {
     "kl": 0.4758,
+    "kl20": 0.9312,
     "dlv": 0.2979,
     "ndcg": 0.1076,
+    "directors10": 9.7099,
+    "ild10": 1.4287,
     "kl_vs_plain": {
      "diff": -0.3733,
      "ci_low": -0.42515,
      "ci_high": -0.32209
     },
+    "kl20_vs_plain": {
+     "diff": -0.75101,
+     "ci_low": -0.80787,
+     "ci_high": -0.69439
+    },
     "ndcg_vs_plain": {
      "diff": -0.01068,
      "ci_low": -0.01678,
      "ci_high": -0.00463
+    },
+    "directors10_vs_plain": {
+     "diff": -0.9858,
+     "ci_low": -1.10953,
+     "ci_high": -0.86004
     },
     "famosos_hits100_vs_plain": {
      "diff": -0.15068,
@@ -3097,6 +3126,96 @@
      21.0,
      0.4,
      536131.4
+    ]
+   },
+   "calibrado 20 franjas sin fecha": {
+    "kl": 0.4784,
+    "kl20": 0.9322,
+    "dlv": 0.2971,
+    "ndcg": 0.1075,
+    "directors10": 9.712,
+    "ild10": 1.4286,
+    "kl_vs_plain": {
+     "diff": -0.3707,
+     "ci_low": -0.42346,
+     "ci_high": -0.31999
+    },
+    "kl20_vs_plain": {
+     "diff": -0.74999,
+     "ci_low": -0.8067,
+     "ci_high": -0.69392
+    },
+    "ndcg_vs_plain": {
+     "diff": -0.01071,
+     "ci_low": -0.01687,
+     "ci_high": -0.00466
+    },
+    "directors10_vs_plain": {
+     "diff": -0.98377,
+     "ci_low": -1.10751,
+     "ci_high": -0.85598
+    },
+    "famosos_hits100_vs_plain": {
+     "diff": -0.16438,
+     "ci_low": -0.38356,
+     "ci_high": 0.0137
+    },
+    "famosos": [
+     1.014,
+     5.534,
+     0.479,
+     203535.336
+    ],
+    "watchlists": [
+     2.4,
+     20.6,
+     0.4,
+     536131.4
+    ]
+   },
+   "calibrado 20 sin fecha + tope 2 por director": {
+    "kl": 0.478,
+    "kl20": 0.9325,
+    "dlv": 0.291,
+    "ndcg": 0.1061,
+    "directors10": 9.9817,
+    "ild10": 1.4341,
+    "kl_vs_plain": {
+     "diff": -0.3711,
+     "ci_low": -0.42384,
+     "ci_high": -0.32016
+    },
+    "kl20_vs_plain": {
+     "diff": -0.7497,
+     "ci_low": -0.80633,
+     "ci_high": -0.69362
+    },
+    "ndcg_vs_plain": {
+     "diff": -0.01218,
+     "ci_low": -0.01832,
+     "ci_high": -0.00608
+    },
+    "directors10_vs_plain": {
+     "diff": -0.714,
+     "ci_low": -0.83164,
+     "ci_high": -0.59229
+    },
+    "famosos_hits100_vs_plain": {
+     "diff": -0.32877,
+     "ci_low": -0.67123,
+     "ci_high": -0.0274
+    },
+    "famosos": [
+     1.0,
+     5.37,
+     0.493,
+     196365.966
+    ],
+    "watchlists": [
+     2.2,
+     20.0,
+     0.2,
+     508532.0
     ]
    }
   },
@@ -3132,5 +3251,144 @@
    "hits_100",
    "median_votes_top100"
   ]
+ },
+ "roles": {
+  "step": "roles",
+  "users": 493,
+  "bar": "D-133",
+  "drop_when_removed": {
+   "director": -2e-05,
+   "writer": 0.00265,
+   "cinematographer": 0.00178,
+   "editor": 0.00078,
+   "composer": 0.00197
+  },
+  "weights": {
+   "director": 0.0,
+   "writer": 0.369,
+   "cinematographer": 0.248,
+   "editor": 0.108,
+   "composer": 0.275
+  },
+  "rows": {
+   "5 roles iguales": {
+    "pct": 0.8053,
+    "kl": 0.8491,
+    "dlv": 0.7741,
+    "ndcg": 0.1182
+   },
+   "sin familiaridad": {
+    "pct": 0.7892,
+    "kl": 0.8115,
+    "dlv": 0.7248,
+    "ndcg": 0.1203,
+    "pct_vs_ref": {
+     "diff": -0.01612,
+     "ci_low": -0.01934,
+     "ci_high": -0.01292
+    },
+    "kl_vs_ref": {
+     "diff": -0.03763,
+     "ci_low": -0.06412,
+     "ci_high": -0.01194
+    }
+   },
+   "sin director": {
+    "pct": 0.8053,
+    "kl": 0.8587,
+    "dlv": 0.776,
+    "ndcg": 0.1178,
+    "pct_vs_ref": {
+     "diff": 2e-05,
+     "ci_low": -0.00054,
+     "ci_high": 0.00058
+    },
+    "kl_vs_ref": {
+     "diff": 0.00962,
+     "ci_low": -0.00433,
+     "ci_high": 0.02395
+    }
+   },
+   "sin writer": {
+    "pct": 0.8026,
+    "kl": 0.8524,
+    "dlv": 0.7888,
+    "ndcg": 0.1147,
+    "pct_vs_ref": {
+     "diff": -0.00265,
+     "ci_low": -0.00338,
+     "ci_high": -0.00193
+    },
+    "kl_vs_ref": {
+     "diff": 0.00331,
+     "ci_low": -0.01227,
+     "ci_high": 0.01896
+    }
+   },
+   "sin cinematographer": {
+    "pct": 0.8035,
+    "kl": 0.8409,
+    "dlv": 0.7797,
+    "ndcg": 0.117,
+    "pct_vs_ref": {
+     "diff": -0.00178,
+     "ci_low": -0.00246,
+     "ci_high": -0.00112
+    },
+    "kl_vs_ref": {
+     "diff": -0.0082,
+     "ci_low": -0.02641,
+     "ci_high": 0.00792
+    }
+   },
+   "sin editor": {
+    "pct": 0.8045,
+    "kl": 0.8375,
+    "dlv": 0.7584,
+    "ndcg": 0.1179,
+    "pct_vs_ref": {
+     "diff": -0.00078,
+     "ci_low": -0.00141,
+     "ci_high": -0.00017
+    },
+    "kl_vs_ref": {
+     "diff": -0.01165,
+     "ci_low": -0.02615,
+     "ci_high": 0.00188
+    }
+   },
+   "sin composer": {
+    "pct": 0.8033,
+    "kl": 0.8311,
+    "dlv": 0.7575,
+    "ndcg": 0.1192,
+    "pct_vs_ref": {
+     "diff": -0.00197,
+     "ci_low": -0.00293,
+     "ci_high": -0.00103
+    },
+    "kl_vs_ref": {
+     "diff": -0.01799,
+     "ci_low": -0.03626,
+     "ci_high": -0.00053
+    }
+   },
+   "pesos por aporte": {
+    "pct": 0.8054,
+    "kl": 0.8436,
+    "dlv": 0.7701,
+    "ndcg": 0.1209,
+    "pct_vs_ref": {
+     "diff": 8e-05,
+     "ci_low": -0.00071,
+     "ci_high": 0.00089
+    },
+    "kl_vs_ref": {
+     "diff": -0.00551,
+     "ci_low": -0.02126,
+     "ci_high": 0.01037
+    }
+   }
+  }
  }
 }

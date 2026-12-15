@@ -57,6 +57,18 @@ def band_percentile(scores: np.ndarray, cand: np.ndarray, relevant: np.ndarray, 
     return float(np.mean(out)) if out else float("nan")
 
 
+def calibration_fine(picked: list[int], relevant: np.ndarray, bands: "Bands") -> float:
+    """KL of calibration() over whatever bins `bands.cal` holds (here, the 20 fine bins of D-136)."""
+    if len(relevant) < MIN_RELEVANT_CAL:
+        return float("nan")
+    n = int(bands.cal.max()) + 1
+    p = np.bincount(bands.cal[relevant], minlength=n) / len(relevant)
+    q = np.bincount(bands.cal[picked], minlength=n) / len(picked)
+    q = (1 - SMOOTH) * q + SMOOTH * p
+    nz = p > 0
+    return float((p[nz] * np.log(p[nz] / q[nz])).sum())
+
+
 def percentile_by_band(scores: np.ndarray, cand: np.ndarray, relevant: np.ndarray, bands: Bands) -> np.ndarray:
     """(BANDS,) sum of within-band percentiles of the relevant films of each band, and their count (two rows)."""
     out = np.zeros((2, BANDS))
@@ -360,7 +372,8 @@ def target_mix(u, bands: Bands, cat: Catalog, which: str, half_life: float, cal:
 
 
 def calibrated(scores: np.ndarray, cand: np.ndarray, target: np.ndarray, bands: Bands, lam: float,
-               k: int = 10, cal: np.ndarray | None = None) -> list[int]:
+               k: int = 10, cal: np.ndarray | None = None, directors: list | None = None,
+               max_per_director: int | None = None) -> list[int]:
     """Greedy calibrated list (Steck 2018): each step adds the film maximizing (1 - lam) * rel - lam * KL(target ||
     q~ of the list with it). rel is the min-max score over the pool (the best films of each bin)."""
     cal = bands.cal if cal is None else cal
@@ -377,6 +390,7 @@ def calibrated(scores: np.ndarray, cand: np.ndarray, target: np.ndarray, bands: 
     taken = np.zeros(len(pool), bool)
     picked = []
     nz = target > 0
+    per_director: dict[str, int] = {}
     for _ in range(min(k, len(pool))):
         kl = np.empty(n_bins)
         for b in range(n_bins):
@@ -385,7 +399,16 @@ def calibrated(scores: np.ndarray, cand: np.ndarray, target: np.ndarray, bands: 
             q = (1 - SMOOTH) * q / q.sum() + SMOOTH * target
             kl[b] = (target[nz] * np.log(target[nz] / q[nz])).sum()
         obj = np.where(taken, -np.inf, (1 - lam) * rel - lam * kl[bins])
+        if max_per_director is not None:
+            full = {d for d, c in per_director.items() if c >= max_per_director}
+            if full:
+                obj = np.where([bool(set(directors[r] or []) & full) for r in pool], -np.inf, obj)
+            if not np.isfinite(obj).any():
+                break
         i = int(np.argmax(obj))
+        if max_per_director is not None:
+            for d in directors[pool[i]] or []:
+                per_director[d] = per_director.get(d, 0) + 1
         taken[i] = True
         counts[bins[i]] += 1
         picked.append(int(pool[i]))
@@ -492,8 +515,36 @@ def calib_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: P
             "celebrities": len(next(iter(celebs.values()))), "watchlists": len(next(iter(wl.values())))}
 
 
+def roles_step(users: list[EvalUser], cat: Catalog, bands: Bands) -> dict:
+    """Leave one crew role out of the familiarity average, then role weights proportional to each one's drop."""
+    mats = role_matrices(cat)
+    cache: dict[int, dict] = {}
+
+    def fam(u):
+        if u.user_id not in cache:
+            cache[u.user_id] = {r: person_signals(u, mats[r])["fam"] for r in ROLES}
+        return cache[u.user_id]
+
+    m0 = lambda u: hs.score(u.vector, cat, weights={**BASE, "w5": 0.0})
+    mix = lambda u, w: m0(u) + 0.1 * sum(w[r] * fam(u)[r] for r in ROLES) / sum(w.values())
+    equal = {r: 1.0 for r in ROLES}
+    sc = {"5 roles iguales": lambda u: mix(u, equal), "sin familiaridad": m0}
+    for r in ROLES:
+        sc[f"sin {r}"] = lambda u, r=r: mix(u, {**equal, r: 0.0})
+    res = run(users, cat, bands, sc)
+    drop = {r: float(np.nanmean(res["5 roles iguales"]["pct"] - res[f"sin {r}"]["pct"])) for r in ROLES}
+    weights = {r: max(d, 0.0) for r, d in drop.items()}
+    out = {"drop_when_removed": {r: round(d, 5) for r, d in drop.items()}}
+    if sum(weights.values()) > 0:
+        res.update(run(users, cat, bands, {"pesos por aporte": lambda u: mix(u, weights)}))
+        out["weights"] = {r: round(w / sum(weights.values()), 3) for r, w in weights.items()}
+    out["rows"] = table(res, "5 roles iguales")
+    return out
+
+
 FINE_BINS = 20
-CAL_LAMBDA, CAL_HALF_LIFE = 0.7, 12  # adopted in D-136
+CAL_LAMBDA, CAL_HALF_LIFE = 0.7, 12  # lambda adopted in D-136; the engine uses no date weight (also measured here)
+NO_DATE = 1e6  # half-life in months that makes every film weigh the same
 WATCHLIST_SHARE = 0.5
 
 
@@ -502,7 +553,10 @@ def fine_bins(bands: Bands, base: np.ndarray, n: int = FINE_BINS) -> np.ndarray:
     return np.digitize(bands.lv, np.quantile(bands.lv[base], np.linspace(0, 1, n + 1)[1:-1]))
 
 
-def watchlist_mix(rows: np.ndarray, cal: np.ndarray, n_bins: int) -> np.ndarray:
+def watchlist_mix(rows: np.ndarray, cal: np.ndarray, n_bins: int) -> np.ndarray | None:
+    """(n_bins,) popularity mix of a watchlist; None when it is empty."""
+    if not len(rows):
+        return None
     mix = np.bincount(cal[rows], minlength=n_bins).astype(float)
     return mix / mix.sum()
 
@@ -513,6 +567,7 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
 
     cat_base = base_candidates(cat)
     fine = fine_bins(bands, cat_base)
+    directors = cat.df["director_names"].to_list()
     jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
     score = lambda u: np.asarray(hs.score(u.vector, cat, weights=BASE), dtype=np.float64) + jitter
 
@@ -525,10 +580,19 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
                                               bands, CAL_LAMBDA, k),
             f"calibrado {FINE_BINS} franjas": calibrated(
                 s, u.candidates, target_mix(u, bands, cat, "vistas", CAL_HALF_LIFE, fine), bands, CAL_LAMBDA, k, fine),
+            f"calibrado {FINE_BINS} franjas sin fecha": calibrated(
+                s, u.candidates, target_mix(u, bands, cat, "vistas", NO_DATE, fine), bands, CAL_LAMBDA, k, fine),
+            f"calibrado {FINE_BINS} sin fecha + tope 2 por director": calibrated(
+                s, u.candidates, target_mix(u, bands, cat, "vistas", NO_DATE, fine), bands, CAL_LAMBDA, k, fine,
+                directors, 2),
         }
 
-    names = ["sin calibrar", "calibrado 5 franjas", f"calibrado {FINE_BINS} franjas"]
-    ml = {n: {m: [] for m in ("kl", "dlv", "ndcg")} for n in names}
+    names = ["sin calibrar", "calibrado 5 franjas", f"calibrado {FINE_BINS} franjas", f"calibrado {FINE_BINS} franjas sin fecha",
+             f"calibrado {FINE_BINS} sin fecha + tope 2 por director"]
+    fine_bands = Bands.__new__(Bands)
+    fine_bands.lv, fine_bands.band, fine_bands.cal = bands.lv, bands.band, fine
+    from .harness import ild
+    ml = {n: {m: [] for m in ("kl", "kl20", "dlv", "ndcg", "directors10", "ild10")} for n in names}
     pct = []
     for u in users:
         s, out = lists(u, 10)
@@ -536,8 +600,11 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
         for n, picked in out.items():
             kl, dlv = calibration(picked, u.liked, bands)
             ml[n]["kl"].append(kl)
+            ml[n]["kl20"].append(calibration_fine(picked, u.liked, fine_bands))
             ml[n]["dlv"].append(dlv)
             ml[n]["ndcg"].append(ndcg(picked, u.liked))
+            ml[n]["directors10"].append(len({d for r in picked for d in (directors[r] or [r])}))
+            ml[n]["ild10"].append(ild(cat.M, picked))
     ml = {n: {m: np.array(v) for m, v in d.items()} for n, d in ml.items()}
 
     votes = cat.df["num_votes"].to_numpy()
@@ -561,7 +628,7 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
     for n in names:
         r = {m: round(float(np.nanmean(v)), 4) for m, v in ml[n].items()}
         if n != "sin calibrar":
-            for m in ("kl", "ndcg"):
+            for m in ("kl", "kl20", "ndcg", "directors10"):
                 r[f"{m}_vs_plain"] = paired(ml[n][m], ml["sin calibrar"][m])
             r["famosos_hits100_vs_plain"] = paired(celebs[n][:, 1], celebs["sin calibrar"][:, 1])
         r["famosos"] = [round(float(x), 3) for x in celebs[n].mean(0)]
@@ -595,8 +662,8 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
             u = _U(owner[0], cat)
             s = score(u)
             seen_mix = target_mix(u, bands, cat, "vistas", CAL_HALF_LIFE, fine)
-            mixed = (1 - WATCHLIST_SHARE) * seen_mix + WATCHLIST_SHARE * watchlist_mix(
-                np.array(sorted(owner[0].relevant)), fine, n_bins)
+            wl_mix = watchlist_mix(np.array(sorted(owner[0].relevant), dtype=int), fine, n_bins)
+            mixed = seen_mix if wl_mix is None else (1 - WATCHLIST_SHARE) * seen_mix + WATCHLIST_SHARE * wl_mix
             print(f"\n mediana de votos de lo que viste: {np.median(votes[u.ratings[0]]) / 1e3:.0f}k")
             for n, picked in (("sin calibrar", top_k(cat, s, u.candidates, 12)),
                               ("(a) 20 franjas", calibrated(s, u.candidates, seen_mix, bands, CAL_LAMBDA, 12, fine)),
@@ -611,7 +678,7 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles"])
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
@@ -633,6 +700,8 @@ def main() -> None:
         out = famgrid_step(users, cat, bands)
     elif args.step == "calib":
         out = calib_step(users, cat, bands, args.exports_dir, args.show)
+    elif args.step == "roles":
+        out = roles_step(users, cat, bands)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
     out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
