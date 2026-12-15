@@ -1,11 +1,16 @@
 """Distinctive words and citable fragments from a user's written reviews (no LLM, no embeddings)."""
 
+import calendar
+import hashlib
 import html
 import json
 import math
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -14,6 +19,8 @@ from contracts.schemas import HistoryItem
 LOVED_STARS = 4.5
 MIN_TARGET_REVIEWS = 5
 MIN_OTHER_REVIEWS = 10
+RECENT_MONTHS = 36
+MIN_RECENT_TARGET_REVIEWS = 15
 
 STOP_ES = frozenset(
     """
@@ -39,7 +46,19 @@ STOP_EN = frozenset(
 )
 
 STOP_NOISE = frozenset("blockquote youtu youtube https www href strong spoiler letterboxd".split())
-STOPWORDS = STOP_ES | STOP_EN | STOP_NOISE
+
+
+def _load_static_stopwords() -> frozenset[str]:
+    path = Path(__file__).with_name("stopwords_es_en.txt")
+    words = [
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    return frozenset(words)
+
+
+STOPWORDS = STOP_ES | STOP_EN | STOP_NOISE | _load_static_stopwords()
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+|(?:youtu\.be|youtube\.com)/\S+", re.IGNORECASE)
@@ -106,6 +125,31 @@ def log_odds(target: Counter[str], background: Counter[str], min_count: int = 3)
     return z
 
 
+def reviews_fingerprint(reviews: Iterable[str | None]) -> str:
+    """Stable SHA-1 fingerprint of non-empty review texts, order-independent."""
+    texts = sorted(r.strip() for r in reviews if r and r.strip())
+    return hashlib.sha1("\0".join(texts).encode("utf-8")).hexdigest()
+
+
+@dataclass
+class ReviewBackground:
+    """Per-source background document frequencies by language."""
+
+    sources: dict[str, dict] = field(default_factory=dict)
+
+    def __bool__(self) -> bool:
+        return bool(self.sources)
+
+    def counts(self, lang: Literal["es", "en"], exclude: str | None = None) -> Counter[str]:
+        """Aggregate word document frequencies for `lang`, excluding `exclude` source if present."""
+        total: Counter[str] = Counter()
+        for source_id, entry in self.sources.items():
+            if exclude is not None and source_id == exclude:
+                continue
+            total.update(entry.get("lang", {}).get(lang, {}))
+        return total
+
+
 def _loved_mask(items: list[HistoryItem]) -> list[bool]:
     """4.5 stars or more (or the user's 80th percentile if higher), or a heart."""
     rated = sorted(h.rating for h in items if h.rating is not None)
@@ -119,16 +163,37 @@ def _loved_mask(items: list[HistoryItem]) -> list[bool]:
     return [(h.rating is not None and h.rating >= bar) or h.liked for h in items]
 
 
+def _subtract_months(d: date, months: int) -> date:
+    total_months = d.year * 12 + (d.month - 1) - months
+    year = total_months // 12
+    month = total_months % 12 + 1
+    day = min(d.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _recent_loved_items(items: list[HistoryItem], loved: list[bool]) -> list[HistoryItem]:
+    loved_with_reviews = [
+        h for h, is_loved in zip(items, loved) if is_loved and h.review and h.review.strip()
+    ]
+    latest = max((h.watched_date for h in items if h.watched_date is not None), default=None)
+    if latest is None:
+        return loved_with_reviews
+    cutoff = _subtract_months(latest, RECENT_MONTHS)
+    recent = [h for h in loved_with_reviews if h.watched_date is None or h.watched_date >= cutoff]
+    return recent if len(recent) >= MIN_RECENT_TARGET_REVIEWS else loved_with_reviews
+
+
 def distinctive_words(
     items: list[HistoryItem],
-    background: dict[str, Counter[str]],
+    background: ReviewBackground,
     k: int = 30,
 ) -> list[str]:
-    """Top k distinctive words of a user's loved reviews, with author-style correction."""
-    if not items or k <= 0:
+    """Top k distinctive words of a user's recent loved reviews, excluding the author from background."""
+    if not items or k <= 0 or not background:
         return []
     loved = _loved_mask(items)
-    target_reviews = [h.review for h, is_loved in zip(items, loved) if is_loved and h.review and h.review.strip()]
+    target_items = _recent_loved_items(items, loved)
+    target_reviews = [h.review for h in target_items if h.review]
     if len(target_reviews) < MIN_TARGET_REVIEWS:
         return []
 
@@ -136,7 +201,9 @@ def distinctive_words(
     es_n = sum(lang == "es" for lang in langs)
     en_n = len(langs) - es_n
     lang: Literal["es", "en"] = "es" if es_n >= en_n else "en"
-    bg = background.get(lang, Counter())
+
+    author_fp = reviews_fingerprint(h.review for h in items)
+    bg = background.counts(lang, exclude=author_fp)
     if not bg:
         return []
 
@@ -227,10 +294,10 @@ def quote(review: str, words: list[str], max_chars: int = 240) -> tuple[str, lis
     return fragment, [w for w in words if w in present_set]
 
 
-def load_background(data_dir: Path | str) -> dict[str, Counter[str]]:
-    """Load review_background.json from data_dir; return empty dict if missing."""
+def load_background(data_dir: Path | str) -> ReviewBackground:
+    """Load review_background.json from data_dir; return empty ReviewBackground if missing."""
     path = Path(data_dir) / "review_background.json"
     if not path.exists():
-        return {}
+        return ReviewBackground()
     raw = json.loads(path.read_text("utf-8"))
-    return {lang: Counter(raw[lang]) for lang in ("es", "en") if lang in raw}
+    return ReviewBackground(sources=raw.get("sources", {}))

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.letterboxd_parser import parse_letterboxd_zip
-from ml.engine.review_words import detect_language, tokenize
+from ml.engine.review_words import detect_language, reviews_fingerprint, tokenize
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CRITICS_DIR = ROOT / "data" / "curated" / "critics_profiles"
@@ -30,10 +30,11 @@ def build_background(
     cat: Catalog | None,
     min_df: int = 2,
 ) -> dict:
-    """Compute per-language document frequencies and document counts."""
-    counts: dict[str, Counter[str]] = {"es": Counter(), "en": Counter()}
-    docs: dict[str, int] = {"es": 0, "en": 0}
+    """Compute per-source, per-language document frequencies and document counts."""
+    raw_sources: dict[str, tuple[dict[str, Counter[str]], dict[str, int]]] = {}
 
+    critic_counts: dict[str, Counter[str]] = {"es": Counter(), "en": Counter()}
+    critic_docs: dict[str, int] = {"es": 0, "en": 0}
     for csv_path in sorted(critics_dir.glob("*/reviews.csv")):
         with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
@@ -43,12 +44,17 @@ def build_background(
                 tokens = set(tokenize(review))
                 if not tokens:
                     continue
-                counts["en"].update(tokens)
-                docs["en"] += 1
+                critic_counts["en"].update(tokens)
+                critic_docs["en"] += 1
+    if critic_docs["en"] > 0 or critic_docs["es"] > 0:
+        raw_sources["critics"] = (critic_counts, critic_docs)
 
     if exports_dir is not None and exports_dir.exists() and cat is not None:
         for zip_path in sorted(exports_dir.glob("*.zip")):
             items, _, _ = parse_letterboxd_zip(zip_path.read_bytes(), cat)
+            fp = reviews_fingerprint(item.review for item in items)
+            counts: dict[str, Counter[str]] = {"es": Counter(), "en": Counter()}
+            docs: dict[str, int] = {"es": 0, "en": 0}
             for item in items:
                 if not item.review or not item.review.strip():
                     continue
@@ -58,12 +64,29 @@ def build_background(
                 lang = detect_language(item.review)
                 counts[lang].update(tokens)
                 docs[lang] += 1
+            if docs["es"] > 0 or docs["en"] > 0:
+                raw_sources[fp] = (counts, docs)
 
-    return {
-        "es": {w: df for w, df in sorted(counts["es"].items()) if df >= min_df},
-        "en": {w: df for w, df in sorted(counts["en"].items()) if df >= min_df},
-        "docs": docs,
-    }
+    global_df: dict[str, Counter[str]] = {"es": Counter(), "en": Counter()}
+    for counts, _ in raw_sources.values():
+        global_df["es"].update(counts["es"])
+        global_df["en"].update(counts["en"])
+
+    sources_out: dict[str, dict] = {}
+    for source_id, (counts, docs) in raw_sources.items():
+        sources_out[source_id] = {
+            "lang": {
+                lang: {
+                    w: df
+                    for w, df in sorted(counts[lang].items())
+                    if global_df[lang][w] >= min_df
+                }
+                for lang in ("es", "en")
+            },
+            "docs": docs,
+        }
+
+    return {"sources": sources_out}
 
 
 def main() -> None:
@@ -80,9 +103,11 @@ def main() -> None:
     payload = build_background(args.critics_dir, args.exports_dir, cat, min_df=args.min_df)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    total_es = sum(s["docs"]["es"] for s in payload["sources"].values())
+    total_en = sum(s["docs"]["en"] for s in payload["sources"].values())
     print(
-        f"wrote {out}: docs(es={payload['docs']['es']}, en={payload['docs']['en']}), "
-        f"vocab(es={len(payload['es'])}, en={len(payload['en'])})"
+        f"wrote {out}: sources={len(payload['sources'])}, "
+        f"docs(es={total_es}, en={total_en})"
     )
 
 

@@ -1,13 +1,17 @@
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 from contracts.schemas import HistoryItem
 from ml.engine.review_words import (
+    STOPWORDS,
+    ReviewBackground,
     detect_language,
     distinctive_words,
     load_background,
     log_odds,
     quote,
+    reviews_fingerprint,
     tokenize,
 )
 from ml.offline.build_review_background import build_background
@@ -15,8 +19,14 @@ from ml.offline.build_review_background import build_background
 MOCKS_DIR = Path(__file__).resolve().parents[1] / "data" / "mocks"
 
 
-def _item(idx: int, rating: float | None, review: str | None, liked: bool = False) -> HistoryItem:
-    return HistoryItem(tconst=f"tt{idx:07d}", rating=rating, watched_date=None, review=review, liked=liked)
+def _item(
+    idx: int,
+    rating: float | None,
+    review: str | None,
+    liked: bool = False,
+    watched_date: date | None = None,
+) -> HistoryItem:
+    return HistoryItem(tconst=f"tt{idx:07d}", rating=rating, watched_date=watched_date, review=review, liked=liked)
 
 
 def test_tokenize_cleans_noise_and_preserves_enie():
@@ -116,8 +126,12 @@ def test_quote_centers_trims_and_lists_present_words():
 
 
 def test_load_background_missing_returns_empty(tmp_path):
-    assert load_background(tmp_path) == {}
-    assert load_background(MOCKS_DIR)["es"]["cine"] > 0
+    empty = load_background(tmp_path)
+    assert not empty
+    assert empty.counts("es") == Counter()
+    bg = load_background(MOCKS_DIR)
+    assert bg
+    assert bg.counts("es")["cine"] > 0
 
 
 def test_build_background_filters_min_df(tmp_path):
@@ -130,7 +144,79 @@ def test_build_background_filters_min_df(tmp_path):
         encoding="utf-8",
     )
     payload = build_background(tmp_path / "critics", exports_dir=None, cat=None, min_df=2)
-    assert payload["docs"] == {"es": 0, "en": 2}
-    assert payload["en"]["cinema"] == 2
-    assert payload["en"]["luminous"] == 2
-    assert "framing" not in payload["en"]
+    critics = payload["sources"]["critics"]
+    assert critics["docs"] == {"es": 0, "en": 2}
+    assert critics["lang"]["en"]["cinema"] == 2
+    assert critics["lang"]["en"]["luminous"] == 2
+    assert "framing" not in critics["lang"]["en"]
+
+
+def test_reviews_fingerprint_is_stable_and_order_independent():
+    r1 = ["  Una película luminosa. ", None, "", "Otra mirada poética."]
+    r2 = ["Otra mirada poética.", "Una película luminosa."]
+    r3 = ["Una película diferente.", "Otra mirada poética."]
+    assert reviews_fingerprint(r1) == reviews_fingerprint(r2)
+    assert reviews_fingerprint(r1) != reviews_fingerprint(r3)
+
+
+def test_static_stopwords_loaded():
+    for w in ("aunque", "because", "alla", "aca", "hacerlo", "modo", "vemos", "salio", "notar", "know", "mismas", "mismos", "querido"):
+        assert w in STOPWORDS
+    assert tokenize("Aunque vemos alla el modo de hacerlo, know?") == []
+
+
+def test_distinctive_words_excludes_author_from_background():
+    items = [
+        _item(i, 5.0, "La película tiene albedrío, mirada e historia.")
+        for i in range(6)
+    ]
+    author_fp = reviews_fingerprint(h.review for h in items)
+    bg = ReviewBackground(
+        sources={
+            author_fp: {
+                "lang": {"es": {"albedrio": 100, "mirada": 2, "historia": 2}, "en": {}},
+                "docs": {"es": 100, "en": 0},
+            },
+            "other_source": {
+                "lang": {"es": {"albedrio": 1, "mirada": 5, "historia": 50}, "en": {}},
+                "docs": {"es": 100, "en": 0},
+            },
+        }
+    )
+    # With author excluded, "albedrio" is rare in other_source -> stands out
+    words_excluded = distinctive_words(items, bg, k=5)
+    assert "albedrio" in words_excluded
+
+    # If the same counts lived under a different fingerprint (not excluded), "albedrio" has z < 0
+    bg_not_excluded = ReviewBackground(
+        sources={
+            "not_the_author": bg.sources[author_fp],
+            "other_source": bg.sources["other_source"],
+        }
+    )
+    words_included = distinctive_words(items, bg_not_excluded, k=5)
+    assert "albedrio" not in words_included
+
+
+def test_distinctive_words_recency_window_and_fallback():
+    bg = load_background(MOCKS_DIR)
+    # 15 recent loved reviews (within 36 months of 2026-06-01) + 6 old loved reviews (> 36 months)
+    recent = [
+        _item(i, 5.0, "La película transmite esperanza y una mirada luminosa.", watched_date=date(2025, 1, 1))
+        for i in range(15)
+    ]
+    old = [
+        _item(50 + i, 5.0, "La película tiene nostalgia y melancolía profunda.", watched_date=date(2020, 1, 1))
+        for i in range(6)
+    ]
+    # Latest diary entry sets the 36-month anchor
+    anchor = [_item(99, 3.0, "La película estuvo correcta.", watched_date=date(2026, 6, 1))]
+
+    words_recent = distinctive_words(recent + old + anchor, bg, k=10)
+    assert "esperanza" in words_recent
+    assert "melancolia" not in words_recent
+
+    # With < 15 recent loved reviews (10 recent + 6 old), fallback uses all loved reviews
+    words_fallback = distinctive_words(recent[:10] + old + anchor, bg, k=10)
+    assert "melancolia" in words_fallback
+    assert "esperanza" in words_fallback
