@@ -266,7 +266,8 @@ def test_theme_narrows_the_lanes_but_not_the_watchlist(monkeypatch):
     # the closest recommendable films: t7 has too few votes
     assert sorted(tconsts(lanes.optimal)) == ["t5", "t6"]
     assert not set(tconsts(lanes.stretch)) - {"t5", "t6"}
-    assert surprise(user(vec(1)), cat, Filters(theme="a heist"), mode="stretch").film.tconst in {"t5", "t6"}
+    cat.M = np.tile(np.array(ONE_OUT, dtype=np.float32), (8, 1))  # films that do step out of STRONG_U
+    assert surprise(user(STRONG_U), cat, Filters(theme="a heist"), mode="stretch").film.tconst in {"t5", "t6"}
     assert cat.encoded == ["a heist", "a heist"]
 
     masks = reranker_explainer._theme_masks(cat, Filters(theme="x"), np.ones(8, dtype=bool))
