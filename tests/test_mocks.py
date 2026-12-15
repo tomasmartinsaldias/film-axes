@@ -91,8 +91,8 @@ def test_mock_statistical_and_calibrator_artifacts(mock_cat):
     cal = json.loads((MOCKS_DIR / "minilm_calibrator.json").read_text("utf-8"))
     assert set(cal["axes"]) == set(AXES)
     for axis in AXES:
-        assert cal["axes"][axis]["a"] == 1.0
-        assert cal["axes"][axis]["b"] == 0.0
+        assert cal["axes"][axis]["coef"] == [0.0] * 384
+        assert cal["axes"][axis]["intercept"] == 0.0
 
 
 def test_engine_smoke_on_mocks(mock_cat, make_export):
