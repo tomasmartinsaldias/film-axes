@@ -129,6 +129,12 @@ def quota_allocation(counts: np.ndarray | list[int], k_total: int = 10) -> list[
         return []
     if len(cnt) == 1:
         return [k_total]
+    if k_total <= len(cnt):
+        order = sorted(range(len(cnt)), key=lambda i: (-cnt[i], i))
+        q = [0] * len(cnt)
+        for i in order[:k_total]:
+            q[i] = 1
+        return q
     exact = k_total * cnt / cnt.sum()
     q = np.maximum(1, np.floor(exact).astype(int))
     while q.sum() > k_total:
@@ -684,8 +690,9 @@ def evaluate_v2(cat: Catalog, eval_dir: Path) -> dict:
             key=lambda n: (float(np.nanmean(best_runs[n]["ndcg10_highres"])), float(np.nanmean(best_runs[n]["ndcg10_liked"]))),
         )
         vs_single = passes_bar(b_run, best_runs[best_single])
-        v_combo = {**passes_bar(b_run, ref_a), "vs_best_single": vs_single, "best_single": best_single}
-        v_combo["adopted"] = bool(vs_single["adopted"])
+        v_vs_a = passes_bar(b_run, ref_a)
+        v_combo = {**v_vs_a, "vs_best_single": vs_single, "best_single": best_single}
+        v_combo["adopted"] = bool(v_vs_a["adopted"] and vs_single["adopted"])
         best_runs[combo_name], best_cfgs[combo_name] = b_run, b_cfg
         verdicts[combo_name] = v_combo
         results[combo_name] = {

@@ -96,6 +96,7 @@ def test_f_cupos_returns_10_distinct_films_with_expected_quotas_and_interleave()
     cat = make_catalog([vec(0.1 * i) for i in range(25)], num_votes=[10_000] * 25)
     assert quota_allocation([50, 35, 15], 10) == [5, 4, 1]
     assert quota_allocation([90, 5, 5], 10) == [8, 1, 1]
+    assert quota_allocation([50, 30, 20], 2) == [1, 1, 0]
 
     candidates = np.ones(25, dtype=bool)
     # Facet 0 prefers low indices (24..0 inverted), Facet 1 prefers high indices
