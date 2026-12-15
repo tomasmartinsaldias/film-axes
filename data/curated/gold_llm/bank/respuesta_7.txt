@@ -1,0 +1,67 @@
+[
+  {
+    "i": 1,
+    "film": "The Lighthouse (2019)",
+    "artifice": 1.0,
+    "myth": 1.0,
+    "traction": -0.25,
+    "opacity": 0.75,
+    "catharsis": -0.5,
+    "ludic": 0.25,
+    "epic": -0.75,
+    "unsure": [],
+    "notes": "artifice (+1.0): El formato 1.19:1 en blanco y negro ortocromático, el diseño sonoro expresionista y las actuaciones declamatorias exhiben abiertamente el dispositivo cinematográfico. myth (+1.0): El relato se articula explícitamente sobre el mito de Prometeo, Proteo, la culpa y el castigo metafísico. opacity (+0.75): Entre alucinaciones, símbolos marítimos y el enigma de la luz, la película mantiene abierta la frontera entre locura y mito sin explicar sus reglas. epic (-0.75): Todo el conflicto queda confinado a una isla diminuta, el faro y dos personajes en interacción constante."
+  },
+  {
+    "i": 2,
+    "film": "Portrait of a Lady on Fire (2019)",
+    "artifice": 0.5,
+    "myth": 0.25,
+    "traction": -0.25,
+    "opacity": 0.25,
+    "catharsis": 0.75,
+    "ludic": -0.75,
+    "epic": -0.75,
+    "unsure": [],
+    "notes": "catharsis (+0.75): La puesta en escena construye una intimidad creciente que culmina en un desahogo emocional directo con el coro de Vivaldi. ludic (-0.75): Mantiene una gravedad austera y contenida durante todo el metraje, sin distanciamiento irónico. epic (-0.75): La acción se concentra en una casona aislada junto al mar con un elenco muy reducido."
+  },
+  {
+    "i": 3,
+    "film": "Where the Crawdads Sing (2022)",
+    "artifice": -0.25,
+    "myth": -0.25,
+    "traction": 0.5,
+    "opacity": -0.75,
+    "catharsis": 0.5,
+    "ludic": -0.5,
+    "epic": 0.0,
+    "unsure": [],
+    "notes": "opacity (-0.75): El juicio y la narración en retrospectiva explican explícitamente los vínculos emocionales y resuelven el misterio del crimen de forma cerrada."
+  },
+  {
+    "i": 4,
+    "film": "Black Mirror: Bandersnatch (2018)",
+    "artifice": 1.0,
+    "myth": 0.25,
+    "traction": 0.75,
+    "opacity": -0.25,
+    "catharsis": -0.5,
+    "ludic": 0.5,
+    "epic": -0.5,
+    "unsure": [],
+    "notes": "artifice (+1.0): La estructura interactiva rompe la cuarta pared y convierte el mecanismo narrativo en el tema explícito de la obra. traction (+0.75): El avance depende enteramente de encadenamientos causales, bifurcaciones y objetivos lógicos hacia finales determinados."
+  },
+  {
+    "i": 5,
+    "film": "King Richard (2021)",
+    "artifice": -0.5,
+    "myth": -0.25,
+    "traction": 0.5,
+    "opacity": -0.75,
+    "catharsis": 0.75,
+    "ludic": -0.25,
+    "epic": 0.0,
+    "unsure": [],
+    "notes": "opacity (-0.75): Los objetivos del protagonista, sus conflictos familiares y el mensaje de superación se verbalizan de manera frontal y transparente. catharsis (+0.75): El arco dramático está diseñado para generar empatía directa y liberación emocional en los triunfos deportivos y familiares."
+  }
+]
