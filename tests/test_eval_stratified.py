@@ -110,3 +110,20 @@ def test_svd_signal_is_bounded_and_none_without_history():
     s = svd_signal(V, np.array([0]), np.array([4.0]), cand)
     assert np.isclose(np.abs(s[cand]).max(), 1.0) and s[2] == 1.0 and s[3] == -0.5
     assert svd_signal(V, np.array([], dtype=int), np.array([]), cand) is None
+
+
+def test_score_with_matches_engine_score_on_its_own_signal():
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from ml.engine import hybrid_scorer as hs
+    from ml.engine.catalog import load_catalog
+    from ml.eval.stratified import score_with
+
+    cat = load_catalog(Path(__file__).resolve().parents[1] / "data" / "mocks")
+    t = cat.df["tconst"].to_list()
+    vector = hs.UserVector(u=[0.4, -0.2, 0.1, 0.0, 0.3, -0.5, 0.2], source="import", anchors_pool=t[:5], seen=t[:20])
+    u = SimpleNamespace(vector=vector)
+    for w2 in (0.4, 0.8):
+        w = {**hs.WEIGHTS, "w2": w2}
+        assert np.allclose(score_with(u, cat, w, hs.collaborative(vector, cat)), hs.score(vector, cat, weights=w))

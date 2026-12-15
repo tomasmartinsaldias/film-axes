@@ -930,6 +930,7 @@ def svd_step(cat: Catalog, bands: Bands, data_dir: Path) -> dict:
     from . import baselines
 
     cat.knn = _load_knn(HOLDOUT2_KNN, cat.idx)  # rebuilt without the second hold-out
+    assert cat.knn.nnz, f"missing item-KNN of the second hold-out in {HOLDOUT2_KNN}: run ml.offline.build_holdout2"
     V = baselines.item_factors(baselines.train_matrix(cat, HOLDOUT2_EVAL), SVD_FACTORS)
     base = base_candidates(cat, data_dir)
     fine = fine_bins(bands, base)
