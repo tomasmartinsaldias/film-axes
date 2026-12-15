@@ -14,6 +14,8 @@ from ml.engine.hybrid_scorer import collaborative, score
 from ml.engine.reranker_explainer import explain, rank_candidates, surprise
 
 
+W1, W2 = hybrid_scorer.WEIGHTS["w1"], hybrid_scorer.WEIGHTS["w2"]  # the engine's own weights (D-138)
+
 def make_catalog(M, **columns) -> Catalog:
     """Films t0..tN-1: recommendable, average, each with its own director, unless `columns` says otherwise."""
     M = np.array(M, dtype=np.float32)
@@ -70,10 +72,10 @@ def test_score_is_the_doc_formula():
     set_knn(cat, {(2, 0): 0.6, (2, 1): 0.9})  # anchor t2 has t0 and t1 as neighbors
     scores = score(user([0.5] * 7, anchors=["t2"]), cat)
     niche = 1.0  # ||m|| / sqrt(7), since u·m/7 = 0.5 > 0.25
-    assert scores[0] == pytest.approx(0.55 * 0.5 + 0.40 * 0.6 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
+    assert scores[0] == pytest.approx(W1 * 0.5 + W2 * 0.6 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
     # no movie_id: w2 goes to w1 and the neighbor entry is ignored
-    assert scores[1] == pytest.approx(0.95 * 0.5 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
-    assert scores[2] == pytest.approx(0.55 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
+    assert scores[1] == pytest.approx((W1 + W2) * 0.5 + 0.12 * sigmoid(1) + 0.0 * niche, abs=1e-6)
+    assert scores[2] == pytest.approx(W1 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
     masked = score(user([0.5] * 7), cat, np.array([True, False, True]))
     assert masked[1] == -np.inf
 
@@ -102,7 +104,7 @@ def test_collaborative_signal_averages_the_best_anchors():
 
 def test_without_collaborative_signal_w2_goes_to_the_axes():
     cat = make_catalog([[1.0] * 7])
-    assert score(user([0.1] * 7), cat)[0] == pytest.approx(0.95 * 0.1 + 0.12 * 0.5, abs=1e-6)
+    assert score(user([0.1] * 7), cat)[0] == pytest.approx((W1 + W2) * 0.1 + 0.12 * 0.5, abs=1e-6)
 
 
 def test_only_voted_films_are_discovered_but_the_watchlist_is_not_filtered():
@@ -189,7 +191,7 @@ def test_one_step_out_rule_and_order():
     ]
     rows, key, scores = stretch_of(make_catalog(films))
     assert rows == list(range(20))
-    assert key[0] - scores[0] == pytest.approx(0.95 * (0.8 * 0.6) / 7, abs=1e-6)  # the break does not count against
+    assert key[0] - scores[0] == pytest.approx((W1 + W2) * (0.8 * 0.6) / 7, abs=1e-6)  # the break does not count against
 
 
 def test_one_step_out_relaxes_supports_then_quality():
