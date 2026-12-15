@@ -69,3 +69,23 @@ def svd(V: np.ndarray):
         return (V @ (values @ V[rows])).astype(np.float64)
 
     return scorer
+
+
+KNN_NEIGHBORS = 5  # item-KNN of the engine before D-144 (c3aebbd), kept only for the baseline rows of D-124
+
+
+def knn_signal(vector, cat: Catalog) -> np.ndarray | None:
+    """(N,) the engine's former item-KNN signal in [-1, 1]: per film, mean of its KNN_NEIGHBORS best similarities
+    in the neighbor lists of the anchors (a missing neighbor counts as 0); None without neighbors."""
+    anchors = [cat.idx[t] for t in dict.fromkeys(vector.anchors_pool) if t in cat.idx]
+    if not anchors:
+        return None
+    rows = cat.knn[anchors].tocoo()
+    if not rows.nnz:
+        return None
+    order = np.lexsort((-rows.data, rows.col))  # by film, best similarity first
+    films, values = rows.col[order], rows.data[order]
+    rank = np.arange(len(films)) - np.searchsorted(films, films)
+    best = rank < KNN_NEIGHBORS
+    total = np.bincount(films[best], weights=values[best], minlength=len(cat.idx))
+    return np.clip(total / min(KNN_NEIGHBORS, len(anchors)), -1, 1)

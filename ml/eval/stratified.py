@@ -373,9 +373,10 @@ def target_mix(u, bands: Bands, cat: Catalog, which: str, half_life: float, cal:
 
 def calibrated(scores: np.ndarray, cand: np.ndarray, target: np.ndarray, bands: Bands, lam: float,
                k: int = 10, cal: np.ndarray | None = None, directors: list | None = None,
-               max_per_director: int | None = None) -> list[int]:
+               max_per_director: int | None = None, relevance: str = "minmax") -> list[int]:
     """Greedy calibrated list (Steck 2018): each step adds the film maximizing (1 - lam) * rel - lam * KL(target ||
-    q~ of the list with it). rel is the min-max score over the pool (the best films of each bin)."""
+    q~ of the list with it). rel is the min-max score over the pool (the best films of each bin), or with
+    relevance="rank" its rank in the pool scaled to [0, 1] (D-146)."""
     cal = bands.cal if cal is None else cal
     n_bins = len(target)
     pool = []
@@ -384,7 +385,11 @@ def calibrated(scores: np.ndarray, cand: np.ndarray, target: np.ndarray, bands: 
         pool.extend(rows[np.argsort(-scores[rows])[:CAL_POOL_PER_BIN]])
     pool = np.array(pool)
     s = scores[pool]
-    rel = (s - s.min()) / (s.max() - s.min() + 1e-12)
+    if relevance == "rank":
+        rel = np.empty(len(s))
+        rel[np.argsort(-s, kind="stable")] = 1 - np.arange(len(s)) / max(len(s) - 1, 1)
+    else:
+        rel = (s - s.min()) / (s.max() - s.min() + 1e-12)
     bins = cal[pool]
     counts = np.zeros(n_bins)
     taken = np.zeros(len(pool), bool)
@@ -997,9 +1002,157 @@ def svd_celebrities(cat: Catalog, V: np.ndarray, w2: float, k: int = 100) -> dic
             "hits100_S": round(float(a["S"].mean()), 3), "S_vs_M": paired(a["S"], a["M"])}
 
 
+CAL3_LAMBDAS = (0.7, 0.8, 0.9)
+CAL3_RELEVANCE = ("minmax", "rank")
+CAL3_CURRENT = "λ=0.7 minmax"
+CAL3_MAX_NDCG_DROP = 0.02  # D-146
+
+
+def calib3_step(cat: Catalog, bands: Bands, data_dir: Path, report: bool = False,
+                chosen: str | None = None) -> dict:
+    """D-146: calibration lambda x relevance normalization of the main lane with the SVD engine, second hold-out."""
+    from . import baselines
+
+    V = baselines.item_factors(baselines.train_matrix(cat, HOLDOUT2_EVAL), SVD_FACTORS)
+    base = base_candidates(cat, data_dir)
+    fine = fine_bins(bands, base)
+    fine_bands = Bands.__new__(Bands)
+    fine_bands.lv, fine_bands.band, fine_bands.cal = bands.lv, bands.band, fine
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    votes = cat.df["num_votes"].to_numpy()
+    variants = {f"λ={lam} {rel}": (lam, rel) for rel in CAL3_RELEVANCE for lam in CAL3_LAMBDAS}
+    if report:
+        assert chosen in variants, f"calib3-report needs --chosen, one of {list(variants)}"
+        variants = {n: v for n, v in variants.items() if n in (CAL3_CURRENT, chosen)}
+    users = tuning_users(cat, HOLDOUT2_EVAL, base, report=report)
+    res = {n: {m: np.full(len(users), np.nan) for m in ("ndcg", "kl20", "votes")} for n in variants}
+    for i, u in enumerate(users):
+        target = target_mix(u, bands, cat, "vistas", NO_DATE, fine)
+        s = score_with(u, cat, hs.WEIGHTS, svd_signal(V, u.ratings[0], u.ratings[1], u.candidates)) + jitter
+        for n, (lam, rel) in variants.items():
+            picked = calibrated(s, u.candidates, target, bands, lam, 10, fine, relevance=rel)
+            res[n]["ndcg"][i] = ndcg(picked, u.liked)
+            res[n]["kl20"][i] = calibration_fine(picked, u.liked, fine_bands)
+            res[n]["votes"][i] = np.median(votes[picked])
+        if (i + 1) % 100 == 0:
+            print(f"  {i + 1}/{len(users)}", flush=True)
+    cur = res[CAL3_CURRENT]
+    rows = {}
+    for n in variants:
+        mean_ndcg = float(np.nanmean(res[n]["ndcg"]))
+        r = {"ndcg": round(mean_ndcg, 4), "kl20": round(float(np.nanmean(res[n]["kl20"])), 4),
+             "median_votes_top10": int(np.nanmedian(res[n]["votes"]))}
+        r["ndcg_change"] = round(mean_ndcg / float(np.nanmean(cur["ndcg"])) - 1, 4)
+        if n != CAL3_CURRENT:
+            r["ndcg_vs_current"] = paired(res[n]["ndcg"], cur["ndcg"])
+            r["kl20_vs_current"] = paired(res[n]["kl20"], cur["kl20"])
+        rows[n] = r
+    ok = [n for n, r in rows.items() if r["ndcg_change"] >= -CAL3_MAX_NDCG_DROP]
+    return {"rows": rows, "chosen": min(ok, key=lambda n: rows[n]["kl20"]) if not report else chosen,
+            "split": "report" if report else "tuning", "n_users": len(users)}
+
+
+def parse_variant(name: str | None) -> tuple[float, str]:
+    """"λ=0.8 rank" -> (0.8, "rank"); None -> the current calibration."""
+    lam, rel = (name or CAL3_CURRENT).split()
+    return float(lam.split("=")[1]), rel
+
+
+PRE96 = "motor con item-KNN (antes del #96, calibrado)"
+PRE96_W2 = 0.40  # w2 of the engine with item-KNN (D-122), the M of D-144
+CALIBRATED = ("motor (SVD 64, calibrado)", PRE96)
+
+
+def baselines2_step(cat: Catalog, bands: Bands, data_dir: Path, chosen: str | None = None) -> dict:
+    """D-124 on the 1,490 report users of the second hold-out, plus celebrity hits in the top 100."""
+    from ml.engine import reranker_explainer as re
+    from ml.engine.catalog import _load_knn
+
+    from . import baselines
+    from .themes import celebrities
+
+    cat.knn = _load_knn(HOLDOUT2_KNN, cat.idx)  # rebuilt without the second hold-out
+    assert cat.knn.nnz, f"missing item-KNN of the second hold-out in {HOLDOUT2_KNN}: run ml.offline.build_holdout2"
+    lam, rel_kind = parse_variant(chosen)
+    # the celebrity lane is the engine's own, which only normalizes by min-max
+    assert rel_kind == "minmax", "baselines2 with rank relevance needs it in re._calibrated first"
+    V = baselines.item_factors(baselines.train_matrix(cat, HOLDOUT2_EVAL), SVD_FACTORS)
+    base = base_candidates(cat, data_dir)
+    fine = fine_bins(bands, base)
+    fine_bands = Bands.__new__(Bands)
+    fine_bands.lv, fine_bands.band, fine_bands.cal = bands.lv, bands.band, fine
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    zeros = np.zeros(cat.df.height)
+    pop = baselines.popularity(cat)(None)
+    W = dict(hs.WEIGHTS)
+
+    def scores(u, rows, values):
+        knn = baselines.knn_signal(u.vector, cat)
+        return {"popularidad (imdb_z)": pop,
+                "item-KNN solo": zeros if knn is None else knn,
+                "SVD 64 solo": (V @ (values @ V[rows])).astype(np.float64),
+                "motor anterior (D-123, item-KNN, sin calibrar)": score_with(u, cat, OLD_WEIGHTS, knn),
+                PRE96: score_with(u, cat, {**W, "w2": PRE96_W2}, knn),
+                "motor (SVD 64, calibrado)": score_with(u, cat, W, svd_signal(V, rows, values, u.candidates))}
+
+    users = tuning_users(cat, HOLDOUT2_EVAL, base, report=True)
+    res: dict[str, dict] = {}
+    votes = cat.df["num_votes"].to_numpy()
+    for i, u in enumerate(users):
+        target = target_mix(u, bands, cat, "vistas", NO_DATE, fine)
+        for n, s in scores(u, u.ratings[0], u.ratings[1]).items():
+            s = np.asarray(s, dtype=np.float64) + jitter
+            picked = (calibrated(s, u.candidates, target, bands, lam, 10, fine, relevance=rel_kind) if n in CALIBRATED
+                      else list(np.argsort(-np.where(u.candidates, s, -np.inf))[:10]))
+            r = res.setdefault(n, {m: np.full(len(users), np.nan) for m in ("pct", "ndcg", "kl20", "votes")})
+            r["pct"][i] = band_percentile(s, u.candidates, u.liked, bands)
+            r["ndcg"][i] = ndcg(picked, u.liked)
+            r["kl20"][i] = calibration_fine(picked, u.liked, fine_bands)
+            r["votes"][i] = np.median(votes[picked])
+        if (i + 1) % 100 == 0:
+            print(f"  {i + 1}/{len(users)}", flush=True)
+
+    rec, bins = re._recommendable(cat), re._popularity_bins(cat)
+    hits: dict[str, list] = {n: [] for n in res}
+    celeb_votes: dict[str, list] = {n: [] for n in res}
+    for person in celebrities(cat, rec):
+        u = _U(person, cat)
+        rated = [(cat.idx[h.tconst], h.rating) for h in person.items if h.tconst in cat.idx and h.rating is not None]
+        rows = np.array([r for r, _ in rated], dtype=int)
+        values = np.array([v for _, v in rated], dtype=np.float32)
+        relevant = set(u.liked.tolist())
+        target = re._target_mix(u.vector, cat, bins)
+        for n, s in scores(u, rows, values).items():
+            s = np.asarray(s, dtype=np.float64) + jitter
+            if n in CALIBRATED:
+                lane = (re._calibrated(cat, s, u.candidates, target, bins, 100, lam=lam) if target is not None
+                        else re._mmr(cat, re._ranked(s, u.candidates), s, 100))
+            else:
+                lane = list(np.argsort(-np.where(u.candidates, s, -np.inf))[:100])
+            hits[n].append(sum(int(r) in relevant for r in lane))
+            celeb_votes[n].append(np.median(votes[lane[:10]]))  # greedy lists: the top 10 is the prefix
+
+    ref = "motor (SVD 64, calibrado)"
+    out = {}
+    for n, r in res.items():
+        row = {m: round(float(np.nanmean(v)), 4) for m, v in r.items() if m != "votes"}
+        row["median_votes_top10"] = int(np.nanmedian(r["votes"]))
+        row["celebrity_hits100"] = round(float(np.mean(hits[n])), 3)
+        row["celebrity_median_votes_top10"] = int(np.median(celeb_votes[n]))
+        if n != ref:
+            for m in ("pct", "ndcg", "kl20"):
+                row[f"{m}_vs_motor"] = paired(r[m], res[ref][m])
+            row["celebrity_hits100_vs_motor"] = paired(np.array(hits[n], float), np.array(hits[ref], float))
+            row["celebrity_log10_votes_vs_motor"] = paired(np.log10(celeb_votes[n]), np.log10(celeb_votes[ref]))
+        out[n] = row
+    return {"rows": out, "calibration": {"lambda": lam, "relevance": rel_kind}, "n_users": len(users),
+            "celebrities": len(hits[ref])}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2"])
+    ap.add_argument("--chosen", help="calib3-report: the variant chosen on the tuning users")
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
@@ -1010,7 +1163,7 @@ def main() -> None:
     cat = load_catalog(args.data_dir)
     base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
-    users = [] if args.step == "svd" else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
+    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
     if args.step == "ablation":
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
@@ -1027,15 +1180,36 @@ def main() -> None:
         out = themes_step(users, cat, bands, args.data_dir)
     elif args.step == "svd":
         out = svd_step(cat, bands, args.data_dir)
+    elif args.step == "baselines2":
+        out = baselines2_step(cat, bands, args.data_dir, chosen=args.chosen)
+    elif args.step in ("calib3", "calib3-report"):
+        out = calib3_step(cat, bands, args.data_dir, report=args.step == "calib3-report", chosen=args.chosen)
     elif args.step == "final":
         out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
-    out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
+    bar = {"calib3": "D-146", "calib3-report": "D-146", "baselines2": "D-149"}.get(args.step, "D-133")
+    out = {"step": args.step, "users": out.get("n_users", len(users)), "bar": bar, **out}
     report = json.loads(args.out.read_text("utf-8")) if args.out.exists() else {}
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(f"usuarios: {len(users)}   pct = percentil en la franja · kl · dlv = Δ mediana log votos · ndcg10_liked")
+    if args.step == "baselines2":
+        print(f"usuarios: {out['n_users']}   famosos: {out['celebrities']}   calibración: {out['calibration']}")
+        for name, r in out["rows"].items():
+            d = r.get("pct_vs_motor")
+            print(f"  {name:46s} pct {r['pct']:.4f}  ndcg {r['ndcg']:.4f}  kl20 {r['kl20']:.3f}  "
+                  f"famosos {r['celebrity_hits100']:.2f}  votos {r['median_votes_top10']:,}  votos famosos {r['celebrity_median_votes_top10']:,}"
+                  + (f"  Δpct {d['diff']:+.4f} [{d['ci_low']:+.4f}, {d['ci_high']:+.4f}]" if d else ""))
+        return
+    if args.step.startswith("calib3"):
+        print(f"elegida: {out['chosen']}   usuarios: {out['n_users']} ({out['split']})")
+        for name, r in out["rows"].items():
+            d = r.get("kl20_vs_current")
+            print(f"  {name:14s} ndcg {r['ndcg']:.4f} ({r['ndcg_change']:+.1%})  kl20 {r['kl20']:.3f}"
+                  + (f"  Δkl20 {d['diff']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]" if d else "")
+                  + f"  mediana votos top10 {r['median_votes_top10']:,}")
+        return
     if args.step == "svd":
         print(f"w2 elegido en ajuste: {out['w2']}   entra: {out['enters']}")
         print(json.dumps(out["celebrities"], ensure_ascii=False))

@@ -127,3 +127,33 @@ def test_score_with_matches_engine_score_on_its_own_signal():
     for w2 in (0.4, 0.8):
         w = {**hs.WEIGHTS, "w2": w2}
         assert np.allclose(score_with(u, cat, w, hs.collaborative(vector, cat)), hs.score(vector, cat, weights=w))
+
+
+def test_calibrated_rank_relevance_ignores_score_gaps():
+    b = _bands(100)
+    b.cal = (np.arange(100) // 20).astype(int)
+    cand = np.ones(100, bool)
+    target = np.full(5, 0.2)
+    scores = np.arange(100, dtype=float)
+    skewed = scores.copy()
+    skewed[-3:] += 1000  # a few films far above the rest: min-max squashes everyone else to ~0
+    assert calibrated(skewed, cand, target, b, lam=0.7, relevance="rank") == \
+        calibrated(scores, cand, target, b, lam=0.7, relevance="rank")
+    assert calibrated(skewed, cand, target, b, lam=0.0, relevance="rank")[:3] == [99, 98, 97]
+
+
+def test_knn_signal_averages_the_best_neighbors_and_needs_anchors():
+    import scipy.sparse as sp
+    from types import SimpleNamespace
+
+    from ml.eval.baselines import KNN_NEIGHBORS, knn_signal
+
+    n = KNN_NEIGHBORS + 3
+    knn = np.zeros((n, n))
+    knn[:KNN_NEIGHBORS + 1, n - 1] = np.linspace(0.1, 0.6, KNN_NEIGHBORS + 1)  # film n-1 is a neighbor of 6 anchors
+    cat = SimpleNamespace(idx={f"t{i}": i for i in range(n)}, knn=sp.csr_matrix(knn))
+    anchors = [f"t{i}" for i in range(KNN_NEIGHBORS + 1)]
+    s = knn_signal(SimpleNamespace(anchors_pool=anchors), cat)
+    best = np.sort(knn[:KNN_NEIGHBORS + 1, n - 1])[-KNN_NEIGHBORS:]
+    assert s[n - 1] == pytest.approx(best.mean()) and s.max() <= 1
+    assert knn_signal(SimpleNamespace(anchors_pool=[]), cat) is None
