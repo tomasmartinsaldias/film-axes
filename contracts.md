@@ -413,8 +413,9 @@ Reglas:
 - **Señal colaborativa (D-144):** `S̃_SVD = V @ (notas @ V[vistas])` con `user.ratings`, dividida por su máximo absoluto entre las recomendables no vistas y recortada a `[-1, 1]`; las películas de entrada quedan en 0. Para un usuario *cold start* (sin `ratings`) se usa `user.anchors_pool` con valor 1.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
 - **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema. Sin `doc_minilm.npy`, el tema se ignora.
-- **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`. El historial, el vector del usuario y la watchlist usan el catálogo completo.
-- **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
+- **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`; además, `optimal` deja de recibir películas sin MovieLens (`movie_id` nulo) con `year < 2023` (D-145). `new_releases` toma películas con `year >= 2023` y `num_votes >= 1000`, con o sin MovieLens. El historial, el vector del usuario y la watchlist usan el catálogo completo.
+- **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `new_releases` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
+- **Carril `new_releases` ("Estrenos para vos", D-145):** candidatas con `year >= 2023`, `num_votes >= 1000`, no vistas, que pasan los filtros duros y no salieron en `watchlist` ni en `optimal`, estén o no en MovieLens. Se ordenan por suma ponderada de cinco señales pasadas a percentil (`rango / n`) dentro de las candidatas del usuario: `0,30 · log(num_votes)` dentro de su año de estreno + `0,30 · familiarity` + `0,15 · imdb_z` + `0,20 · SVD` + `0,05 · (u·m/7)`. Sin MovieLens (o sin señal SVD del usuario), el `0,20` de SVD se reparte proporcionalmente entre las otras cuatro (dividiendo por `0,80`). Corte en `k`, sin MMR ni calibración. Su `Explanation.release` informa año y la persona del equipo con más películas vistas por el usuario (desempate: director, writer, cinematographer, editor, composer).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
@@ -486,20 +487,28 @@ class CriticMatch(BaseModel):
 class ProfileView(BaseModel):           # Tarjeta de Identidad
     user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
 
+class ReleaseNote(BaseModel):
+    year: int
+    role: str | None = None
+    person: str | None = None
+    via: FilmCard | None = None
+
 class Explanation(BaseModel):
     contributions: dict[str, float]     # clave de eje -> % (suman ~100; todas 0 si ningún eje coincide), §5.1
     anchors: list[FilmCard]             # hasta 3
     consensus_deviation: bool           # IMDb < 7.2 y alta alineación
     contrasts: list[str] = []           # claves de eje en las que rompe con el perfil, la más fuerte primero (§5.1 del doc 5)
+    release: ReleaseNote | None = None  # explicación de estreno ("Estreno {year} · del {role} de {via}, que viste"), D-145
 
 class RecommendationCard(BaseModel):
     film: FilmCard; score: float; explanation: Explanation
 
 class Lanes(BaseModel):
-    optimal: list[RecommendationCard]    # En tu Zona Óptima
-    off_radar: list[RecommendationCard]  # Fuera de tu Radar
-    stretch: list[RecommendationCard]    # Un Paso Afuera (doc 4 §4.4)
-    watchlist: list[RecommendationCard] = []  # Tu Watchlist ordenada; vacía si no hay watchlist
+    optimal: list[RecommendationCard]       # En tu Zona Óptima
+    off_radar: list[RecommendationCard]     # Fuera de tu Radar
+    stretch: list[RecommendationCard]       # Un Paso Afuera (doc 4 §4.4)
+    watchlist: list[RecommendationCard] = []     # Tu Watchlist ordenada; vacía si no hay watchlist
+    new_releases: list[RecommendationCard] = []  # Estrenos para vos (2023+, D-145)
 
 class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
     delta: Vec7                         # cada valor en [-1, 1]

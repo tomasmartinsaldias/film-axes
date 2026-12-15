@@ -202,12 +202,17 @@ def generate() -> None:
             row[col] = float(np.clip(float(r[col]), -1.0, 1.0))
         rows.append(row)
 
-    # Add 50 deterministic synthetic mock films (including 10 post-2023 films without movie_id)
+    # Add 50 deterministic synthetic mock films (including 10 2023+ releases and 2 pre-2023 films without movie_id)
     for j in range(50):
         idx = 250 + j
         is_post_2023 = j >= 40
-        year = int(rng.integers(2024, 2026)) if is_post_2023 else int(rng.integers(1970, 2024))
-        movie_id = None if is_post_2023 else 200_000 + j
+        if j in (40, 41):
+            year = 2023
+        elif is_post_2023:
+            year = int(rng.integers(2024, 2026))
+        else:
+            year = int(rng.integers(1970, 2023))
+        movie_id = None if ((is_post_2023 and j != 41) or j < 2) else 200_000 + j
         has_genome = (year <= 2019) and (movie_id is not None)
         n_genres = int(rng.integers(1, 4))
         genres = rng.choice(SYNTHETIC_GENRES, size=n_genres, replace=False).tolist()
@@ -215,6 +220,7 @@ def generate() -> None:
         providers = sorted(rng.choice(PROVIDERS_POOL, size=n_prov, replace=False).tolist())
         director = MOCK_DIRECTORS[idx % len(MOCK_DIRECTORS)]
         tconst = f"tt99{j + 1:05d}"
+        num_votes = int(rng.integers(1_500, 4_500)) if j in (40, 42) else int(rng.integers(3_000, 180_000))
         row = {
             "tconst": tconst,
             "movie_id": movie_id,
@@ -228,7 +234,7 @@ def generate() -> None:
             "director_names": [director],
             "writer_ids": [f"nm{2_000_000 + idx:07d}"],
             "average_rating": float(round(float(rng.uniform(5.8, 8.5)), 1)),
-            "num_votes": int(rng.integers(3_000, 180_000)),
+            "num_votes": num_votes,
             "original_language": str(rng.choice(["en", "es", "fr", "ja", "ko"])),
             "budget_usd_adj": float(round(float(rng.uniform(1e6, 60e6)), 2)),
             "cast_size": int(rng.integers(5, 35)),

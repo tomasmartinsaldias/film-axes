@@ -1,14 +1,16 @@
 """Lanes, MMR diversity, "Sorprendeme" and explanations (doc 4 §4.4, doc 5 §5.1)."""
 
 from collections import Counter
+from collections.abc import Mapping
 from typing import Literal
 
 import numpy as np
 import polars as pl
+from scipy.stats import rankdata
 
-from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, UserVector
-from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import ALIGNED, MIN_VOTES, axis_affinity, collaborative, effective_weights, score, svd_inputs
+from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, ReleaseNote, UserVector
+from ml.engine.catalog import CREW_ROLES, Catalog
+from ml.engine.hybrid_scorer import ALIGNED, MIN_VOTES, axis_affinity, collaborative, effective_weights, familiarity, score, svd_inputs
 from ml.engine.text_encoder_onnx import encode_texts
 
 THEME_FILMS = 300  # closest films to the theme: optimal and stretch
@@ -45,6 +47,16 @@ CALIBRATION_POOL_PER_BIN = 100  # top-scored candidates per bin entering the cal
 CALIBRATION_SMOOTH = 0.01  # smoothing weight toward target in KL(target || q~) (D-136)
 WATCHLIST_TARGET_SHARE = 0.5  # weight of the watchlist mix in the calibration target (D-137)
 MIN_WATCHLIST_FOR_TARGET = 10  # in-catalog watchlist films needed to blend into the target (D-137)
+
+NEW_RELEASES_MIN_YEAR = 2023  # D-145
+NEW_RELEASES_MIN_VOTES = 1000  # D-145
+NEW_RELEASES_WEIGHTS = {  # D-145: percentiles within user's release candidates
+    "votes": 0.30,
+    "familiarity": 0.30,
+    "quality": 0.15,
+    "svd": 0.20,
+    "axes": 0.05,
+}
 
 
 def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
@@ -325,9 +337,127 @@ def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     )
 
 
-def _card(user: UserVector, cat: Catalog, i: int, scores: np.ndarray) -> RecommendationCard:
+def _card(
+    user: UserVector,
+    cat: Catalog,
+    i: int,
+    scores: np.ndarray,
+    release: ReleaseNote | None = None,
+) -> RecommendationCard:
     tconst = cat.df["tconst"][i]
-    return RecommendationCard(film=cat.card(tconst), score=float(scores[i]), explanation=explain(user, tconst, cat))
+    exp = explain(user, tconst, cat)
+    if release is not None:
+        exp = exp.model_copy(update={"release": release})
+    return RecommendationCard(film=cat.card(tconst), score=float(scores[i]), explanation=exp)
+
+
+def _percentile(values: np.ndarray) -> np.ndarray:
+    """Average-tie percentile rank in (0, 1] over a non-empty 1D array."""
+    return rankdata(values, method="average") / len(values)
+
+
+def _new_releases_scores(
+    user: UserVector,
+    cat: Catalog,
+    rows: np.ndarray,
+    *,
+    weights: Mapping[str, float] = NEW_RELEASES_WEIGHTS,
+    fam: np.ndarray | None = None,
+    signal: np.ndarray | None = None,
+    use_default_signal: bool = True,
+    affinity: np.ndarray | None = None,
+) -> np.ndarray:
+    """Weighted sum of five percentile-ranked signals over `rows` (D-145)."""
+    years = cat.df["year"].to_numpy()[rows]
+    log_votes = np.log(np.maximum(cat.df["num_votes"].to_numpy()[rows], 1))
+    p_votes = np.empty(len(rows), dtype=np.float64)
+    for yr in np.unique(years):
+        in_yr = years == yr
+        p_votes[in_yr] = _percentile(log_votes[in_yr])
+
+    fam_all = familiarity(user, cat) if fam is None else fam
+    p_fam = _percentile(fam_all[rows])
+    p_qual = _percentile(cat.df["imdb_z"].to_numpy().astype(np.float64)[rows])
+    aff_all = axis_affinity(user, cat) if affinity is None else affinity
+    p_axes = _percentile(aff_all[rows])
+
+    sig = collaborative(user, cat) if use_default_signal else signal
+    has_svd = (sig is not None) & cat.df["movie_id"].is_not_null().to_numpy()[rows]
+    p_svd = _percentile(sig[rows]) if sig is not None else np.zeros(len(rows), dtype=np.float64)
+
+    base = (
+        weights["votes"] * p_votes
+        + weights["familiarity"] * p_fam
+        + weights["quality"] * p_qual
+        + weights["axes"] * p_axes
+    )
+    other_sum = 1.0 - weights["svd"]
+    no_svd = base / other_sum if other_sum > 0 else base
+    return np.where(has_svd, base + weights["svd"] * p_svd, no_svd)
+
+
+def _new_releases(
+    user: UserVector,
+    cat: Catalog,
+    mask: np.ndarray,
+    k: int,
+    *,
+    weights: Mapping[str, float] = NEW_RELEASES_WEIGHTS,
+    fam: np.ndarray | None = None,
+    signal: np.ndarray | None = None,
+    use_default_signal: bool = True,
+    affinity: np.ndarray | None = None,
+) -> tuple[list[int], np.ndarray]:
+    """(picked rows, full-catalog score array) for the 2023+ releases lane (D-145)."""
+    years = cat.df["year"].to_numpy()
+    votes = cat.df["num_votes"].to_numpy()
+    cand = mask & (years >= NEW_RELEASES_MIN_YEAR) & (votes >= NEW_RELEASES_MIN_VOTES)
+    rows = np.flatnonzero(cand)
+    full_scores = np.full(cat.df.height, -np.inf, dtype=np.float64)
+    if not len(rows) or k <= 0:
+        return [], full_scores
+    rel_scores = _new_releases_scores(
+        user, cat, rows, weights=weights, fam=fam, signal=signal,
+        use_default_signal=use_default_signal, affinity=affinity,
+    )
+    full_scores[rows] = rel_scores
+    picked = rows[np.argsort(-rel_scores, kind="stable")[:k]]
+    return [int(i) for i in picked], full_scores
+
+
+def _release_note(user: UserVector, cat: Catalog, i: int) -> ReleaseNote:
+    """Build 'Estreno {year} · del {role} de {X}, que viste' from Catalog.credits (D-145)."""
+    year = int(cat.df["year"][i])
+    seen_rows = np.array([cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx], dtype=int)
+    if not len(seen_rows):
+        return ReleaseNote(year=year)
+
+    best_count = 0
+    best: tuple[str, int, np.ndarray] | None = None
+    for role in CREW_ROLES:
+        films = cat.credits[role]
+        if films.shape[1] == 0:
+            continue
+        for col in films[i].nonzero()[1]:
+            in_seen = films[seen_rows, col].toarray().ravel() > 0
+            count = int(in_seen.sum())
+            if count > best_count:
+                best_count = count
+                best = (role, int(col), seen_rows[in_seen])
+
+    if best is None:
+        return ReleaseNote(year=year)
+    role, col, matches = best
+    via_row = max(
+        matches.tolist(),
+        key=lambda r: (user.ratings.get(cat.df["tconst"][r], 0.0), -r),
+    )
+    return ReleaseNote(
+        year=year,
+        role=role,
+        person=cat.credit_people[role][col],
+        via=cat.card(cat.df["tconst"][via_row]),
+    )
 
 
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes:
@@ -337,7 +467,7 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     recommendable = _recommendable(cat)
     themed, themed_wide = _theme_masks(cat, filters, mask & recommendable)
 
-    # sequential exclusion: watchlist, then optimal, off_radar and stretch; no film shows up twice
+    # sequential exclusion: watchlist, optimal, new_releases, off_radar, stretch; no film shows up twice
     free = np.ones(len(cat.idx), dtype=bool)
 
     bonus = np.zeros(len(cat.idx))
@@ -349,13 +479,18 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     watchlist = [int(i) for i in _ranked(scores + bonus, mask & listed)[:k]]
     free[watchlist] = False
 
+    # D-145: optimal drops pre-2023 films without MovieLens
+    optimal_eligible = cat.df["movie_id"].is_not_null().to_numpy() | (cat.df["year"].to_numpy() >= NEW_RELEASES_MIN_YEAR)
     bins = _popularity_bins(cat)
     target = _target_mix(user, cat, bins)
     if target is not None:
-        optimal = _calibrated(cat, scores, themed & free, target, bins, k)
+        optimal = _calibrated(cat, scores, themed & optimal_eligible & free, target, bins, k)
     else:
-        optimal = _mmr(cat, _ranked(scores, themed & free), scores, k)
+        optimal = _mmr(cat, _ranked(scores, themed & optimal_eligible & free), scores, k)
     free[optimal] = False
+
+    new_releases, release_scores = _new_releases(user, cat, mask & free, k)
+    free[new_releases] = False
 
     candidates, key = _off_radar(user, cat, themed_wide)
     off_radar = _mmr(cat, _ranked(key, candidates & free), key, k)
@@ -364,9 +499,13 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     candidates, key = _one_step_out(user, cat, themed & free, scores)
     stretch = _mmr(cat, _ranked(key, candidates), key, k)
 
-    return Lanes(**{name: [_card(user, cat, i, scores) for i in rows]
-                    for name, rows in (("optimal", optimal), ("off_radar", off_radar),
-                                       ("stretch", stretch), ("watchlist", watchlist))})
+    return Lanes(
+        optimal=[_card(user, cat, i, scores) for i in optimal],
+        off_radar=[_card(user, cat, i, scores) for i in off_radar],
+        stretch=[_card(user, cat, i, scores) for i in stretch],
+        watchlist=[_card(user, cat, i, scores) for i in watchlist],
+        new_releases=[_card(user, cat, i, release_scores, release=_release_note(user, cat, i)) for i in new_releases],
+    )
 
 
 def _capped(cat: Catalog, ranked: np.ndarray) -> list[int]:

@@ -51,13 +51,14 @@ class Catalog:
             self.svd = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
 
     @cached_property
-    def credits(self) -> dict[str, scipy.sparse.csr_matrix]:
-        """Per role (5 crew roles), a (N, people) 0/1 film-person matrix. Built on first use."""
+    def _credit_index(self) -> tuple[dict[str, scipy.sparse.csr_matrix], dict[str, list[str]]]:
+        """Per role (5 crew roles), (N, people) 0/1 film-person matrix and column -> person index."""
         n = self.df.height
-        out: dict[str, scipy.sparse.csr_matrix] = {}
+        mats: dict[str, scipy.sparse.csr_matrix] = {}
+        people: dict[str, list[str]] = {}
         for role, column in _CATALOG_CREDIT_COLUMNS:
             col_vals = self.df[column].to_list() if column in self.df.columns else []
-            out[role] = _role_matrix(n, ((i, p) for i, ids in enumerate(col_vals) for p in (ids or [])))
+            mats[role], people[role] = _role_matrix(n, ((i, p) for i, ids in enumerate(col_vals) for p in (ids or [])))
         by_role: dict[str, list[tuple[int, str]]] = {role: [] for role in _EXTRA_CREW_ROLES}
         if self.crew_roles.height:
             for row in self.crew_roles.iter_rows(named=True):
@@ -65,8 +66,18 @@ class Catalog:
                 if role in by_role and (r := self.idx.get(row["tconst"])) is not None:
                     by_role[role].append((r, row["person"]))
         for role in _EXTRA_CREW_ROLES:
-            out[role] = _role_matrix(n, by_role[role])
-        return out
+            mats[role], people[role] = _role_matrix(n, by_role[role])
+        return mats, people
+
+    @cached_property
+    def credits(self) -> dict[str, scipy.sparse.csr_matrix]:
+        """Per role (5 crew roles), a (N, people) 0/1 film-person matrix. Built on first use."""
+        return self._credit_index[0]
+
+    @cached_property
+    def credit_people(self) -> dict[str, list[str]]:
+        """Per role (5 crew roles), column index -> person id/name matching `credits`."""
+        return self._credit_index[1]
 
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]
@@ -86,13 +97,14 @@ class Catalog:
         )
 
 
-def _role_matrix(n_films: int, pairs) -> scipy.sparse.csr_matrix:
+def _role_matrix(n_films: int, pairs) -> tuple[scipy.sparse.csr_matrix, list[str]]:
     people: dict[str, int] = {}
     rows, cols = [], []
     for i, person in dict.fromkeys(pairs):
         rows.append(i)
         cols.append(people.setdefault(person, len(people)))
-    return scipy.sparse.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=(n_films, len(people)))
+    mat = scipy.sparse.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=(n_films, len(people)))
+    return mat, list(people)
 
 
 def _load_knn(data_dir: Path, idx: dict[str, int]) -> scipy.sparse.csr_matrix:

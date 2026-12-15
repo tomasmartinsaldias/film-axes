@@ -113,9 +113,10 @@ def test_engine_smoke_on_mocks(mock_cat, make_export):
     assert len(profile.critics) >= 4
 
     lanes = rank_candidates(user, mock_cat, Filters(genres_include=["Drama"]), k=5)
-    cards = lanes.optimal + lanes.off_radar + lanes.stretch + lanes.watchlist
+    cards = lanes.optimal + lanes.new_releases + lanes.off_radar + lanes.stretch + lanes.watchlist
     assert cards
     assert len({c.film.tconst for c in cards}) == len(cards)
+    assert all(c.film.year >= 2023 and c.film.num_votes >= 1000 for c in lanes.new_releases)
     assert surprise(user, mock_cat, seed=42) is not None
 
     refs = resolve_titles(["Daisies (1966)", "Monty Python and the Holy Grail"], mock_cat)
