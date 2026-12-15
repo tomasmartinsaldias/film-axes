@@ -81,11 +81,16 @@ def effective_weights(
 
 
 def score(
-    user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None
+    user: UserVector,
+    cat: Catalog,
+    mask: np.ndarray | None = None,
+    *,
+    weights: Mapping[str, float] | None = None,
+    affinity: np.ndarray | None = None,
 ) -> np.ndarray:
     """(N,) scores; rows outside the hard-filter mask get -inf."""
     w = WEIGHTS if weights is None else weights
-    affinity = axis_affinity(user, cat)
+    affinity = axis_affinity(user, cat) if affinity is None else np.asarray(affinity, dtype=np.float64)
     signal = collaborative(user, cat)
     axis_weight, knn_weight = effective_weights(cat, signal, w)
     quality = 1 / (1 + np.exp(-cat.df["imdb_z"].to_numpy().astype(np.float64)))
