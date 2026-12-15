@@ -1022,6 +1022,7 @@ def calib3_step(cat: Catalog, bands: Bands, data_dir: Path, report: bool = False
     votes = cat.df["num_votes"].to_numpy()
     variants = {f"λ={lam} {rel}": (lam, rel) for rel in CAL3_RELEVANCE for lam in CAL3_LAMBDAS}
     if report:
+        assert chosen in variants, f"calib3-report needs --chosen, one of {list(variants)}"
         variants = {n: v for n, v in variants.items() if n in (CAL3_CURRENT, chosen)}
     users = tuning_users(cat, HOLDOUT2_EVAL, base, report=report)
     res = {n: {m: np.full(len(users), np.nan) for m in ("ndcg", "kl20", "votes")} for n in variants}
@@ -1038,9 +1039,10 @@ def calib3_step(cat: Catalog, bands: Bands, data_dir: Path, report: bool = False
     cur = res[CAL3_CURRENT]
     rows = {}
     for n in variants:
-        r = {"ndcg": round(float(np.nanmean(res[n]["ndcg"])), 4), "kl20": round(float(np.nanmean(res[n]["kl20"])), 4),
+        mean_ndcg = float(np.nanmean(res[n]["ndcg"]))
+        r = {"ndcg": round(mean_ndcg, 4), "kl20": round(float(np.nanmean(res[n]["kl20"])), 4),
              "median_votes_top10": int(np.nanmedian(res[n]["votes"]))}
-        r["ndcg_change"] = round(r["ndcg"] / float(np.nanmean(cur["ndcg"])) - 1, 4)
+        r["ndcg_change"] = round(mean_ndcg / float(np.nanmean(cur["ndcg"])) - 1, 4)
         if n != CAL3_CURRENT:
             r["ndcg_vs_current"] = paired(res[n]["ndcg"], cur["ndcg"])
             r["kl20_vs_current"] = paired(res[n]["kl20"], cur["kl20"])
@@ -1072,6 +1074,8 @@ def baselines2_step(cat: Catalog, bands: Bands, data_dir: Path, chosen: str | No
     cat.knn = _load_knn(HOLDOUT2_KNN, cat.idx)  # rebuilt without the second hold-out
     assert cat.knn.nnz, f"missing item-KNN of the second hold-out in {HOLDOUT2_KNN}: run ml.offline.build_holdout2"
     lam, rel_kind = parse_variant(chosen)
+    # the celebrity lane is the engine's own, which only normalizes by min-max
+    assert rel_kind == "minmax", "baselines2 with rank relevance needs it in re._calibrated first"
     V = baselines.item_factors(baselines.train_matrix(cat, HOLDOUT2_EVAL), SVD_FACTORS)
     base = base_candidates(cat, data_dir)
     fine = fine_bins(bands, base)
@@ -1184,7 +1188,8 @@ def main() -> None:
         out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
-    out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
+    bar = {"calib3": "D-146", "calib3-report": "D-146", "baselines2": "D-149"}.get(args.step, "D-133")
+    out = {"step": args.step, "users": out.get("n_users", len(users)), "bar": bar, **out}
     report = json.loads(args.out.read_text("utf-8")) if args.out.exists() else {}
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")

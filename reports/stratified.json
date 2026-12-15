@@ -4179,14 +4179,14 @@
  },
  "calib3": {
   "step": "calib3",
-  "users": 0,
-  "bar": "D-133",
+  "users": 496,
+  "bar": "D-146",
   "rows": {
    "λ=0.7 minmax": {
     "ndcg": 0.134,
     "kl20": 1.0131,
     "median_votes_top10": 496634,
-    "ndcg_change": 0.0003
+    "ndcg_change": 0.0
    },
    "λ=0.8 minmax": {
     "ndcg": 0.1274,
@@ -4275,8 +4275,8 @@
  },
  "baselines2": {
   "step": "baselines2",
-  "users": 0,
-  "bar": "D-133",
+  "users": 1490,
+  "bar": "D-149",
   "rows": {
    "popularidad (imdb_z)": {
     "pct": 0.683,
