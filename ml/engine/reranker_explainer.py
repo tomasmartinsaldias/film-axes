@@ -30,6 +30,8 @@ SUPPORT = 0.15  # u_k * m_k of an axis that backs a "one step out" film
 BREAK = -0.20  # u_k * m_k of an axis it contradicts on purpose
 STRONG = 0.3  # |u_k| and |m_k| for a clash (doc 5 §5.1)
 MIN_STRETCH = 20  # below this the "one step out" rule is relaxed
+MARKED = 0.5  # profiles whose strongest axis is weaker than this are read relative to it (D-105)
+FLAT = 0.12  # no axis above this: nothing to step out of
 
 SURPRISE_POOL = 200
 SURPRISE_TEMPERATURE = 0.1
@@ -133,7 +135,7 @@ def _one_step_out(
 
     No candidates if no film contradicts the profile (e.g. an almost flat one): affine films are never used instead.
     """
-    u = np.array(user.u, dtype=np.float32)
+    u = _marked(user.u)
     product = cat.M * u
     broken = (product < BREAK) & (np.abs(u) >= STRONG) & (np.abs(cat.M) >= STRONG)
     changes = broken.sum(axis=1)
@@ -148,7 +150,8 @@ def _one_step_out(
             break
     # the score without the contradicted axes in the dot product
     axis_weight, _ = effective_weights(cat, collaborative(user, cat))
-    return candidates, scores - axis_weight * np.where(broken, product, 0).sum(axis=1) / 7
+    real = cat.M * np.array(user.u, dtype=np.float32)
+    return candidates, scores - axis_weight * np.where(broken, real, 0).sum(axis=1) / 7
 
 
 def _mmr(cat: Catalog, ranked: np.ndarray, key: np.ndarray, k: int) -> list[int]:
@@ -190,13 +193,22 @@ def _recency(user: UserVector) -> dict[str, float]:
     return {w.tconst: 2 ** (-(newest - w.added).days / 30.44 / 12) if w.added else 0.0 for w in user.watchlist}
 
 
+def _marked(u: list[float]) -> np.ndarray:
+    """u stretched so its strongest axis is MARKED. Only to decide which axes a film supports or breaks: real
+    profiles average many films and rarely reach the thresholds (D-105). Scores use u as it is."""
+    u = np.array(u, dtype=np.float32)
+    top = np.abs(u).max()
+    return u * (MARKED / top) if FLAT <= top < MARKED else u
+
+
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     m = cat.M[cat.idx[tconst]]
     u = np.array(user.u)
     product = u * m
     match = np.maximum(product, 0)
     share = match / match.sum() if match.sum() > 0 else np.zeros(7)
-    clashes = (product < 0) & (np.abs(u) >= STRONG) & (np.abs(m) >= np.float32(STRONG))
+    marked = _marked(user.u)
+    clashes = (marked * m < 0) & (np.abs(marked) >= STRONG) & (np.abs(m) >= np.float32(STRONG))
     aligned = float(product.sum()) / 7 > ALIGNED
     rating = round(cat.df["average_rating"][cat.idx[tconst]], 1)  # float32 7.2 reads as 7.1999998
     return Explanation(
