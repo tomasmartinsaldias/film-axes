@@ -249,8 +249,8 @@ def _text_vector(items: list[HistoryItem], delta: np.ndarray, weights: np.ndarra
         return None
     try:
         p = project_reviews([items[i].review for i in used]).astype(np.float64)
-    except (ImportError, OSError) as exc:
-        logging.getLogger(__name__).warning("reviews ignored, text encoder unavailable: %s", exc)
+    except Exception:  # missing or broken files: the text signal is optional, the import is not
+        logging.getLogger(__name__).warning("reviews ignored, text encoder unavailable", exc_info=True)
         return None
     if len(used) >= MIN_REVIEWS_FOR_STYLE:  # how the person writes, whatever the film
         p = np.clip(p - (p - M[used]).mean(0), -1, 1)

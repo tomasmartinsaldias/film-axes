@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 import yaml
 from fastapi import FastAPI, File, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
@@ -133,7 +134,8 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             raise APIError(422, "not_enough_signal", "Se necesitan al menos 10 películas vistas reconocidas.")
 
         try:
-            user = user_from_history(history, watchlist, cat)
+            # encoding the reviews takes seconds: off the event loop
+            user = await run_in_threadpool(user_from_history, history, watchlist, cat)
         except ValueError as exc:
             raise APIError(422, "not_enough_signal", str(exc)) from exc
         result = profile_view(user, cat)
