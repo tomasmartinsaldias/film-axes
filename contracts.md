@@ -484,8 +484,18 @@ class ArchetypeMatch(BaseModel):
 class CriticMatch(BaseModel):
     slug: str; name: str; similarity: float; divergent_axis: str; u: Vec7
 
+class ReviewQuote(BaseModel):
+    tconst: str
+    text: str                          # fragmento de quote(), <= 240 caracteres
+    words: list[str]                   # palabras distintivas presentes en el fragmento
+
+class ReviewVoice(BaseModel):
+    words: list[str]                   # palabras distintivas del usuario (hasta ~12)
+    quotes: list[ReviewQuote]          # 2 o 3 citas de reseñas amadas
+
 class ProfileView(BaseModel):           # Tarjeta de Identidad
     user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
+    review_voice: ReviewVoice | None = None  # solo viene lleno en /import/letterboxd
 
 class ReleaseNote(BaseModel):
     year: int
@@ -523,7 +533,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | --- | --- | --- | --- |
 | `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
 | `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
-| `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` solo viene acá: el cliente la guarda junto al `UserVector` |
+| `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |

@@ -33,6 +33,7 @@ from ml.engine.cold_start_bayes import (
 )
 from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
 from ml.engine.reranker_explainer import rank_candidates, surprise
+from ml.engine.review_words import load_background, review_voice
 
 
 def _load_axes_meta(anchors_path: Path) -> list[AxisMeta]:
@@ -61,6 +62,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     async def lifespan(application: FastAPI):
         application.state.catalog = load_catalog(resolved_data_dir)
         application.state.axes_meta = _load_axes_meta(resolved_anchors_path)
+        application.state.review_background = load_background(resolved_data_dir)
         yield
 
     application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
@@ -139,6 +141,9 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         except ValueError as exc:
             raise APIError(422, "not_enough_signal", str(exc)) from exc
         result = profile_view(user, cat)
+        bg = request.app.state.review_background
+        if bg:
+            result.review_voice = await run_in_threadpool(review_voice, history, bg)
         return ImportLetterboxdResponse(
             result=result,
             matched=stats.matched,

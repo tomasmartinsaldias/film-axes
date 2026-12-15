@@ -104,10 +104,22 @@ class CriticMatch(BaseModel):
     u: Vec7
 
 
+class ReviewQuote(BaseModel):
+    tconst: str
+    text: str = Field(max_length=240)
+    words: list[str]
+
+
+class ReviewVoice(BaseModel):
+    words: list[str]
+    quotes: list[ReviewQuote]
+
+
 class ProfileView(BaseModel):
     user: UserVector
     archetype: ArchetypeMatch
     critics: list[CriticMatch]
+    review_voice: ReviewVoice | None = None
 
 
 class ReleaseNote(BaseModel):

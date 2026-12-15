@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from contracts.schemas import HistoryItem
+from contracts.schemas import HistoryItem, ReviewQuote, ReviewVoice
 
 LOVED_STARS = 4.5
 MIN_TARGET_REVIEWS = 5
@@ -301,3 +301,44 @@ def load_background(data_dir: Path | str) -> ReviewBackground:
         return ReviewBackground()
     raw = json.loads(path.read_text("utf-8"))
     return ReviewBackground(sources=raw.get("sources", {}))
+
+
+def review_voice(
+    items: list[HistoryItem],
+    background: ReviewBackground,
+    max_words: int = 12,
+    max_quotes: int = 3,
+) -> ReviewVoice | None:
+    """Distinctive words and up to 3 citable loved-review fragments for ProfileView."""
+    if not items or not background or max_words <= 0 or max_quotes <= 0:
+        return None
+    words = distinctive_words(items, background, k=max_words)
+    if not words:
+        return None
+
+    loved = _loved_mask(items)
+    candidates: list[tuple[int, int, int, str, str, list[str]]] = []
+    for h, is_loved in zip(items, loved):
+        if not is_loved or not h.review or not h.review.strip():
+            continue
+        text, present = quote(h.review, words)
+        if not present:
+            continue
+        date_key = (0, -h.watched_date.toordinal()) if h.watched_date is not None else (1, 0)
+        candidates.append((-len(present), date_key[0], date_key[1], h.tconst, text, present))
+
+    if not candidates:
+        return None
+
+    candidates.sort()
+    quotes: list[ReviewQuote] = []
+    seen_tconsts: set[str] = set()
+    for _, _, _, tconst, text, present in candidates:
+        if tconst in seen_tconsts:
+            continue
+        seen_tconsts.add(tconst)
+        quotes.append(ReviewQuote(tconst=tconst, text=text, words=present))
+        if len(quotes) >= max_quotes:
+            break
+
+    return ReviewVoice(words=words, quotes=quotes) if quotes else None
