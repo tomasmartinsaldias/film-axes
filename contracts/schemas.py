@@ -110,11 +110,19 @@ class ProfileView(BaseModel):
     critics: list[CriticMatch]
 
 
+class ReleaseNote(BaseModel):
+    year: int
+    role: str | None = None
+    person: str | None = None
+    via: FilmCard | None = None
+
+
 class Explanation(BaseModel):
     contributions: dict[str, float]  # axis key -> % (adds up to ~100; all 0 if none matches)
     anchors: list[FilmCard]  # up to 3
     consensus_deviation: bool  # IMDb < 7.2 and high alignment
     contrasts: list[str] = []  # axis keys that clash with the profile, strongest first
+    release: ReleaseNote | None = None  # D-145: new release provenance ("Estreno {year} · del {role} de {via}, que viste")
 
 
 class RecommendationCard(BaseModel):
@@ -128,6 +136,7 @@ class Lanes(BaseModel):
     off_radar: list[RecommendationCard]
     stretch: list[RecommendationCard]  # one step out
     watchlist: list[RecommendationCard] = []  # empty without a watchlist
+    new_releases: list[RecommendationCard] = []  # D-145: 2023+ releases for you
 
 
 class CopilotDelta(BaseModel):

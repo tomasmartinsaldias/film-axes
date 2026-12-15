@@ -1149,21 +1149,161 @@ def baselines2_step(cat: Catalog, bands: Bands, data_dir: Path, chosen: str | No
             "celebrities": len(hits[ref])}
 
 
+def _mean_jaccard(lists: list[list[int]]) -> float:
+    """Mean pairwise Jaccard similarity across non-empty recommendation lists."""
+    if len(lists) < 2:
+        return 0.0
+    sets = [set(xs) for xs in lists]
+    total, pairs = 0.0, 0
+    for i in range(len(sets)):
+        for j in range(i + 1, len(sets)):
+            union = len(sets[i] | sets[j])
+            total += len(sets[i] & sets[j]) / union if union else 0.0
+            pairs += 1
+    return total / pairs
+
+
+RELEASES_MAX_JACCARD = 0.30  # D-145
+RELEASES_MAX_PCT_DROP, RELEASES_MAX_NDCG_DROP = 0.005, 0.02  # D-145 control (a)
+
+
+def releases_step(
+    cat: Catalog,
+    bands: Bands,
+    data_dir: Path,
+    eval_dir: Path,
+    limit: int | None = None,
+) -> dict:
+    """D-145: 'Estrenos para vos' lane (principal on celebrities, MovieLens control, and Jaccard)."""
+    from contracts.schemas import Filters
+    from ml.engine import reranker_explainer as re
+
+    from . import baselines
+    from .themes import celebrities
+
+    years = cat.df["year"].to_numpy()
+    votes = cat.df["num_votes"].to_numpy()
+    base_celeb = (votes >= hs.MIN_VOTES) | ((years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
+    celebs = celebrities(cat, base_celeb)
+    if limit is not None:
+        celebs = celebs[:limit]
+
+    bins = re._popularity_bins(cat)
+    rec = re._recommendable(cat)
+    variant_weights = {**re.NEW_RELEASES_WEIGHTS, "votes": 0.15, "familiarity": 0.45}
+
+    hits_opt20, hits_union, hits_var = [], [], []
+    lists_default, lists_var, lists_votes = [], [], []
+    for person in celebs:
+        u = _U(person, cat)
+        rel = set(u.liked.tolist())
+        mask = re._mask(u.vector, cat, Filters())
+        s = np.asarray(hs.score(u.vector, cat), dtype=np.float64)
+        cand_rec = mask & rec
+        target = re._target_mix(u.vector, cat, bins)
+        opt20 = (re._calibrated(cat, s, cand_rec, target, bins, 20) if target is not None
+                 else re._mmr(cat, re._ranked(s, cand_rec), s, 20))
+        hits_opt20.append(sum(r in rel for r in opt20))
+
+        lanes = re.rank_candidates(u.vector, cat, k=10)
+        opt10 = [cat.idx[c.film.tconst] for c in lanes.optimal]
+        rel10 = [cat.idx[c.film.tconst] for c in lanes.new_releases]
+        hits_union.append(sum(r in rel for r in (set(opt10) | set(rel10))))
+        lists_default.append(rel10)
+
+        free = np.ones(cat.df.height, dtype=bool)
+        free[opt10] = False
+        rel10_var, _ = re._new_releases(u.vector, cat, mask & free, 10, weights=variant_weights)
+        hits_var.append(sum(r in rel for r in (set(opt10) | set(rel10_var))))
+        lists_var.append(rel10_var)
+
+        rel_pool = np.flatnonzero(mask & (years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
+        rel10_votes = rel_pool[np.argsort(-votes[rel_pool], kind="stable")[:10]].tolist()
+        lists_votes.append(rel10_votes)
+
+    a_opt20 = np.array(hits_opt20, dtype=float)
+    a_union = np.array(hits_union, dtype=float)
+    a_var = np.array(hits_var, dtype=float)
+    jac_default = _mean_jaccard(lists_default)
+    jac_var = _mean_jaccard(lists_var)
+    jac_votes = _mean_jaccard(lists_votes)
+
+    # Control (a): MovieLens report users on holdout2, with and without pre-2023 no-ML restriction
+    holdout2 = eval_dir / "holdout2" if (eval_dir / "holdout2").exists() else HOLDOUT2_EVAL
+    V = baselines.item_factors(baselines.train_matrix(cat, holdout2), SVD_FACTORS)
+    base_ml = base_candidates(cat, data_dir)
+    fine = fine_bins(bands, base_ml)
+    report_users = tuning_users(cat, holdout2, base_ml, report=True)
+    if limit is not None:
+        report_users = report_users[:limit]
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    opt_eligible = cat.df["movie_id"].is_not_null().to_numpy() | (years >= re.NEW_RELEASES_MIN_YEAR)
+
+    pct_old, pct_new = np.full(len(report_users), np.nan), np.full(len(report_users), np.nan)
+    ndcg_old, ndcg_new = np.full(len(report_users), np.nan), np.full(len(report_users), np.nan)
+    for i, u in enumerate(report_users):
+        target = target_mix(u, bands, cat, "vistas", NO_DATE, fine)
+        sig = svd_signal(V, u.ratings[0], u.ratings[1], u.candidates)
+        s = score_with(u, cat, hs.WEIGHTS, sig) + jitter
+        cand_new = u.candidates & opt_eligible
+        pct_old[i] = band_percentile(s, u.candidates, u.liked, bands)
+        pct_new[i] = band_percentile(s, cand_new, u.liked, bands)
+        ndcg_old[i] = ndcg(calibrated(s, u.candidates, target, bands, CAL_LAMBDA, 10, fine), u.liked)
+        ndcg_new[i] = ndcg(calibrated(s, cand_new, target, bands, CAL_LAMBDA, 10, fine), u.liked)
+
+    ml_ctrl = {
+        "users": len(report_users),
+        "pct_old": round(float(np.nanmean(pct_old)), 4),
+        "pct_new": round(float(np.nanmean(pct_new)), 4),
+        "pct_vs_old": paired(pct_new, pct_old),
+        "ndcg_old": round(float(np.nanmean(ndcg_old)), 4),
+        "ndcg_new": round(float(np.nanmean(ndcg_new)), 4),
+        "ndcg_vs_old": paired(ndcg_new, ndcg_old),
+    }
+
+    # D-145 rule (with D-150): the lane enters if the union does not hit less than opt20, MovieLens does not drop
+    # (true by construction: the restriction only removes films without MovieLens), and the mean Jaccard is at most
+    # RELEASES_MAX_JACCARD; otherwise the single declared variant is tried under the same rule
+    ml_ok = (ml_ctrl["pct_new"] >= ml_ctrl["pct_old"] - RELEASES_MAX_PCT_DROP
+             and ml_ctrl["ndcg_new"] >= (1 - RELEASES_MAX_NDCG_DROP) * ml_ctrl["ndcg_old"])
+    passes = lambda union, jac: bool(union.mean() >= a_opt20.mean() and ml_ok and jac <= RELEASES_MAX_JACCARD)
+    decision = ("default" if passes(a_union, jac_default) else
+                "variant" if jac_default > RELEASES_MAX_JACCARD and passes(a_var, jac_var) else "does not enter")
+
+    return {
+        "decision": decision,
+        "celebrities": len(celebs),
+        "hits_opt20": round(float(a_opt20.mean()), 3),
+        "hits_union": round(float(a_union.mean()), 3),
+        "union_vs_opt20": paired(a_union, a_opt20),
+        "jaccard": round(jac_default, 4),
+        "jaccard_votes": round(jac_votes, 4),
+        "movielens": ml_ctrl,
+        "variant": {
+            "weights": variant_weights,
+            "hits_union": round(float(a_var.mean()), 3),
+            "union_vs_opt20": paired(a_var, a_opt20),
+            "jaccard": round(jac_var, 4),
+        },
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2", "releases"])
     ap.add_argument("--chosen", help="calib3-report: the variant chosen on the tuning users")
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
     ap.add_argument("--exports-dir", type=Path, default=Path("data/raw/letterboxd"))
     ap.add_argument("--show", metavar="OWNER", help="print the owner's top 12 per variant (local only)")
+    ap.add_argument("--limit", type=int, default=None, help="limit users/celebrities for smoke testing")
     args = ap.parse_args()
     logging.disable(logging.WARNING)
     cat = load_catalog(args.data_dir)
     base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
-    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
+    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2", "releases") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
     if args.step == "ablation":
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
@@ -1184,6 +1324,8 @@ def main() -> None:
         out = baselines2_step(cat, bands, args.data_dir, chosen=args.chosen)
     elif args.step in ("calib3", "calib3-report"):
         out = calib3_step(cat, bands, args.data_dir, report=args.step == "calib3-report", chosen=args.chosen)
+    elif args.step == "releases":
+        out = releases_step(cat, bands, args.data_dir, args.eval_dir, limit=args.limit)
     elif args.step == "final":
         out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
@@ -1209,6 +1351,21 @@ def main() -> None:
             print(f"  {name:14s} ndcg {r['ndcg']:.4f} ({r['ndcg_change']:+.1%})  kl20 {r['kl20']:.3f}"
                   + (f"  Δkl20 {d['diff']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]" if d else "")
                   + f"  mediana votos top10 {r['median_votes_top10']:,}")
+        return
+    if args.step == "releases":
+        print(f"decisión (D-145): {out['decision']}")
+        d = out["union_vs_opt20"]
+        ml = out["movielens"]
+        v = out["variant"]
+        vd = v["union_vs_opt20"]
+        print(f"famosos ({out['celebrities']}): opt20 {out['hits_opt20']:.3f}  opt10+estrenos10 {out['hits_union']:.3f}"
+              f"  Δ {d['diff']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]"
+              f"  jaccard {out['jaccard']:.4f} (votos {out['jaccard_votes']:.4f})")
+        print(f"movielens ({ml['users']}): pct {ml['pct_old']:.4f} → {ml['pct_new']:.4f}"
+              f"  ndcg {ml['ndcg_old']:.4f} → {ml['ndcg_new']:.4f}")
+        print(f"variante (pop 0.15, fam 0.45): opt10+estrenos10 {v['hits_union']:.3f}"
+              f"  Δ {vd['diff']:+.3f} [{vd['ci_low']:+.3f}, {vd['ci_high']:+.3f}]"
+              f"  jaccard {v['jaccard']:.4f}")
         return
     if args.step == "svd":
         print(f"w2 elegido en ajuste: {out['w2']}   entra: {out['enters']}")

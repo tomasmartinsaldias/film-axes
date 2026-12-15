@@ -68,11 +68,12 @@ def test_import_flow(cat, make_export):
     history, watchlist, _ = parse_letterboxd_zip(make_export(cat), cat)
     user = user_from_history(history, watchlist, cat)
     lanes = rank_candidates(user, cat, Filters(genres_include=["Drama"]))
-    cards = lanes.optimal + lanes.off_radar + lanes.stretch + lanes.watchlist
+    cards = lanes.optimal + lanes.new_releases + lanes.off_radar + lanes.stretch + lanes.watchlist
     assert lanes.watchlist
     assert in_bounds(user.u) and cards
     assert len({c.film.tconst for c in cards}) == len(cards)
     assert all("Drama" in c.film.genres and c.film.tconst not in user.seen for c in cards)
+    assert all(c.film.year >= 2023 and c.film.num_votes >= 1000 for c in lanes.new_releases)
     assert surprise(user, cat, seed=1) == surprise(user, cat, seed=1)
     assert surprise(user, cat, Filters(year_min=3000)) is None
 

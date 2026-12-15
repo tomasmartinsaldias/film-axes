@@ -475,3 +475,80 @@ def test_low_rated_film_does_not_explain():
     t = cat.df["tconst"].to_list()
     user = UserVector(u=[0.0] * 7, source="import", anchors_pool=[], seen=t[:2], ratings={t[0]: 1.0, t[1]: 4.5})
     assert _nearest_anchors(user, cat, t[2]) == [t[1]]
+
+
+def test_new_releases_candidates_and_optimal_restriction():
+    # t0: pre-2023 no-ML (excluded from optimal and new_releases)
+    # t1: pre-2023 with ML (eligible for optimal)
+    # t2: 2023 no-ML with 2000 votes (eligible for new_releases, not optimal since <5000)
+    # t3: 2024 no-ML with 999 votes (excluded from both)
+    # t4: 2024 with ML, seen (excluded from all)
+    # t5: 2025 no-ML with 10_000 votes, in watchlist (excluded from optimal & new_releases)
+    # t6: 2025 no-ML with 10_000 votes (eligible for optimal & new_releases; goes to optimal, excluded from new_releases)
+    cat = make_catalog(
+        np.full((7, 7), 0.5),
+        movie_id=[None, 1, None, None, 2, None, None],
+        year=[2020, 2020, 2023, 2024, 2024, 2025, 2025],
+        num_votes=[10_000, 10_000, 2000, 999, 10_000, 10_000, 10_000],
+    )
+    lanes = rank_candidates(user([0.5] * 7, seen=["t4"], watchlist=["t5"]), cat, k=10)
+    opt = set(tconsts(lanes.optimal))
+    rel = set(tconsts(lanes.new_releases))
+    assert opt == {"t1", "t6"}
+    assert rel == {"t2"}
+    assert "t0" not in opt | rel
+    assert "t3" not in opt | rel
+    assert "t4" not in opt | rel
+    assert "t5" not in opt | rel
+
+
+def test_new_releases_svd_weight_redistribution():
+    from ml.engine.reranker_explainer import _new_releases_scores
+
+    # t0: seen input; t1, t3: with movie_id; t2: without movie_id (tied with t1 on votes, quality, axes, fam)
+    cat = make_catalog(
+        np.zeros((4, 7)),
+        movie_id=[1, 2, None, 3],
+        year=[2024, 2024, 2024, 2024],
+        num_votes=[10_000, 20_000, 20_000, 30_000],
+        imdb_z=[0.0, 0.5, 0.5, 1.0],
+    )
+    cat.svd = np.array([[1.0, 0.0], [-0.5, 0.0], [0.9, 0.0], [1.0, 0.0]], dtype=np.float32)
+    u = user(vec(), seen=["t0"], ratings={"t0": 5.0})
+    rows = np.array([1, 2, 3])
+    s = _new_releases_scores(u, cat, rows)
+    # t1 has lowest SVD (-0.5 -> p_svd=1/3), so t2 (no ML, 0.20 redistributed) beats t1
+    assert s[1] > s[0]
+    # Without user SVD signal, all three get 0.20 redistributed (divided by 0.80)
+    s_no_svd = _new_releases_scores(user(vec(), seen=["t0"]), cat, rows)
+    assert s_no_svd[1] == pytest.approx(s_no_svd[0])
+    # t3 is top on votes (3/3), quality (3/3), tied on fam (2/3) & axes (2/3) -> (0.3*1 + 0.3*(2/3) + 0.15*1 + 0.05*(2/3)) / 0.80
+    expected_top = (0.30 * 1.0 + 0.30 * (2 / 3) + 0.15 * 1.0 + 0.05 * (2 / 3)) / 0.80
+    assert s_no_svd[2] == pytest.approx(expected_top)
+
+
+def test_new_releases_explanation_from_credits():
+    cat = make_catalog(
+        np.zeros((5, 7)),
+        year=[2020, 2021, 2024, 2024, 2024],
+        num_votes=[10_000, 10_000, 2000, 2000, 2000],
+        director_ids=[["d_a"], ["d_b"], ["d_a"], ["d_x"], ["d_y"]],
+        writer_ids=[["w_x"], ["w_b"], ["w_b"], ["w_x"], ["w_y"]],
+    )
+    cat.crew_roles = pl.DataFrame({
+        "tconst": ["t0", "t1", "t3"],
+        "person": ["comp_1", "comp_1", "comp_1"],
+        "role": ["composer", "composer", "composer"],
+    })
+    # User saw t0 (d_a, comp_1) and t1 (d_b, w_b, comp_1)
+    # For t2: d_a has 1 seen (t0), w_b has 1 seen (t1) -> tie broken by director > writer
+    # For t3: comp_1 has 2 seen (t0, t1) -> composer wins
+    # For t4: nobody seen -> year only
+    u = user(vec(), seen=["t0", "t1"], ratings={"t0": 3.0, "t1": 5.0})
+    lanes = rank_candidates(u, cat, k=10)
+    by_tc = {c.film.tconst: c.explanation.release for c in lanes.new_releases}
+    assert by_tc["t2"].year == 2024 and by_tc["t2"].role == "director" and by_tc["t2"].person == "d2"  # director: name, not id (D-150)
+    assert by_tc["t2"].via is not None and by_tc["t2"].via.tconst == "t0"
+    assert by_tc["t3"].role == "composer" and by_tc["t3"].person == "comp_1"
+    assert by_tc["t3"].via is not None and by_tc["t3"].via.tconst == "t1"  # higher rated than t0
+    assert by_tc["t4"].year == 2024 and by_tc["t4"].role is None and by_tc["t4"].via is None
