@@ -29,6 +29,7 @@ def test_lanes_split_separate_groups_and_respect_minimum():
 
 
 def test_theme_scores_rank_the_loved_theme_first():
+    pytest.importorskip("sklearn")  # carriles fits a GMM
     T = np.eye(3, dtype=np.float32)
     p = Profile(rows=np.array([0, 1]), w=np.ones(2), loved=np.array([True, False]))
     cand = np.ones(3, bool)
