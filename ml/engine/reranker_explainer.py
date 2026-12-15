@@ -1,5 +1,6 @@
-"""STUB (doc 4 §4.4, doc 5 §5.1): real hard filters and lanes; no MMR and no theme filter yet."""
+"""Lanes, MMR diversity, "Sorprendeme" and explanations (doc 4 §4.4, doc 5 §5.1)."""
 
+from collections import Counter
 from typing import Literal
 
 import numpy as np
@@ -7,10 +8,38 @@ import polars as pl
 
 from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
-from ml.engine.hybrid_scorer import score
+from ml.engine.hybrid_scorer import ALIGNED, axis_affinity, collaborative, effective_weights, score
+from ml.engine.text_encoder_onnx import encode_texts
+
+MIN_VOTES = 5000  # only these can be recommended in the discovery lanes (D-72)
+
+THEME_FILMS = 300  # closest films to the theme: optimal and stretch
+THEME_FILMS_OFF_RADAR = 1000
+
+MIN_HISTORY = 10  # recognized seen films needed to define a personal radar
+OFF_RADAR_QUALITY_QUANTILE = 0.25  # imdb_z floor, over the recommendable films
+NOVELTY_WEIGHT = 0.05  # bonus for decades and genres the person barely watched
+
+MMR_LAMBDA = 0.7  # relevance against similarity to the films already picked
+MMR_POOL = 200
+SIMILARITY = {"director": 0.5, "decade": 0.2, "tone": 0.3}
+TONE_RADIUS = 2.0  # distance in the 7D space at which two films no longer share any tone
+
+SUPPORT = 0.15  # u_k * m_k of an axis that backs a "one step out" film
+BREAK = -0.20  # u_k * m_k of an axis it contradicts on purpose
+STRONG = 0.3  # |u_k| and |m_k| for a clash (doc 5 §5.1)
+MIN_STRETCH = 20  # below this the "one step out" rule is relaxed
+
+SURPRISE_POOL = 200
+SURPRISE_TEMPERATURE = 0.1
+MAX_PER_DIRECTOR = 2
+MAX_PER_DECADE = 50
+
+WATCHLIST_BONUS = 0.15
 
 
 def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
+    """Unseen films that pass the hard filters."""
     expr = ~pl.col("tconst").is_in(user.seen)
     if filters.runtime_min is not None:
         expr &= pl.col("runtime_minutes") >= filters.runtime_min
@@ -29,6 +58,124 @@ def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
     return cat.df.select(expr.fill_null(False)).to_series().to_numpy()
 
 
+def _theme_masks(cat: Catalog, filters: Filters, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Narrow `mask` to the films closest to the theme: (for optimal and stretch, for off_radar).
+
+    Without doc_minilm.npy (D all zeros) there is nothing to compare against, so the theme is ignored.
+    """
+    theme = (filters.theme or "").strip()
+    if not theme or not cat.D.any():
+        return mask, mask
+    similarity = cat.D.astype(np.float32) @ encode_texts([theme])[0]
+    rows = np.flatnonzero(mask)
+    rows = rows[np.argsort(-similarity[rows], kind="stable")]
+    narrow, wide = np.zeros_like(mask), np.zeros_like(mask)
+    narrow[rows[:THEME_FILMS]] = True
+    wide[rows[:THEME_FILMS_OFF_RADAR]] = True
+    return narrow, wide
+
+
+def _recommendable(cat: Catalog) -> np.ndarray:
+    return cat.df["num_votes"].to_numpy() >= MIN_VOTES
+
+
+def _ranked(key: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Rows in `mask`, best key first; ties keep catalog order."""
+    rows = np.flatnonzero(mask)
+    return rows[np.argsort(-key[rows], kind="stable")]
+
+
+def _rarity(cat: Catalog, history: list[int]) -> np.ndarray:
+    """(N,) in [0, 1]: how little the film's decade and genres show up in the history."""
+    seen = cat.df[history]
+
+    decades = cat.df["year"].to_numpy() // 10
+    seen_decades = seen["year"].to_numpy() // 10
+    values, counts = np.unique(seen_decades, return_counts=True)
+    frequency = np.zeros(cat.df.height)
+    for value, count in zip(values, counts):
+        frequency[decades == value] = count / counts.max()
+
+    genre_counts = Counter(g for genres in seen["genres"].to_list() for g in genres or [])
+    top = max(genre_counts.values(), default=1)
+    genres = cat.df.select(
+        pl.col("genres").list.eval(
+            pl.element().replace_strict(
+                {g: c / top for g, c in genre_counts.items()}, default=0.0, return_dtype=pl.Float64
+            )
+        ).list.mean()
+    ).to_series().fill_null(0.0).to_numpy()
+    return 1 - (frequency + genres) / 2
+
+
+def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(candidates, order key): films less voted than what the person usually watches (D-71)."""
+    votes = cat.df["num_votes"].to_numpy()
+    recommendable = _recommendable(cat)
+    history = [cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx]
+    key = axis_affinity(user, cat).astype(np.float64)
+    if len(history) >= MIN_HISTORY:
+        threshold = np.median(votes[history])
+        key += NOVELTY_WEIGHT * _rarity(cat, history)
+    else:
+        threshold = np.median(votes[recommendable]) if recommendable.any() else 0
+    imdb_z = cat.df["imdb_z"].to_numpy()
+    floor = np.quantile(imdb_z[recommendable], OFF_RADAR_QUALITY_QUANTILE) if recommendable.any() else 0
+    return mask & recommendable & (votes < threshold) & (imdb_z >= floor), key
+
+
+def _one_step_out(
+    user: UserVector, cat: Catalog, mask: np.ndarray, scores: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """(candidates, order key): two things of yours, one or two changes, well rated (doc 4 §4.4)."""
+    u = np.array(user.u, dtype=np.float32)
+    product = cat.M * u
+    broken = (product < BREAK) & (np.abs(u) >= STRONG) & (np.abs(cat.M) >= STRONG)
+    changes = broken.sum(axis=1)
+    supports = (product > SUPPORT).sum(axis=1)
+    imdb_z = cat.df["imdb_z"].to_numpy()
+    well_rated = imdb_z >= np.median(imdb_z)
+
+    base = mask & (changes >= 1) & (changes <= 2)
+    for min_supports, floor in ((2, well_rated), (1, well_rated), (1, True)):
+        candidates = base & (supports >= min_supports) & floor
+        if candidates.sum() >= MIN_STRETCH:
+            break
+    if not candidates.any():  # almost flat profile: plain affinity
+        return mask, scores
+
+    # the score without the contradicted axes in the dot product
+    axis_weight, _ = effective_weights(cat, collaborative(user, cat))
+    return candidates, scores - axis_weight * np.where(broken, product, 0).sum(axis=1) / 7
+
+
+def _mmr(cat: Catalog, ranked: np.ndarray, key: np.ndarray, k: int) -> list[int]:
+    """Pick k of the best rows, penalizing shared director, decade and tone with the ones already picked."""
+    pool = ranked[: max(MMR_POOL, k)]
+    if not len(pool):
+        return []
+    relevance = key[pool] - key[pool].min()
+    relevance = relevance / relevance.max() if relevance.max() > 0 else np.ones(len(pool))
+    directors = [set(names or []) for names in cat.df["director_names"].gather(pool).to_list()]
+    decades = cat.df["year"].to_numpy()[pool] // 10
+    M = cat.M[pool]
+
+    closest = np.zeros(len(pool))  # highest similarity to any picked film
+    free = np.ones(len(pool), dtype=bool)
+    picked: list[int] = []
+    while free.any() and len(picked) < k:
+        value = MMR_LAMBDA * relevance - (1 - MMR_LAMBDA) * closest
+        i = int(np.argmax(np.where(free, value, -np.inf)))
+        free[i] = False
+        picked.append(int(pool[i]))
+        tone = np.clip(1 - np.linalg.norm(M - M[i], axis=1) / TONE_RADIUS, 0, 1)
+        same_director = np.array([bool(directors[i] & other) for other in directors])
+        similarity = (SIMILARITY["director"] * same_director + SIMILARITY["decade"] * (decades == decades[i])
+                      + SIMILARITY["tone"] * tone)
+        closest = np.maximum(closest, similarity)
+    return picked
+
+
 def _nearest_anchors(user: UserVector, cat: Catalog, tconst: str) -> list[str]:
     pool = [t for t in dict.fromkeys(user.anchors_pool) if t in cat.idx and t != tconst]
     distance = np.linalg.norm(cat.M[[cat.idx[t] for t in pool]] - cat.M[cat.idx[tconst]], axis=1)
@@ -43,16 +190,17 @@ def _recency(user: UserVector) -> dict[str, float]:
 
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     m = cat.M[cat.idx[tconst]]
-    match = np.maximum(np.array(user.u) * m, 0)
-    share = match / match.sum() if match.sum() > 0 else np.zeros(7)
     u = np.array(user.u)
     product = u * m
-    clashes = (product < 0) & (np.abs(u) >= 0.3) & (np.abs(m) >= 0.3)
-    aligned = float(np.dot(user.u, m)) / 7 > 0.25
+    match = np.maximum(product, 0)
+    share = match / match.sum() if match.sum() > 0 else np.zeros(7)
+    clashes = (product < 0) & (np.abs(u) >= STRONG) & (np.abs(m) >= np.float32(STRONG))
+    aligned = float(product.sum()) / 7 > ALIGNED
+    rating = round(cat.df["average_rating"][cat.idx[tconst]], 1)  # float32 7.2 reads as 7.1999998
     return Explanation(
         contributions={axis: float(100 * s) for axis, s in zip(AXES, share)},
         anchors=[cat.card(t) for t in _nearest_anchors(user, cat, tconst)],
-        consensus_deviation=aligned and cat.df["average_rating"][cat.idx[tconst]] < 7.2,
+        consensus_deviation=aligned and rating < 7.2,
         contrasts=[AXES[k] for k in np.argsort(product, kind="stable") if clashes[k]],
     )
 
@@ -63,24 +211,58 @@ def _card(user: UserVector, cat: Catalog, i: int, scores: np.ndarray) -> Recomme
 
 
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes:
-    mask = _mask(user, cat, filters or Filters())
-    scores = score(user, cat, mask)
-    order = [int(i) for i in np.argsort(-scores, kind="stable") if mask[i]]
-    quartile = cat.df["num_votes_quartile"].to_numpy()
+    filters = filters or Filters()
+    mask = _mask(user, cat, filters)
+    scores = score(user, cat)
+    recommendable = _recommendable(cat)
+    themed, themed_wide = _theme_masks(cat, filters, mask & recommendable)
+
     # sequential exclusion: watchlist, then optimal, off_radar and stretch; no film shows up twice
-    bonus = {cat.idx[t]: 0.15 * r for t, r in _recency(user).items() if t in cat.idx}
-    watchlist = sorted((i for i in order if i in bonus), key=lambda i: -(scores[i] + bonus[i]))[:k]
-    shown = set(watchlist)
-    optimal = [i for i in order if i not in shown][:k]
-    shown.update(optimal)
-    off_radar = [i for i in order if quartile[i] <= 2 and i not in shown][:k]
-    shown.update(off_radar)
-    # stub: next best; the real engine applies the "one step out" rule (doc 4 §4.4)
-    stretch = [i for i in order if i not in shown][:k]
-    lanes = {name: [_card(user, cat, i, scores) for i in rows]
-             for name, rows in (("optimal", optimal), ("off_radar", off_radar),
-                                ("stretch", stretch), ("watchlist", watchlist))}
-    return Lanes(**lanes)
+    free = np.ones(len(cat.idx), dtype=bool)
+
+    bonus = np.zeros(len(cat.idx))
+    listed = np.zeros(len(cat.idx), dtype=bool)
+    for tconst, recency in _recency(user).items():
+        if tconst in cat.idx:
+            listed[cat.idx[tconst]] = True
+            bonus[cat.idx[tconst]] = WATCHLIST_BONUS * recency
+    watchlist = [int(i) for i in _ranked(scores + bonus, mask & listed)[:k]]
+    free[watchlist] = False
+
+    optimal = _mmr(cat, _ranked(scores, themed & free), scores, k)
+    free[optimal] = False
+
+    candidates, key = _off_radar(user, cat, themed_wide)
+    off_radar = _mmr(cat, _ranked(key, candidates & free), key, k)
+    free[off_radar] = False
+
+    candidates, key = _one_step_out(user, cat, themed & free, scores)
+    stretch = _mmr(cat, _ranked(key, candidates), key, k)
+
+    return Lanes(**{name: [_card(user, cat, i, scores) for i in rows]
+                    for name, rows in (("optimal", optimal), ("off_radar", off_radar),
+                                       ("stretch", stretch), ("watchlist", watchlist))})
+
+
+def _capped(cat: Catalog, ranked: np.ndarray) -> list[int]:
+    """The best SURPRISE_POOL rows with at most MAX_PER_DIRECTOR per director and MAX_PER_DECADE per decade."""
+    directors = cat.df["director_names"].gather(ranked).to_list()
+    decades = cat.df["year"].to_numpy()[ranked] // 10
+    per_director: dict[str, int] = {}
+    per_decade: dict[int, int] = {}
+    pool: list[int] = []
+    for i, names, decade in zip(ranked.tolist(), directors, decades.tolist()):
+        if per_decade.get(decade, 0) >= MAX_PER_DECADE:
+            continue
+        if any(per_director.get(n, 0) >= MAX_PER_DIRECTOR for n in names or []):
+            continue
+        per_decade[decade] = per_decade.get(decade, 0) + 1
+        for name in names or []:
+            per_director[name] = per_director.get(name, 0) + 1
+        pool.append(i)
+        if len(pool) == SURPRISE_POOL:
+            break
+    return pool
 
 
 def surprise(
@@ -90,10 +272,19 @@ def surprise(
     seed: int | None = None,
     mode: Literal["affine", "stretch"] = "affine",
 ) -> RecommendationCard | None:
-    # stub: top 20 without director/decade caps, and "stretch" behaves as "affine" (doc 4 §4.4)
-    lanes = rank_candidates(user, cat, filters, k=20)
-    pool = lanes.off_radar or lanes.optimal
-    if not pool:
+    filters = filters or Filters()
+    mask = _mask(user, cat, filters) & _recommendable(cat)
+    themed, themed_wide = _theme_masks(cat, filters, mask)
+    scores = score(user, cat)
+    if mode == "stretch":
+        candidates, key = _one_step_out(user, cat, themed, scores)
+    else:
+        candidates, key = _off_radar(user, cat, themed_wide)
+        if not candidates.any():
+            candidates, key = themed, scores
+    if not candidates.any():
         return None
-    weights = np.exp(np.array([c.score for c in pool]) / 0.1)
-    return pool[np.random.default_rng(seed).choice(len(pool), p=weights / weights.sum())]
+    pool = _capped(cat, _ranked(key, candidates))
+    weights = np.exp((key[pool] - key[pool].max()) / SURPRISE_TEMPERATURE)
+    pick = np.random.default_rng(seed).choice(len(pool), p=weights / weights.sum())
+    return _card(user, cat, pool[pick], scores)

@@ -372,7 +372,8 @@ def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): 
 
 # hybrid_scorer.py · §4.3
 WEIGHTS = {"w1": 0.55, "w2": 0.25, "w3": 0.12, "w4": 0.08}
-def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None) -> np.ndarray   # (N,); mask = filtros duros
+def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None) -> np.ndarray
+    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
 
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
@@ -398,7 +399,7 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
 - Para un usuario *cold start*, el `S̃_item-KNN` se calcula sobre `user.anchors_pool`.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema.
+- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema. Sin `doc_minilm.npy`, el tema se ignora.
 - **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`. El historial, el vector del usuario y la watchlist usan el catálogo completo.
 - **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
@@ -503,7 +504,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
-| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros, ya mostradas o, en `stretch`, la condición de contraste y el piso de calidad) |
+| `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros o ya mostradas). En `stretch`, si nadie cumple la regla de "un paso afuera" se usa la afinidad de siempre (doc 4 §4.4) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1). El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
