@@ -171,5 +171,1607 @@
     }
    }
   }
+ },
+ "person": {
+  "step": "person",
+  "users": 493,
+  "bar": "D-133",
+  "rows": {
+   "motor": {
+    "pct": 0.782,
+    "kl": 0.7497,
+    "dlv": 0.5757,
+    "ndcg": 0.124
+   },
+   "motor sin persona": {
+    "pct": 0.7892,
+    "kl": 0.8115,
+    "dlv": 0.7248,
+    "ndcg": 0.1203,
+    "pct_vs_ref": {
+     "diff": 0.00714,
+     "ci_low": 0.00556,
+     "ci_high": 0.00871
+    },
+    "kl_vs_ref": {
+     "diff": 0.06179,
+     "ci_low": 0.03735,
+     "ci_high": 0.08699
+    }
+   },
+   "solo persona actual": {
+    "pct": 0.5064,
+    "kl": 0.7017,
+    "dlv": -1.133,
+    "ndcg": 0.0259,
+    "pct_vs_ref": {
+     "diff": -0.2756,
+     "ci_low": -0.28783,
+     "ci_high": -0.26331
+    },
+    "kl_vs_ref": {
+     "diff": -0.04796,
+     "ci_low": -0.13251,
+     "ci_high": 0.03735
+    }
+   },
+   "solo fam dir+guion": {
+    "pct": 0.6156,
+    "kl": 0.586,
+    "dlv": -0.2432,
+    "ndcg": 0.0293,
+    "pct_vs_ref": {
+     "diff": -0.16647,
+     "ci_low": -0.17896,
+     "ci_high": -0.15384
+    },
+    "kl_vs_ref": {
+     "diff": -0.16372,
+     "ci_low": -0.22238,
+     "ci_high": -0.10539
+    }
+   },
+   "solo fam director": {
+    "pct": 0.587,
+    "kl": 0.5613,
+    "dlv": -0.4349,
+    "ndcg": 0.0198,
+    "pct_vs_ref": {
+     "diff": -0.19502,
+     "ci_low": -0.20671,
+     "ci_high": -0.18332
+    },
+    "kl_vs_ref": {
+     "diff": -0.18837,
+     "ci_low": -0.25776,
+     "ci_high": -0.12054
+    }
+   },
+   "solo fam writer": {
+    "pct": 0.5915,
+    "kl": 0.5628,
+    "dlv": -0.5292,
+    "ndcg": 0.0221,
+    "pct_vs_ref": {
+     "diff": -0.19057,
+     "ci_low": -0.20275,
+     "ci_high": -0.17808
+    },
+    "kl_vs_ref": {
+     "diff": -0.18685,
+     "ci_low": -0.2556,
+     "ci_high": -0.1195
+    }
+   },
+   "solo fam cinematographer": {
+    "pct": 0.566,
+    "kl": 0.7407,
+    "dlv": -1.2019,
+    "ndcg": 0.0104,
+    "pct_vs_ref": {
+     "diff": -0.21608,
+     "ci_low": -0.22881,
+     "ci_high": -0.20314
+    },
+    "kl_vs_ref": {
+     "diff": -0.00894,
+     "ci_low": -0.09628,
+     "ci_high": 0.07659
+    }
+   },
+   "solo fam editor": {
+    "pct": 0.5731,
+    "kl": 0.6496,
+    "dlv": -1.1425,
+    "ndcg": 0.0094,
+    "pct_vs_ref": {
+     "diff": -0.20896,
+     "ci_low": -0.2221,
+     "ci_high": -0.19566
+    },
+    "kl_vs_ref": {
+     "diff": -0.10012,
+     "ci_low": -0.18318,
+     "ci_high": -0.01792
+    }
+   },
+   "solo fam composer": {
+    "pct": 0.566,
+    "kl": 0.6284,
+    "dlv": -1.0492,
+    "ndcg": 0.0088,
+    "pct_vs_ref": {
+     "diff": -0.21604,
+     "ci_low": -0.23046,
+     "ci_high": -0.20163
+    },
+    "kl_vs_ref": {
+     "diff": -0.12128,
+     "ci_low": -0.20053,
+     "ci_high": -0.04274
+    }
+   },
+   "solo fam 5 roles": {
+    "pct": 0.6374,
+    "kl": 0.6252,
+    "dlv": 0.2185,
+    "ndcg": 0.0325,
+    "pct_vs_ref": {
+     "diff": -0.14464,
+     "ci_low": -0.15897,
+     "ci_high": -0.1303
+    },
+    "kl_vs_ref": {
+     "diff": -0.12452,
+     "ci_low": -0.17821,
+     "ci_high": -0.07183
+    }
+   },
+   "solo gusto dir+guion": {
+    "pct": 0.5719,
+    "kl": 0.6083,
+    "dlv": -0.5739,
+    "ndcg": 0.0316,
+    "pct_vs_ref": {
+     "diff": -0.21012,
+     "ci_low": -0.22236,
+     "ci_high": -0.19801
+    },
+    "kl_vs_ref": {
+     "diff": -0.1414,
+     "ci_low": -0.206,
+     "ci_high": -0.07717
+    }
+   },
+   "solo gusto director": {
+    "pct": 0.5512,
+    "kl": 0.6201,
+    "dlv": -0.6564,
+    "ndcg": 0.0293,
+    "pct_vs_ref": {
+     "diff": -0.23079,
+     "ci_low": -0.24258,
+     "ci_high": -0.21906
+    },
+    "kl_vs_ref": {
+     "diff": -0.12957,
+     "ci_low": -0.20733,
+     "ci_high": -0.05277
+    }
+   },
+   "solo gusto writer": {
+    "pct": 0.5557,
+    "kl": 0.6201,
+    "dlv": -0.8369,
+    "ndcg": 0.0235,
+    "pct_vs_ref": {
+     "diff": -0.22634,
+     "ci_low": -0.23862,
+     "ci_high": -0.21414
+    },
+    "kl_vs_ref": {
+     "diff": -0.12958,
+     "ci_low": -0.20482,
+     "ci_high": -0.05731
+    }
+   },
+   "solo gusto cinematographer": {
+    "pct": 0.5388,
+    "kl": 0.7994,
+    "dlv": -1.2726,
+    "ndcg": 0.0115,
+    "pct_vs_ref": {
+     "diff": -0.24321,
+     "ci_low": -0.25547,
+     "ci_high": -0.23094
+    },
+    "kl_vs_ref": {
+     "diff": 0.0497,
+     "ci_low": -0.04836,
+     "ci_high": 0.14583
+    }
+   },
+   "solo gusto editor": {
+    "pct": 0.5434,
+    "kl": 0.7475,
+    "dlv": -1.2642,
+    "ndcg": 0.0101,
+    "pct_vs_ref": {
+     "diff": -0.23864,
+     "ci_low": -0.25127,
+     "ci_high": -0.22631
+    },
+    "kl_vs_ref": {
+     "diff": -0.00216,
+     "ci_low": -0.09203,
+     "ci_high": 0.08658
+    }
+   },
+   "solo gusto composer": {
+    "pct": 0.545,
+    "kl": 0.6574,
+    "dlv": -1.0956,
+    "ndcg": 0.0123,
+    "pct_vs_ref": {
+     "diff": -0.23703,
+     "ci_low": -0.24981,
+     "ci_high": -0.22455
+    },
+    "kl_vs_ref": {
+     "diff": -0.09231,
+     "ci_low": -0.17609,
+     "ci_high": -0.00936
+    }
+   },
+   "solo gusto 5 roles": {
+    "pct": 0.5981,
+    "kl": 0.4977,
+    "dlv": -0.1226,
+    "ndcg": 0.044,
+    "pct_vs_ref": {
+     "diff": -0.18392,
+     "ci_low": -0.19704,
+     "ci_high": -0.17073
+    },
+    "kl_vs_ref": {
+     "diff": -0.25202,
+     "ci_low": -0.31127,
+     "ci_high": -0.19617
+    }
+   },
+   "solo share dir+guion": {
+    "pct": 0.5718,
+    "kl": 0.6399,
+    "dlv": -0.7456,
+    "ndcg": 0.0297,
+    "pct_vs_ref": {
+     "diff": -0.21027,
+     "ci_low": -0.2225,
+     "ci_high": -0.19817
+    },
+    "kl_vs_ref": {
+     "diff": -0.10975,
+     "ci_low": -0.18455,
+     "ci_high": -0.03605
+    }
+   },
+   "solo share director": {
+    "pct": 0.5513,
+    "kl": 0.6771,
+    "dlv": -0.8714,
+    "ndcg": 0.0269,
+    "pct_vs_ref": {
+     "diff": -0.2307,
+     "ci_low": -0.2425,
+     "ci_high": -0.21896
+    },
+    "kl_vs_ref": {
+     "diff": -0.07262,
+     "ci_low": -0.15534,
+     "ci_high": 0.00809
+    }
+   },
+   "solo share writer": {
+    "pct": 0.5556,
+    "kl": 0.6597,
+    "dlv": -1.0345,
+    "ndcg": 0.0242,
+    "pct_vs_ref": {
+     "diff": -0.22643,
+     "ci_low": -0.23867,
+     "ci_high": -0.2143
+    },
+    "kl_vs_ref": {
+     "diff": -0.08994,
+     "ci_low": -0.16965,
+     "ci_high": -0.01198
+    }
+   },
+   "solo share cinematographer": {
+    "pct": 0.5389,
+    "kl": 0.9339,
+    "dlv": -1.4458,
+    "ndcg": 0.0118,
+    "pct_vs_ref": {
+     "diff": -0.24313,
+     "ci_low": -0.25537,
+     "ci_high": -0.23089
+    },
+    "kl_vs_ref": {
+     "diff": 0.18419,
+     "ci_low": 0.08001,
+     "ci_high": 0.28809
+    }
+   },
+   "solo share editor": {
+    "pct": 0.5435,
+    "kl": 0.865,
+    "dlv": -1.4457,
+    "ndcg": 0.013,
+    "pct_vs_ref": {
+     "diff": -0.23852,
+     "ci_low": -0.25117,
+     "ci_high": -0.22618
+    },
+    "kl_vs_ref": {
+     "diff": 0.11529,
+     "ci_low": 0.01941,
+     "ci_high": 0.21131
+    }
+   },
+   "solo share composer": {
+    "pct": 0.5452,
+    "kl": 0.9712,
+    "dlv": -1.4328,
+    "ndcg": 0.0067,
+    "pct_vs_ref": {
+     "diff": -0.23681,
+     "ci_low": -0.24948,
+     "ci_high": -0.22441
+    },
+    "kl_vs_ref": {
+     "diff": 0.22151,
+     "ci_low": 0.1153,
+     "ci_high": 0.32715
+    }
+   },
+   "solo share 5 roles": {
+    "pct": 0.598,
+    "kl": 0.5262,
+    "dlv": -0.3827,
+    "ndcg": 0.0419,
+    "pct_vs_ref": {
+     "diff": -0.18405,
+     "ci_low": -0.19701,
+     "ci_high": -0.17097
+    },
+    "kl_vs_ref": {
+     "diff": -0.22344,
+     "ci_low": -0.28535,
+     "ci_high": -0.16351
+    }
+   },
+   "solo fam+gusto dir+guion": {
+    "pct": 0.6183,
+    "kl": 0.597,
+    "dlv": -0.4025,
+    "ndcg": 0.0312,
+    "pct_vs_ref": {
+     "diff": -0.1637,
+     "ci_low": -0.17624,
+     "ci_high": -0.1511
+    },
+    "kl_vs_ref": {
+     "diff": -0.1527,
+     "ci_low": -0.21194,
+     "ci_high": -0.09371
+    }
+   },
+   "motor + 0.1 fam dir+guion": {
+    "pct": 0.7983,
+    "kl": 0.8067,
+    "dlv": 0.731,
+    "ndcg": 0.1162,
+    "pct_vs_ref": {
+     "diff": 0.01629,
+     "ci_low": 0.01293,
+     "ci_high": 0.01973
+    },
+    "kl_vs_ref": {
+     "diff": 0.05704,
+     "ci_low": 0.02685,
+     "ci_high": 0.08829
+    }
+   },
+   "motor + 0.1 fam 5 roles": {
+    "pct": 0.8053,
+    "kl": 0.8491,
+    "dlv": 0.7741,
+    "ndcg": 0.1182,
+    "pct_vs_ref": {
+     "diff": 0.02326,
+     "ci_low": 0.01969,
+     "ci_high": 0.02688
+    },
+    "kl_vs_ref": {
+     "diff": 0.09943,
+     "ci_low": 0.06912,
+     "ci_high": 0.1306
+    }
+   },
+   "motor + 0.1 gusto dir+guion": {
+    "pct": 0.7948,
+    "kl": 0.7861,
+    "dlv": 0.7149,
+    "ndcg": 0.1266,
+    "pct_vs_ref": {
+     "diff": 0.01276,
+     "ci_low": 0.0106,
+     "ci_high": 0.01496
+    },
+    "kl_vs_ref": {
+     "diff": 0.03647,
+     "ci_low": 0.01224,
+     "ci_high": 0.06114
+    }
+   },
+   "motor + 0.1 gusto 5 roles": {
+    "pct": 0.7979,
+    "kl": 0.8195,
+    "dlv": 0.7402,
+    "ndcg": 0.1285,
+    "pct_vs_ref": {
+     "diff": 0.01586,
+     "ci_low": 0.01354,
+     "ci_high": 0.01822
+    },
+    "kl_vs_ref": {
+     "diff": 0.06986,
+     "ci_low": 0.04441,
+     "ci_high": 0.09591
+    }
+   },
+   "motor + 0.1 share dir+guion": {
+    "pct": 0.7946,
+    "kl": 0.7884,
+    "dlv": 0.7132,
+    "ndcg": 0.1282,
+    "pct_vs_ref": {
+     "diff": 0.01254,
+     "ci_low": 0.01049,
+     "ci_high": 0.01462
+    },
+    "kl_vs_ref": {
+     "diff": 0.03875,
+     "ci_low": 0.01526,
+     "ci_high": 0.0632
+    }
+   },
+   "motor + 0.1 share 5 roles": {
+    "pct": 0.7968,
+    "kl": 0.8126,
+    "dlv": 0.7276,
+    "ndcg": 0.1279,
+    "pct_vs_ref": {
+     "diff": 0.01479,
+     "ci_low": 0.01267,
+     "ci_high": 0.01697
+    },
+    "kl_vs_ref": {
+     "diff": 0.06297,
+     "ci_low": 0.03736,
+     "ci_high": 0.08881
+    }
+   },
+   "motor + 0.1 fam+gusto dir+guion": {
+    "pct": 0.7996,
+    "kl": 0.79,
+    "dlv": 0.7255,
+    "ndcg": 0.1219,
+    "pct_vs_ref": {
+     "diff": 0.01759,
+     "ci_low": 0.0149,
+     "ci_high": 0.02031
+    },
+    "kl_vs_ref": {
+     "diff": 0.04028,
+     "ci_low": 0.0138,
+     "ci_high": 0.06723
+    }
+   },
+   "motor + 0.2 fam dir+guion": {
+    "pct": 0.786,
+    "kl": 0.763,
+    "dlv": 0.6747,
+    "ndcg": 0.108,
+    "pct_vs_ref": {
+     "diff": 0.00398,
+     "ci_low": -0.00077,
+     "ci_high": 0.00879
+    },
+    "kl_vs_ref": {
+     "diff": 0.01337,
+     "ci_low": -0.02127,
+     "ci_high": 0.04854
+    }
+   },
+   "motor + 0.2 fam 5 roles": {
+    "pct": 0.7976,
+    "kl": 0.8431,
+    "dlv": 0.7881,
+    "ndcg": 0.1144,
+    "pct_vs_ref": {
+     "diff": 0.0156,
+     "ci_low": 0.01009,
+     "ci_high": 0.02103
+    },
+    "kl_vs_ref": {
+     "diff": 0.09344,
+     "ci_low": 0.06508,
+     "ci_high": 0.12353
+    }
+   },
+   "motor + 0.2 gusto dir+guion": {
+    "pct": 0.7918,
+    "kl": 0.7227,
+    "dlv": 0.6272,
+    "ndcg": 0.1226,
+    "pct_vs_ref": {
+     "diff": 0.00978,
+     "ci_low": 0.00707,
+     "ci_high": 0.01251
+    },
+    "kl_vs_ref": {
+     "diff": -0.02699,
+     "ci_low": -0.06027,
+     "ci_high": 0.00673
+    }
+   },
+   "motor + 0.2 gusto 5 roles": {
+    "pct": 0.7977,
+    "kl": 0.8056,
+    "dlv": 0.7168,
+    "ndcg": 0.1264,
+    "pct_vs_ref": {
+     "diff": 0.01568,
+     "ci_low": 0.01256,
+     "ci_high": 0.0188
+    },
+    "kl_vs_ref": {
+     "diff": 0.0559,
+     "ci_low": 0.02624,
+     "ci_high": 0.08556
+    }
+   },
+   "motor + 0.2 share dir+guion": {
+    "pct": 0.7928,
+    "kl": 0.7296,
+    "dlv": 0.6158,
+    "ndcg": 0.1239,
+    "pct_vs_ref": {
+     "diff": 0.01072,
+     "ci_low": 0.00821,
+     "ci_high": 0.01329
+    },
+    "kl_vs_ref": {
+     "diff": -0.02012,
+     "ci_low": -0.04955,
+     "ci_high": 0.01014
+    }
+   },
+   "motor + 0.2 share 5 roles": {
+    "pct": 0.7982,
+    "kl": 0.8091,
+    "dlv": 0.7121,
+    "ndcg": 0.1294,
+    "pct_vs_ref": {
+     "diff": 0.01615,
+     "ci_low": 0.0134,
+     "ci_high": 0.01894
+    },
+    "kl_vs_ref": {
+     "diff": 0.05945,
+     "ci_low": 0.03155,
+     "ci_high": 0.08776
+    }
+   },
+   "motor + 0.2 fam+gusto dir+guion": {
+    "pct": 0.7956,
+    "kl": 0.7677,
+    "dlv": 0.6729,
+    "ndcg": 0.1197,
+    "pct_vs_ref": {
+     "diff": 0.01358,
+     "ci_low": 0.00992,
+     "ci_high": 0.01737
+    },
+    "kl_vs_ref": {
+     "diff": 0.01799,
+     "ci_low": -0.01144,
+     "ci_high": 0.04785
+    }
+   },
+   "motor + 0.4 fam dir+guion": {
+    "pct": 0.7595,
+    "kl": 0.7165,
+    "dlv": 0.5802,
+    "ndcg": 0.0964,
+    "pct_vs_ref": {
+     "diff": -0.02253,
+     "ci_low": -0.02869,
+     "ci_high": -0.01636
+    },
+    "kl_vs_ref": {
+     "diff": -0.03314,
+     "ci_low": -0.07535,
+     "ci_high": 0.00694
+    }
+   },
+   "motor + 0.4 fam 5 roles": {
+    "pct": 0.771,
+    "kl": 0.8274,
+    "dlv": 0.7474,
+    "ndcg": 0.1,
+    "pct_vs_ref": {
+     "diff": -0.01102,
+     "ci_low": -0.01882,
+     "ci_high": -0.00317
+    },
+    "kl_vs_ref": {
+     "diff": 0.07772,
+     "ci_low": 0.04143,
+     "ci_high": 0.11412
+    }
+   },
+   "motor + 0.4 gusto dir+guion": {
+    "pct": 0.7821,
+    "kl": 0.6644,
+    "dlv": 0.4084,
+    "ndcg": 0.1052,
+    "pct_vs_ref": {
+     "diff": 4e-05,
+     "ci_low": -0.00325,
+     "ci_high": 0.00334
+    },
+    "kl_vs_ref": {
+     "diff": -0.08528,
+     "ci_low": -0.12826,
+     "ci_high": -0.04284
+    }
+   },
+   "motor + 0.4 gusto 5 roles": {
+    "pct": 0.7882,
+    "kl": 0.7315,
+    "dlv": 0.6133,
+    "ndcg": 0.1157,
+    "pct_vs_ref": {
+     "diff": 0.0062,
+     "ci_low": 0.00195,
+     "ci_high": 0.01048
+    },
+    "kl_vs_ref": {
+     "diff": -0.01822,
+     "ci_low": -0.05262,
+     "ci_high": 0.01632
+    }
+   },
+   "motor + 0.4 share dir+guion": {
+    "pct": 0.7848,
+    "kl": 0.6551,
+    "dlv": 0.3842,
+    "ndcg": 0.107,
+    "pct_vs_ref": {
+     "diff": 0.00276,
+     "ci_low": -0.00037,
+     "ci_high": 0.0059
+    },
+    "kl_vs_ref": {
+     "diff": -0.09457,
+     "ci_low": -0.13499,
+     "ci_high": -0.05554
+    }
+   },
+   "motor + 0.4 share 5 roles": {
+    "pct": 0.7928,
+    "kl": 0.7333,
+    "dlv": 0.5907,
+    "ndcg": 0.1185,
+    "pct_vs_ref": {
+     "diff": 0.01073,
+     "ci_low": 0.00697,
+     "ci_high": 0.0145
+    },
+    "kl_vs_ref": {
+     "diff": -0.0164,
+     "ci_low": -0.05229,
+     "ci_high": 0.01891
+    }
+   },
+   "motor + 0.4 fam+gusto dir+guion": {
+    "pct": 0.7788,
+    "kl": 0.7008,
+    "dlv": 0.5202,
+    "ndcg": 0.1067,
+    "pct_vs_ref": {
+     "diff": -0.00326,
+     "ci_low": -0.0083,
+     "ci_high": 0.00183
+    },
+    "kl_vs_ref": {
+     "diff": -0.04889,
+     "ci_low": -0.09155,
+     "ci_high": -0.00796
+    }
+   }
+  },
+  "coverage_by_band": {
+   "relevant": [
+    0.346,
+    0.327,
+    0.396,
+    0.44,
+    0.475,
+    0.45,
+    0.495,
+    0.509,
+    0.588,
+    0.631
+   ],
+   "candidates": [
+    0.093,
+    0.098,
+    0.108,
+    0.124,
+    0.143,
+    0.16,
+    0.182,
+    0.22,
+    0.284,
+    0.366
+   ],
+   "relevant_n": [
+    153,
+    162,
+    207,
+    232,
+    415,
+    595,
+    772,
+    1217,
+    2230,
+    6389
+   ]
+  }
+ },
+ "scenes": {
+  "step": "scenes",
+  "users": 493,
+  "bar": "D-133",
+  "rows": {
+   "motor": {
+    "pct": 0.782,
+    "kl": 0.7497,
+    "dlv": 0.5757,
+    "ndcg": 0.124
+   },
+   "motor + 0.1 fam 5 roles": {
+    "pct": 0.8053,
+    "kl": 0.8491,
+    "dlv": 0.7741,
+    "ndcg": 0.1182,
+    "pct_vs_ref": {
+     "diff": 0.02326,
+     "ci_low": 0.01969,
+     "ci_high": 0.02688
+    },
+    "kl_vs_ref": {
+     "diff": 0.09943,
+     "ci_low": 0.06912,
+     "ci_high": 0.1306
+    }
+   },
+   "solo escena r5 vistas": {
+    "pct": 0.5865,
+    "kl": 0.7585,
+    "dlv": -1.3502,
+    "ndcg": 0.007,
+    "pct_vs_ref": {
+     "diff": -0.19551,
+     "ci_low": -0.20842,
+     "ci_high": -0.18308
+    },
+    "kl_vs_ref": {
+     "diff": 0.00877,
+     "ci_low": -0.07929,
+     "ci_high": 0.09434
+    }
+   },
+   "motor+fam + 0.05 escena r5 vistas": {
+    "pct": 0.7819,
+    "kl": 0.8581,
+    "dlv": 0.7878,
+    "ndcg": 0.1134,
+    "pct_vs_ref": {
+     "diff": -0.00011,
+     "ci_low": -0.00607,
+     "ci_high": 0.00565
+    },
+    "kl_vs_ref": {
+     "diff": 0.10842,
+     "ci_low": 0.07254,
+     "ci_high": 0.14583
+    }
+   },
+   "motor+fam + 0.1 escena r5 vistas": {
+    "pct": 0.7445,
+    "kl": 0.8386,
+    "dlv": 0.7918,
+    "ndcg": 0.1092,
+    "pct_vs_ref": {
+     "diff": -0.03752,
+     "ci_low": -0.04508,
+     "ci_high": -0.03016
+    },
+    "kl_vs_ref": {
+     "diff": 0.08894,
+     "ci_low": 0.05203,
+     "ci_high": 0.12787
+    }
+   },
+   "motor+fam + 0.2 escena r5 vistas": {
+    "pct": 0.6979,
+    "kl": 0.8144,
+    "dlv": 0.7556,
+    "ndcg": 0.1031,
+    "pct_vs_ref": {
+     "diff": -0.08416,
+     "ci_low": -0.09332,
+     "ci_high": -0.07532
+    },
+    "kl_vs_ref": {
+     "diff": 0.06475,
+     "ci_low": 0.02636,
+     "ci_high": 0.10408
+    }
+   },
+   "solo escena r5 amadas": {
+    "pct": 0.5847,
+    "kl": 0.9127,
+    "dlv": -1.5747,
+    "ndcg": 0.0052,
+    "pct_vs_ref": {
+     "diff": -0.19733,
+     "ci_low": -0.20937,
+     "ci_high": -0.18555
+    },
+    "kl_vs_ref": {
+     "diff": 0.16306,
+     "ci_low": 0.06006,
+     "ci_high": 0.26765
+    }
+   },
+   "motor+fam + 0.05 escena r5 amadas": {
+    "pct": 0.7959,
+    "kl": 0.8119,
+    "dlv": 0.7421,
+    "ndcg": 0.1205,
+    "pct_vs_ref": {
+     "diff": 0.01392,
+     "ci_low": 0.00961,
+     "ci_high": 0.01835
+    },
+    "kl_vs_ref": {
+     "diff": 0.0622,
+     "ci_low": 0.02902,
+     "ci_high": 0.09692
+    }
+   },
+   "motor+fam + 0.1 escena r5 amadas": {
+    "pct": 0.7754,
+    "kl": 0.786,
+    "dlv": 0.6917,
+    "ndcg": 0.118,
+    "pct_vs_ref": {
+     "diff": -0.00667,
+     "ci_low": -0.01165,
+     "ci_high": -0.0016
+    },
+    "kl_vs_ref": {
+     "diff": 0.03635,
+     "ci_low": 0.0012,
+     "ci_high": 0.07188
+    }
+   },
+   "motor+fam + 0.2 escena r5 amadas": {
+    "pct": 0.7425,
+    "kl": 0.7148,
+    "dlv": 0.5808,
+    "ndcg": 0.1083,
+    "pct_vs_ref": {
+     "diff": -0.03954,
+     "ci_low": -0.04548,
+     "ci_high": -0.03359
+    },
+    "kl_vs_ref": {
+     "diff": -0.03488,
+     "ci_low": -0.07844,
+     "ci_high": 0.00723
+    }
+   },
+   "solo escena r20 vistas": {
+    "pct": 0.6108,
+    "kl": 0.734,
+    "dlv": -1.5156,
+    "ndcg": 0.0104,
+    "pct_vs_ref": {
+     "diff": -0.17122,
+     "ci_low": -0.18334,
+     "ci_high": -0.15945
+    },
+    "kl_vs_ref": {
+     "diff": -0.01571,
+     "ci_low": -0.10759,
+     "ci_high": 0.0715
+    }
+   },
+   "motor+fam + 0.05 escena r20 vistas": {
+    "pct": 0.7908,
+    "kl": 0.844,
+    "dlv": 0.7697,
+    "ndcg": 0.117,
+    "pct_vs_ref": {
+     "diff": 0.00878,
+     "ci_low": 0.00361,
+     "ci_high": 0.01378
+    },
+    "kl_vs_ref": {
+     "diff": 0.09435,
+     "ci_low": 0.06178,
+     "ci_high": 0.12878
+    }
+   },
+   "motor+fam + 0.1 escena r20 vistas": {
+    "pct": 0.7667,
+    "kl": 0.8293,
+    "dlv": 0.7393,
+    "ndcg": 0.111,
+    "pct_vs_ref": {
+     "diff": -0.0153,
+     "ci_low": -0.02149,
+     "ci_high": -0.00931
+    },
+    "kl_vs_ref": {
+     "diff": 0.07959,
+     "ci_low": 0.04337,
+     "ci_high": 0.11702
+    }
+   },
+   "motor+fam + 0.2 escena r20 vistas": {
+    "pct": 0.7332,
+    "kl": 0.8216,
+    "dlv": 0.6873,
+    "ndcg": 0.1051,
+    "pct_vs_ref": {
+     "diff": -0.04886,
+     "ci_low": -0.05622,
+     "ci_high": -0.04182
+    },
+    "kl_vs_ref": {
+     "diff": 0.07192,
+     "ci_low": 0.03422,
+     "ci_high": 0.11112
+    }
+   },
+   "solo escena r20 amadas": {
+    "pct": 0.5865,
+    "kl": 0.899,
+    "dlv": -1.6189,
+    "ndcg": 0.0099,
+    "pct_vs_ref": {
+     "diff": -0.19554,
+     "ci_low": -0.20784,
+     "ci_high": -0.18331
+    },
+    "kl_vs_ref": {
+     "diff": 0.1493,
+     "ci_low": 0.04845,
+     "ci_high": 0.24586
+    }
+   },
+   "motor+fam + 0.05 escena r20 amadas": {
+    "pct": 0.8012,
+    "kl": 0.8356,
+    "dlv": 0.7552,
+    "ndcg": 0.1208,
+    "pct_vs_ref": {
+     "diff": 0.01917,
+     "ci_low": 0.01522,
+     "ci_high": 0.02309
+    },
+    "kl_vs_ref": {
+     "diff": 0.08594,
+     "ci_low": 0.0552,
+     "ci_high": 0.11807
+    }
+   },
+   "motor+fam + 0.1 escena r20 amadas": {
+    "pct": 0.7918,
+    "kl": 0.7868,
+    "dlv": 0.6862,
+    "ndcg": 0.1183,
+    "pct_vs_ref": {
+     "diff": 0.00973,
+     "ci_low": 0.00549,
+     "ci_high": 0.01399
+    },
+    "kl_vs_ref": {
+     "diff": 0.03713,
+     "ci_low": 0.00516,
+     "ci_high": 0.06953
+    }
+   },
+   "motor+fam + 0.2 escena r20 amadas": {
+    "pct": 0.7762,
+    "kl": 0.7035,
+    "dlv": 0.5591,
+    "ndcg": 0.1076,
+    "pct_vs_ref": {
+     "diff": -0.00587,
+     "ci_low": -0.01055,
+     "ci_high": -0.00108
+    },
+    "kl_vs_ref": {
+     "diff": -0.04613,
+     "ci_low": -0.08776,
+     "ci_high": -0.00494
+    }
+   },
+   "solo propagación vistas": {
+    "pct": 0.6372,
+    "kl": 0.6432,
+    "dlv": -1.1612,
+    "ndcg": 0.0243,
+    "pct_vs_ref": {
+     "diff": -0.14482,
+     "ci_low": -0.15814,
+     "ci_high": -0.13127
+    },
+    "kl_vs_ref": {
+     "diff": -0.10645,
+     "ci_low": -0.186,
+     "ci_high": -0.0277
+    }
+   },
+   "motor+fam + 0.1 propagación vistas": {
+    "pct": 0.8051,
+    "kl": 0.8444,
+    "dlv": 0.7603,
+    "ndcg": 0.1214,
+    "pct_vs_ref": {
+     "diff": 0.02308,
+     "ci_low": 0.01911,
+     "ci_high": 0.02705
+    },
+    "kl_vs_ref": {
+     "diff": 0.09476,
+     "ci_low": 0.06331,
+     "ci_high": 0.12739
+    }
+   },
+   "motor+fam + 0.3 propagación vistas": {
+    "pct": 0.8022,
+    "kl": 0.7698,
+    "dlv": 0.663,
+    "ndcg": 0.1143,
+    "pct_vs_ref": {
+     "diff": 0.02018,
+     "ci_low": 0.01547,
+     "ci_high": 0.02487
+    },
+    "kl_vs_ref": {
+     "diff": 0.02014,
+     "ci_low": -0.01488,
+     "ci_high": 0.05535
+    }
+   },
+   "motor+fam + 1.0 propagación vistas": {
+    "pct": 0.7858,
+    "kl": 0.6155,
+    "dlv": 0.0587,
+    "ndcg": 0.0698,
+    "pct_vs_ref": {
+     "diff": 0.00374,
+     "ci_low": -0.00286,
+     "ci_high": 0.01024
+    },
+    "kl_vs_ref": {
+     "diff": -0.13416,
+     "ci_low": -0.18567,
+     "ci_high": -0.08403
+    }
+   },
+   "solo propagación amadas": {
+    "pct": 0.5932,
+    "kl": 0.7256,
+    "dlv": -1.2441,
+    "ndcg": 0.0276,
+    "pct_vs_ref": {
+     "diff": -0.18888,
+     "ci_low": -0.2017,
+     "ci_high": -0.17601
+    },
+    "kl_vs_ref": {
+     "diff": -0.02411,
+     "ci_low": -0.10765,
+     "ci_high": 0.05836
+    }
+   },
+   "motor+fam + 0.1 propagación amadas": {
+    "pct": 0.8058,
+    "kl": 0.8469,
+    "dlv": 0.7678,
+    "ndcg": 0.1214,
+    "pct_vs_ref": {
+     "diff": 0.02372,
+     "ci_low": 0.02006,
+     "ci_high": 0.02741
+    },
+    "kl_vs_ref": {
+     "diff": 0.09723,
+     "ci_low": 0.0674,
+     "ci_high": 0.12771
+    }
+   },
+   "motor+fam + 0.3 propagación amadas": {
+    "pct": 0.806,
+    "kl": 0.8009,
+    "dlv": 0.7281,
+    "ndcg": 0.1209,
+    "pct_vs_ref": {
+     "diff": 0.02396,
+     "ci_low": 0.02015,
+     "ci_high": 0.02782
+    },
+    "kl_vs_ref": {
+     "diff": 0.05126,
+     "ci_low": 0.01996,
+     "ci_high": 0.08267
+    }
+   },
+   "motor+fam + 1.0 propagación amadas": {
+    "pct": 0.8032,
+    "kl": 0.6918,
+    "dlv": 0.3781,
+    "ndcg": 0.1023,
+    "pct_vs_ref": {
+     "diff": 0.02117,
+     "ci_low": 0.01688,
+     "ci_high": 0.02553
+    },
+    "kl_vs_ref": {
+     "diff": -0.0579,
+     "ci_low": -0.10143,
+     "ci_high": -0.01451
+    }
+   }
+  },
+  "rows_vs_fam": {
+   "motor": {
+    "pct": 0.782,
+    "kl": 0.7497,
+    "dlv": 0.5757,
+    "ndcg": 0.124,
+    "pct_vs_ref": {
+     "diff": -0.02326,
+     "ci_low": -0.02688,
+     "ci_high": -0.01969
+    },
+    "kl_vs_ref": {
+     "diff": -0.09943,
+     "ci_low": -0.1306,
+     "ci_high": -0.06912
+    }
+   },
+   "motor + 0.1 fam 5 roles": {
+    "pct": 0.8053,
+    "kl": 0.8491,
+    "dlv": 0.7741,
+    "ndcg": 0.1182
+   },
+   "solo escena r5 vistas": {
+    "pct": 0.5865,
+    "kl": 0.7585,
+    "dlv": -1.3502,
+    "ndcg": 0.007,
+    "pct_vs_ref": {
+     "diff": -0.21877,
+     "ci_low": -0.2297,
+     "ci_high": -0.20818
+    },
+    "kl_vs_ref": {
+     "diff": -0.09065,
+     "ci_low": -0.18082,
+     "ci_high": -0.00214
+    }
+   },
+   "motor+fam + 0.05 escena r5 vistas": {
+    "pct": 0.7819,
+    "kl": 0.8581,
+    "dlv": 0.7878,
+    "ndcg": 0.1134,
+    "pct_vs_ref": {
+     "diff": -0.02337,
+     "ci_low": -0.02691,
+     "ci_high": -0.0199
+    },
+    "kl_vs_ref": {
+     "diff": 0.00899,
+     "ci_low": -0.0183,
+     "ci_high": 0.03642
+    }
+   },
+   "motor+fam + 0.1 escena r5 vistas": {
+    "pct": 0.7445,
+    "kl": 0.8386,
+    "dlv": 0.7918,
+    "ndcg": 0.1092,
+    "pct_vs_ref": {
+     "diff": -0.06078,
+     "ci_low": -0.06613,
+     "ci_high": -0.05547
+    },
+    "kl_vs_ref": {
+     "diff": -0.01049,
+     "ci_low": -0.04322,
+     "ci_high": 0.0216
+    }
+   },
+   "motor+fam + 0.2 escena r5 vistas": {
+    "pct": 0.6979,
+    "kl": 0.8144,
+    "dlv": 0.7556,
+    "ndcg": 0.1031,
+    "pct_vs_ref": {
+     "diff": -0.10742,
+     "ci_low": -0.11443,
+     "ci_high": -0.1005
+    },
+    "kl_vs_ref": {
+     "diff": -0.03468,
+     "ci_low": -0.06992,
+     "ci_high": 0.00178
+    }
+   },
+   "solo escena r5 amadas": {
+    "pct": 0.5847,
+    "kl": 0.9127,
+    "dlv": -1.5747,
+    "ndcg": 0.0052,
+    "pct_vs_ref": {
+     "diff": -0.22059,
+     "ci_low": -0.23124,
+     "ci_high": -0.21022
+    },
+    "kl_vs_ref": {
+     "diff": 0.06363,
+     "ci_low": -0.04615,
+     "ci_high": 0.17296
+    }
+   },
+   "motor+fam + 0.05 escena r5 amadas": {
+    "pct": 0.7959,
+    "kl": 0.8119,
+    "dlv": 0.7421,
+    "ndcg": 0.1205,
+    "pct_vs_ref": {
+     "diff": -0.00934,
+     "ci_low": -0.01128,
+     "ci_high": -0.00731
+    },
+    "kl_vs_ref": {
+     "diff": -0.03722,
+     "ci_low": -0.06625,
+     "ci_high": -0.00835
+    }
+   },
+   "motor+fam + 0.1 escena r5 amadas": {
+    "pct": 0.7754,
+    "kl": 0.786,
+    "dlv": 0.6917,
+    "ndcg": 0.118,
+    "pct_vs_ref": {
+     "diff": -0.02993,
+     "ci_low": -0.03301,
+     "ci_high": -0.02677
+    },
+    "kl_vs_ref": {
+     "diff": -0.06307,
+     "ci_low": -0.09842,
+     "ci_high": -0.02858
+    }
+   },
+   "motor+fam + 0.2 escena r5 amadas": {
+    "pct": 0.7425,
+    "kl": 0.7148,
+    "dlv": 0.5808,
+    "ndcg": 0.1083,
+    "pct_vs_ref": {
+     "diff": -0.0628,
+     "ci_low": -0.06712,
+     "ci_high": -0.0584
+    },
+    "kl_vs_ref": {
+     "diff": -0.13431,
+     "ci_low": -0.17854,
+     "ci_high": -0.09073
+    }
+   },
+   "solo escena r20 vistas": {
+    "pct": 0.6108,
+    "kl": 0.734,
+    "dlv": -1.5156,
+    "ndcg": 0.0104,
+    "pct_vs_ref": {
+     "diff": -0.19448,
+     "ci_low": -0.2045,
+     "ci_high": -0.18453
+    },
+    "kl_vs_ref": {
+     "diff": -0.11514,
+     "ci_low": -0.21298,
+     "ci_high": -0.01982
+    }
+   },
+   "motor+fam + 0.05 escena r20 vistas": {
+    "pct": 0.7908,
+    "kl": 0.844,
+    "dlv": 0.7697,
+    "ndcg": 0.117,
+    "pct_vs_ref": {
+     "diff": -0.01448,
+     "ci_low": -0.01688,
+     "ci_high": -0.01213
+    },
+    "kl_vs_ref": {
+     "diff": -0.00507,
+     "ci_low": -0.03296,
+     "ci_high": 0.0227
+    }
+   },
+   "motor+fam + 0.1 escena r20 vistas": {
+    "pct": 0.7667,
+    "kl": 0.8293,
+    "dlv": 0.7393,
+    "ndcg": 0.111,
+    "pct_vs_ref": {
+     "diff": -0.03856,
+     "ci_low": -0.04225,
+     "ci_high": -0.03494
+    },
+    "kl_vs_ref": {
+     "diff": -0.01984,
+     "ci_low": -0.05194,
+     "ci_high": 0.01216
+    }
+   },
+   "motor+fam + 0.2 escena r20 vistas": {
+    "pct": 0.7332,
+    "kl": 0.8216,
+    "dlv": 0.6873,
+    "ndcg": 0.1051,
+    "pct_vs_ref": {
+     "diff": -0.07212,
+     "ci_low": -0.07711,
+     "ci_high": -0.06726
+    },
+    "kl_vs_ref": {
+     "diff": -0.02751,
+     "ci_low": -0.06281,
+     "ci_high": 0.00767
+    }
+   },
+   "solo escena r20 amadas": {
+    "pct": 0.5865,
+    "kl": 0.899,
+    "dlv": -1.6189,
+    "ndcg": 0.0099,
+    "pct_vs_ref": {
+     "diff": -0.2188,
+     "ci_low": -0.22955,
+     "ci_high": -0.20805
+    },
+    "kl_vs_ref": {
+     "diff": 0.04988,
+     "ci_low": -0.05695,
+     "ci_high": 0.15457
+    }
+   },
+   "motor+fam + 0.05 escena r20 amadas": {
+    "pct": 0.8012,
+    "kl": 0.8356,
+    "dlv": 0.7552,
+    "ndcg": 0.1208,
+    "pct_vs_ref": {
+     "diff": -0.00409,
+     "ci_low": -0.0052,
+     "ci_high": -0.00292
+    },
+    "kl_vs_ref": {
+     "diff": -0.01349,
+     "ci_low": -0.0415,
+     "ci_high": 0.01412
+    }
+   },
+   "motor+fam + 0.1 escena r20 amadas": {
+    "pct": 0.7918,
+    "kl": 0.7868,
+    "dlv": 0.6862,
+    "ndcg": 0.1183,
+    "pct_vs_ref": {
+     "diff": -0.01353,
+     "ci_low": -0.01535,
+     "ci_high": -0.01157
+    },
+    "kl_vs_ref": {
+     "diff": -0.0623,
+     "ci_low": -0.09532,
+     "ci_high": -0.03024
+    }
+   },
+   "motor+fam + 0.2 escena r20 amadas": {
+    "pct": 0.7762,
+    "kl": 0.7035,
+    "dlv": 0.5591,
+    "ndcg": 0.1076,
+    "pct_vs_ref": {
+     "diff": -0.02913,
+     "ci_low": -0.03174,
+     "ci_high": -0.02636
+    },
+    "kl_vs_ref": {
+     "diff": -0.14556,
+     "ci_low": -0.19176,
+     "ci_high": -0.10163
+    }
+   },
+   "solo propagación vistas": {
+    "pct": 0.6372,
+    "kl": 0.6432,
+    "dlv": -1.1612,
+    "ndcg": 0.0243,
+    "pct_vs_ref": {
+     "diff": -0.16808,
+     "ci_low": -0.17891,
+     "ci_high": -0.15697
+    },
+    "kl_vs_ref": {
+     "diff": -0.20588,
+     "ci_low": -0.28859,
+     "ci_high": -0.12329
+    }
+   },
+   "motor+fam + 0.1 propagación vistas": {
+    "pct": 0.8051,
+    "kl": 0.8444,
+    "dlv": 0.7603,
+    "ndcg": 0.1214,
+    "pct_vs_ref": {
+     "diff": -0.00018,
+     "ci_low": -0.00073,
+     "ci_high": 0.00037
+    },
+    "kl_vs_ref": {
+     "diff": -0.00466,
+     "ci_low": -0.02273,
+     "ci_high": 0.01359
+    }
+   },
+   "motor+fam + 0.3 propagación vistas": {
+    "pct": 0.8022,
+    "kl": 0.7698,
+    "dlv": 0.663,
+    "ndcg": 0.1143,
+    "pct_vs_ref": {
+     "diff": -0.00308,
+     "ci_low": -0.00458,
+     "ci_high": -0.00158
+    },
+    "kl_vs_ref": {
+     "diff": -0.07928,
+     "ci_low": -0.11336,
+     "ci_high": -0.04597
+    }
+   },
+   "motor+fam + 1.0 propagación vistas": {
+    "pct": 0.7858,
+    "kl": 0.6155,
+    "dlv": 0.0587,
+    "ndcg": 0.0698,
+    "pct_vs_ref": {
+     "diff": -0.01952,
+     "ci_low": -0.02322,
+     "ci_high": -0.01586
+    },
+    "kl_vs_ref": {
+     "diff": -0.23359,
+     "ci_low": -0.28758,
+     "ci_high": -0.17975
+    }
+   },
+   "solo propagación amadas": {
+    "pct": 0.5932,
+    "kl": 0.7256,
+    "dlv": -1.2441,
+    "ndcg": 0.0276,
+    "pct_vs_ref": {
+     "diff": -0.21214,
+     "ci_low": -0.22347,
+     "ci_high": -0.20072
+    },
+    "kl_vs_ref": {
+     "diff": -0.12354,
+     "ci_low": -0.21219,
+     "ci_high": -0.0377
+    }
+   },
+   "motor+fam + 0.1 propagación amadas": {
+    "pct": 0.8058,
+    "kl": 0.8469,
+    "dlv": 0.7678,
+    "ndcg": 0.1214,
+    "pct_vs_ref": {
+     "diff": 0.00046,
+     "ci_low": 0.00025,
+     "ci_high": 0.00068
+    },
+    "kl_vs_ref": {
+     "diff": -0.0022,
+     "ci_low": -0.01555,
+     "ci_high": 0.01123
+    }
+   },
+   "motor+fam + 0.3 propagación amadas": {
+    "pct": 0.806,
+    "kl": 0.8009,
+    "dlv": 0.7281,
+    "ndcg": 0.1209,
+    "pct_vs_ref": {
+     "diff": 0.0007,
+     "ci_low": 0.00014,
+     "ci_high": 0.00127
+    },
+    "kl_vs_ref": {
+     "diff": -0.04817,
+     "ci_low": -0.07203,
+     "ci_high": -0.02483
+    }
+   },
+   "motor+fam + 1.0 propagación amadas": {
+    "pct": 0.8032,
+    "kl": 0.6918,
+    "dlv": 0.3781,
+    "ndcg": 0.1023,
+    "pct_vs_ref": {
+     "diff": -0.00209,
+     "ci_low": -0.00349,
+     "ci_high": -0.00069
+    },
+    "kl_vs_ref": {
+     "diff": -0.15733,
+     "ci_low": -0.2024,
+     "ci_high": -0.11177
+    }
+   }
+  },
+  "scenes": {
+   "r5": {
+    "scenes": 218,
+    "median_size": 116.0
+   },
+   "r20": {
+    "scenes": 603,
+    "median_size": 52.0
+   }
+  }
  }
 }
