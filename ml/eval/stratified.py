@@ -39,8 +39,8 @@ class Bands:
         self.cal = np.digitize(lv, np.quantile(lv[base], np.linspace(0, 1, CAL_BINS + 1)[1:-1]))
 
 
-def base_candidates(cat: Catalog) -> np.ndarray:
-    g = pl.read_parquet(Path("data/artifacts/genome_pre2019.parquet"), columns=["tconst"])["tconst"]
+def base_candidates(cat: Catalog, data_dir: Path = Path("data/artifacts")) -> np.ndarray:
+    g = pl.read_parquet(data_dir / "genome_pre2019.parquet", columns=["tconst"])["tconst"]
     has = np.zeros(cat.df.height, bool)
     has[[cat.idx[t] for t in g if t in cat.idx]] = True
     return (cat.df["num_votes"].to_numpy() >= MIN_VOTES) & has & cat.df["movie_id"].is_not_null().to_numpy()
@@ -53,6 +53,17 @@ def band_percentile(scores: np.ndarray, cand: np.ndarray, relevant: np.ndarray, 
         s = scores[cand & (bands.band == bands.band[r])]
         out.append(np.mean(s < scores[r]) + 0.5 * np.mean(s == scores[r]))
     return float(np.mean(out)) if out else float("nan")
+
+
+def percentile_by_band(scores: np.ndarray, cand: np.ndarray, relevant: np.ndarray, bands: Bands) -> np.ndarray:
+    """(BANDS,) sum of within-band percentiles of the relevant films of each band, and their count (two rows)."""
+    out = np.zeros((2, BANDS))
+    for r in relevant:
+        b = bands.band[r]
+        s = scores[cand & (bands.band == b)]
+        out[0, b] += np.mean(s < scores[r]) + 0.5 * np.mean(s == scores[r])
+        out[1, b] += 1
+    return out
 
 
 def calibration(picked: list[int], relevant: np.ndarray, bands: Bands) -> tuple[float, float]:
@@ -194,10 +205,10 @@ def person_step(users: list[EvalUser], cat: Catalog, bands: Bands) -> dict:
         scorers[f"motor + {w} fam+gusto dir+guion"] = (
             lambda u, w=w: hs.score(u.vector, cat, weights={**BASE, "w5": 0.0}) + w * (combo(u, "fam", dw) + combo(u, "gusto", dw)) / 2)
     res = run(users, cat, bands, scorers)
-    # coverage by band: share of relevant films with any director/writer seen before, against candidates
+    # coverage by band: share of relevant films with someone of the 5 roles seen before, against candidates
     cov = {"relevant": np.zeros(BANDS), "relevant_n": np.zeros(BANDS), "cand": np.zeros(BANDS), "cand_n": np.zeros(BANDS)}
     for u in users:
-        has = combo(u, "fam", dw) > 0
+        has = combo(u, "fam", ROLES) > 0
         for b in range(BANDS):
             r = u.liked[bands.band[u.liked] == b]
             c = u.candidates & (bands.band == b)
@@ -234,7 +245,8 @@ def scenes(W, resolution: float, cache_dir: Path = Path("data/artifacts/probes")
     import networkx as nx
     import scipy.sparse as sp
 
-    path = cache_dir / f"scenes_crew_r{resolution:g}_n{W.shape[0]}.npy"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / f"scenes_crew_r{resolution:g}_n{W.shape[0]}_e{W.nnz}_max{MAX_PERSON_FILMS}.npy"
     if path.exists():
         return np.load(path)
     U = sp.triu(W, 1).tocoo()
@@ -313,19 +325,180 @@ def famgrid_step(users: list[EvalUser], cat: Catalog, bands: Bands) -> dict:
         sc[f"motor + {w} fam"] = lambda u, w=w: m0(u) + w * sig(u, "fam")
         sc[f"motor + {w} (fam + 0.5 gusto)"] = lambda u, w=w: m0(u) + w * (sig(u, "fam") + 0.5 * sig(u, "gusto"))
     res = run(users, cat, bands, sc)
-    return {"rows": table(res, "motor"), "rows_vs_fam": table(res, "motor + 0.1 fam")}
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    by_band = {}
+    for name in ("motor", "motor + 0.1 fam"):
+        acc = np.zeros((2, BANDS))
+        for u in users:
+            acc += percentile_by_band(np.asarray(sc[name](u)) + jitter, u.candidates, u.liked, bands)
+        by_band[name] = (acc[0] / np.maximum(acc[1], 1)).round(4).tolist()
+    by_band["relevant_n"] = acc[1].astype(int).tolist()
+    return {"rows": table(res, "motor"), "rows_vs_fam": table(res, "motor + 0.1 fam"), "percentile_by_band": by_band}
+
+
+CAL_POOL_PER_BIN = 100  # best candidates of each popularity bin that the calibrated list can pick from
+CAL_LAMBDAS = (0.3, 0.5, 0.7, 0.9)
+CAL_HALF_LIVES = (6, 12, 21)
+
+
+def target_mix(u, bands: Bands, cat: Catalog, which: str, half_life: float) -> np.ndarray:
+    """(CAL_BINS,) recency-weighted popularity mix of the person's history: every seen film, or only the loved."""
+    from .themes import loved_mask, recency
+
+    items = [h for h in u.items if h.tconst in cat.idx]
+    w = recency(items, half_life)
+    if which == "amadas":
+        keep = loved_mask(items)
+        if keep.sum() >= 3:
+            items, w = [h for h, k in zip(items, keep) if k], w[keep]
+    rows = np.array([cat.idx[h.tconst] for h in items])
+    mix = np.bincount(bands.cal[rows], weights=w, minlength=CAL_BINS)
+    return mix / mix.sum()
+
+
+def calibrated(scores: np.ndarray, cand: np.ndarray, target: np.ndarray, bands: Bands, lam: float,
+               k: int = 10) -> list[int]:
+    """Greedy calibrated list (Steck 2018): each step adds the film maximizing (1 - lam) * rel - lam * KL(target ||
+    q~ of the list with it). rel is the min-max score over the pool (the best films of each bin)."""
+    pool = []
+    for b in range(CAL_BINS):
+        rows = np.where(cand & (bands.cal == b))[0]
+        pool.extend(rows[np.argsort(-scores[rows])[:CAL_POOL_PER_BIN]])
+    pool = np.array(pool)
+    s = scores[pool]
+    rel = (s - s.min()) / (s.max() - s.min() + 1e-12)
+    bins = bands.cal[pool]
+    counts = np.zeros(CAL_BINS)
+    taken = np.zeros(len(pool), bool)
+    picked = []
+    nz = target > 0
+    for _ in range(min(k, len(pool))):
+        kl = np.empty(CAL_BINS)
+        for b in range(CAL_BINS):
+            q = counts.copy()
+            q[b] += 1
+            q = (1 - SMOOTH) * q / q.sum() + SMOOTH * target
+            kl[b] = (target[nz] * np.log(target[nz] / q[nz])).sum()
+        obj = np.where(taken, -np.inf, (1 - lam) * rel - lam * kl[bins])
+        i = int(np.argmax(obj))
+        taken[i] = True
+        counts[bins[i]] += 1
+        picked.append(int(pool[i]))
+    return picked
+
+
+class _U:
+    """EvalUser-like adapter for celebrities and exports."""
+
+    def __init__(self, person, cat: Catalog):
+        from ml.engine import letterboxd_parser as lp
+
+        self.user_id, self.items, self.candidates = person.name, person.items, person.cand
+        self.vector = lp.user_from_history(person.items, [], cat)
+        rows = np.array([cat.idx[h.tconst] for h in person.items if h.tconst in cat.idx])
+        self.ratings = (rows, None)
+        self.liked = np.array(sorted(person.relevant), dtype=int)
+
+
+def calib_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: Path, show: str | None) -> dict:
+    import scipy.sparse as sp
+
+    from .themes import celebrities, exports, loved_mask
+
+    mats = role_matrices(cat)
+    W = crew_graph(cat, mats)
+    deg = np.asarray(W.sum(1)).ravel()
+    Wn = (sp.diags(1 / np.maximum(deg, 1e-9)) @ W).tocsr()
+    fam5 = lambda u: sum(person_signals(u, mats[r])["fam"] for r in ROLES) / len(ROLES)
+    base = lambda u: hs.score(u.vector, cat, weights={**BASE, "w5": 0.0}) + 0.1 * fam5(u)
+    prop = lambda u: base(u) + 1.0 * propagated(u.ratings[0][loved_mask(u.items)], Wn)
+    variants = {"motor+fam": (base, None), "motor+fam + propagación 1.0": (prop, None)}
+    for which in ("vistas", "amadas"):
+        for hl in CAL_HALF_LIVES:
+            for lam in CAL_LAMBDAS:
+                variants[f"calibrado {which} hl={hl} λ={lam}"] = (base, (which, hl, lam))
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+
+    def lists(u, k):
+        out, cache = {}, {}
+        for name, (f, cal) in variants.items():
+            key = id(f)
+            if key not in cache:
+                cache[key] = np.asarray(f(u), dtype=np.float64) + jitter
+            s = cache[key]
+            if cal is None:
+                out[name] = (s, top_k(cat, s, u.candidates, k) if k <= 12 else
+                             list(np.argsort(-np.where(u.candidates, s, -np.inf))[:k]))
+            else:
+                out[name] = (s, calibrated(s, u.candidates, target_mix(u, bands, cat, cal[0], cal[1]), bands, cal[2], k))
+        return out
+
+    # MovieLens tuning users: percentile, calibration error, ndcg10_liked
+    ml = {n: {m: [] for m in ("pct", "kl", "dlv", "ndcg")} for n in variants}
+    for u in users:
+        for name, (s, picked) in lists(u, 10).items():
+            ml[name]["pct"].append(band_percentile(s, u.candidates, u.liked, bands))
+            kl, dlv = calibration(picked, u.liked, bands)
+            ml[name]["kl"].append(kl)
+            ml[name]["dlv"].append(dlv)
+            ml[name]["ndcg"].append(ndcg(picked, u.liked))
+    ml = {n: {m: np.array(v) for m, v in d.items()} for n, d in ml.items()}
+
+    # celebrities and watchlists: hits in the first 12 and 100, long-tail hits
+    def hits(people):
+        votes = cat.df["num_votes"].to_numpy()
+        res = {n: [] for n in variants}
+        for person in people:
+            u = _U(person, cat)
+            med = np.median(votes[u.candidates])
+            rel = set(u.liked.tolist())
+            for name, (_, picked) in lists(u, 100).items():
+                h = np.array([r in rel for r in picked])
+                res[name].append((h[:12].sum(), h.sum(), (h & (votes[picked] < med)).sum(), np.median(votes[picked])))
+        return {n: np.array(v, float) for n, v in res.items()}
+
+    cat_base = base_candidates(cat, Path('data/artifacts'))
+    celebs = hits(celebrities(cat, cat_base))
+    wl = hits([p for p in exports(cat, cat_base, exports_dir) if len(p.relevant) >= 50])
+
+    rows = {}
+    for name in variants:
+        r = {m: round(float(np.nanmean(v)), 4) for m, v in ml[name].items()}
+        if name != "motor+fam":
+            for m in ("pct", "kl", "ndcg"):
+                r[f"{m}_vs_ref"] = paired(ml[name][m], ml["motor+fam"][m])
+        r["famosos"] = [round(float(x), 3) for x in celebs[name].mean(0)]
+        r["famosos_hits100_vs_ref"] = paired(celebs[name][:, 1], celebs["motor+fam"][:, 1])
+        r["watchlists"] = [round(float(x), 2) for x in wl[name].mean(0)]
+        rows[name] = r
+
+    if show:
+        titles, votes = cat.df["title"].to_list(), cat.df["num_votes"].to_numpy()
+        owner = [p for p in exports(cat, cat_base, exports_dir, show) if p.name == "owner"]
+        if owner:
+            u = _U(owner[0], cat)
+            for name in ("motor+fam", "motor+fam + propagación 1.0", "calibrado amadas hl=12 λ=0.7", "calibrado vistas hl=12 λ=0.7"):
+                _, picked = lists(u, 12)[name]
+                print(f"\n[{name}] mediana votos {np.median(votes[picked]) / 1e3:.0f}k: "
+                      + ", ".join(f"{titles[r]} ({votes[r] // 1000}k)" for r in picked))
+            print("\n mezcla objetivo amadas hl=12:", np.round(target_mix(u, bands, cat, "amadas", 12), 2),
+                  " vistas hl=12:", np.round(target_mix(u, bands, cat, "vistas", 12), 2))
+    return {"rows": rows, "columns_hits": ["hits_12", "hits_100", "long_tail_hits_100", "median_votes_top100"],
+            "celebrities": len(next(iter(celebs.values()))), "watchlists": len(next(iter(wl.values())))}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib"])
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
+    ap.add_argument("--exports-dir", type=Path, default=Path("data/raw/letterboxd"))
+    ap.add_argument("--show", metavar="OWNER", help="print the owner's top 12 per variant (local only)")
     args = ap.parse_args()
     logging.disable(logging.WARNING)
     cat = load_catalog(args.data_dir)
-    base = base_candidates(cat)
+    base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
     users = tuning_users(cat, args.eval_dir, base)
     if args.step == "ablation":
@@ -334,14 +507,21 @@ def main() -> None:
         out = person_step(users, cat, bands)
     elif args.step == "scenes":
         out = scenes_step(users, cat, bands)
-    else:
+    elif args.step == "famgrid":
         out = famgrid_step(users, cat, bands)
+    else:
+        out = calib_step(users, cat, bands, args.exports_dir, args.show)
     out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
     report = json.loads(args.out.read_text("utf-8")) if args.out.exists() else {}
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(f"usuarios: {len(users)}   pct = percentil en la franja · kl · dlv = Δ mediana log votos · ndcg10_liked")
     for name, r in out["rows"].items():
+        if "famosos" in r:
+            d = r.get("kl_vs_ref", {})
+            print(f"  {name:34s} pct {r['pct']:.4f}  kl {r['kl']:.3f}  dlv {r['dlv']:+.2f}  ndcg {r['ndcg']:.4f}  "
+                  f"famosos {r['famosos']}  wl {r['watchlists']}" + (f"  Δkl {d['diff']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]" if d else ""))
+            continue
         extra = ""
         if "pct_vs_ref" in r:
             d = r["pct_vs_ref"]
