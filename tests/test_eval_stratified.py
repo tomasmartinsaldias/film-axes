@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from ml.eval.stratified import BANDS, CAL_BINS, Bands, band_percentile, calibrated, calibration, percentile_by_band
 
@@ -68,3 +69,34 @@ def test_calibrated_respects_the_director_cap():
     picked = calibrated(np.arange(100, dtype=float), np.ones(100, bool), np.full(20, 0.05), b, lam=0.0, cal=cal,
                         directors=directors, max_per_director=2)
     assert sum(directors[r] == ["A"] for r in picked) == 2 and len(picked) == 10
+
+
+def test_theme_lanes_split_two_clusters_and_respect_min_size():
+    pytest.importorskip("sklearn")
+    from ml.eval.stratified import THEME_MIN_LANE, theme_lanes
+
+    rng = np.random.default_rng(0)
+    pcs = np.vstack([rng.normal(-5, 0.1, (12, 3)), rng.normal(5, 0.1, (12, 3)), rng.normal(0, 0.1, (3, 3))])
+    lanes = theme_lanes(np.arange(24), pcs)
+    assert sorted(len(x) for x in lanes) == [12, 12]
+    few = theme_lanes(np.arange(THEME_MIN_LANE + 2), pcs)  # too few loved films for two lanes: one lane
+    assert len(few) == 1 and len(few[0]) == THEME_MIN_LANE + 2
+
+
+def test_unit_keeps_zero_rows():
+    from ml.eval.stratified import _unit
+
+    out = _unit(np.array([[3.0, 4.0], [0.0, 0.0]]))
+    assert np.allclose(out, [[0.6, 0.8], [0.0, 0.0]])
+
+
+def test_theme_signals_without_loved_films_are_zero():
+    from types import SimpleNamespace
+
+    from ml.eval.stratified import theme_signals
+
+    cat = SimpleNamespace(idx={"tt1": 0, "tt2": 1}, df=SimpleNamespace(height=3))
+    items = [SimpleNamespace(tconst=t, rating=2.0, liked=False) for t in ("tt1", "tt2")]
+    sp = {"t1": np.eye(3), "t3": np.eye(3), "pcs": np.eye(3)}
+    out = theme_signals(SimpleNamespace(items=items), cat, np.ones(3, bool), sp)
+    assert all(np.array_equal(v, np.zeros(3)) for v in out.values())
