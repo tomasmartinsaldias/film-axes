@@ -297,9 +297,28 @@ def scenes_step(users: list[EvalUser], cat: Catalog, bands: Bands) -> dict:
     return {"rows": table(res, "motor"), "rows_vs_fam": table(res, "motor + 0.1 fam 5 roles"), "scenes": sizes}
 
 
+def famgrid_step(users: list[EvalUser], cat: Catalog, bands: Bands) -> dict:
+    mats = role_matrices(cat)
+    cache: dict[int, dict] = {}
+
+    def sig(u, kind):
+        if u.user_id not in cache:
+            per = [person_signals(u, mats[r]) for r in ROLES]
+            cache[u.user_id] = {k: sum(p[k] for p in per) / len(ROLES) for k in ("fam", "gusto")}
+        return cache[u.user_id][kind]
+
+    m0 = lambda u: hs.score(u.vector, cat, weights={**BASE, "w5": 0.0})
+    sc = {"motor": lambda u: hs.score(u.vector, cat, weights=BASE)}
+    for w in (0.025, 0.05, 0.1):
+        sc[f"motor + {w} fam"] = lambda u, w=w: m0(u) + w * sig(u, "fam")
+        sc[f"motor + {w} (fam + 0.5 gusto)"] = lambda u, w=w: m0(u) + w * (sig(u, "fam") + 0.5 * sig(u, "gusto"))
+    res = run(users, cat, bands, sc)
+    return {"rows": table(res, "motor"), "rows_vs_fam": table(res, "motor + 0.1 fam")}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid"])
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
@@ -313,8 +332,10 @@ def main() -> None:
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
         out = person_step(users, cat, bands)
-    else:
+    elif args.step == "scenes":
         out = scenes_step(users, cat, bands)
+    else:
+        out = famgrid_step(users, cat, bands)
     out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
     report = json.loads(args.out.read_text("utf-8")) if args.out.exists() else {}
     report[args.step] = out

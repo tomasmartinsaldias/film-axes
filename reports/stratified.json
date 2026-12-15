@@ -1773,5 +1773,218 @@
     "median_size": 52.0
    }
   }
+ },
+ "famgrid": {
+  "step": "famgrid",
+  "users": 493,
+  "bar": "D-133",
+  "rows": {
+   "motor": {
+    "pct": 0.782,
+    "kl": 0.7497,
+    "dlv": 0.5757,
+    "ndcg": 0.124
+   },
+   "motor + 0.025 fam": {
+    "pct": 0.7969,
+    "kl": 0.8198,
+    "dlv": 0.74,
+    "ndcg": 0.1212,
+    "pct_vs_ref": {
+     "diff": 0.01483,
+     "ci_low": 0.01289,
+     "ci_high": 0.01677
+    },
+    "kl_vs_ref": {
+     "diff": 0.07009,
+     "ci_low": 0.04389,
+     "ci_high": 0.09706
+    }
+   },
+   "motor + 0.025 (fam + 0.5 gusto)": {
+    "pct": 0.7981,
+    "kl": 0.8151,
+    "dlv": 0.7375,
+    "ndcg": 0.124,
+    "pct_vs_ref": {
+     "diff": 0.0161,
+     "ci_low": 0.01407,
+     "ci_high": 0.01812
+    },
+    "kl_vs_ref": {
+     "diff": 0.06542,
+     "ci_low": 0.04044,
+     "ci_high": 0.09118
+    }
+   },
+   "motor + 0.05 fam": {
+    "pct": 0.8019,
+    "kl": 0.8226,
+    "dlv": 0.7429,
+    "ndcg": 0.1241,
+    "pct_vs_ref": {
+     "diff": 0.01987,
+     "ci_low": 0.01743,
+     "ci_high": 0.02236
+    },
+    "kl_vs_ref": {
+     "diff": 0.07295,
+     "ci_low": 0.04587,
+     "ci_high": 0.09955
+    }
+   },
+   "motor + 0.05 (fam + 0.5 gusto)": {
+    "pct": 0.8033,
+    "kl": 0.8413,
+    "dlv": 0.7415,
+    "ndcg": 0.1249,
+    "pct_vs_ref": {
+     "diff": 0.02128,
+     "ci_low": 0.01865,
+     "ci_high": 0.02397
+    },
+    "kl_vs_ref": {
+     "diff": 0.09161,
+     "ci_low": 0.06353,
+     "ci_high": 0.12004
+    }
+   },
+   "motor + 0.1 fam": {
+    "pct": 0.8053,
+    "kl": 0.8491,
+    "dlv": 0.7741,
+    "ndcg": 0.1182,
+    "pct_vs_ref": {
+     "diff": 0.02326,
+     "ci_low": 0.01969,
+     "ci_high": 0.02688
+    },
+    "kl_vs_ref": {
+     "diff": 0.09943,
+     "ci_low": 0.06912,
+     "ci_high": 0.1306
+    }
+   },
+   "motor + 0.1 (fam + 0.5 gusto)": {
+    "pct": 0.8052,
+    "kl": 0.8427,
+    "dlv": 0.7729,
+    "ndcg": 0.1205,
+    "pct_vs_ref": {
+     "diff": 0.02319,
+     "ci_low": 0.01935,
+     "ci_high": 0.02715
+    },
+    "kl_vs_ref": {
+     "diff": 0.09306,
+     "ci_low": 0.06474,
+     "ci_high": 0.12276
+    }
+   }
+  },
+  "rows_vs_fam": {
+   "motor": {
+    "pct": 0.782,
+    "kl": 0.7497,
+    "dlv": 0.5757,
+    "ndcg": 0.124,
+    "pct_vs_ref": {
+     "diff": -0.02326,
+     "ci_low": -0.02688,
+     "ci_high": -0.01969
+    },
+    "kl_vs_ref": {
+     "diff": -0.09943,
+     "ci_low": -0.1306,
+     "ci_high": -0.06912
+    }
+   },
+   "motor + 0.025 fam": {
+    "pct": 0.7969,
+    "kl": 0.8198,
+    "dlv": 0.74,
+    "ndcg": 0.1212,
+    "pct_vs_ref": {
+     "diff": -0.00843,
+     "ci_low": -0.01078,
+     "ci_high": -0.00611
+    },
+    "kl_vs_ref": {
+     "diff": -0.02934,
+     "ci_low": -0.05322,
+     "ci_high": -0.006
+    }
+   },
+   "motor + 0.025 (fam + 0.5 gusto)": {
+    "pct": 0.7981,
+    "kl": 0.8151,
+    "dlv": 0.7375,
+    "ndcg": 0.124,
+    "pct_vs_ref": {
+     "diff": -0.00716,
+     "ci_low": -0.00939,
+     "ci_high": -0.00495
+    },
+    "kl_vs_ref": {
+     "diff": -0.03401,
+     "ci_low": -0.05819,
+     "ci_high": -0.01049
+    }
+   },
+   "motor + 0.05 fam": {
+    "pct": 0.8019,
+    "kl": 0.8226,
+    "dlv": 0.7429,
+    "ndcg": 0.1241,
+    "pct_vs_ref": {
+     "diff": -0.00339,
+     "ci_low": -0.00489,
+     "ci_high": -0.00188
+    },
+    "kl_vs_ref": {
+     "diff": -0.02648,
+     "ci_low": -0.04689,
+     "ci_high": -0.00711
+    }
+   },
+   "motor + 0.05 (fam + 0.5 gusto)": {
+    "pct": 0.8033,
+    "kl": 0.8413,
+    "dlv": 0.7415,
+    "ndcg": 0.1249,
+    "pct_vs_ref": {
+     "diff": -0.00198,
+     "ci_low": -0.00328,
+     "ci_high": -0.0007
+    },
+    "kl_vs_ref": {
+     "diff": -0.00781,
+     "ci_low": -0.02221,
+     "ci_high": 0.00586
+    }
+   },
+   "motor + 0.1 fam": {
+    "pct": 0.8053,
+    "kl": 0.8491,
+    "dlv": 0.7741,
+    "ndcg": 0.1182
+   },
+   "motor + 0.1 (fam + 0.5 gusto)": {
+    "pct": 0.8052,
+    "kl": 0.8427,
+    "dlv": 0.7729,
+    "ndcg": 0.1205,
+    "pct_vs_ref": {
+     "diff": -7e-05,
+     "ci_low": -0.0006,
+     "ci_high": 0.00049
+    },
+    "kl_vs_ref": {
+     "diff": -0.00637,
+     "ci_low": -0.02372,
+     "ci_high": 0.01054
+    }
+   }
+  }
  }
 }
