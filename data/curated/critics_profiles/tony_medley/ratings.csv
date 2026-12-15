@@ -23,7 +23,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2004-09-20,Intimate Strangers,2004,https://www.rottentomatoes.com/m/intimate_strangers_2003,4.0
 2004-09-20,The Thomas Crown Affair,1968,https://www.rottentomatoes.com/m/thomas_crown_affair,5.0
 2004-09-20,The Manchurian Candidate,2004,https://www.rottentomatoes.com/m/manchurian_candidate,3.5
-2004-09-20,The Bourne Supremacy,2004,https://www.rottentomatoes.com/m/bourne_supremacy,5.0
 2004-09-20,Collateral,2004,https://www.rottentomatoes.com/m/collateral,4.5
 2004-09-21,Riding Giants,2004,https://www.rottentomatoes.com/m/riding_giants,5.0
 2004-09-21,Metallica: Some Kind of Monster,2004,https://www.rottentomatoes.com/m/metallica_some_kind_of_monster,3.0
@@ -79,6 +78,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2004-10-07,Love Actually,2003,https://www.rottentomatoes.com/m/love_actually,2.0
 2004-10-07,Bruce Almighty,2003,https://www.rottentomatoes.com/m/bruce_almighty,3.5
 2004-10-07,Home on the Range,2004,https://www.rottentomatoes.com/m/home_on_the_range,3.0
+2004-10-07,Freaky Friday,2003,https://www.rottentomatoes.com/m/freaky_friday,5.0
 2004-10-07,My Boss's Daughter,2003,https://www.rottentomatoes.com/m/my_bosss_daughter,1.5
 2004-10-07,The Punisher,2004,https://www.rottentomatoes.com/m/1131721-punisher,3.0
 2004-10-07,Chicago,2002,https://www.rottentomatoes.com/m/chicago,5.0
@@ -135,6 +135,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2005-01-03,Hotel Rwanda,2004,https://www.rottentomatoes.com/m/hotel_rwanda,5.0
 2005-01-09,Million Dollar Baby,2004,https://www.rottentomatoes.com/m/million_dollar_baby,2.5
 2005-01-14,Coach Carter,2005,https://www.rottentomatoes.com/m/coach_carter,3.0
+2005-01-15,Meet the Fockers,2004,https://www.rottentomatoes.com/m/meet_the_fockers,5.0
 2005-01-20,In Good Company,2004,https://www.rottentomatoes.com/m/in_good_company,4.5
 2005-01-24,Assault on Precinct 13,2005,https://www.rottentomatoes.com/m/assault_on_precinct_13,4.0
 2005-01-25,The Merchant of Venice,2004,https://www.rottentomatoes.com/m/merchant_of_venice,3.5
@@ -214,6 +215,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2005-09-11,Thumbsucker,2005,https://www.rottentomatoes.com/m/thumbsucker,4.0
 2005-09-13,Capote,2005,https://www.rottentomatoes.com/m/1151898-capote,3.0
 2005-09-13,Funeral in Berlin,1966,https://www.rottentomatoes.com/m/funeral_in_berlin,2.0
+2005-09-22,Flightplan,2005,https://www.rottentomatoes.com/m/flightplan,5.0
 2005-09-24,A Fish Called Wanda,1988,https://www.rottentomatoes.com/m/fish_called_wanda,4.0
 2005-09-24,"Good Night, and Good Luck.",2005,https://www.rottentomatoes.com/m/1152019-good_night_and_good_luck,4.0
 2005-09-24,The 39 Steps,1935,https://www.rottentomatoes.com/m/1000121-39_steps,4.0
@@ -239,7 +241,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2005-11-23,The Ice Harvest,2005,https://www.rottentomatoes.com/m/ice_harvest,2.0
 2005-12-06,Mrs Palfrey at the Claremont,2005,https://www.rottentomatoes.com/m/mrs_palfrey_at_the_claremont,3.5
 2005-12-06,Syriana,2005,https://www.rottentomatoes.com/m/syriana,3.0
-2005-12-08,Match Point,2005,https://www.rottentomatoes.com/m/match_point,5.0
 2005-12-15,King Kong,2005,https://www.rottentomatoes.com/m/king_kong,3.5
 2005-12-18,Fun with Dick and Jane,2005,https://www.rottentomatoes.com/m/fun_with_dick_and_jane,3.5
 2005-12-18,The Matador,2005,https://www.rottentomatoes.com/m/10004925-matador,4.0
@@ -273,7 +274,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2006-04-11,Hard Candy,2005,https://www.rottentomatoes.com/m/hard_candy,5.0
 2006-04-11,Lucky Number Slevin,2006,https://www.rottentomatoes.com/m/lucky_number_slevin,3.0
 2006-04-11,Kinky Boots,2005,https://www.rottentomatoes.com/m/kinky_boots,4.0
-2006-04-12,Somersault,2004,https://www.rottentomatoes.com/m/somersault,5.0
 2006-04-15,Take the Lead,2006,https://www.rottentomatoes.com/m/take_the_lead,4.5
 2006-04-20,The Sentinel,2006,https://www.rottentomatoes.com/m/sentinel,4.0
 2006-04-25,RV,2006,https://www.rottentomatoes.com/m/rv,1.0
@@ -392,6 +392,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2007-06-07,Ocean's Thirteen,2007,https://www.rottentomatoes.com/m/oceans_thirteen,2.5
 2007-06-11,Waitress,2007,https://www.rottentomatoes.com/m/waitress,2.0
 2007-06-21,You Kill Me,2007,https://www.rottentomatoes.com/m/1178913-1178913-you_kill_me,0.5
+2007-06-22,Evening,2007,https://www.rottentomatoes.com/m/evening,5.0
 2007-06-22,Sicko,2007,https://www.rottentomatoes.com/m/sicko,1.0
 2007-07-05,Vitus,2006,https://www.rottentomatoes.com/m/1174085-vitus,3.5
 2007-07-07,Rescue Dawn,2006,https://www.rottentomatoes.com/m/rescue_dawn,4.5
@@ -421,7 +422,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2007-09-14,Eastern Promises,2007,https://www.rottentomatoes.com/m/eastern_promises,4.5
 2007-09-16,In the Valley of Elah,2007,https://www.rottentomatoes.com/m/in_the_valley_of_elah,3.5
 2007-09-22,Next,2007,https://www.rottentomatoes.com/m/next,4.0
-2007-09-27,The Kingdom,2007,https://www.rottentomatoes.com/m/the_kingdom,5.0
 2007-09-27,The Game Plan,2007,https://www.rottentomatoes.com/m/the_gameplan,3.5
 2007-10-05,My Kid Could Paint That,2007,https://www.rottentomatoes.com/m/my_kid_could_paint_that,3.5
 2007-10-08,Michael Clayton,2007,https://www.rottentomatoes.com/m/michael_clayton,3.0
@@ -449,7 +449,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2008-01-04,The Bucket List,2007,https://www.rottentomatoes.com/m/bucket_list,4.0
 2008-01-04,The Kite Runner,2007,https://www.rottentomatoes.com/m/kite_runner,4.0
 2008-01-08,There Will Be Blood,2007,https://www.rottentomatoes.com/m/there_will_be_blood,3.0
-2008-01-18,Cassandra's Dream,2007,https://www.rottentomatoes.com/m/cassandras_dream,5.0
 2008-01-20,27 Dresses,2008,https://www.rottentomatoes.com/m/27_dresses,2.5
 2008-01-31,Over Her Dead Body,2008,https://www.rottentomatoes.com/m/1190660-over_my_dead_body,2.0
 2008-02-07,In Bruges,2008,https://www.rottentomatoes.com/m/in_bruges,2.0
@@ -551,6 +550,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2009-01-07,Gran Torino,2008,https://www.rottentomatoes.com/m/gran_torino,3.5
 2009-01-08,Bride Wars,2009,https://www.rottentomatoes.com/m/bride_wars,1.5
 2009-01-15,Paul Blart: Mall Cop,2009,https://www.rottentomatoes.com/m/paul_blart_mall_cop,3.5
+2009-01-23,Donkey Punch,2008,https://www.rottentomatoes.com/m/donkey_punch,5.0
 2009-01-29,Taken,2008,https://www.rottentomatoes.com/m/taken,5.0
 2009-02-05,The Pink Panther 2,2009,https://www.rottentomatoes.com/m/pink_panther_2,0.5
 2009-02-08,New in Town,2009,https://www.rottentomatoes.com/m/new_in_town,3.5
@@ -564,7 +564,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2009-03-19,"I Love You, Man",2009,https://www.rottentomatoes.com/m/i_love_you_man,1.5
 2009-03-25,Duplicity,2009,https://www.rottentomatoes.com/m/duplicity_2009,4.0
 2009-03-31,Knowing,2009,https://www.rottentomatoes.com/m/knowing,3.0
-2009-04-03,Adventureland,2009,https://www.rottentomatoes.com/m/adventureland,5.0
 2009-04-04,The Great Buck Howard,2008,https://www.rottentomatoes.com/m/1189629-the_great_buck_howard,3.0
 2009-04-11,Sugar,2008,https://www.rottentomatoes.com/m/10009355-sugar,3.5
 2009-04-24,Tyson,2008,https://www.rottentomatoes.com/m/1208128-tyson,5.0
@@ -582,6 +581,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2009-06-23,Away We Go,2009,https://www.rottentomatoes.com/m/away_we_go,3.5
 2009-06-30,Public Enemies,2009,https://www.rottentomatoes.com/m/10009526-public_enemies,3.0
 2009-07-16,500 Days of Summer,2009,https://www.rottentomatoes.com/m/500_days_of_summer,5.0
+2009-07-22,The Ugly Truth,2009,https://www.rottentomatoes.com/m/ugly_truth,5.0
 2009-07-30,Funny People,2009,https://www.rottentomatoes.com/m/funny_people,4.0
 2009-08-06,Julie & Julia,2009,https://www.rottentomatoes.com/m/julie_and_julia,2.5
 2009-08-07,Winged Creatures,2008,https://www.rottentomatoes.com/m/fragments_2008,3.5
@@ -592,7 +592,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2009-08-25,My One and Only,2009,https://www.rottentomatoes.com/m/1215970-my_one_and_only,3.5
 2009-09-03,All About Steve,2009,https://www.rottentomatoes.com/m/all_about_steve,1.0
 2009-09-23,Love Happens,2009,https://www.rottentomatoes.com/m/love_happens,3.5
-2009-09-23,The Informant!,2009,https://www.rottentomatoes.com/m/1200661-informant,5.0
 2009-10-02,Coco Before Chanel,2009,https://www.rottentomatoes.com/m/coco_before_chanel,4.5
 2009-10-03,Whip It,2009,https://www.rottentomatoes.com/m/whip_it,2.5
 2009-10-09,The Damned United,2009,https://www.rottentomatoes.com/m/damned_united,4.5
@@ -662,6 +661,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2010-08-05,Charlie St. Cloud,2010,https://www.rottentomatoes.com/m/charlie_st_cloud,3.5
 2010-08-09,The Other Guys,2010,https://www.rottentomatoes.com/m/other_guys,1.0
 2010-08-12,The Expendables,2010,https://www.rottentomatoes.com/m/the_expendables,3.0
+2010-08-19,Nanny McPhee and the Big Bang,2010,https://www.rottentomatoes.com/m/nanny_mcphee_returns,5.0
 2010-08-19,Animal Kingdom,2010,https://www.rottentomatoes.com/m/animal_kingdom,3.0
 2010-08-25,The Tillman Story,2010,https://www.rottentomatoes.com/m/the_tillman_story,2.5
 2010-09-02,The American,2010,https://www.rottentomatoes.com/m/the_american,3.5
@@ -673,7 +673,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2010-10-08,Secretariat,2010,https://www.rottentomatoes.com/m/secretariat,4.0
 2010-10-16,RED,2010,https://www.rottentomatoes.com/m/red,4.5
 2010-10-21,Nowhere Boy,2009,https://www.rottentomatoes.com/m/nowhere_boy,3.5
-2010-10-29,The Girl Who Kicked the Hornet's Nest,2009,https://www.rottentomatoes.com/m/the_girl_who_kicked_the_hornets_nest,5.0
 2010-11-04,Fair Game,2010,https://www.rottentomatoes.com/m/fair-game-2010,3.5
 2010-11-04,Due Date,2010,https://www.rottentomatoes.com/m/due-date,2.0
 2010-11-10,Client 9,2010,https://www.rottentomatoes.com/m/untitled_eliot_spitzer_project,4.0
@@ -716,7 +715,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2011-04-25,The Greatest Movie Ever Sold,2011,https://www.rottentomatoes.com/m/pom_wonderful_presents_the_greatest_movie_ever_sold,4.0
 2011-04-30,Fast Five,2011,https://www.rottentomatoes.com/m/fast_five,4.0
 2011-05-12,Something Borrowed,2011,https://www.rottentomatoes.com/m/something_borrowed_2011,2.5
-2011-05-20,Midnight in Paris,2011,https://www.rottentomatoes.com/m/midnight_in_paris,5.0
 2011-05-21,Bridesmaids,2011,https://www.rottentomatoes.com/m/bridesmaids_2011,1.0
 2011-05-21,Pirates of the Caribbean: On Stranger Tides,2011,https://www.rottentomatoes.com/m/pirates_of_the_caribbean_on_stranger_tides,2.5
 2011-05-26,The Hangover Part II,2011,https://www.rottentomatoes.com/m/the_hangover_2,2.5
@@ -750,6 +748,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2011-10-19,Margin Call,2011,https://www.rottentomatoes.com/m/margin_call,4.5
 2011-10-29,Anonymous,2011,https://www.rottentomatoes.com/m/anonymous_2011,2.5
 2011-10-30,In Time,2011,https://www.rottentomatoes.com/m/in_time,4.0
+2011-11-08,Tower Heist,2011,https://www.rottentomatoes.com/m/tower_heist,5.0
 2011-11-18,The Dilemma,2011,https://www.rottentomatoes.com/m/the_dilemma,1.0
 2011-11-23,My Week with Marilyn,2011,https://www.rottentomatoes.com/m/my_week_with_marilyn,5.0
 2011-11-25,A Dangerous Method,2011,https://www.rottentomatoes.com/m/a_dangerous_method,3.5
@@ -805,11 +804,13 @@ Date,Name,Year,Letterboxd URI,Rating
 2012-07-23,The Dark Knight Rises,2012,https://www.rottentomatoes.com/m/the_dark_knight_rises,4.0
 2012-07-30,Ruby Sparks,2012,https://www.rottentomatoes.com/m/ruby_sparks,4.5
 2012-08-10,The Campaign,2012,https://www.rottentomatoes.com/m/the_campaign,2.0
+2012-08-10,Hope Springs,2012,https://www.rottentomatoes.com/m/hope_springs_2012,5.0
 2012-08-13,The Bourne Legacy,2012,https://www.rottentomatoes.com/m/the_bourne_legacy,3.0
 2012-08-16,Total Recall,2012,https://www.rottentomatoes.com/m/total_recall_2012,4.0
 2012-08-24,Premium Rush,2012,https://www.rottentomatoes.com/m/premium_rush,3.0
 2012-08-26,Killer Joe,2011,https://www.rottentomatoes.com/m/killer_joe,3.0
 2012-08-26,Hit & Run,2012,https://www.rottentomatoes.com/m/hit_and_run_2012,3.0
+2012-08-29,2016: Obama's America,2012,https://www.rottentomatoes.com/m/2016_obamas_america,5.0
 2012-08-30,Lawless,2012,https://www.rottentomatoes.com/m/lawless_2012,4.5
 2012-09-13,Liberal Arts,2012,https://www.rottentomatoes.com/m/liberal_arts,4.0
 2012-09-22,Trouble with the Curve,2012,https://www.rottentomatoes.com/m/trouble_with_the_curve,4.0
@@ -986,7 +987,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2014-12-18,Annie,2014,https://www.rottentomatoes.com/m/annie_2012,2.5
 2014-12-19,Night at the Museum: Secret of the Tomb,2014,https://www.rottentomatoes.com/m/night_at_the_museum_secret_of_the_tomb,4.0
 2014-12-24,Unbroken,2014,https://www.rottentomatoes.com/m/unbroken_2014,3.0
-2014-12-24,American Sniper,2014,https://www.rottentomatoes.com/m/american_sniper,5.0
 2014-12-26,Big Eyes,2014,https://www.rottentomatoes.com/m/big_eyes,4.5
 2014-12-26,Into the Woods,2014,https://www.rottentomatoes.com/m/into_the_woods_2014,4.0
 2015-01-09,Taken 3,2014,https://www.rottentomatoes.com/m/taken_3,3.0
@@ -1100,6 +1100,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2016-06-07,Popstar: Never Stop Never Stopping,2016,https://www.rottentomatoes.com/m/popstar_never_stop_never_stopping,3.5
 2016-06-10,Genius,2016,https://www.rottentomatoes.com/m/genius_2016,1.5
 2016-06-28,The Neon Demon,2016,https://www.rottentomatoes.com/m/the_neon_demon,0.5
+2016-06-30,Our Kind of Traitor,2016,https://www.rottentomatoes.com/m/our_kind_of_traitor_2016,5.0
 2016-07-01,The Legend of Tarzan,2016,https://www.rottentomatoes.com/m/the_legend_of_tarzan,3.0
 2016-07-16,Café Society,2016,https://www.rottentomatoes.com/m/cafe_society_2016,4.0
 2016-07-17,The Infiltrator,2016,https://www.rottentomatoes.com/m/the_infiltrator,4.0
@@ -1295,7 +1296,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2019-10-18,Zombieland: Double Tap,2019,https://www.rottentomatoes.com/m/zombieland_double_tap,3.5
 2019-11-18,Charlie's Angels,2019,https://www.rottentomatoes.com/m/charlies_angels_2019,1.5
 2019-11-27,Knives Out,2019,https://www.rottentomatoes.com/m/knives_out,4.5
-2019-12-14,Richard Jewell,2019,https://www.rottentomatoes.com/m/richard_jewell,5.0
 2019-12-19,Star Wars: Episode IX - The Rise of Skywalker,2019,https://www.rottentomatoes.com/m/star_wars_the_rise_of_skywalker,2.0
 2019-12-20,Cats,2019,https://www.rottentomatoes.com/m/cats_2019,2.0
 2020-01-10,1917,2019,https://www.rottentomatoes.com/m/1917_2019,3.5

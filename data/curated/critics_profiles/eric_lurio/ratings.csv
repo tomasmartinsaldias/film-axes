@@ -7,7 +7,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2000-01-01,Snatch,2000,https://www.rottentomatoes.com/m/1093655-diamonds,3.0
 2000-01-01,Pushing Tin,1999,https://www.rottentomatoes.com/m/pushing_tin,4.0
 2000-01-01,Entrapment,1999,https://www.rottentomatoes.com/m/entrapment,3.5
-2000-01-01,Man on the Moon,1999,https://www.rottentomatoes.com/m/1093579-man_on_the_moon,5.0
 2000-01-01,Scream 3,2000,https://www.rottentomatoes.com/m/scream_3,4.0
 2000-01-01,Gun Shy,2000,https://www.rottentomatoes.com/m/gun_shy,4.0
 2000-01-01,Return to Me,2000,https://www.rottentomatoes.com/m/return_to_me,4.0
@@ -16,10 +15,11 @@ Date,Name,Year,Letterboxd URI,Rating
 2000-01-01,Snow Falling on Cedars,1999,https://www.rottentomatoes.com/m/snow_falling_on_cedars,3.5
 2000-01-01,Cradle Will Rock,1999,https://www.rottentomatoes.com/m/cradle_will_rock,4.0
 2000-01-01,Dinosaur,2000,https://www.rottentomatoes.com/m/1097046-dinosaur,3.0
+2000-01-01,Shanghai Noon,2000,https://www.rottentomatoes.com/m/shanghai_noon,5.0
 2000-01-01,The Hurricane,1999,https://www.rottentomatoes.com/m/1093641-hurricane,3.0
+2000-01-01,Fantasia 2000,1999,https://www.rottentomatoes.com/m/fantasia_2000,5.0
 2000-01-01,Boys Don't Cry,1999,https://www.rottentomatoes.com/m/boys_dont_cry,4.5
 2000-01-01,Gladiator,2000,https://www.rottentomatoes.com/m/gladiator,4.5
-2000-01-01,Erin Brockovich,2000,https://www.rottentomatoes.com/m/erin_brockovich,5.0
 2000-01-01,Anna and the King,1999,https://www.rottentomatoes.com/m/1093611-anna_and_the_king,3.5
 2000-01-01,Outside Providence,1999,https://www.rottentomatoes.com/m/outside_providence,4.0
 2000-01-01,Magnolia,1999,https://www.rottentomatoes.com/m/magnolia,4.5
@@ -29,7 +29,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2000-01-01,Mumford,1999,https://www.rottentomatoes.com/m/mumford,3.5
 2000-01-01,The Next Best Thing,2000,https://www.rottentomatoes.com/m/next_best_thing,3.5
 2000-01-01,Hamlet,2000,https://www.rottentomatoes.com/m/1097245-hamlet,1.5
-2000-01-01,The Iron Giant,1999,https://www.rottentomatoes.com/m/iron_giant,5.0
 2000-01-01,Summer of Sam,1999,https://www.rottentomatoes.com/m/summer_of_sam,4.0
 2000-01-01,Bicentennial Man,1999,https://www.rottentomatoes.com/m/bicentennial_man,4.5
 2000-01-01,Beyond the Mat,1999,https://www.rottentomatoes.com/m/beyond_the_mat,4.5
@@ -38,10 +37,10 @@ Date,Name,Year,Letterboxd URI,Rating
 2000-01-01,"South Park: Bigger, Longer & Uncut",1999,https://www.rottentomatoes.com/m/south_park_bigger_longer_and_uncut,4.0
 2000-01-01,Mystery Men,1999,https://www.rottentomatoes.com/m/mystery_men,3.5
 2000-01-01,Muppets from Space,1999,https://www.rottentomatoes.com/m/muppets_from_space,3.0
-2000-01-01,American Beauty,1999,https://www.rottentomatoes.com/m/american_beauty,5.0
 2000-01-01,28 Days,2000,https://www.rottentomatoes.com/m/28_days,3.5
 2000-01-01,Mission: Impossible II,2000,https://www.rottentomatoes.com/m/mission_impossible_2,3.0
 2000-01-01,Ride with the Devil,1999,https://www.rottentomatoes.com/m/ride_with_the_devil_1999,4.0
+2000-01-01,Idle Hands,1999,https://www.rottentomatoes.com/m/idle_hands,5.0
 2001-03-06,High Fidelity,2000,https://www.rottentomatoes.com/m/1095420-high_fidelity,4.0
 2002-02-14,Collateral Damage,2002,https://www.rottentomatoes.com/m/1110242-collateral_damage,1.5
 2002-02-14,Slackers,2002,https://www.rottentomatoes.com/m/slackers,0.5
@@ -194,13 +193,16 @@ Date,Name,Year,Letterboxd URI,Rating
 2003-12-06,The Last Samurai,2003,https://www.rottentomatoes.com/m/last_samurai,3.0
 2003-12-12,Home Fries,1998,https://www.rottentomatoes.com/m/home_fries,3.0
 2003-12-12,The Sand Pebbles,1966,https://www.rottentomatoes.com/m/sand_pebbles,3.0
+2003-12-12,The Mummy,1959,https://www.rottentomatoes.com/m/1014372-mummy,5.0
 2003-12-12,Slums of Beverly Hills,1998,https://www.rottentomatoes.com/m/slums_of_beverly_hills,2.0
 2003-12-12,Night Shift,1982,https://www.rottentomatoes.com/m/night_shift,3.0
+2003-12-12,Robin Hood: Men in Tights,1993,https://www.rottentomatoes.com/m/robin_hood_men_in_tights,5.0
 2003-12-12,Our Town,1940,https://www.rottentomatoes.com/m/1015737-our_town,3.0
 2003-12-12,Streets of Fire,1984,https://www.rottentomatoes.com/m/streets_of_fire,2.0
 2003-12-12,Clash of the Titans,1981,https://www.rottentomatoes.com/m/clash_of_the_titans,3.0
 2003-12-12,Waterworld,1995,https://www.rottentomatoes.com/m/waterworld,2.0
 2003-12-12,Something's Gotta Give,2003,https://www.rottentomatoes.com/m/somethings_gotta_give,3.5
+2003-12-12,Phantom of the Paradise,1974,https://www.rottentomatoes.com/m/phantom_of_the_paradise,5.0
 2003-12-12,The Day the Earth Stood Still,1951,https://www.rottentomatoes.com/m/1005371-day_the_earth_stood_still,2.0
 2003-12-13,Love Don't Cost a Thing,2003,https://www.rottentomatoes.com/m/love_dont_cost_a_thing,1.5
 2003-12-13,Stuck on You,2003,https://www.rottentomatoes.com/m/stuck_on_you,3.0
@@ -299,7 +301,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2004-12-11,Ocean's Twelve,2004,https://www.rottentomatoes.com/m/oceans_twelve,3.0
 2004-12-19,Spanglish,2004,https://www.rottentomatoes.com/m/spanglish,2.5
 2004-12-21,My Little Chickadee,1940,https://www.rottentomatoes.com/m/my_little_chickadee,2.0
-2004-12-21,Top Hat,1935,https://www.rottentomatoes.com/m/top_hat,5.0
 2004-12-21,Niagara,1953,https://www.rottentomatoes.com/m/niagara,3.0
 2004-12-21,Flash Gordon,1980,https://www.rottentomatoes.com/m/1007517-flash_gordon,3.0
 2004-12-21,Real Life,1979,https://www.rottentomatoes.com/m/real_life,3.0
@@ -309,6 +310,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2004-12-21,First Blood,1982,https://www.rottentomatoes.com/m/first_blood,4.0
 2004-12-21,Body Snatchers,1993,https://www.rottentomatoes.com/m/body_snatchers,3.0
 2004-12-21,The Pelican Brief,1993,https://www.rottentomatoes.com/m/pelican_brief,3.0
+2004-12-21,Four Weddings and a Funeral,1994,https://www.rottentomatoes.com/m/four_weddings_and_a_funeral,5.0
 2004-12-21,Dressed to Kill,1980,https://www.rottentomatoes.com/m/1006299-dressed_to_kill,3.0
 2004-12-21,Mutiny on the Bounty,1935,https://www.rottentomatoes.com/m/1014481-mutiny_on_the_bounty,2.0
 2004-12-21,Flower Drum Song,1961,https://www.rottentomatoes.com/m/flower_drum_song,2.0
@@ -325,7 +327,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2004-12-27,The Life Aquatic with Steve Zissou,2004,https://www.rottentomatoes.com/m/life_aquatic,1.5
 2004-12-27,Million Dollar Baby,2004,https://www.rottentomatoes.com/m/million_dollar_baby,4.0
 2004-12-27,Phantom of the Opera,1943,https://www.rottentomatoes.com/m/phantom_of_the_opera_1943,2.5
-2004-12-27,Hotel Rwanda,2004,https://www.rottentomatoes.com/m/hotel_rwanda,5.0
 2004-12-31,The Merchant of Venice,2004,https://www.rottentomatoes.com/m/merchant_of_venice,3.0
 2005-01-29,Alone in the Dark,2005,https://www.rottentomatoes.com/m/alone_in_the_dark,0.5
 2005-01-29,Are We There Yet?,2005,https://www.rottentomatoes.com/m/1141102-are_we_there_yet,0.5
@@ -382,6 +383,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2005-07-30,The Devil's Rejects,2005,https://www.rottentomatoes.com/m/devils_rejects,0.5
 2005-07-30,Sky High,2005,https://www.rottentomatoes.com/m/1142872-sky_high,1.5
 2005-07-30,Must Love Dogs,2005,https://www.rottentomatoes.com/m/must_love_dogs,3.0
+2005-07-30,The Aristocrats,2005,https://www.rottentomatoes.com/m/aristocrats,5.0
 2005-07-30,Stealth,2005,https://www.rottentomatoes.com/m/1146673-1146673-stealth,1.5
 2005-07-30,Hustle & Flow,2005,https://www.rottentomatoes.com/m/hustle_and_flow,3.5
 2005-08-07,My Date with Drew,2004,https://www.rottentomatoes.com/m/my_date_with_drew,3.0
@@ -551,6 +553,7 @@ Date,Name,Year,Letterboxd URI,Rating
 2006-06-24,The Great New Wonderful,2005,https://www.rottentomatoes.com/m/great_new_wonderful,2.0
 2006-06-27,Who Killed the Electric Car?,2006,https://www.rottentomatoes.com/m/who_killed_the_electric_car,4.0
 2006-06-27,The Devil Wears Prada,2006,https://www.rottentomatoes.com/m/the_devil_wears_prada,4.0
+2006-06-27,Superman Returns,2006,https://www.rottentomatoes.com/m/superman_returns,5.0
 2006-07-08,A Scanner Darkly,2006,https://www.rottentomatoes.com/m/scanner_darkly,3.0
 2006-07-08,Pirates of the Caribbean: Dead Man's Chest,2006,https://www.rottentomatoes.com/m/pirates_of_the_caribbean_dead_mans_chest,4.5
 2006-07-15,Edmond,2005,https://www.rottentomatoes.com/m/edmond,4.0
@@ -616,7 +619,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2006-10-02,All the King's Men,2006,https://www.rottentomatoes.com/m/all_the_kings_men,2.0
 2006-10-06,Little Children,2006,https://www.rottentomatoes.com/m/little_children,2.5
 2006-10-06,Employee of the Month,2006,https://www.rottentomatoes.com/m/employee_of_the_month,2.5
-2006-10-06,The Departed,2006,https://www.rottentomatoes.com/m/departed,5.0
 2006-10-06,Sleeping Dogs Lie,2006,https://www.rottentomatoes.com/m/1158918-sleeping_dogs_lie,2.0
 2006-10-06,Stormbreaker,2006,https://www.rottentomatoes.com/m/alex_rider_operation_stormbreaker,2.0
 2006-10-06,The Queen,2006,https://www.rottentomatoes.com/m/queen,4.0
@@ -734,7 +736,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2007-04-14,Red Road,2006,https://www.rottentomatoes.com/m/red_road,2.5
 2007-04-14,Shooter,2007,https://www.rottentomatoes.com/m/shooter,3.0
 2007-04-28,In the Land of Women,2007,https://www.rottentomatoes.com/m/in_the_land_of_women,3.5
-2007-04-28,Hot Fuzz,2007,https://www.rottentomatoes.com/m/hot_fuzz,5.0
 2007-04-28,Vacancy,2007,https://www.rottentomatoes.com/m/vacancy,2.0
 2007-05-07,The Flying Scotsman,2006,https://www.rottentomatoes.com/m/flying_scotsman,4.0
 2007-05-14,Jindabyne,2006,https://www.rottentomatoes.com/m/jindabyne,3.0
@@ -744,7 +745,6 @@ Date,Name,Year,Letterboxd URI,Rating
 2007-05-14,Fracture,2007,https://www.rottentomatoes.com/m/fracture,2.5
 2007-05-14,Lucky You,2007,https://www.rottentomatoes.com/m/lucky_you,2.5
 2007-06-02,Fay Grim,2006,https://www.rottentomatoes.com/m/fay_grim,3.0
-2007-06-02,Once,2006,https://www.rottentomatoes.com/m/once,5.0
 2007-06-08,Pirates of the Caribbean: At World's End,2007,https://www.rottentomatoes.com/m/pirates_of_the_caribbean_3,3.0
 2007-06-08,Severance,2006,https://www.rottentomatoes.com/m/severance,4.0
 2007-06-08,Mr. Brooks,2007,https://www.rottentomatoes.com/m/mr_brooks,3.0
