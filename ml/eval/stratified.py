@@ -676,9 +676,130 @@ def calib2_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: 
             "columns_split": ["hits_12", "hits_100", "median_votes_top100"]}
 
 
+THEME_LAMBDAS = (0.05, 0.1, 0.2)
+THEME_PCS, THEME_MAX_LANES, THEME_MIN_LANE, THEME_NMF_K = 20, 3, 5, 100
+
+
+def genome_idf(cat: Catalog, data_dir: Path = Path("data/artifacts")) -> tuple[np.ndarray, np.ndarray]:
+    """(N, tags) Genome relevance x log(n / df), df = summed relevance of the tag, and the (N,) has-Genome mask."""
+    g = pl.read_parquet(data_dir / "genome_pre2019.parquet")
+    keep = [i for i, t in enumerate(g["tconst"]) if t in cat.idx]
+    rows = np.array([cat.idx[t] for t in g["tconst"].gather(keep)])
+    G = g.drop("tconst").to_numpy()[keep].astype(np.float64)
+    X = np.zeros((cat.df.height, G.shape[1]))
+    X[rows] = G * np.log(len(G) / np.maximum(G.sum(0), 1e-9))
+    has = np.zeros(cat.df.height, bool)
+    has[rows] = True
+    return X, has
+
+
+def _unit(A: np.ndarray) -> np.ndarray:
+    n = np.linalg.norm(A, axis=-1, keepdims=True)
+    return A / np.where(n > 0, n, 1)
+
+
+def theme_spaces(X: np.ndarray, has: np.ndarray, cache_dir: Path = Path("data/artifacts/probes")) -> dict:
+    """T1 space (centered on the catalog mean), its PCA for the lanes, and the T3 NMF space (centered too)."""
+    from sklearn.decomposition import NMF, PCA
+
+    t1 = np.zeros_like(X)
+    t1[has] = X[has] - X[has].mean(0)
+    pcs = np.zeros((len(X), THEME_PCS))
+    pcs[has] = PCA(THEME_PCS, random_state=SEED).fit_transform(t1[has])
+    cache = cache_dir / f"themes_idf_nmf_k{THEME_NMF_K}_{int(has.sum())}.npy"
+    if cache.exists():
+        W = np.load(cache)
+    else:
+        Y = np.maximum(0, X[has] - np.median(X[has], 0))
+        W = NMF(THEME_NMF_K, init="nndsvda", random_state=SEED, max_iter=400).fit_transform(Y)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        np.save(cache, W)
+    t3 = np.zeros((len(X), THEME_NMF_K))
+    t3[has] = W - W.mean(0)
+    return {"t1": t1, "pcs": pcs, "t3": t3}
+
+
+def theme_lanes(loved: np.ndarray, pcs: np.ndarray) -> list[np.ndarray]:
+    """Loved rows grouped by a diagonal GMM on the PCs, k in 1..3 by BIC, at least THEME_MIN_LANE per lane."""
+    from sklearn.mixture import GaussianMixture
+
+    best, best_bic = [loved], np.inf
+    for k in range(1, THEME_MAX_LANES + 1):
+        if len(loved) < k * THEME_MIN_LANE:
+            break
+        gm = GaussianMixture(k, covariance_type="diag", random_state=SEED, reg_covar=1e-4).fit(pcs[loved])
+        lab = gm.predict(pcs[loved])
+        if np.bincount(lab, minlength=k).min() < THEME_MIN_LANE:
+            continue
+        bic = gm.bic(pcs[loved])
+        if bic < best_bic:
+            best, best_bic = [loved[lab == j] for j in range(k)], bic
+    return best
+
+
+def theme_signals(u: EvalUser, cat: Catalog, has: np.ndarray, sp: dict) -> dict[str, np.ndarray]:
+    """(N,) cosine of every film against the user's theme profile, per variant (zero without Genome)."""
+    from .themes import loved_mask
+
+    items = [h for h in u.items if h.tconst in cat.idx]
+    rows = np.array([cat.idx[h.tconst] for h in items], dtype=int)
+    lm = loved_mask(items)
+    seen, loved = rows[has[rows]], rows[lm & has[rows]]
+    out = {}
+    if not len(loved):
+        return {k: np.zeros(cat.df.height) for k in ("T1", "T2", "T3")}
+    for name, key in (("T1", "t1"), ("T3", "t3")):
+        V = sp[key]
+        out[name] = _unit(V) @ _unit(V[loved].mean(0) - V[seen].mean(0))
+    V = _unit(sp["t1"])
+    lanes = np.stack([_unit(sp["t1"][lane].mean(0) - sp["t1"][seen].mean(0)) for lane in theme_lanes(loved, sp["pcs"])])
+    out["T2"] = (V @ lanes.T).max(1)
+    return out
+
+
+def themes_step(users: list[EvalUser], cat: Catalog, bands: Bands, data_dir: Path) -> dict:
+    """D-140: Genome themes as one extra ingredient on top of the main engine, by within-band percentile."""
+    X, has = genome_idf(cat, data_dir)
+    sp = theme_spaces(X, has)
+    fine = fine_bins(bands, base_candidates(cat, data_dir))
+    fine_bands = Bands.__new__(Bands)
+    fine_bands.lv, fine_bands.band, fine_bands.cal = bands.lv, bands.band, fine
+    jitter = np.random.default_rng(0).random(cat.df.height) * 1e-9
+    names = ["motor"] + [f"{t} λ={lam}" for t in ("T1", "T2", "T3") for lam in THEME_LAMBDAS]
+    res = {n: {m: np.full(len(users), np.nan) for m in ("pct", "ndcg", "kl20")} for n in names}
+    by_band = {n: np.zeros((2, BANDS)) for n in names}
+    n_lanes = []
+    for i, u in enumerate(users):
+        base = np.asarray(hs.score(u.vector, cat, weights=BASE), dtype=np.float64) + jitter
+        sig = theme_signals(u, cat, has, sp)
+        target = target_mix(u, bands, cat, "vistas", NO_DATE, fine)
+        for n in names:
+            s = base if n == "motor" else base + float(n.split("=")[1]) * sig[n[:2]]
+            picked = calibrated(s, u.candidates, target, bands, CAL_LAMBDA, 10, fine)
+            res[n]["pct"][i] = band_percentile(s, u.candidates, u.liked, bands)
+            res[n]["ndcg"][i] = ndcg(picked, u.liked)
+            res[n]["kl20"][i] = calibration_fine(picked, u.liked, fine_bands)
+            by_band[n] += percentile_by_band(s, u.candidates, u.liked, bands)
+        if (i + 1) % 50 == 0:
+            print(f"  {i + 1}/{len(users)}", flush=True)
+    rows = {}
+    for n in names:
+        r = {m: round(float(np.nanmean(v)), 4) for m, v in res[n].items()}
+        if n != "motor":
+            for m in ("pct", "ndcg", "kl20"):
+                r[f"{m}_vs_motor"] = paired(res[n][m], res["motor"][m])
+        r["pct_by_band"] = [round(float(a / b), 4) if b else None for a, b in zip(*by_band[n])]
+        rows[n] = r
+    best = max(names[1:], key=lambda n: rows[n]["pct"])
+    b, m = rows[best], rows["motor"]
+    ok = (b["pct_vs_motor"]["ci_low"] > 0 and b["ndcg"] >= 0.8 * m["ndcg"] and b["kl20"] <= 1.2 * m["kl20"])
+    return {"rows": rows, "best": best, "enters": bool(ok), "band_counts": by_band["motor"][1].astype(int).tolist(),
+            "lambdas": list(THEME_LAMBDAS), "nmf_k": THEME_NMF_K, "controls": "ndcg10_liked and kl20 on the calibrated top 10"}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes"])
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
@@ -702,6 +823,8 @@ def main() -> None:
         out = calib_step(users, cat, bands, args.exports_dir, args.show)
     elif args.step == "roles":
         out = roles_step(users, cat, bands)
+    elif args.step == "themes":
+        out = themes_step(users, cat, bands, args.data_dir)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
     out = {"step": args.step, "users": len(users), "bar": "D-133", **out}
@@ -709,6 +832,14 @@ def main() -> None:
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     print(f"usuarios: {len(users)}   pct = percentil en la franja · kl · dlv = Δ mediana log votos · ndcg10_liked")
+    if args.step == "themes":
+        print(f"mejor: {out['best']}   entra: {out['enters']}   relevantes por franja: {out['band_counts']}")
+        for name, r in out["rows"].items():
+            d = r.get("pct_vs_motor")
+            print(f"  {name:12s} pct {r['pct']:.4f}  ndcg {r['ndcg']:.4f}  kl20 {r['kl20']:.3f}"
+                  + (f"  Δpct {d['diff']:+.4f} [{d['ci_low']:+.4f}, {d['ci_high']:+.4f}]" if d else "")
+                  + f"  franjas {r['pct_by_band']}")
+        return
     if args.step == "calib2":
         print(json.dumps({k: v for k, v in out.items() if k != "rows"}, ensure_ascii=False))
         for name, r in out["rows"].items():
