@@ -26,7 +26,9 @@ SEED = 42
 MIN_VOTES = 5000
 MIN_RELEVANT_CAL = 5
 SMOOTH = 0.01
-BASE = {"w1": 0.3, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.20}  # reference: best w1 of D-129
+# Reference: best w1 of D-129, and w5 is the crew familiarity of D-135 (the engine since #88). Steps "ablation" and
+# "person" in reports/stratified.json were measured before, when w5 = 0.20 was the person affinity of D-121.
+BASE = {"w1": 0.3, "w2": 0.40, "w3": 0.12, "w4": 0.0, "w5": 0.10}
 
 
 class Bands:
@@ -129,7 +131,7 @@ def ablation_scorers(cat: Catalog) -> dict[str, Callable]:
         "solo item-KNN": knn,
         "solo ejes": lambda u: hs.axis_affinity(u.vector, cat),
         "solo calidad": lambda u: cat.df["imdb_z"].to_numpy().astype(float),
-        "solo director/guion": lambda u: hs.person_affinity(u.vector, cat),
+        "solo familiaridad": lambda u: hs.familiarity(u.vector, cat),
         "popularidad (votos)": lambda u: cat.df["num_votes"].to_numpy().astype(float),
     }
 
@@ -191,7 +193,7 @@ def person_step(users: list[EvalUser], cat: Catalog, bands: Bands) -> dict:
 
     scorers = {"motor": lambda u: hs.score(u.vector, cat, weights=BASE),
                "motor sin persona": lambda u: hs.score(u.vector, cat, weights={**BASE, "w5": 0.0}),
-               "solo persona actual": lambda u: hs.person_affinity(u.vector, cat)}
+               "solo familiaridad (motor)": lambda u: hs.familiarity(u.vector, cat)}
     for kind in ("fam", "gusto", "share"):
         scorers[f"solo {kind} dir+guion"] = lambda u, k=kind: combo(u, k, dw)
         for role in ROLES:
@@ -410,7 +412,7 @@ def calib_step(users: list[EvalUser], cat: Catalog, bands: Bands, exports_dir: P
     deg = np.asarray(W.sum(1)).ravel()
     Wn = (sp.diags(1 / np.maximum(deg, 1e-9)) @ W).tocsr()
     fam5 = lambda u: sum(person_signals(u, mats[r])["fam"] for r in ROLES) / len(ROLES)
-    base = lambda u: hs.score(u.vector, cat, weights={**BASE, "w5": 0.0}) + 0.1 * fam5(u)
+    base = lambda u: hs.score(u.vector, cat, weights=BASE)  # motor + 0.1 familiarity (D-135)
     prop = lambda u: base(u) + 1.0 * propagated(u.ratings[0][loved_mask(u.items)], Wn)
     variants = {"motor+fam": (base, None), "motor+fam + propagación 1.0": (prop, None)}
     for which in ("vistas", "amadas"):
