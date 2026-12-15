@@ -33,6 +33,7 @@ OUT_DIR = ROOT / "data" / "curated" / "critics_profiles"
 
 N_FAVORITES = 15
 MIN_FAVORITE_VOTES = 5000  # D-72: recommender only serves films with >= 5000 votes
+FAVORITES_SEED = 42
 
 CRITICS_SPEC = [
     {
@@ -111,26 +112,27 @@ def _verify_lookup_match(
     return matched
 
 
-def build_profile(df: pl.DataFrame, spec: dict, lookup_set: set[tuple[str, int]]) -> dict:
+def build_profile(
+    df: pl.DataFrame,
+    spec: dict,
+    lookup_set: set[tuple[str, int]],
+    seed: int = FAVORITES_SEED,
+) -> dict:
     slug = spec["slug"]
     cname = spec["critic_name"]
     cdf = df.filter(pl.col("critic_name") == cname)
     if cdf.is_empty():
         raise ValueError(f"No rows found for critic {cname!r}")
 
-    # Select hold-out favorites: 5.0-star films with >= 5000 votes, ranked by highest residual vs IMDb
-    fav_candidates = (
-        cdf.filter((pl.col("rating_5") == 5.0) & (pl.col("num_votes") >= MIN_FAVORITE_VOTES))
-        .sort(["residual_10", "num_votes"], descending=[True, True])
-        .head(N_FAVORITES)
-    )
-    if fav_candidates.height < N_FAVORITES:
+    # Select hold-out favorites: random sample (fixed seed) among 5.0-star films with >= 5000 votes.
+    # Sort by tconst before sampling so the draw is deterministic regardless of input row order.
+    fav_pool = cdf.filter((pl.col("rating_5") == 5.0) & (pl.col("num_votes") >= MIN_FAVORITE_VOTES)).sort("tconst")
+    if fav_pool.height >= N_FAVORITES:
+        fav_candidates = fav_pool.sample(n=N_FAVORITES, seed=seed)
+    else:
         # Fallback to >= 4.5 if fewer than N_FAVORITES at 5.0
-        fav_candidates = (
-            cdf.filter((pl.col("rating_5") >= 4.5) & (pl.col("num_votes") >= MIN_FAVORITE_VOTES))
-            .sort(["rating_5", "residual_10", "num_votes"], descending=[True, True, True])
-            .head(N_FAVORITES)
-        )
+        fav_pool = cdf.filter((pl.col("rating_5") >= 4.5) & (pl.col("num_votes") >= MIN_FAVORITE_VOTES)).sort("tconst")
+        fav_candidates = fav_pool.sample(n=min(N_FAVORITES, fav_pool.height), seed=seed)
 
     fav_tconsts = set(fav_candidates["tconst"].to_list())
     hist_df = cdf.filter(~pl.col("tconst").is_in(list(fav_tconsts))).sort("review_date", descending=False)
