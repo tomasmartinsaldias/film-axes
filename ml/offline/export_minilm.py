@@ -1,6 +1,6 @@
-"""Export the multilingual review encoder to int8 ONNX, with its tokenizer and anchors (contracts.md §4.2).
+"""Export the multilingual review encoder to int8 ONNX, with its tokenizer (contracts.md §4.2).
 
-Writes <artifacts>/models/{review_encoder.onnx, tokenizer/, anchors_minilm.npy}. Needs the "ml" extra.
+Writes <artifacts>/models/{review_encoder.onnx, tokenizer/}. Needs the "ml" extra.
 
 Usage: python ml/offline/export_minilm.py [--artifacts data/artifacts] [--force]
 """
@@ -11,11 +11,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import numpy as np
 import polars as pl
-import yaml
-
-from contracts.schemas import AXES
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
@@ -56,19 +52,6 @@ def export(target: Path) -> None:
         shutil.copy(Path(tmp) / "tokenizer.json", target / "tokenizer" / "tokenizer.json")
 
 
-def anchor_vectors() -> np.ndarray:
-    """(7, 2, 384): mean of the es and en embeddings of each pole, encoded with the exported model."""
-    from ml.engine.text_encoder_onnx import encode_texts
-
-    anchors = yaml.safe_load((ROOT / "data/curated/anchors_14.yaml").read_text(encoding="utf-8"))["axes"]
-    out = np.zeros((len(AXES), 2, 384), dtype=np.float32)
-    for k, axis in enumerate(AXES):
-        for side, pole in enumerate(("pos", "neg")):
-            mean = encode_texts([anchors[axis][pole]["es"], anchors[axis][pole]["en"]]).mean(0)
-            out[k, side] = mean / np.linalg.norm(mean)
-    return out
-
-
 def fidelity(artifacts: Path, sample: int = 100) -> None:
     """Cosine between the int8 model and the original one on a sample of catalog texts."""
     from sentence_transformers import SentenceTransformer
@@ -93,7 +76,6 @@ def main() -> None:
 
     os.environ["DATA_DIR"] = str(args.artifacts)  # where the engine loads the encoder from
     export(target)
-    np.save(target / "anchors_minilm.npy", anchor_vectors())
     size = (target / "review_encoder.onnx").stat().st_size / 1e6
     print(f"wrote {target} (model {size:.0f} MB)")
     fidelity(args.artifacts)

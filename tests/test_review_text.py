@@ -33,12 +33,9 @@ def encoder(tmp_path, monkeypatch):
     session = FakeSession()
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setattr(text_encoder_onnx, "_load", lambda data_dir: (session, tokenizer))
-    anchors = np.zeros((7, 2, 384), dtype=np.float32)
-    anchors[0, 0, 4] = anchors[0, 1, 5] = 1  # "good" is the positive pole of the first axis, "bad" the negative one
-    (tmp_path / "models").mkdir()
-    np.save(tmp_path / "models" / "anchors_minilm.npy", anchors)
-    calibrator = {"version": "1.0.0", "method": "linear", "clip": [-1, 1],
-                  "axes": {axis: {"a": 0.5, "b": 0.1} for axis in AXES}}
+    axes = {axis: {"coef": [0.0] * 384, "intercept": 0.1} for axis in AXES}
+    axes[AXES[0]]["coef"][4], axes[AXES[0]]["coef"][5] = 0.5, -0.5  # "good" pushes the first axis up, "bad" down
+    calibrator = {"version": "2.0.0", "method": "ridge", "clip": [-1, 1], "axes": axes}
     (tmp_path / "minilm_calibrator.json").write_text(json.dumps(calibrator), encoding="utf-8")
     text_encoder_onnx._load_projection.cache_clear()
     return session
@@ -53,6 +50,12 @@ def test_long_texts_are_split_and_averaged(encoder):
     assert vectors[1, 5] == 1
     assert max(encoder.lengths) == text_encoder_onnx.MAX_TOKENS
     assert text_encoder_onnx.encode_texts([]).shape == (0, 384)
+
+
+def test_long_reviews_are_cut(encoder):
+    long = " ".join(["good"] * 126 * text_encoder_onnx.REVIEW_CHUNKS + ["bad"] * 500)
+    assert text_encoder_onnx.project_reviews([long])[0, 0] == pytest.approx(0.6)  # nothing of "bad" is read
+    assert len(encoder.lengths) == text_encoder_onnx.REVIEW_CHUNKS
 
 
 def test_projection_is_calibrated_and_clipped(encoder):

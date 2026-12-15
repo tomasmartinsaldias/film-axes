@@ -77,8 +77,8 @@ data/artifacts/                # gitignored · se comparten por Drive
   pop_mean.npy                 # ➕ Rol 2
   cold_start_bank.parquet      # Rol 2
   archetypes_gmm.json          # Rol 2
-  models/                      # ➕ Rol 2 (ONNX + tokenizer + anclas MiniLM)
-  minilm_calibrator.json       # ➕ Rol 2 (calibración afín MiniLM → escala de m_j)
+  models/                      # ➕ Rol 2 (ONNX + tokenizer MiniLM)
+  minilm_calibrator.json       # ➕ Rol 2 (Ridge de MiniLM a los 7 ejes)
   doc_minilm.npy               # ➕ Rol 2 (doc_text codificado con MiniLM: filtro por tema)
 data/mocks/                    # Rol 3 · mismos nombres y esquemas que data/artifacts/
 data/eval/                     # ➕ Rol 1 · gitignored (splits hold-out)
@@ -275,19 +275,18 @@ Ambas películas con `num_votes >= 100000` y con `average_rating` a no más de 0
 **Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3, §6.3**
 
 - `review_encoder.onnx` (exportación int8 de `paraphrase-multilingual-MiniLM-L12-v2`; **multilingüe**, para que las reseñas en español proyecten bien) + `tokenizer/`
-- `anchors_minilm.npy`: shape `(7, 2, 384)` = `[eje, (pos, neg), dim]`, embeddings de las anclas `es`+`en` promediados.
 
 #### `data/artifacts/minilm_calibrator.json` ➕
 **Rol 2 → `ml/engine/text_encoder_onnx` · Día 4 · §4.1.3** — sale de `ml/offline/calibrate_minilm.py`
 
-Las proyecciones crudas de MiniLM contra las anclas no están en la escala de los `m_j` (que salen de bge-large + Ridge). Para alinearlas se usa el Gold Standard como puente: se codifican sus `doc_text` con MiniLM, se obtienen las proyecciones crudas `z_k` y, para cada eje, se ajusta `z_k ↦ m_gold_k`. Se usan las 500 puntuadas (D-74) y los mismos tags filtrados que en los ejes (D-75). El ajuste es débil (D-111).
+Un Ridge por eje lee los 7 ejes del embedding MiniLM de un texto (D-113). Se entrena sobre el `doc_text` de las 500 puntuadas (D-74), con los mismos tags filtrados que en los ejes (D-75). `r2` y `spearman` son fuera de fold, agrupados por director.
 
 ```json
-{"version": "1.0.0", "method": "linear",
- "axes": {"artifice": {"a": 1.8, "b": -0.05}, "…": {}}, "clip": [-1, 1],
+{"version": "2.0.0", "method": "ridge",
+ "axes": {"artifice": {"coef": [384 floats], "intercept": 0.0}, "…": {}}, "clip": [-1, 1],
  "fit": {"artifice": {"r2": 0.0, "spearman": 0.0}}, "n": 500}
 ```
-En línea: `p̂_k = clip(a_k · z_k + b_k, -1, 1)`, antes de promediar en `u_texto`. Si algún eje muestra saturación no lineal en los extremos, se puede pasar a `"method": "isotonic"`, guardando los puntos del ajuste en vez de `a`/`b`.
+En línea: `p_k = clip(coef_k · x + intercept_k, -1, 1)`, con `x` el embedding de la reseña cortada a 3 trozos de 126 tokens (D-114), antes de promediar en `u_texto`.
 
 #### `data/artifacts/doc_minilm.npy` ➕
 **Rol 2 → `ml/engine` · Día 4 · doc 5 §5.2** — sale de `ml/offline/encode_docs.py`
@@ -356,8 +355,8 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
     # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
 
 # text_encoder_onnx.py · §4.1.3
-def encode_texts(texts: list[str]) -> np.ndarray      # (n, 384) float32, normalizado L2, crudo (sin calibrar)
-def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts y calibra con minilm_calibrator.json
+def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero
+def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts (3 trozos) y el Ridge de minilm_calibrator.json
 
 # cold_start_bayes.py · §4.2
 def cold_start_init(cat: Catalog) -> BayesState
@@ -534,7 +533,7 @@ Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413
 2. **`archetypes_gmm.json` y `sigma0.npy` son del Rol 2** (`ml/offline/cluster_archetypes.py`). El Rol 1 aporta `ml_ratings_train`. Ya está corregido el Día 4 de §8.3.
 3. **Scoring y MMR viven en `ml/engine/` (Rol 2)** y son la única fuente de verdad: la API y `ml/eval/` importan la misma `rank_candidates(...)`. Su firma queda fija desde el Día 1. **Contingencia:** si el Día 4 el Rol 2 viene justo con la evaluación, Ian implementa `hybrid_scorer.py` y `reranker_explainer.py` respetando esa firma.
 4. **Se agregan los artefactos marcados con ➕:** `sigma0.npy`, `title_lookup.parquet`, `review_encoder.onnx` + tokenizer, splits de `data/eval/`, `minilm_calibrator.json` y `doc_minilm.npy`. Ya están incorporados en el diagrama de §6.1.
-5. **Calibración de MiniLM:** transformación afín por eje ajustada sobre el Gold Standard (ver `minilm_calibrator.json`).
+5. **Calibración de MiniLM:** un Ridge por eje sobre sus embeddings, entrenado con el Gold Standard (ver `minilm_calibrator.json`, D-113).
 6. **Los mocks van en `data/mocks/`**, con los mismos nombres y esquemas que `data/artifacts/`.
 7. **Copiloto = agente acotado, una sola llamada:** el LLM no encadena herramientas; devuelve un `CopilotDelta` (δ + filtros + títulos de referencia) y el resto es determinista. El backend ya tiene el vector del usuario, así que no hace falta que el LLM lo pida. Los títulos de referencia los resuelve `resolve_titles` contra el catálogo: el LLM nunca produce un `tconst`.
 8. **Señales abiertas del export de Letterboxd:** las **listas** personalizadas se ignoran (son libres y cada uno las usa distinto). La **watchlist** no entra en `u`: es aspiracional y no hay cómo validar su aporte (MovieLens no tiene watchlists); solo se ordena en su propia lista, con más peso a lo agregado hace poco (§5). Los **tags** no se usan: que alguien puntúe más bajo lo que ve acompañado no es un patrón general, y cada uno los usa a su manera.
