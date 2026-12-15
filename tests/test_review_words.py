@@ -11,6 +11,7 @@ from ml.engine.review_words import (
     load_background,
     log_odds,
     quote,
+    review_voice,
     reviews_fingerprint,
     tokenize,
 )
@@ -220,3 +221,81 @@ def test_distinctive_words_recency_window_and_fallback():
     words_fallback = distinctive_words(recent[:10] + old + anchor, bg, k=10)
     assert "melancolia" in words_fallback
     assert "esperanza" in words_fallback
+
+
+def test_review_voice_empty_without_enough_reviews_or_background():
+    bg = load_background(MOCKS_DIR)
+    few = [_item(i, 5.0, "Una mirada con esperanza y poesía sobre el alma.") for i in range(4)]
+    assert review_voice(few, bg) is None
+
+    enough = [_item(i, 5.0, "Una mirada con esperanza y poesía sobre el alma.") for i in range(6)]
+    assert review_voice(enough, ReviewBackground()) is None
+
+
+def _relax_gate(monkeypatch, quote_words=1):
+    """Selection-logic tests use tiny synthetic histories: switch off the D-153 display gate."""
+    import ml.engine.review_words as rw
+
+    for name, value in (("MIN_REVIEW_CHARS", 0), ("MIN_VOICE_REVIEWS", 0), ("MIN_VOICE_WORDS", 1),
+                        ("MIN_QUOTE_WORDS", quote_words)):
+        monkeypatch.setattr(rw, name, value)
+
+
+def test_review_voice_returns_distinct_quotes_and_deterministic_ties(monkeypatch):
+    _relax_gate(monkeypatch)
+    bg = load_background(MOCKS_DIR)
+    long_prefix = "Al comienzo la historia parece transcurrir con calma por calles silenciosas de la ciudad " * 3
+    items = [
+        # Two reviews for the same film: should not repeat tconst; first has 2 distinctive words
+        _item(1, 5.0, long_prefix + "hasta que aparece una mirada llena de esperanza y poesía.", watched_date=date(2025, 1, 1)),
+        _item(1, 5.0, "Esperanza.", watched_date=date(2024, 1, 1)),
+        # Tie on word count (1 word): more recent date wins over older, then tconst ascending
+        _item(2, 5.0, "Una mirada con esperanza.", watched_date=date(2025, 6, 1)),
+        _item(3, 5.0, "Una mirada con esperanza.", watched_date=date(2024, 6, 1)),
+        _item(4, 5.0, "Una mirada con esperanza.", watched_date=date(2025, 6, 1)),
+        _item(5, 5.0, "Un relato con poesía.", watched_date=date(2023, 1, 1)),
+        _item(6, 5.0, "Un cierre con poesía.", watched_date=date(2023, 2, 1)),
+    ]
+    voice = review_voice(items, bg)
+    assert voice is not None
+    assert 1 <= len(voice.words) <= 12
+    assert 2 <= len(voice.quotes) <= 3
+    tconsts = [q.tconst for q in voice.quotes]
+    assert len(tconsts) == len(set(tconsts))
+    for q in voice.quotes:
+        assert len(q.text) <= 240
+        assert q.words
+        assert set(q.words).issubset(set(voice.words))
+    # Film 1 has 2 distinctive words in its quote, so it ranks first; films 2 and 4 tie on date (2025-06-01) and beat film 3 (2024-06-01)
+    assert tconsts == ["tt0000001", "tt0000002", "tt0000004"]
+
+
+def test_review_voice_display_gate_drops_short_or_few_reviews():
+    bg = load_background(MOCKS_DIR)
+    long_review = "Una mirada llena de esperanza y poesía sobre el alma, " * 3
+    # 20 loved reviews, but all shorter than MIN_REVIEW_CHARS: nothing to show
+    short = [_item(i, 5.0, "Una mirada con esperanza.") for i in range(20)]
+    assert review_voice(short, bg) is None
+    # long enough, but fewer than MIN_VOICE_REVIEWS
+    few = [_item(i, 5.0, long_review) for i in range(10)]
+    assert review_voice(few, bg) is None
+
+
+def test_review_voice_quotes_need_two_words_and_lose_headers(monkeypatch):
+    _relax_gate(monkeypatch, quote_words=2)
+    bg = load_background(MOCKS_DIR)
+    items = [
+        _item(1, 5.0, "2023 Ranked 👁️💽 Una mirada llena de esperanza.", watched_date=date(2025, 1, 1)),
+        *[_item(i, 5.0, "Otra mirada con esperanza.", watched_date=date(2024, 1, 1)) for i in (2, 3)],
+        *[_item(i, 5.0, "Solo esperanza.", watched_date=date(2025, 2, 1)) for i in range(4, 8)],
+    ]
+    voice = review_voice(items, bg)
+    assert voice is not None and {"mirada", "esperanza"} <= set(voice.words)
+    by_film = {q.tconst: q for q in voice.quotes}
+    assert set(by_film) == {"tt0000001", "tt0000002", "tt0000003"}  # one-word reviews never quoted
+    assert by_film["tt0000001"].text.startswith("Una mirada")
+
+
+def test_quote_never_exceeds_max_chars_on_unbreakable_text():
+    text, present = quote("esperanza" + "!" * 300, ["esperanza"])
+    assert len(text) <= 240 and present == ["esperanza"]

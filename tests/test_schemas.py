@@ -1,7 +1,17 @@
 import pytest
 from pydantic import ValidationError
 
-from contracts.schemas import AXES, BayesState, CopilotDelta, Filters
+from contracts.schemas import (
+    AXES,
+    ArchetypeMatch,
+    BayesState,
+    CopilotDelta,
+    Filters,
+    ProfileView,
+    ReviewQuote,
+    ReviewVoice,
+    UserVector,
+)
 
 
 def test_axes_order():
@@ -20,3 +30,23 @@ def test_posterior_mean_is_unbounded():
     assert state.mu[0] == 1.5
     with pytest.raises(ValidationError):
         BayesState(mu=[0.0] * 7, sigma=[[1.0]], asked=[], liked=[])
+
+
+def test_profile_view_review_voice_optional():
+    user = UserVector(u=[0.0] * 7, source="import", anchors_pool=[], seen=[])
+    archetype = ArchetypeMatch(id="a", name="A", description="D", membership={"a": 1.0})
+
+    pv_none = ProfileView(user=user, archetype=archetype, critics=[])
+    assert pv_none.review_voice is None
+
+    voice = ReviewVoice(
+        words=["esperanza", "mirada"],
+        quotes=[ReviewQuote(tconst="tt0000001", text="Una mirada llena de esperanza.", words=["esperanza", "mirada"])],
+    )
+    pv_filled = ProfileView(user=user, archetype=archetype, critics=[], review_voice=voice)
+    assert pv_filled.review_voice is not None
+    assert pv_filled.review_voice.words == ["esperanza", "mirada"]
+    assert pv_filled.review_voice.quotes[0].tconst == "tt0000001"
+
+    with pytest.raises(ValidationError):
+        ReviewQuote(tconst="tt0000001", text="x" * 241, words=[])

@@ -77,6 +77,7 @@ data/artifacts/                # gitignored · se comparten por Drive
   axes_report.json             # ➕ Rol 2
   sigma0.npy                   # ➕ Rol 2
   pop_mean.npy                 # ➕ Rol 2
+  review_background.json       # ➕ Rol 2 (fondo de palabras de reseñas, D-134; sin él, review_voice = null)
   cold_start_bank.parquet      # Rol 2
   archetypes_gmm.json          # Rol 2
   models/                      # ➕ Rol 2 (ONNX + tokenizer MiniLM)
@@ -318,7 +319,7 @@ Claves de `models` (doc 7 §7.2): `hybrid` es el motor completo; `popularity`, `
 **Rol 3 → todos · Día 1 (Gate 1) · §8.1**
 
 - `schemas.py` implementa exactamente los modelos de la [§6](#6-contrato-de-la-api-http) más `AXES`.
-- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy`, `pop_mean.npy` y `minilm_calibrator.json` (con `a=1, b=0`). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
+- `data/mocks/` replica **con el mismo esquema y los mismos nombres de archivo** que `data/artifacts/`: `catalog_7axes.parquet` (~300 películas), `title_lookup.parquet`, `archetypes_gmm.json`, `cold_start_bank.parquet`, `sigma0.npy`, `pop_mean.npy`, `minilm_calibrator.json` (con `a=1, b=0`) y `review_background.json` (conteos inventados, sin texto de reseñas). Así, pasar a los datos reales es solo cambiar `DATA_DIR`.
 
 #### `reports/pilot.csv` ➕
 **Rol 3 → Rol 2 · Día 5 · §7.4**
@@ -484,8 +485,18 @@ class ArchetypeMatch(BaseModel):
 class CriticMatch(BaseModel):
     slug: str; name: str; similarity: float; divergent_axis: str; u: Vec7
 
+class ReviewQuote(BaseModel):
+    tconst: str
+    text: str                          # fragmento de quote(), <= 240 caracteres
+    words: list[str]                   # palabras distintivas presentes en el fragmento
+
+class ReviewVoice(BaseModel):
+    words: list[str]                   # palabras distintivas del usuario (8 a 12)
+    quotes: list[ReviewQuote]          # 0 a 3 citas de reseñas amadas, cada una con 2 palabras o más (D-153)
+
 class ProfileView(BaseModel):           # Tarjeta de Identidad
     user: UserVector; archetype: ArchetypeMatch; critics: list[CriticMatch]
+    review_voice: ReviewVoice | None = None  # solo viene lleno en /import/letterboxd; null si la persona tiene menos de 15 reseñas amadas de 100 caracteres o más (D-153)
 
 class ReleaseNote(BaseModel):
     year: int
@@ -523,7 +534,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | --- | --- | --- | --- |
 | `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
 | `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
-| `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` solo viene acá: el cliente la guarda junto al `UserVector` |
+| `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |

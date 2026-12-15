@@ -1,6 +1,7 @@
 """Distinctive words and citable fragments from a user's written reviews (no LLM, no embeddings)."""
 
 import calendar
+import dataclasses
 import hashlib
 import html
 import json
@@ -14,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from contracts.schemas import HistoryItem
+from contracts.schemas import HistoryItem, ReviewQuote, ReviewVoice
 
 LOVED_STARS = 4.5
 MIN_TARGET_REVIEWS = 5
@@ -290,7 +291,9 @@ def quote(review: str, words: list[str], max_chars: int = 240) -> tuple[str, lis
         break
 
     fragment = f"{prefix}{text[start:end].strip()}{suffix}"
-    present_set = {w for s, e, w in matches if s >= start and e <= end}
+    if len(fragment) > max_chars:  # unbreakable runs (no spaces) can defeat the word-boundary trimming
+        fragment = fragment[: max_chars - 1].rstrip() + "…"
+    present_set = {w for s, e, w in matches if s >= start and e <= end} & set(tokenize(fragment))
     return fragment, [w for w in words if w in present_set]
 
 
@@ -299,5 +302,64 @@ def load_background(data_dir: Path | str) -> ReviewBackground:
     path = Path(data_dir) / "review_background.json"
     if not path.exists():
         return ReviewBackground()
-    raw = json.loads(path.read_text("utf-8"))
+    try:
+        raw = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):  # a corrupt background behaves as a missing one
+        return ReviewBackground()
     return ReviewBackground(sources=raw.get("sources", {}))
+
+
+# Display gate of D-153, chosen after looking at 8 exports and 4 critics (a product decision, not a validated result):
+# short loved reviews (jokes, one-liners) gave filler words or noise for people who barely write
+MIN_REVIEW_CHARS = 100
+MIN_VOICE_REVIEWS = 15
+MIN_VOICE_WORDS = 8
+MIN_QUOTE_WORDS = 2
+_HEADER_RE = re.compile(r"^(?:\s+|\d{4}\s+ranked\b|[^\w\s¿¡\"“«(\[]+)+", re.IGNORECASE)
+
+
+def _strip_header(review: str) -> str:
+    """Drop leading list headers ("2023 Ranked") and emoji runs that Letterboxd reviews often start with."""
+    return _HEADER_RE.sub("", review or "", count=1)
+
+
+def review_voice(
+    items: list[HistoryItem],
+    background: ReviewBackground,
+    max_words: int = 12,
+    max_quotes: int = 3,
+) -> ReviewVoice | None:
+    """Distinctive words and up to 3 citable loved-review fragments for ProfileView."""
+    if not items or not background or max_words <= 0 or max_quotes <= 0:
+        return None
+    long_enough = lambda r: bool(r) and len(_clean_text(r).strip()) >= MIN_REVIEW_CHARS
+    items = [h if long_enough(h.review) else dataclasses.replace(h, review=None) for h in items]
+    loved = _loved_mask(items)
+    if sum(1 for h, is_loved in zip(items, loved) if is_loved and h.review) < MIN_VOICE_REVIEWS:
+        return None
+    words = distinctive_words(items, background, k=max_words)
+    if len(words) < MIN_VOICE_WORDS:
+        return None
+
+    candidates: list[tuple[int, int, int, str, str, list[str]]] = []
+    for h, is_loved in zip(items, loved):
+        if not is_loved or not h.review or not h.review.strip():
+            continue
+        text, present = quote(_strip_header(h.review), words)
+        if len(present) < MIN_QUOTE_WORDS:
+            continue
+        date_key = (0, -h.watched_date.toordinal()) if h.watched_date is not None else (1, 0)
+        candidates.append((-len(present), date_key[0], date_key[1], h.tconst, text, present))
+
+    candidates.sort()
+    quotes: list[ReviewQuote] = []
+    seen_tconsts: set[str] = set()
+    for _, _, _, tconst, text, present in candidates:
+        if tconst in seen_tconsts:
+            continue
+        seen_tconsts.add(tconst)
+        quotes.append(ReviewQuote(tconst=tconst, text=text, words=present))
+        if len(quotes) >= max_quotes:
+            break
+
+    return ReviewVoice(words=words, quotes=quotes)  # words alone when no quote holds MIN_QUOTE_WORDS
