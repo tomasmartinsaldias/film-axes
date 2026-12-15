@@ -299,7 +299,7 @@ Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes
 
 `{models: {hybrid|popularity|tfidf|svd|hybrid_no_axes|axes_only|svd7|genres: {ndcg10_highres, novelty10, ild10}}, coldstart_rmse_by_step: {adaptive: [10], fixed: [10]}, coldstart_pilot: {n, sign_agreement, cosine, rmse}, critics: {slug: {recall50, mean_rank_pct}}}`
 
-Claves de `models` (doc 7 §7.2): `hybrid` es el motor completo; `popularity`, `tfidf` y `svd` son los *baselines*; las otras cuatro miden cuánto aportan los ejes: `hybrid_no_axes` (híbrido sin ejes), `axes_only` (solo ejes), `svd7` (SVD de 7 factores) y `genres` (solo géneros).
+Claves de `models` (doc 7 §7.2): `hybrid` es el motor completo; `popularity`, `tfidf` y `svd` son los *baselines*; las otras cuatro miden cuánto aportan los ejes: `hybrid_no_axes` (híbrido sin ejes), `axes_only` (solo ejes), `svd7` (SVD de 7 factores) y `genres` (solo géneros). `coldstart_pilot` y `critics` van en `null` mientras no se midan. El detalle (intervalos, segunda relevancia, variantes) está en `reports/benchmarks_detail.json` y el ajuste, en `reports/tuning.json`.
 
 ### 4.3 Entregables del Rol 3 (Ian)
 
@@ -371,7 +371,7 @@ def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b",
 def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): la media de la ADF puede salir del rango
 
 # hybrid_scorer.py · §4.3
-WEIGHTS = {"w1": 0.55, "w2": 0.25, "w3": 0.12, "w4": 0.08}
+WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.08, "w5": 0.20}   # w5: afinidad por director y guionista (doc 4 §4.3)
 def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None) -> np.ndarray
     # (N,); mask = filtros duros. weights: para ablaciones y ajuste; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
 

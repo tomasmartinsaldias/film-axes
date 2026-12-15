@@ -1,4 +1,5 @@
-"""Hybrid score (doc 4 §4.3): axis affinity, item-KNN, IMDb quality floor and polarization bonus.
+"""Hybrid score (doc 4 §4.3): axis affinity, item-KNN, IMDb quality floor, polarization bonus and the user's
+history with each director and writer.
 
 The weights are module constants read on every call: ml/eval can run ablations or tune them by updating `WEIGHTS`
 (which also reaches `rank_candidates`, whose signature is fixed) or by passing `weights` to `score`.
@@ -11,9 +12,10 @@ import numpy as np
 from contracts.schemas import UserVector
 from ml.engine.catalog import Catalog
 
-WEIGHTS = {"w1": 0.55, "w2": 0.25, "w3": 0.12, "w4": 0.08}
+WEIGHTS = {"w1": 0.55, "w2": 0.40, "w3": 0.12, "w4": 0.08, "w5": 0.20}  # D-122, D-123
 NEIGHBORS = 5  # best-matching anchors that make up the collaborative signal of a film
 ALIGNED = 0.25  # u·m/7 above this is real alignment: polarization bonus and consensus deviation
+PERSON_TAU = 3.0  # shrinkage of the person affinity, in films (D-121)
 
 
 def axis_affinity(user: UserVector, cat: Catalog) -> np.ndarray:
@@ -39,6 +41,27 @@ def collaborative(user: UserVector, cat: Catalog) -> np.ndarray | None:
     best = rank < NEIGHBORS
     total = np.bincount(films[best], weights=values[best], minlength=len(cat.idx))
     return np.clip(total / min(NEIGHBORS, len(anchors)), -1, 1)
+
+
+def person_lift(user: UserVector, idx: Mapping[str, int], films, tau: float = PERSON_TAU) -> np.ndarray:
+    """(people,) in [-1, 1]: share of the person's seen films that are anchors, against the user's own share.
+
+    Shrunk towards 0 by `tau` films, so someone with a single film barely counts. 0 for people never seen.
+    `films` is a (N, people) 0/1 matrix. Uses only `seen` and `anchors_pool`.
+    """
+    anchors = [idx[t] for t in dict.fromkeys(user.anchors_pool) if t in idx]
+    seen = list(dict.fromkeys([idx[t] for t in user.seen if t in idx] + anchors))
+    if not seen:
+        return np.zeros(films.shape[1])
+    watched = np.asarray(films[seen].sum(axis=0)).ravel()
+    liked = np.asarray(films[anchors].sum(axis=0)).ravel()
+    return (liked - len(anchors) / len(seen) * watched) / (watched + tau)
+
+
+def person_affinity(user: UserVector, cat: Catalog) -> np.ndarray:
+    """(N,) in [-1, 1]: mean lift of the film's directors and of its writers, both roles weighing the same."""
+    total = sum(mean @ person_lift(user, cat.idx, films) for films, mean in cat.credits)
+    return total / len(cat.credits)
 
 
 def effective_weights(
@@ -70,4 +93,6 @@ def score(
     scores = axis_weight * affinity + w["w3"] * quality + w["w4"] * niche
     if signal is not None:
         scores += knn_weight * signal
+    if w.get("w5"):
+        scores += w["w5"] * person_affinity(user, cat)
     return scores if mask is None else np.where(mask, scores, -np.inf)

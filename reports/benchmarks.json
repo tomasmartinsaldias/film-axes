@@ -1,0 +1,72 @@
+{
+ "models": {
+  "hybrid": {
+   "ndcg10_highres": 0.05878,
+   "novelty10": 0.02387,
+   "ild10": 1.41861
+  },
+  "popularity": {
+   "ndcg10_highres": 0.00058,
+   "novelty10": 0.0,
+   "ild10": 1.69568
+  },
+  "tfidf": {
+   "ndcg10_highres": 0.00268,
+   "novelty10": 0.73233,
+   "ild10": 1.0827
+  },
+  "svd": {
+   "ndcg10_highres": 0.07195,
+   "novelty10": 0.00207,
+   "ild10": 1.58524
+  },
+  "hybrid_no_axes": {
+   "ndcg10_highres": 0.05523,
+   "novelty10": 0.0038,
+   "ild10": 1.56948
+  },
+  "axes_only": {
+   "ndcg10_highres": 0.0081,
+   "novelty10": 0.34393,
+   "ild10": 0.91046
+  },
+  "svd7": {
+   "ndcg10_highres": 0.01527,
+   "novelty10": 0.0,
+   "ild10": 1.73915
+  },
+  "genres": {
+   "ndcg10_highres": 0.00359,
+   "novelty10": 0.39747,
+   "ild10": 1.11547
+  }
+ },
+ "coldstart_rmse_by_step": {
+  "adaptive": [
+   0.1989,
+   0.1831,
+   0.1769,
+   0.1716,
+   0.1635,
+   0.1577,
+   0.1542,
+   0.15,
+   0.1472,
+   0.1437
+  ],
+  "fixed": [
+   0.2081,
+   0.2047,
+   0.1952,
+   0.1858,
+   0.1806,
+   0.1732,
+   0.1694,
+   0.1674,
+   0.1641,
+   0.1612
+  ]
+ },
+ "coldstart_pilot": null,
+ "critics": null
+}

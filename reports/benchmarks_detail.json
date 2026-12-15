@@ -1,0 +1,471 @@
+{
+ "users": 1500,
+ "relevance": {
+  "ndcg10_highres": "future rating high against the user's own scale AND against IMDb (delta > 0.5): by construction it penalizes popularity and IMDb consensus",
+  "ndcg10_liked": "future rating of 4 stars or more, without IMDb"
+ },
+ "critics_note": "Sanity Profile Check not run. Its favorites.csv are not favorite lists: pipeline/07 takes 5-star films with the highest residual against IMDb, which biases any comparison with popularity in favor of the hybrid.",
+ "users_with_relevant": 1499,
+ "beta": 0.25,
+ "tuned_beta": 0.5,
+ "weights": {
+  "w1": 0.55,
+  "w2": 0.4,
+  "w3": 0.12,
+  "w4": 0.08,
+  "w5": 0.2
+ },
+ "svd_factors": 512,
+ "svd_factors_liked": 64,
+ "models": {
+  "hybrid": {
+   "ndcg10_highres": 0.05878,
+   "novelty10": 0.02387,
+   "ild10": 1.41861,
+   "ndcg10_liked": 0.12427,
+   "low_rated10": 0.0528
+  },
+  "popularity": {
+   "ndcg10_highres": 0.00058,
+   "novelty10": 0.0,
+   "ild10": 1.69568,
+   "ndcg10_liked": 0.0579,
+   "low_rated10": 0.0
+  },
+  "tfidf": {
+   "ndcg10_highres": 0.00268,
+   "novelty10": 0.73233,
+   "ild10": 1.0827,
+   "ndcg10_liked": 0.00308,
+   "low_rated10": 0.55927
+  },
+  "svd": {
+   "ndcg10_highres": 0.07195,
+   "novelty10": 0.00207,
+   "ild10": 1.58524,
+   "ndcg10_liked": 0.11222,
+   "low_rated10": 0.08253
+  },
+  "hybrid_no_axes": {
+   "ndcg10_highres": 0.05523,
+   "novelty10": 0.0038,
+   "ild10": 1.56948,
+   "ndcg10_liked": 0.13004,
+   "low_rated10": 0.05727
+  },
+  "axes_only": {
+   "ndcg10_highres": 0.0081,
+   "novelty10": 0.34393,
+   "ild10": 0.91046,
+   "ndcg10_liked": 0.01295,
+   "low_rated10": 0.1702
+  },
+  "svd7": {
+   "ndcg10_highres": 0.01527,
+   "novelty10": 0.0,
+   "ild10": 1.73915,
+   "ndcg10_liked": 0.1335,
+   "low_rated10": 0.0032
+  },
+  "genres": {
+   "ndcg10_highres": 0.00359,
+   "novelty10": 0.39747,
+   "ild10": 1.11547,
+   "ndcg10_liked": 0.00385,
+   "low_rated10": 0.39667
+  }
+ },
+ "hybrid_minus_model": {
+  "popularity": {
+   "ndcg10_highres": {
+    "diff": 0.0582,
+    "ci_low": 0.05309,
+    "ci_high": 0.06358
+   },
+   "novelty10": {
+    "diff": 0.02387,
+    "ci_low": 0.0208,
+    "ci_high": 0.0272
+   },
+   "ild10": {
+    "diff": -0.27707,
+    "ci_low": -0.29262,
+    "ci_high": -0.26147
+   },
+   "ndcg10_liked": {
+    "diff": 0.06638,
+    "ci_low": 0.05804,
+    "ci_high": 0.07467
+   },
+   "low_rated10": {
+    "diff": 0.0528,
+    "ci_low": 0.04733,
+    "ci_high": 0.05833
+   }
+  },
+  "tfidf": {
+   "ndcg10_highres": {
+    "diff": 0.0561,
+    "ci_low": 0.05097,
+    "ci_high": 0.06149
+   },
+   "novelty10": {
+    "diff": -0.70847,
+    "ci_low": -0.72013,
+    "ci_high": -0.6972
+   },
+   "ild10": {
+    "diff": 0.33591,
+    "ci_low": 0.32051,
+    "ci_high": 0.35137
+   },
+   "ndcg10_liked": {
+    "diff": 0.12119,
+    "ci_low": 0.11338,
+    "ci_high": 0.12915
+   },
+   "low_rated10": {
+    "diff": -0.50647,
+    "ci_low": -0.51727,
+    "ci_high": -0.49567
+   }
+  },
+  "svd": {
+   "ndcg10_highres": {
+    "diff": -0.01317,
+    "ci_low": -0.01932,
+    "ci_high": -0.00692
+   },
+   "novelty10": {
+    "diff": 0.0218,
+    "ci_low": 0.01867,
+    "ci_high": 0.02513
+   },
+   "ild10": {
+    "diff": -0.16663,
+    "ci_low": -0.18124,
+    "ci_high": -0.15223
+   },
+   "ndcg10_liked": {
+    "diff": 0.01205,
+    "ci_low": 0.00341,
+    "ci_high": 0.02067
+   },
+   "low_rated10": {
+    "diff": -0.02973,
+    "ci_low": -0.03747,
+    "ci_high": -0.0222
+   }
+  },
+  "hybrid_no_axes": {
+   "ndcg10_highres": {
+    "diff": 0.00355,
+    "ci_low": 0.00046,
+    "ci_high": 0.00657
+   },
+   "novelty10": {
+    "diff": 0.02007,
+    "ci_low": 0.0172,
+    "ci_high": 0.0232
+   },
+   "ild10": {
+    "diff": -0.15087,
+    "ci_low": -0.16299,
+    "ci_high": -0.13897
+   },
+   "ndcg10_liked": {
+    "diff": -0.00577,
+    "ci_low": -0.01026,
+    "ci_high": -0.00143
+   },
+   "low_rated10": {
+    "diff": -0.00447,
+    "ci_low": -0.008,
+    "ci_high": -0.001
+   }
+  },
+  "axes_only": {
+   "ndcg10_highres": {
+    "diff": 0.05068,
+    "ci_low": 0.04548,
+    "ci_high": 0.05611
+   },
+   "novelty10": {
+    "diff": -0.32007,
+    "ci_low": -0.33033,
+    "ci_high": -0.30967
+   },
+   "ild10": {
+    "diff": 0.50815,
+    "ci_low": 0.49372,
+    "ci_high": 0.52296
+   },
+   "ndcg10_liked": {
+    "diff": 0.11132,
+    "ci_low": 0.10346,
+    "ci_high": 0.11933
+   },
+   "low_rated10": {
+    "diff": -0.1174,
+    "ci_low": -0.12553,
+    "ci_high": -0.1096
+   }
+  },
+  "svd7": {
+   "ndcg10_highres": {
+    "diff": 0.04351,
+    "ci_low": 0.03823,
+    "ci_high": 0.04897
+   },
+   "novelty10": {
+    "diff": 0.02387,
+    "ci_low": 0.0208,
+    "ci_high": 0.0272
+   },
+   "ild10": {
+    "diff": -0.32054,
+    "ci_low": -0.33507,
+    "ci_high": -0.3061
+   },
+   "ndcg10_liked": {
+    "diff": -0.00922,
+    "ci_low": -0.01819,
+    "ci_high": -0.00046
+   },
+   "low_rated10": {
+    "diff": 0.0496,
+    "ci_low": 0.04407,
+    "ci_high": 0.05527
+   }
+  },
+  "genres": {
+   "ndcg10_highres": {
+    "diff": 0.05519,
+    "ci_low": 0.04996,
+    "ci_high": 0.0607
+   },
+   "novelty10": {
+    "diff": -0.3736,
+    "ci_low": -0.38247,
+    "ci_high": -0.36447
+   },
+   "ild10": {
+    "diff": 0.30314,
+    "ci_low": 0.28739,
+    "ci_high": 0.31896
+   },
+   "ndcg10_liked": {
+    "diff": 0.12042,
+    "ci_low": 0.11251,
+    "ci_high": 0.12839
+   },
+   "low_rated10": {
+    "diff": -0.34387,
+    "ci_low": -0.3554,
+    "ci_high": -0.33247
+   }
+  }
+ },
+ "variants": {
+  "previous_weights": {
+   "ndcg10_highres": 0.04304,
+   "novelty10": 0.0252,
+   "ild10": 1.37513,
+   "ndcg10_liked": 0.11911,
+   "low_rated10": 0.008,
+   "hybrid_minus_variant": {
+    "ndcg10_highres": {
+     "diff": 0.01574,
+     "ci_low": 0.01249,
+     "ci_high": 0.01902
+    },
+    "novelty10": {
+     "diff": -0.00133,
+     "ci_low": -0.00367,
+     "ci_high": 0.00107
+    },
+    "ild10": {
+     "diff": 0.04348,
+     "ci_low": 0.03479,
+     "ci_high": 0.05223
+    },
+    "ndcg10_liked": {
+     "diff": 0.00517,
+     "ci_low": 0.00106,
+     "ci_high": 0.00933
+    },
+    "low_rated10": {
+     "diff": 0.0448,
+     "ci_low": 0.03993,
+     "ci_high": 0.0498
+    }
+   }
+  },
+  "grid_winner": {
+   "ndcg10_highres": 0.06914,
+   "novelty10": 0.033,
+   "ild10": 1.29935,
+   "ndcg10_liked": 0.09485,
+   "low_rated10": 0.35113,
+   "hybrid_minus_variant": {
+    "ndcg10_highres": {
+     "diff": -0.01036,
+     "ci_low": -0.01415,
+     "ci_high": -0.00664
+    },
+    "novelty10": {
+     "diff": -0.00913,
+     "ci_low": -0.01233,
+     "ci_high": -0.006
+    },
+    "ild10": {
+     "diff": 0.11926,
+     "ci_low": 0.10763,
+     "ci_high": 0.13121
+    },
+    "ndcg10_liked": {
+     "diff": 0.02942,
+     "ci_low": 0.02508,
+     "ci_high": 0.03382
+    },
+    "low_rated10": {
+     "diff": -0.29833,
+     "ci_low": -0.31247,
+     "ci_high": -0.284
+    }
+   }
+  },
+  "no_person": {
+   "ndcg10_highres": 0.05034,
+   "novelty10": 0.0252,
+   "ild10": 1.416,
+   "ndcg10_liked": 0.12705,
+   "low_rated10": 0.03467,
+   "hybrid_minus_variant": {
+    "ndcg10_highres": {
+     "diff": 0.00844,
+     "ci_low": 0.00578,
+     "ci_high": 0.01105
+    },
+    "novelty10": {
+     "diff": -0.00133,
+     "ci_low": -0.003,
+     "ci_high": 0.00027
+    },
+    "ild10": {
+     "diff": 0.00262,
+     "ci_low": -0.00362,
+     "ci_high": 0.0088
+    },
+    "ndcg10_liked": {
+     "diff": -0.00277,
+     "ci_low": -0.00615,
+     "ci_high": 0.00059
+    },
+    "low_rated10": {
+     "diff": 0.01813,
+     "ci_low": 0.01527,
+     "ci_high": 0.021
+    }
+   }
+  },
+  "tuned_beta": {
+   "ndcg10_highres": 0.05873,
+   "novelty10": 0.02333,
+   "ild10": 1.40644,
+   "ndcg10_liked": 0.12682,
+   "low_rated10": 0.05053,
+   "hybrid_minus_variant": {
+    "ndcg10_highres": {
+     "diff": 5e-05,
+     "ci_low": -0.00172,
+     "ci_high": 0.00181
+    },
+    "novelty10": {
+     "diff": 0.00053,
+     "ci_low": -0.00147,
+     "ci_high": 0.00267
+    },
+    "ild10": {
+     "diff": 0.01217,
+     "ci_low": 0.00465,
+     "ci_high": 0.01969
+    },
+    "ndcg10_liked": {
+     "diff": -0.00255,
+     "ci_low": -0.00507,
+     "ci_high": 0.0
+    },
+    "low_rated10": {
+     "diff": 0.00227,
+     "ci_low": 0.00013,
+     "ci_high": 0.00447
+    }
+   }
+  },
+  "svd_tuned_for_liked": {
+   "ndcg10_highres": 0.04258,
+   "novelty10": 7e-05,
+   "ild10": 1.72639,
+   "ndcg10_liked": 0.16219,
+   "low_rated10": 0.01213,
+   "hybrid_minus_variant": {
+    "ndcg10_highres": {
+     "diff": 0.0162,
+     "ci_low": 0.01087,
+     "ci_high": 0.02168
+    },
+    "novelty10": {
+     "diff": 0.0238,
+     "ci_low": 0.02073,
+     "ci_high": 0.02713
+    },
+    "ild10": {
+     "diff": -0.30778,
+     "ci_low": -0.32226,
+     "ci_high": -0.29331
+    },
+    "ndcg10_liked": {
+     "diff": -0.03791,
+     "ci_low": -0.04683,
+     "ci_high": -0.02916
+    },
+    "low_rated10": {
+     "diff": 0.04067,
+     "ci_low": 0.035,
+     "ci_high": 0.04633
+    }
+   }
+  }
+ },
+ "coldstart": {
+  "rmse_by_step": {
+   "adaptive": [
+    0.1989,
+    0.1831,
+    0.1769,
+    0.1716,
+    0.1635,
+    0.1577,
+    0.1542,
+    0.15,
+    0.1472,
+    0.1437
+   ],
+   "fixed": [
+    0.2081,
+    0.2047,
+    0.1952,
+    0.1858,
+    0.1806,
+    0.1732,
+    0.1694,
+    0.1674,
+    0.1641,
+    0.1612
+   ]
+  },
+  "rmse_prior": 0.2112,
+  "median_duels_adaptive": 10.0
+ }
+}
