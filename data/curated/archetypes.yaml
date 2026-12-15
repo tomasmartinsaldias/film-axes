@@ -2,39 +2,27 @@
 # population mean) and its exemplar films. `mean` is the centroid they were written for: ml/offline/cluster_archetypes.py
 # matches each cluster to the nearest one and fails if the clusters moved.
 archetypes:
-  - name: "Explorador de Mundos Fantásticos"
-    description: "Te tiran la ciencia ficción y la fantasía de acción: mundos construidos, algo de mito y una trama que avanza, con poco lugar para la lágrima."
-    mean: [0.059, -0.006, 0.03, -0.058, -0.112, 0.105, 0.02]
-  - name: "Cómplice de la Comedia de Acción"
-    description: "Humor y tiros contados de frente, sobre todo de los ochenta y noventa: preferís pasarla bien antes que la solemnidad o la ambigüedad."
-    mean: [-0.125, -0.197, -0.012, -0.163, -0.041, 0.301, -0.123]
-  - name: "Cinéfilo de la Puesta en Escena"
-    description: "Te atrae que la forma se note, con distancia irónica y sentido abierto: clásicos y cine de autor en escala chica antes que el gran espectáculo."
-    mean: [0.154, -0.195, -0.195, 0.118, -0.224, 0.242, -0.266]
-  - name: "Corazón Romántico"
-    description: "Buscás emocionarte con historias de vínculos contadas con claridad y sin artificio: romances y dramas que van directo al sentimiento."
-    mean: [-0.265, -0.139, -0.069, -0.178, 0.164, 0.164, -0.186]
-  - name: "Lector de Personajes"
-    description: "Dramas centrados en personas, de ritmo pausado y escala chica, donde pesa más lo que les pasa por dentro que la trama."
-    mean: [-0.044, -0.156, -0.236, 0.035, 0.039, 0.102, -0.258]
-  - name: "Devoto del Thriller Clásico"
-    description: "Tensión y causalidad sin vueltas ni guiños: thrillers y aventuras de escala amplia, contados en serio y con claridad."
-    mean: [-0.253, -0.122, 0.131, -0.185, 0.031, -0.045, 0.014]
-  - name: "Fan de la Comedia Cotidiana"
-    description: "Comedias y romances livianos, cercanos y terrenales: el humor por encima del mito y de la épica."
-    mean: [-0.132, -0.29, -0.195, -0.144, 0.014, 0.451, -0.308]
-  - name: "Soñador de Mundos Simbólicos"
-    description: "Imaginación visual, resonancia mítica y algo para seguir pensando: de la animación de Miyazaki a la ciencia ficción de Nolan."
-    mean: [0.142, 0.072, -0.057, 0.145, -0.032, -0.02, -0.035]
-  - name: "Aventurero de la Animación"
-    description: "Aventuras luminosas, muchas animadas: emoción directa, humor y gran despliegue, con todo a la vista."
-    mean: [-0.016, -0.012, -0.032, -0.176, 0.102, 0.319, 0.047]
-  - name: "Buscador de Inquietud"
-    description: "Terror y suspenso en espacios acotados, serios y de sangre fría, que no explican todo lo que muestran."
-    mean: [0.067, -0.069, 0.02, 0.141, -0.263, -0.097, -0.242]
   - name: "Fanático del Gran Espectáculo"
-    description: "Franquicias de escala enorme, con una trama que empuja y el conflicto a la vista."
-    mean: [0.061, 0.018, 0.104, -0.161, 0.053, 0.067, 0.171]
+    description: "Superhéroes y franquicias de escala enorme: acción, humor y conflictos a la vista."
+    mean: [0.005, -0.045, 0.012, -0.126, -0.041, 0.214, 0.027]
+  - name: "Cinéfilo de Mirada Irónica"
+    description: "Te atrae que la forma y el tono se noten: humor seco, distancia y escala chica antes que épica o lágrima."
+    mean: [0.118, -0.211, -0.198, 0.079, -0.193, 0.273, -0.273]
+  - name: "Corazón de Comedia"
+    description: "Comedias y romances livianos, cercanos y contados con claridad: el humor antes que el mito."
+    mean: [-0.188, -0.246, -0.105, -0.177, 0.037, 0.372, -0.234]
+  - name: "Lector de Personajes"
+    description: "Dramas sobre personas y sus vínculos, de escala chica, donde pesa lo que les pasa por dentro."
+    mean: [-0.118, -0.105, -0.195, -0.047, 0.135, 0.112, -0.227]
+  - name: "Devoto del Thriller Clásico"
+    description: "Tensión y causalidad sin vueltas ni guiños: thrillers de trama firme y relato transparente."
+    mean: [-0.277, -0.162, 0.102, -0.205, 0.044, 0.055, -0.04]
+  - name: "Soñador de Grandes Mundos"
+    description: "Imaginación, resonancia mítica y gran despliegue, con emoción: de la animación a la ciencia ficción."
+    mean: [0.089, 0.068, 0.054, -0.08, 0.067, 0.063, 0.131]
+  - name: "Buscador de Inquietud"
+    description: "Terror y suspenso en espacios acotados, serios y de sangre fría, que no explican todo."
+    mean: [0.058, -0.046, 0.013, 0.086, -0.214, -0.047, -0.163]
   - name: "Habitante de la Ambigüedad"
-    description: "Cine de autor exigente: atmósfera antes que trama, sentido abierto y una mirada seria y distante."
-    mean: [0.169, -0.054, -0.348, 0.407, -0.34, -0.064, -0.315]
+    description: "Cine de autor exigente: atmósfera antes que trama, sentido abierto y mirada distante."
+    mean: [0.153, -0.059, -0.259, 0.344, -0.224, -0.068, -0.268]

@@ -38,36 +38,12 @@
     0.10970000177621841,
     0.053700000047683716
   ],
-  "k": 12,
+  "k": 8,
   "by_k": {
     "8": {
       "bic": -1318294.6059521425,
       "silhouette_gmm": 0.06801657324805052,
       "silhouette_kmeans": 0.15730297990726944,
-      "converged": true
-    },
-    "9": {
-      "bic": -1324512.7428951326,
-      "silhouette_gmm": 0.05818487105535,
-      "silhouette_kmeans": 0.15293471182548504,
-      "converged": true
-    },
-    "10": {
-      "bic": -1326860.130816643,
-      "silhouette_gmm": 0.04121914882445129,
-      "silhouette_kmeans": 0.15131907147687582,
-      "converged": true
-    },
-    "11": {
-      "bic": -1329302.4927995587,
-      "silhouette_gmm": 0.043623350578223,
-      "silhouette_kmeans": 0.1489573296519775,
-      "converged": true
-    },
-    "12": {
-      "bic": -1332301.7722069775,
-      "silhouette_gmm": 0.04223187234449074,
-      "silhouette_kmeans": 0.14918061310457637,
       "converged": true
     }
   }

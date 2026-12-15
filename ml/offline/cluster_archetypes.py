@@ -43,7 +43,7 @@ CRITICS_DIR = ROOT / "data" / "curated" / "critics_profiles"
 REPORT_PATH = ROOT / "reports" / "archetypes_selection.json"
 
 SEED = 42
-K_RANGE = range(8, 13)  # doc 2 §2.3
+K_RANGE = range(8, 9)  # fixed at 8 (D-104): with 10 duels more archetypes are recovered worse, and BIC never stops falling
 MIN_HISTORY = 10  # fewer films than the import needs to build a profile (doc 4 §4.1)
 SILHOUETTE_SAMPLE = 10_000
 EXEMPLARS = 3
