@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from contracts.schemas import AXES, FilmCard
 
 AXIS_COLUMNS = [f"ax_{axis}" for axis in AXES]
 POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500"
+CREDIT_COLUMNS = ("director_ids", "writer_ids")
 
 _LOOKUP_SCHEMA = {"title_norm": pl.String, "year": pl.Int16, "tconst": pl.String, "source": pl.String}
 _BANK_SCHEMA = {
@@ -37,6 +39,12 @@ class Catalog:
     archetypes: dict | None = None
     pop_mean: np.ndarray | None = None
 
+    @cached_property
+    def credits(self) -> list[tuple[scipy.sparse.csr_matrix, scipy.sparse.csr_matrix]]:
+        """Per role (directors, writers), two (N, people) matrices: who is credited (0/1) and the same rows
+        normalized to add up to 1. Built on first use."""
+        return [_credits(self.df, column) for column in CREDIT_COLUMNS]
+
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]
         row = self.df.row(i, named=True)
@@ -53,6 +61,19 @@ class Catalog:
             num_votes=row["num_votes"],
             m=self.M[i].tolist(),
         )
+
+
+def _credits(df: pl.DataFrame, column: str) -> tuple[scipy.sparse.csr_matrix, scipy.sparse.csr_matrix]:
+    people: dict[str, int] = {}
+    rows, cols = [], []
+    for i, ids in enumerate(df[column].to_list() if column in df.columns else []):
+        for person in dict.fromkeys(ids or []):
+            rows.append(i)
+            cols.append(people.setdefault(person, len(people)))
+    shape = (df.height, len(people))
+    films = scipy.sparse.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=shape)
+    count = np.maximum(np.bincount(rows, minlength=df.height), 1) if rows else np.ones(df.height)
+    return films, (scipy.sparse.diags(1 / count) @ films).tocsr()
 
 
 def _load_knn(data_dir: Path, idx: dict[str, int]) -> scipy.sparse.csr_matrix:

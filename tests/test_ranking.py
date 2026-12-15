@@ -70,9 +70,9 @@ def test_score_is_the_doc_formula():
     set_knn(cat, {(2, 0): 0.6, (2, 1): 0.9})  # anchor t2 has t0 and t1 as neighbors
     scores = score(user([0.5] * 7, anchors=["t2"]), cat)
     niche = 1.0  # ||m|| / sqrt(7), since u·m/7 = 0.5 > 0.25
-    assert scores[0] == pytest.approx(0.55 * 0.5 + 0.25 * 0.6 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
+    assert scores[0] == pytest.approx(0.55 * 0.5 + 0.40 * 0.6 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
     # no movie_id: w2 goes to w1 and the neighbor entry is ignored
-    assert scores[1] == pytest.approx(0.80 * 0.5 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
+    assert scores[1] == pytest.approx(0.95 * 0.5 + 0.12 * sigmoid(1) + 0.08 * niche, abs=1e-6)
     assert scores[2] == pytest.approx(0.55 * -0.5 + 0.12 * sigmoid(-1), abs=1e-6)
     masked = score(user([0.5] * 7), cat, np.array([True, False, True]))
     assert masked[1] == -np.inf
@@ -102,7 +102,7 @@ def test_collaborative_signal_averages_the_best_anchors():
 
 def test_without_collaborative_signal_w2_goes_to_the_axes():
     cat = make_catalog([[1.0] * 7])
-    assert score(user([0.1] * 7), cat)[0] == pytest.approx(0.80 * 0.1 + 0.12 * 0.5, abs=1e-6)
+    assert score(user([0.1] * 7), cat)[0] == pytest.approx(0.95 * 0.1 + 0.12 * 0.5, abs=1e-6)
 
 
 def test_only_voted_films_are_discovered_but_the_watchlist_is_not_filtered():
@@ -144,7 +144,7 @@ def test_off_radar_does_not_empty_for_a_niche_history():
 
 
 def test_watchlist_gives_more_weight_to_recent_additions():
-    cat = make_catalog([vec(0.5), vec(0.6), vec(-0.5), vec(-0.4)])
+    cat = make_catalog([vec(0.5), vec(0.6), vec(-0.45), vec(-0.4)])
     person = user(vec(1))
     person.watchlist = [
         WatchlistItem(tconst="t0", added=date(2026, 12, 1)),
@@ -189,7 +189,7 @@ def test_one_step_out_rule_and_order():
     ]
     rows, key, scores = stretch_of(make_catalog(films))
     assert rows == list(range(20))
-    assert key[0] - scores[0] == pytest.approx(0.80 * (0.8 * 0.6) / 7, abs=1e-6)  # the break does not count against
+    assert key[0] - scores[0] == pytest.approx(0.95 * (0.8 * 0.6) / 7, abs=1e-6)  # the break does not count against
 
 
 def test_one_step_out_relaxes_supports_then_quality():
