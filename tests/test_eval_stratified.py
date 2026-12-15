@@ -39,3 +39,32 @@ def test_calibrated_list_follows_the_target_mix():
     calib = calibrated(scores, cand, target, b, lam=0.9)
     assert set(b.cal[plain]) == {4}
     assert set(b.cal[calib]) <= {0, 1} and len(calib) == 10 == len(set(calib))
+
+
+def test_fine_bins_split_the_base_in_equal_quantiles_and_watchlist_mix_handles_empty():
+    from ml.eval.stratified import fine_bins, watchlist_mix
+
+    b = _bands(100)
+    fine = fine_bins(b, np.ones(100, bool), n=20)
+    assert fine.min() == 0 and fine.max() == 19 and (np.bincount(fine) == 5).all()
+    assert watchlist_mix(np.array([], dtype=int), fine, 20) is None
+    mix = watchlist_mix(np.array([0, 1, 99]), fine, 20)
+    assert mix.sum() == 1 and mix[0] == 2 / 3
+
+
+def test_calibrated_accepts_custom_bins():
+    b = _bands(100)
+    cal = (np.arange(100) // 5).astype(int)  # 20 bins
+    target = np.zeros(20)
+    target[:2] = 0.5
+    picked = calibrated(np.arange(100, dtype=float), np.ones(100, bool), target, b, lam=0.9, cal=cal)
+    assert (cal[picked] <= 1).sum() >= 9  # the target bins hold 10 films: the last pick may trade off relevance
+
+
+def test_calibrated_respects_the_director_cap():
+    b = _bands(100)
+    cal = (np.arange(100) // 5).astype(int)
+    directors = [["A"] if i >= 90 else [f"d{i}"] for i in range(100)]
+    picked = calibrated(np.arange(100, dtype=float), np.ones(100, bool), np.full(20, 0.05), b, lam=0.0, cal=cal,
+                        directors=directors, max_per_director=2)
+    assert sum(directors[r] == ["A"] for r in picked) == 2 and len(picked) == 10
