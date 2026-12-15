@@ -1,0 +1,41 @@
+import numpy as np
+
+from ml.eval.stratified import BANDS, CAL_BINS, Bands, band_percentile, calibrated, calibration, percentile_by_band
+
+
+def _bands(n=20):
+    b = Bands.__new__(Bands)
+    b.lv = np.log(np.arange(1, n + 1) * 1000.0)
+    b.band = np.arange(n) % 2  # two bands, interleaved
+    b.cal = np.arange(n) % CAL_BINS
+    return b
+
+
+def test_band_percentile_compares_only_within_the_band():
+    b = _bands()
+    scores = np.arange(20, dtype=float)
+    cand = np.ones(20, bool)
+    # film 18 is the best of band 0 except nothing above it in band 0: 9 of 10 below, itself ties (half)
+    assert band_percentile(scores, cand, np.array([18]), b) == np.mean(scores[b.band == 0] < 18) + 0.5 / 10
+    by = percentile_by_band(scores, cand, np.array([18, 1]), b)
+    assert by.shape == (2, BANDS) and by[1, 0] == 1 and by[1, 1] == 1
+
+
+def test_calibration_is_zero_for_a_matching_list_and_needs_five_relevant():
+    b = _bands()
+    picked = list(range(10))  # two films per cal bin
+    kl, dlv = calibration(picked, np.arange(10), b)
+    assert abs(kl) < 1e-9 and dlv == 0
+    assert np.isnan(calibration(picked, np.arange(4), b)[0])
+
+
+def test_calibrated_list_follows_the_target_mix():
+    b = _bands(100)
+    b.cal = (np.arange(100) // 20).astype(int)  # bin = popularity quintile
+    scores = np.arange(100, dtype=float)  # the most popular score highest
+    cand = np.ones(100, bool)
+    target = np.array([0.5, 0.5, 0, 0, 0])
+    plain = calibrated(scores, cand, target, b, lam=0.0)
+    calib = calibrated(scores, cand, target, b, lam=0.9)
+    assert set(b.cal[plain]) == {4}
+    assert set(b.cal[calib]) <= {0, 1} and len(calib) == 10 == len(set(calib))
