@@ -1,6 +1,6 @@
 {
- "winner_paso2": "A",
- "note": "No variant beat A under D-126 in step 2; A uses engine WEIGHTS and A_w1_0.3 uses step 2 best w1=0.3.",
+ "winner_paso2_v2": "A",
+ "note": "No variant beat A under D-128 in step 2'. K-pop (alpha=0.1, w1=0.2) and F-cupos (sigma=0.5, imputar, w1=0.3) are the top 2 by ndcg10_highres; AN-suma (w1=0.3) is top by ndcg10_liked.",
  "min_watchlist": 50,
  "median_recommendable_votes": 15530.5,
  "n_exports_total": 8,
@@ -16,6 +16,24 @@
    "mean_hits_12": 2.0,
    "mean_hits_100": 21.6,
    "median_votes_top100": 516111.0,
+   "mean_hits_100_long_tail": 0.4
+  },
+  "K-pop": {
+   "mean_hits_12": 2.4,
+   "mean_hits_100": 21.2,
+   "median_votes_top100": 392838.5,
+   "mean_hits_100_long_tail": 0.4
+  },
+  "F-cupos": {
+   "mean_hits_12": 1.4,
+   "mean_hits_100": 21.6,
+   "median_votes_top100": 529456.0,
+   "mean_hits_100_long_tail": 1.0
+  },
+  "AN-suma": {
+   "mean_hits_12": 2.4,
+   "mean_hits_100": 22.0,
+   "median_votes_top100": 738093.5,
    "mean_hits_100_long_tail": 0.4
   },
   "popularity": {
@@ -43,6 +61,24 @@
      "median_votes_top100": 576664.0,
      "hits_100_long_tail": 0
     },
+    "K-pop": {
+     "hits_12": 3,
+     "hits_100": 27,
+     "median_votes_top100": 496247.5,
+     "hits_100_long_tail": 0
+    },
+    "F-cupos": {
+     "hits_12": 2,
+     "hits_100": 33,
+     "median_votes_top100": 649806.0,
+     "hits_100_long_tail": 0
+    },
+    "AN-suma": {
+     "hits_12": 2,
+     "hits_100": 32,
+     "median_votes_top100": 738093.5,
+     "hits_100_long_tail": 0
+    },
     "popularity": {
      "hits_12": 2,
      "hits_100": 17,
@@ -66,6 +102,24 @@
      "hits_12": 1,
      "hits_100": 6,
      "median_votes_top100": 668771.0,
+     "hits_100_long_tail": 0
+    },
+    "K-pop": {
+     "hits_12": 1,
+     "hits_100": 6,
+     "median_votes_top100": 601003.5,
+     "hits_100_long_tail": 0
+    },
+    "F-cupos": {
+     "hits_12": 1,
+     "hits_100": 5,
+     "median_votes_top100": 658800.5,
+     "hits_100_long_tail": 0
+    },
+    "AN-suma": {
+     "hits_12": 0,
+     "hits_100": 7,
+     "median_votes_top100": 877900.0,
      "hits_100_long_tail": 0
     },
     "popularity": {
@@ -93,6 +147,24 @@
      "median_votes_top100": 66013.5,
      "hits_100_long_tail": 2
     },
+    "K-pop": {
+     "hits_12": 2,
+     "hits_100": 15,
+     "median_votes_top100": 52218.5,
+     "hits_100_long_tail": 2
+    },
+    "F-cupos": {
+     "hits_12": 0,
+     "hits_100": 14,
+     "median_votes_top100": 69913.5,
+     "hits_100_long_tail": 5
+    },
+    "AN-suma": {
+     "hits_12": 3,
+     "hits_100": 20,
+     "median_votes_top100": 182289.5,
+     "hits_100_long_tail": 2
+    },
     "popularity": {
      "hits_12": 1,
      "hits_100": 9,
@@ -116,6 +188,24 @@
      "hits_12": 0,
      "hits_100": 9,
      "median_votes_top100": 424263.5,
+     "hits_100_long_tail": 0
+    },
+    "K-pop": {
+     "hits_12": 0,
+     "hits_100": 8,
+     "median_votes_top100": 367631.5,
+     "hits_100_long_tail": 0
+    },
+    "F-cupos": {
+     "hits_12": 1,
+     "hits_100": 7,
+     "median_votes_top100": 495069.5,
+     "hits_100_long_tail": 0
+    },
+    "AN-suma": {
+     "hits_12": 0,
+     "hits_100": 4,
+     "median_votes_top100": 860324.5,
      "hits_100_long_tail": 0
     },
     "popularity": {
@@ -143,12 +233,114 @@
      "median_votes_top100": 516111.0,
      "hits_100_long_tail": 0
     },
+    "K-pop": {
+     "hits_12": 6,
+     "hits_100": 50,
+     "median_votes_top100": 392838.5,
+     "hits_100_long_tail": 0
+    },
+    "F-cupos": {
+     "hits_12": 3,
+     "hits_100": 49,
+     "median_votes_top100": 529456.0,
+     "hits_100_long_tail": 0
+    },
+    "AN-suma": {
+     "hits_12": 7,
+     "hits_100": 47,
+     "median_votes_top100": 627432.5,
+     "hits_100_long_tail": 0
+    },
     "popularity": {
      "hits_12": 4,
      "hits_100": 31,
      "median_votes_top100": 329096.5,
      "hits_100_long_tail": 0
     }
+   }
+  }
+ },
+ "loved_films_check": {
+  "summary": {
+   "n_exports": 8,
+   "total_loved_45_plus": 450,
+   "total_delta_le_0": 84,
+   "total_delta_le_05": 178,
+   "total_not_anchor_current": 127,
+   "total_not_anchor_an_suma": 32
+  },
+  "exports": {
+   "export_1": {
+    "n_history": 386,
+    "watchlist_evaluated": true,
+    "n_loved_45_plus": 40,
+    "n_delta_le_0": 10,
+    "n_delta_le_05": 17,
+    "n_not_anchor_current": 13,
+    "n_not_anchor_an_suma": 8
+   },
+   "export_2": {
+    "n_history": 112,
+    "watchlist_evaluated": true,
+    "n_loved_45_plus": 49,
+    "n_delta_le_0": 16,
+    "n_delta_le_05": 29,
+    "n_not_anchor_current": 17,
+    "n_not_anchor_an_suma": 2
+   },
+   "export_3": {
+    "n_history": 644,
+    "watchlist_evaluated": false,
+    "n_loved_45_plus": 27,
+    "n_delta_le_0": 1,
+    "n_delta_le_05": 8,
+    "n_not_anchor_current": 5,
+    "n_not_anchor_an_suma": 0
+   },
+   "export_4": {
+    "n_history": 711,
+    "watchlist_evaluated": true,
+    "n_loved_45_plus": 112,
+    "n_delta_le_0": 20,
+    "n_delta_le_05": 47,
+    "n_not_anchor_current": 44,
+    "n_not_anchor_an_suma": 19
+   },
+   "export_5": {
+    "n_history": 728,
+    "watchlist_evaluated": true,
+    "n_loved_45_plus": 57,
+    "n_delta_le_0": 14,
+    "n_delta_le_05": 29,
+    "n_not_anchor_current": 21,
+    "n_not_anchor_an_suma": 1
+   },
+   "export_6": {
+    "n_history": 147,
+    "watchlist_evaluated": false,
+    "n_loved_45_plus": 33,
+    "n_delta_le_0": 7,
+    "n_delta_le_05": 9,
+    "n_not_anchor_current": 7,
+    "n_not_anchor_an_suma": 0
+   },
+   "export_7": {
+    "n_history": 937,
+    "watchlist_evaluated": true,
+    "n_loved_45_plus": 112,
+    "n_delta_le_0": 12,
+    "n_delta_le_05": 31,
+    "n_not_anchor_current": 13,
+    "n_not_anchor_an_suma": 0
+   },
+   "export_8": {
+    "n_history": 78,
+    "watchlist_evaluated": false,
+    "n_loved_45_plus": 20,
+    "n_delta_le_0": 4,
+    "n_delta_le_05": 8,
+    "n_not_anchor_current": 7,
+    "n_not_anchor_an_suma": 2
    }
   }
  }
