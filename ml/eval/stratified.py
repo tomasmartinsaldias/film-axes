@@ -1288,22 +1288,413 @@ def releases_step(
     }
 
 
+def _load_wiki_plots(cat: Catalog, wiki_db: Path) -> list[str]:
+    """Extract Plot (case-insensitive, fallback lead, fallback overview) for all catalog rows."""
+    import sqlite3
+
+    wiki_text: dict[str, str] = {}
+    if wiki_db.exists():
+        con = sqlite3.connect(f"file:{wiki_db}?mode=ro", uri=True)
+        try:
+            rows = con.execute(
+                "SELECT l.tconst, a.sections_json FROM wiki_links l "
+                "JOIN wiki_articles a ON l.wiki_title = a.wiki_title "
+                "WHERE a.sections_json IS NOT NULL"
+            ).fetchall()
+        finally:
+            con.close()
+        for tconst, sec_json in rows:
+            try:
+                sec = json.loads(sec_json)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(sec, dict):
+                continue
+            by_lower = {str(k).strip().lower(): v for k, v in sec.items() if isinstance(v, str) and v.strip()}
+            text = by_lower.get("plot") or by_lower.get("lead") or ""
+            if text:
+                wiki_text[tconst] = text.strip()
+    return [
+        wiki_text.get(tconst) or (overview or "")
+        for tconst, overview in cat.df.select(["tconst", "overview"]).iter_rows()
+    ]
+
+
+def _build_content_reps(
+    cat: Catalog,
+    fit_mask: np.ndarray,
+    wiki_db: Path,
+) -> dict[str, tuple[object, np.ndarray]]:
+    """Build (matrix, has_vec) for wiki_plot, wiki_plus_kw, and doc_minilm over all catalog rows."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    plots = _load_wiki_plots(cat, wiki_db)
+    fit_rows = np.flatnonzero(fit_mask)
+    tfidf_kw = dict(
+        max_features=20000,
+        min_df=5,
+        max_df=0.5,
+        sublinear_tf=True,
+        ngram_range=(1, 2),
+        stop_words="english",
+    )
+
+    vec_plot = TfidfVectorizer(**tfidf_kw)
+    vec_plot.fit([plots[i] for i in fit_rows])
+    X_plot = vec_plot.transform(plots)
+
+    plus_texts = [
+        f"{plots[i]} {' '.join(kw or [])} {ov or ''}"
+        for i, (kw, ov) in enumerate(cat.df.select(["tmdb_keywords", "overview"]).iter_rows())
+    ]
+    vec_plus = TfidfVectorizer(**tfidf_kw)
+    vec_plus.fit([plus_texts[i] for i in fit_rows])
+    X_plus = vec_plus.transform(plus_texts)
+
+    D = cat.D.astype(np.float32)
+    norms = np.linalg.norm(D, axis=1)
+    has_d = norms > 0
+    D_norm = np.zeros_like(D)
+    D_norm[has_d] = D[has_d] / norms[has_d, None]
+
+    return {
+        "wiki_plot": (X_plot, X_plot.getnnz(axis=1) > 0),
+        "wiki_plus_kw": (X_plus, X_plus.getnnz(axis=1) > 0),
+        "doc_minilm": (D_norm, has_d),
+    }
+
+
+def _content_profile(
+    person,
+    cat: Catalog,
+    vecs,
+    has_vec: np.ndarray,
+    mode: str,
+    bg_mean: np.ndarray | None,
+):
+    """Build user content profile (loved row indices for maxsim_5, unit vector for all_centered)."""
+    if mode == "maxsim_5":
+        rated = [h.rating for h in person.items if h.rating is not None]
+        bar = min(max(4.5, float(np.quantile(rated, 0.8))), 5.0) if rated else None
+        loved = list(dict.fromkeys(
+            cat.idx[h.tconst]
+            for h in person.items
+            if h.tconst in cat.idx
+            and has_vec[cat.idx[h.tconst]]
+            and ((bar is not None and h.rating is not None and h.rating >= bar) or h.liked)
+        ))
+        return np.array(loved, dtype=int)
+
+    watched = list(dict.fromkeys(
+        cat.idx[h.tconst]
+        for h in person.items
+        if h.tconst in cat.idx and has_vec[cat.idx[h.tconst]]
+    ))
+    if not watched:
+        return None
+    u_mean = np.asarray(vecs[watched].mean(axis=0)).ravel().astype(np.float32)
+    v = u_mean - bg_mean
+    norm = float(np.linalg.norm(v))
+    return (v / norm) if norm > 0 else None
+
+
+def _score_content_profile(
+    vecs,
+    has_vec: np.ndarray,
+    rows: np.ndarray,
+    profile,
+    mode: str,
+) -> np.ndarray:
+    """Raw content similarity over candidate `rows` (NaN when candidate or user lacks a vector)."""
+    out = np.full(len(rows), np.nan, dtype=np.float64)
+    valid = has_vec[rows]
+    if not valid.any() or profile is None or (mode == "maxsim_5" and len(profile) == 0):
+        return out
+    cand_rows = rows[valid]
+    if mode == "maxsim_5":
+        sims = vecs[cand_rows] @ vecs[profile].T
+        if hasattr(sims, "toarray"):
+            sims = sims.toarray()
+        k_top = min(5, sims.shape[1])
+        out[valid] = np.sort(sims, axis=1)[:, -k_top:].mean(axis=1)
+    else:
+        out[valid] = np.asarray(vecs[cand_rows] @ profile).ravel()
+    return out
+
+
+def _eval_releases_content_split(
+    celeb_states: list[dict],
+    indices: np.ndarray,
+    w_content: float,
+    content_scores: list[np.ndarray] | None,
+) -> dict:
+    """Evaluate baseline or a content-augmented releases variant on a celebrity index subset."""
+    from ml.engine import reranker_explainer as re
+
+    n = len(indices)
+    pct_nr = np.full(n, np.nan, dtype=np.float64)
+    hits_nr = np.zeros(n, dtype=np.float64)
+    hits_union = np.zeros(n, dtype=np.float64)
+    lists_nr: list[list[int]] = []
+
+    base_w = {k: (1.0 - w_content) * v for k, v in re.NEW_RELEASES_WEIGHTS.items()}
+    always_w = base_w["votes"] + base_w["familiarity"] + base_w["quality"] + base_w["axes"]
+
+    for pos, idx in enumerate(indices):
+        st = celeb_states[idx]
+        rows = st["rows"]
+        base_always = (
+            base_w["votes"] * st["p_votes"]
+            + base_w["familiarity"] * st["p_fam"]
+            + base_w["quality"] * st["p_qual"]
+            + base_w["axes"] * st["p_axes"]
+        )
+        has_svd = st["has_svd"]
+        num = base_always + np.where(has_svd, base_w["svd"] * st["p_svd"], 0.0)
+        denom = always_w + np.where(has_svd, base_w["svd"], 0.0)
+
+        if content_scores is not None and w_content > 0:
+            c_raw = content_scores[pos]
+            has_c = np.isfinite(c_raw)
+            if has_c.any():
+                p_c = np.zeros(len(rows), dtype=np.float64)
+                p_c[has_c] = re._percentile(c_raw[has_c])
+                num = num + np.where(has_c, w_content * p_c, 0.0)
+                denom = denom + np.where(has_c, w_content, 0.0)
+
+        scores = num / denom
+        rel10 = rows[np.argsort(-scores, kind="stable")[:10]].tolist()
+        lists_nr.append(rel10)
+        rel = st["rel"]
+        hits_nr[pos] = sum(r in rel for r in rel10)
+        hits_union[pos] = sum(r in rel for r in (set(st["opt10"]) | set(rel10)))
+        rel_pos = st["rel_pos"]
+        if rel_pos:
+            pct_nr[pos] = float(np.mean([np.mean(scores < scores[p]) + 0.5 * np.mean(scores == scores[p]) for p in rel_pos]))
+
+    return {
+        "pct_nr": pct_nr,
+        "hits_nr": hits_nr,
+        "hits_union": hits_union,
+        "jaccard": _mean_jaccard(lists_nr),
+        "n_celebs_with_rel": int(np.isfinite(pct_nr).sum()),
+    }
+
+
+def _summarize_releases_content(res: dict, baseline: dict | None = None) -> dict:
+    """Format metrics dict for JSON output."""
+    out = {
+        "n_celebs": int(len(res["hits_nr"])),
+        "n_celebs_with_rel": res["n_celebs_with_rel"],
+        "pct_new_releases": round(float(np.nanmean(res["pct_nr"])), 5),
+        "hits_new_releases": round(float(res["hits_nr"].mean()), 4),
+        "hits_union": round(float(res["hits_union"].mean()), 4),
+        "jaccard": round(float(res["jaccard"]), 4),
+    }
+    if baseline is not None:
+        out["pct_vs_baseline"] = paired(res["pct_nr"], baseline["pct_nr"])
+        out["hits_nr_vs_baseline"] = paired(res["hits_nr"], baseline["hits_nr"])
+        out["hits_union_vs_baseline"] = paired(res["hits_union"], baseline["hits_union"])
+    return out
+
+
+def releases_content_step(
+    cat: Catalog,
+    limit: int | None = None,
+    wiki_db: Path = Path("data/cache/wiki.sqlite"),
+) -> dict:
+    """D-169: evaluate content-based personalization for the 2023+ 'Estrenos para vos' lane."""
+    from contracts.schemas import Filters
+    from ml.engine import reranker_explainer as re
+
+    from .themes import celebrities
+
+    years = cat.df["year"].to_numpy()
+    votes = cat.df["num_votes"].to_numpy()
+    has_movie_id = cat.df["movie_id"].is_not_null().to_numpy()
+    imdb_z = cat.df["imdb_z"].to_numpy().astype(np.float64)
+    fit_mask = (votes >= hs.MIN_VOTES) | ((years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
+
+    celebs = celebrities(cat, fit_mask)
+    if limit is not None:
+        celebs = celebs[:limit]
+
+    reps = _build_content_reps(cat, fit_mask, wiki_db)
+    bg_means = {
+        name: np.asarray(vecs[fit_mask & has_vec].mean(axis=0)).ravel().astype(np.float32)
+        for name, (vecs, has_vec) in reps.items()
+    }
+
+    celeb_states: list[dict] = []
+    for person in celebs:
+        u = _U(person, cat)
+        rel = set(u.liked.tolist())
+        lanes = re.rank_candidates(u.vector, cat, k=10)
+        opt10 = [cat.idx[c.film.tconst] for c in lanes.optimal]
+        mask = re._mask(u.vector, cat, Filters())
+        free = np.ones(cat.df.height, dtype=bool)
+        free[opt10] = False
+        cand = mask & free & (years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES)
+        rows = np.flatnonzero(cand)
+
+        row_years = years[rows]
+        log_votes = np.log(np.maximum(votes[rows], 1))
+        p_votes = np.empty(len(rows), dtype=np.float64)
+        for yr in np.unique(row_years):
+            in_yr = row_years == yr
+            p_votes[in_yr] = re._percentile(log_votes[in_yr])
+
+        p_fam = re._percentile(hs.familiarity(u.vector, cat)[rows])
+        p_qual = re._percentile(imdb_z[rows])
+        p_axes = re._percentile(hs.axis_affinity(u.vector, cat)[rows])
+
+        sig = hs.collaborative(u.vector, cat)
+        has_svd = (sig is not None) & has_movie_id[rows]
+        p_svd = np.zeros(len(rows), dtype=np.float64)
+        if has_svd.any():
+            p_svd[has_svd] = re._percentile(sig[rows][has_svd])
+
+        celeb_states.append({
+            "person": person,
+            "rows": rows,
+            "opt10": opt10,
+            "rel": rel,
+            "rel_pos": [pos for pos, r in enumerate(rows) if r in rel],
+            "p_votes": p_votes,
+            "p_fam": p_fam,
+            "p_qual": p_qual,
+            "p_axes": p_axes,
+            "has_svd": has_svd,
+            "p_svd": p_svd,
+        })
+
+    rng = np.random.default_rng(SEED)
+    perm = rng.permutation(len(celebs))
+    tune_idx = perm[: len(celebs) // 2]
+    report_idx = perm[len(celebs) // 2 :]
+
+    # Precompute profiles & raw candidate content scores per (source, mode)
+    sources = ("wiki_plot", "wiki_plus_kw", "doc_minilm")
+    modes = ("maxsim_5", "all_centered")
+    weights = (0.15, 0.25)
+
+    profiles: dict[tuple[str, str], list] = {}
+    for src in sources:
+        vecs, has_vec = reps[src]
+        for mode in modes:
+            profiles[(src, mode)] = [
+                _content_profile(st["person"], cat, vecs, has_vec, mode, bg_means[src] if mode == "all_centered" else None)
+                for st in celeb_states
+            ]
+
+    tune_base = _eval_releases_content_split(celeb_states, tune_idx, 0.0, None)
+    tune_rows: dict[str, dict] = {"baseline": _summarize_releases_content(tune_base)}
+    best_cfg: tuple[str, str, float] | None = None
+    best_pct = -np.inf
+
+    for src in sources:
+        vecs, has_vec = reps[src]
+        for mode in modes:
+            profs = profiles[(src, mode)]
+            c_tune = [
+                _score_content_profile(vecs, has_vec, celeb_states[idx]["rows"], profs[idx], mode)
+                for idx in tune_idx
+            ]
+            for w in weights:
+                key = f"{src}|{mode}|w={w:.2f}"
+                res = _eval_releases_content_split(celeb_states, tune_idx, w, c_tune)
+                summary = _summarize_releases_content(res, tune_base)
+                tune_rows[key] = summary
+                eligible = (
+                    res["jaccard"] <= RELEASES_MAX_JACCARD
+                    and res["hits_union"].mean() >= tune_base["hits_union"].mean()
+                )
+                pct_val = float(np.nanmean(res["pct_nr"]))
+                if eligible and pct_val > best_pct:
+                    best_pct = pct_val
+                    best_cfg = (src, mode, w)
+
+    if best_cfg is None:
+        # Fallback to highest pct_new_releases if no config met tune constraints
+        best_cfg = max(
+            ((s, m, w) for s in sources for m in modes for w in weights),
+            key=lambda cfg: tune_rows[f"{cfg[0]}|{cfg[1]}|w={cfg[2]:.2f}"]["pct_new_releases"],
+        )
+
+    win_src, win_mode, win_w = best_cfg
+    win_vecs, win_has_vec = reps[win_src]
+    win_profs = profiles[(win_src, win_mode)]
+
+    report_base = _eval_releases_content_split(celeb_states, report_idx, 0.0, None)
+    c_report_win = [
+        _score_content_profile(win_vecs, win_has_vec, celeb_states[idx]["rows"], win_profs[idx], win_mode)
+        for idx in report_idx
+    ]
+    report_win = _eval_releases_content_split(celeb_states, report_idx, win_w, c_report_win)
+
+    n_rep = len(report_idx)
+    c_report_shuf = [
+        _score_content_profile(
+            win_vecs,
+            win_has_vec,
+            celeb_states[report_idx[pos]]["rows"],
+            win_profs[report_idx[(pos + 1) % n_rep]],
+            win_mode,
+        )
+        for pos in range(n_rep)
+    ]
+    report_shuf = _eval_releases_content_split(celeb_states, report_idx, win_w, c_report_shuf)
+
+    win_vs_base = paired(report_win["pct_nr"], report_base["pct_nr"])
+    win_vs_shuf = paired(report_win["pct_nr"], report_shuf["pct_nr"])
+    passes_d169 = bool(
+        win_vs_base["ci_low"] > 0
+        and win_vs_shuf["ci_low"] > 0
+        and report_win["hits_union"].mean() >= report_base["hits_union"].mean()
+        and report_win["jaccard"] <= RELEASES_MAX_JACCARD
+    )
+
+    win_summary = _summarize_releases_content(report_win, report_base)
+    win_summary["pct_vs_shuffled"] = win_vs_shuf
+
+    return {
+        "celebrities": len(celebs),
+        "split": {"tune": len(tune_idx), "report": len(report_idx)},
+        "selected": {"source": win_src, "mode": win_mode, "w_content": win_w, "key": f"{win_src}|{win_mode}|w={win_w:.2f}"},
+        "tune": tune_rows,
+        "report": {
+            "baseline": _summarize_releases_content(report_base),
+            "winner": win_summary,
+            "shuffled": _summarize_releases_content(report_shuf, report_base),
+        },
+        "gates_d169": {
+            "win_vs_base_ci_low_gt_0": bool(win_vs_base["ci_low"] > 0),
+            "win_vs_shuf_ci_low_gt_0": bool(win_vs_shuf["ci_low"] > 0),
+            "hits_union_ge_base": bool(report_win["hits_union"].mean() >= report_base["hits_union"].mean()),
+            "jaccard_le_0_30": bool(report_win["jaccard"] <= RELEASES_MAX_JACCARD),
+        },
+        "passes_d169": passes_d169,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2", "releases"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2", "releases", "releases_content"])
     ap.add_argument("--chosen", help="calib3-report: the variant chosen on the tuning users")
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
-    ap.add_argument("--out", type=Path, default=Path("reports/stratified.json"))
+    ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--exports-dir", type=Path, default=Path("data/raw/letterboxd"))
     ap.add_argument("--show", metavar="OWNER", help="print the owner's top 12 per variant (local only)")
     ap.add_argument("--limit", type=int, default=None, help="limit users/celebrities for smoke testing")
     args = ap.parse_args()
+    if args.out is None:
+        args.out = Path("reports/releases_content.json") if args.step == "releases_content" else Path("reports/stratified.json")
     logging.disable(logging.WARNING)
     cat = load_catalog(args.data_dir)
     base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
-    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2", "releases") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
+    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2", "releases", "releases_content") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
     if args.step == "ablation":
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
@@ -1326,12 +1717,15 @@ def main() -> None:
         out = calib3_step(cat, bands, args.data_dir, report=args.step == "calib3-report", chosen=args.chosen)
     elif args.step == "releases":
         out = releases_step(cat, bands, args.data_dir, args.eval_dir, limit=args.limit)
+    elif args.step == "releases_content":
+        out = releases_content_step(cat, limit=args.limit)
     elif args.step == "final":
         out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
-    bar = {"calib3": "D-146", "calib3-report": "D-146", "baselines2": "D-149"}.get(args.step, "D-133")
+    bar = {"calib3": "D-146", "calib3-report": "D-146", "baselines2": "D-149", "releases_content": "D-169"}.get(args.step, "D-133")
     out = {"step": args.step, "users": out.get("n_users", len(users)), "bar": bar, **out}
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     report = json.loads(args.out.read_text("utf-8")) if args.out.exists() else {}
     report[args.step] = out
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
@@ -1366,6 +1760,21 @@ def main() -> None:
         print(f"variante (pop 0.15, fam 0.45): opt10+estrenos10 {v['hits_union']:.3f}"
               f"  Δ {vd['diff']:+.3f} [{vd['ci_low']:+.3f}, {vd['ci_high']:+.3f}]"
               f"  jaccard {v['jaccard']:.4f}")
+        return
+    if args.step == "releases_content":
+        sel = out["selected"]
+        rep = out["report"]
+        print(f"passes_d169: {out['passes_d169']}   selected: {sel['key']}   gates: {out['gates_d169']}")
+        for label in ("baseline", "winner", "shuffled"):
+            r = rep[label]
+            d_pct = r.get("pct_vs_baseline")
+            d_shuf = r.get("pct_vs_shuffled")
+            print(
+                f"  {label:10s} pct {r['pct_new_releases']:.5f}  hits_nr {r['hits_new_releases']:.4f}"
+                f"  hits_union {r['hits_union']:.4f}  jaccard {r['jaccard']:.4f}  n_rel {r['n_celebs_with_rel']}"
+                + (f"  Δbase {d_pct['diff']:+.5f} [{d_pct['ci_low']:+.5f}, {d_pct['ci_high']:+.5f}]" if d_pct else "")
+                + (f"  Δshuf {d_shuf['diff']:+.5f} [{d_shuf['ci_low']:+.5f}, {d_shuf['ci_high']:+.5f}]" if d_shuf else "")
+            )
         return
     if args.step == "svd":
         print(f"w2 elegido en ajuste: {out['w2']}   entra: {out['enters']}")
