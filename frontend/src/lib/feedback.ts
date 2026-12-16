@@ -79,12 +79,6 @@ export function applyFilmFeedback(
     return clampAxis(val - dislikeStep * target);
   }) as Vec7;
 
-  // Preserve prior cold-start anchors in SVD collaborative inputs when adding ratings.
-  if (Object.keys(existingRatings).length === 0 && user.anchors_pool.length > 0) {
-    for (const anchorId of user.anchors_pool) {
-      existingRatings[anchorId] = 4.5;
-    }
-  }
   existingRatings[film.tconst] = kind === "like" ? 5.0 : 0.5;
 
   const nextAnchors =
@@ -117,8 +111,9 @@ export function applyFilmFeedback(
 
 /**
  * Merge optional cold-start favorite films into UserVector without altering the
- * 7-axis posterior u. Assigning 5.0 ratings turns on collaborative SVD64 signal
- * and places favorites first in anchors_pool and seen.
+ * 7-axis posterior u. The 5.0 ratings count as positive likes, so they partially
+ * interpolate COLDSTART_WEIGHTS -> WEIGHTS (D-176) and feed SVD64; favorites go
+ * first in anchors_pool and seen.
  */
 export function applyColdStartFavorites(
   user: UserVector,

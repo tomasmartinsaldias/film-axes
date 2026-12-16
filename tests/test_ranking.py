@@ -131,26 +131,57 @@ def test_without_collaborative_signal_w2_goes_to_the_axes():
     assert score(user([0.1] * 7), cat)[0] == pytest.approx((W1 + W2) * 0.1 + 0.12 * 0.5, abs=1e-6)
 
 
-def test_coldstart_weights_apply_only_without_ratings():
-    cat = make_catalog([[1.0] * 7, [1.0] * 7], movie_id=[1, 2])
-    cat.svd[0, 0] = 1.0
-    cat.svd[1, 0] = 1.0
+def test_coldstart_weights_interpolate_with_positive_ratings():
+    cat = make_catalog([[1.0] * 7] * 12, movie_id=list(range(1, 13)))
+    cat.svd[:, 0] = 1.0
     cw1, cw2 = hybrid_scorer.COLDSTART_WEIGHTS["w1"], hybrid_scorer.COLDSTART_WEIGHTS["w2"]
     assert (cw1, cw2) == (0.95, 0.15)
 
-    # coldstart without ratings -> COLDSTART_WEIGHTS
+    # (a) coldstart with n=0 positive ratings -> COLDSTART_WEIGHTS
     cs_user = UserVector(u=[0.5] * 7, source="coldstart", anchors_pool=["t1"], seen=["t1"], ratings={})
     assert score(cs_user, cat)[0] == pytest.approx(cw1 * 0.5 + cw2 * 1.0 + 0.12 * 0.5, abs=1e-6)
 
-    # coldstart with ratings -> WEIGHTS
-    cs_rated = UserVector(u=[0.5] * 7, source="coldstart", anchors_pool=["t1"], seen=["t1"], ratings={"t1": 4.0})
-    assert score(cs_rated, cat)[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * 0.5, abs=1e-6)
+    # (b) coldstart with n=5 ratings >= 3.0 -> midpoint 0.5 * COLDSTART_WEIGHTS + 0.5 * WEIGHTS
+    cs_mid = UserVector(
+        u=[0.5] * 7,
+        source="coldstart",
+        anchors_pool=["t1"],
+        seen=["t1"],
+        ratings={f"t{i}": 4.0 for i in range(1, 6)},
+    )
+    mid_w = hybrid_scorer.user_weights(cs_mid)
+    assert mid_w["w1"] == pytest.approx(0.5 * cw1 + 0.5 * W1, abs=1e-6)
+    assert mid_w["w2"] == pytest.approx(0.5 * cw2 + 0.5 * W2, abs=1e-6)
+    assert score(cs_mid, cat)[0] == pytest.approx(mid_w["w1"] * 0.5 + mid_w["w2"] * 1.0 + 0.12 * 0.5, abs=1e-6)
 
-    # import without ratings -> WEIGHTS
+    # (c) coldstart with n=10 ratings >= 3.0 -> WEIGHTS
+    cs_warm = UserVector(
+        u=[0.5] * 7,
+        source="coldstart",
+        anchors_pool=["t1"],
+        seen=["t1"],
+        ratings={f"t{i}": 3.0 for i in range(1, 11)},
+    )
+    assert score(cs_warm, cat)[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * 0.5, abs=1e-6)
+
+    # (d) only 0.5 dislikes in coldstart -> keeps COLDSTART_WEIGHTS and svd_inputs falls back to anchors_pool
+    cs_dislike = UserVector(
+        u=[0.5] * 7,
+        source="coldstart",
+        anchors_pool=["t1"],
+        seen=["t1", "t2"],
+        ratings={"t2": 0.5},
+    )
+    assert score(cs_dislike, cat)[0] == pytest.approx(cw1 * 0.5 + cw2 * 1.0 + 0.12 * 0.5, abs=1e-6)
+    rows, vals = hybrid_scorer.svd_inputs(cs_dislike, cat)
+    assert rows.tolist() == [cat.idx["t1"]]
+    assert vals.tolist() == [1.0]
+
+    # (e) import without ratings -> WEIGHTS
     imp_user = UserVector(u=[0.5] * 7, source="import", anchors_pool=["t1"], seen=["t1"], ratings={})
     assert score(imp_user, cat)[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * 0.5, abs=1e-6)
 
-    # explicit weights override always wins
+    # (f) explicit weights override always wins
     custom = {"w1": 0.1, "w2": 0.2, "w3": 0.0, "w4": 0.0, "w5": 0.0}
     assert score(cs_user, cat, weights=custom)[0] == pytest.approx(0.1 * 0.5 + 0.2 * 1.0, abs=1e-6)
 

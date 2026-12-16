@@ -14,14 +14,16 @@ from ml.engine.catalog import CREW_ROLES, Catalog, expand_countries
 from ml.engine.copilot_session import normalize_title
 from ml.engine.hybrid_scorer import (
     ALIGNED,
-    COLDSTART_WEIGHTS,
     MIN_VOTES,
+    POSITIVE_RATING_FLOOR,
+    WARM_RATINGS_THRESHOLD,
     axis_affinity,
     collaborative,
     effective_weights,
     familiarity,
     score,
     svd_inputs,
+    user_weights,
 )
 from ml.engine.text_encoder_onnx import encode_texts
 
@@ -338,8 +340,12 @@ def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.nda
         if not candidates.any():
             candidates = mask & recommendable & (votes < threshold) & (imdb_z >= floor)
 
-    # D-166: cold-start users (or < MIN_HISTORY) never feed duel anchors to SVD/subs in off_radar
-    if user.source != "import" or len(history) < MIN_HISTORY or not candidates.any():
+    # D-166 / D-176: cold-start users unlock SVD+subs in off_radar once they have >= WARM_RATINGS_THRESHOLD positive likes and >= MIN_HISTORY seen films
+    positive_ratings = sum(1 for v in user.ratings.values() if v >= POSITIVE_RATING_FLOOR)
+    use_svd_subs = (
+        user.source == "import" or positive_ratings >= WARM_RATINGS_THRESHOLD
+    ) and len(history) >= MIN_HISTORY
+    if not use_svd_subs or not candidates.any():
         return candidates, key_base
 
     log_votes = np.log(np.maximum(votes, 1))
@@ -404,7 +410,7 @@ def _one_step_out(
         if candidates.sum() >= MIN_STRETCH:
             break
     # the score without the contradicted axes in the dot product
-    w = COLDSTART_WEIGHTS if (user.source == "coldstart" and not user.ratings) else None
+    w = user_weights(user)
     axis_weight, _ = effective_weights(cat, collaborative(user, cat), w)
     real = cat.M * np.array(user.u, dtype=np.float32)
     return candidates, scores - axis_weight * np.where(broken, real, 0).sum(axis=1) / 7

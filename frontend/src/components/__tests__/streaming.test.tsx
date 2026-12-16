@@ -732,7 +732,8 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(liked.anchors_pool).toContain("tt8613070");
     expect(liked.seen).toContain("tt8613070");
     expect(liked.watchlist).toHaveLength(0);
-    expect(liked.ratings?.tt0060959).toBe(4.5);
+    expect(liked.anchors_pool).toContain("tt0060959");
+    expect(liked.ratings?.tt0060959).toBeUndefined();
     expect(liked.ratings?.tt8613070).toBe(5.0);
 
     const disliked = applyFilmFeedback(liked, targetFilm, "dislike", { markSeen: true });
