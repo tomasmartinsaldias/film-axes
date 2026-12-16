@@ -752,19 +752,34 @@ def test_extract_candidate_text_handles_empty_candidates():
 
 def test_search_titles_fuzzy_numerals_and_semantic_fallback(monkeypatch):
     import numpy as np
+    import polars as pl
     from ml.engine import copilot_session as cs_mod
 
     cat = load_catalog(MOCKS_DIR)
     sample_tc = cat.df["tconst"][0]
     sample_title = str(cat.df["title"][0])
 
-    # 1. Typo/fuzzy lookup should still surface a close catalog title when exact lookup returns empty
+    # 1. Typo/fuzzy lookup should recover sample_tc cleanly
     if len(sample_title) >= 6:
-        typo = sample_title[:-2] + sample_title[-1] + "z"
+        typo = sample_title[:-1] + ("z" if sample_title[-1].lower() != "z" else "x")
         fuzzy_hits = cs_mod.search_titles(typo, cat, limit=5)
-        assert any(tc == sample_tc for tc, _ in fuzzy_hits) or len(fuzzy_hits) >= 1
+        assert any(tc == sample_tc for tc, _ in fuzzy_hits)
 
-    # 2. Semantic fallback triggers when lexical + fuzzy find fewer than min(limit, 3) matches
+    # 2. Numeral equivalence (2 <-> ii) across lookup entries
+    cat.lookup = pl.DataFrame({
+        "title_norm": ["el padrino ii"],
+        "year": [1974],
+        "tconst": [sample_tc],
+        "source": ["aka"],
+    })
+    if hasattr(cat, "_search_index"):
+        delattr(cat, "_search_index")
+    if hasattr(cat, "_fuzzy_search_index"):
+        delattr(cat, "_fuzzy_search_index")
+    num_hits = cs_mod.search_titles("el padrino 2", cat, limit=5)
+    assert any(tc == sample_tc for tc, _ in num_hits)
+
+    # 3. Semantic fallback triggers when lexical + fuzzy find fewer than min(limit, 3) matches
     target_idx = cat.df.height - 1
     target_tc = str(cat.df["tconst"][target_idx])
     D = np.zeros_like(cat.D, dtype=np.float32)
@@ -778,3 +793,10 @@ def test_search_titles_fuzzy_numerals_and_semantic_fallback(monkeypatch):
     sem_hits = cs_mod.search_titles("zzzz qqqq xxxx tema abstracto", cat, limit=5)
     assert len(sem_hits) >= 1
     assert sem_hits[0] == (target_tc, "Por similitud")
+
+    # 4. Missing/failing ONNX encoder degrades gracefully without raising
+    def broken_encoder(_text: str):
+        raise FileNotFoundError("missing model")
+
+    monkeypatch.setattr(cs_mod, "_encode_search_query", broken_encoder)
+    assert cs_mod.search_titles("zzzz qqqq xxxx tema abstracto", cat, limit=5) == []

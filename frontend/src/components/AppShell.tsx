@@ -329,14 +329,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
   const beginColdStartDuels = useCallback(
     async (favorites: FilmCard[]) => {
+      const targetDuels = favorites.length >= 3 ? 5 : 7;
       setBusy(true);
       setErrorMsg(null);
-      setDuelMax(null);
+      setDuelMax(targetDuels);
       setColdStartFavorites(favorites);
       coldStartFavoritesRef.current = favorites;
       saveColdStartFavorites(favorites);
       try {
-        const resp = await coldStartStep(null, null, null);
+        const resp = await coldStartStep(null, null, targetDuels);
         setBayesState(resp.state);
         setDuel(resp.duel);
         setDuelUncertainty(resp.uncertainty ?? null);
@@ -393,7 +394,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     if (savedColdStart?.duel) {
       setBayesState(savedColdStart.state);
       setDuel(savedColdStart.duel);
-      setDuelMax(null);
+      const savedTotal = savedColdStart.duel.total;
+      setDuelMax(savedTotal > 0 && savedTotal <= 10 ? savedTotal : null);
       setOnboardingPhase("duels");
       if (initialRoute === "landing" || initialRoute === "onboarding") {
         navigate("onboarding", true);
@@ -1718,7 +1720,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
               onOpenImport={() => navigate("import")}
               answeredCount={bayesState?.asked.length ?? 0}
               uncertainty={duelUncertainty}
-              onFinish={() => void finishColdStart()}
+              onFinish={duelMax === null ? () => void finishColdStart() : undefined}
+              minToFinish={duelMax === null ? 1 : 7}
             />
           ) : (
             <ColdStartFavoritesStep

@@ -349,7 +349,7 @@ export function BinaryDuelCard({
             }}
           />
 
-          {onFinish && (
+          {onFinish ? (
             <button
               type="button"
               disabled={busy || !canFinish}
@@ -366,6 +366,21 @@ export function BinaryDuelCard({
                 ? "Ver mis recomendaciones"
                 : `Faltan ${remainingToFinish} · ${uncertaintyPct !== null ? `${uncertaintyPct}% inc.` : "perfil"}`}
             </button>
+          ) : (
+            mode === "onboarding" &&
+            duel.total > 0 && (
+              <span
+                className="tabular-nums absolute top-4 left-4 z-20 inline-flex items-center border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md"
+                style={{
+                  backgroundColor: "var(--color-media-pill-bg)",
+                  borderColor: "var(--color-media-pill-border)",
+                  color: "var(--color-media-text)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                Duelo {duel.step}/{duel.total}
+              </span>
+            )
           )}
 
           {/* Non-intrusive top-right "Conocer" trigger for unfamiliar films */}

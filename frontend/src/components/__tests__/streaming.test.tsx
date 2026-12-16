@@ -1536,6 +1536,45 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     expect(container.querySelector("iframe")).toBeNull();
   });
 
+  it("opens 100vw MobileTrailerModal from Conocer in mobile BinaryDuelCard and closes only trailer on Escape", async () => {
+    mockMobile();
+    const filmA = makeFilm("tt0060959", "Daisies", 65_000);
+    const filmB = makeFilm("tt0050976", "The Seventh Seal", 210_000);
+    const duel: DuelPair = {
+      pair_id: "pair_mobile_escape",
+      target_axis: "artifice",
+      a: filmA,
+      b: filmB,
+      step: 1,
+      total: 7,
+    };
+
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...filmA,
+      overview: "Sinopsis mobile.",
+      trailer_key: "daisiesMobile1",
+      providers: [],
+    });
+
+    render(<BinaryDuelCard duel={duel} onAnswer={vi.fn()} axesMeta={AXES_META} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^conocer daisies$/i }));
+    const trailerBtn = await screen.findByRole("button", { name: /ver tráiler/i });
+    fireEvent.click(trailerBtn);
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector("iframe");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(iframe.style.width).toBe("100vw");
+
+    // Pressing Escape closes the portal trailer while keeping Conocer sheet open
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(screen.getByRole("dialog", { name: /sobre daisies/i })).toBeInTheDocument();
+  });
+
   it("loads DiscoveryCardDeck trailer reliably even if nextItem resolves before active", async () => {
     mockMobile();
     const rec1 = makeRec("tt4000001", "Activa Lenta");

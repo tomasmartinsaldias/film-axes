@@ -217,7 +217,7 @@ describe("HomePage Cold Start with favorites integration", () => {
     vi.spyOn(api, "searchFilms").mockResolvedValue([
       { film: makeFilm("tt0068646", "The Godfather", 1972), matched_alias: "El padrino" },
     ]);
-    vi.spyOn(api, "coldStartStep")
+    const stepSpy = vi.spyOn(api, "coldStartStep")
       .mockResolvedValueOnce({ state: emptyState, duel, result: null })
       .mockResolvedValueOnce({
         state: { ...emptyState, asked: ["cs_001"] },
@@ -238,6 +238,7 @@ describe("HomePage Cold Start with favorites integration", () => {
     fireEvent.click(screen.getByRole("button", { name: /seguir con 1 favorita/i }));
 
     const pickA = await screen.findByRole("button", { name: /elegir daisies/i });
+    expect(stepSpy).toHaveBeenCalledWith(null, null, 7);
     fireEvent.click(pickA);
 
     await waitFor(() => {

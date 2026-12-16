@@ -115,7 +115,7 @@ def _get_fuzzy_index(cat: Catalog) -> dict:
     primary_norm = sidx["primary_norm"]
     orig_norm = sidx["orig_norm"]
 
-    min_aka_votes = 0 if n <= 500 else 10_000
+    min_aka_votes = 0 if n <= 500 else 5_000
     norms: list[str] = []
     tcs: list[str] = []
     sources: list[str] = []
@@ -189,7 +189,14 @@ def _get_fuzzy_index(cat: Catalog) -> dict:
     return cached
 
 
-def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, str | None]]:
+def search_titles(
+    query: str,
+    cat: Catalog,
+    limit: int = 8,
+    *,
+    allow_fuzzy: bool = True,
+    allow_semantic: bool = True,
+) -> list[tuple[str, str | None]]:
     """Search catalog titles across primary, original, Spanish/AKA variants, fuzzy typos, and semantic similarity."""
     q = normalize_title(query)
     if len(q) < 2 or limit <= 0:
@@ -251,7 +258,7 @@ def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, s
                 ])
                 for alts in sig_tokens
             ])
-            token_matches = cat.lookup.filter(token_expr).head(400)
+            token_matches = cat.lookup.filter(token_expr).head(1000)
             for row in token_matches.iter_rows(named=True):
                 norm = str(row["title_norm"])
                 if _matches_sig_tokens(norm):
@@ -266,7 +273,7 @@ def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, s
                 _consider(tc, norm_orig, "original", max(4, _score_norm(norm_orig)))
 
     # Layer 2: Fuzzy character 3-gram + SequenceMatcher for typos and close translated titles
-    if len(best) < limit and len(q) >= 3:
+    if allow_fuzzy and len(best) < limit and len(q) >= 3:
         fidx = _get_fuzzy_index(cat)
         vocab = fidx["vocab"]
         mat = fidx["mat"]
@@ -277,7 +284,7 @@ def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, s
             if q_idx:
                 q_vec = np.zeros(len(vocab), dtype=np.float32)
                 q_vec[q_idx] = 1.0
-                cos_scores = mat.dot(q_vec) / (fidx["row_norms"] * np.sqrt(len(q_idx)))
+                cos_scores = mat.dot(q_vec) / (fidx["row_norms"] * np.sqrt(len(q_grams)))
                 top_k = min(80, len(cos_scores))
                 top_rows = np.argpartition(-cos_scores, top_k - 1)[:top_k]
                 norms_arr = fidx["norms"]
@@ -313,10 +320,20 @@ def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, s
                     _consider(tc, cand_norm, sources_arr[r], tier, combined)
 
     # Layer 3: Multilingual MiniLM semantic similarity fallback (e.g. Spanish theme/plot descriptions)
-    if len(best) < min(limit, 3) and len(q) >= 4 and cat.D.any():
+    if (
+        allow_semantic
+        and len(best) < min(limit, 3)
+        and len(q) >= 4
+        and cat.D.shape[0] == len(tconsts_col)
+        and cat.D.any()
+    ):
         try:
             q_emb = _encode_search_query(query.strip()).astype(np.float32)
-            sims = cat.D.astype(np.float32) @ q_emb
+            n_rows = cat.D.shape[0]
+            sims = np.empty(n_rows, dtype=np.float32)
+            for start in range(0, n_rows, 4096):
+                end = min(start + 4096, n_rows)
+                sims[start:end] = cat.D[start:end].astype(np.float32) @ q_emb
             votes_arr = cat.df["num_votes"].to_numpy()
             min_sem_votes = 0 if cat.df.height <= 500 else 5000
             valid = (votes_arr >= min_sem_votes) & (sims >= 0.40)
