@@ -1,12 +1,136 @@
-"""Archetype membership and affinity with critics (doc 2 §2.3, contracts.md §5)."""
+"""Archetype membership and affinity with critics (doc 2 §2.3, contracts.md §5, D-189, D-197)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from contracts.schemas import AXES, ArchetypeMatch, CriticMatch, ProfileView, UserVector
 from ml.engine.catalog import Catalog
 
+if TYPE_CHECKING:
+    from ml.engine.taste_profile import TasteProfile
+
 _PLACEHOLDER = {"id": "stub", "name": "Sin arquetipos", "description": "Falta archetypes_gmm.json.",
                 "weight": 1.0, "mean": [0.0] * 7, "cov": np.eye(7).tolist()}
+
+_MODEL_CACHE: dict[tuple[str, int], ArchetypesV2Model] = {}
+
+
+@dataclass(frozen=True)
+class ArchetypesV2Model:
+    """Loaded archetypes v2 clustering & temperature-calibration model (D-189, D-197)."""
+
+    archetype_ids: tuple[str, ...]
+    centroids: np.ndarray  # (K, 32 + 64) float64, unit L2-norm
+    pca_components: np.ndarray  # (32, T) float64
+    pca_mean: np.ndarray  # (T,) float64
+    motif_tags: tuple[str, ...]
+    weight_motifs: float
+    weight_collab: float
+    temperature: float
+
+
+def _default_data_dir() -> Path:
+    return Path(os.getenv("DATA_DIR") or Path(__file__).resolve().parents[2] / "data" / "mocks")
+
+
+def load_archetypes_v2_model(data_dir: Path | str | None = None) -> ArchetypesV2Model:
+    """Load `archetypes_v2_model.npz` from `data_dir` (or `DATA_DIR`), raising FileNotFoundError if missing."""
+    base = Path(data_dir) if data_dir is not None else _default_data_dir()
+    path = base / "archetypes_v2_model.npz"
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Archetypes v2 model artifact not found: {path}. "
+            "Run ml/offline/export_archetypes_v2_model.py or fetch from Drive."
+        )
+    cache_key = (str(path.resolve()), path.stat().st_mtime_ns)
+    if cache_key in _MODEL_CACHE:
+        return _MODEL_CACHE[cache_key]
+
+    with np.load(path, allow_pickle=False) as data:
+        model = ArchetypesV2Model(
+            archetype_ids=tuple(str(x) for x in data["archetype_ids"].tolist()),
+            centroids=np.asarray(data["centroids"], dtype=np.float64),
+            pca_components=np.asarray(data["pca_components"], dtype=np.float64),
+            pca_mean=np.asarray(data["pca_mean"], dtype=np.float64),
+            motif_tags=tuple(str(x) for x in data["motif_tags"].tolist()),
+            weight_motifs=float(data["weight_motifs"]),
+            weight_collab=float(data["weight_collab"]),
+            temperature=float(data["temperature"]),
+        )
+    _MODEL_CACHE[cache_key] = model
+    return model
+
+
+def _l2_vec(v: np.ndarray) -> np.ndarray:
+    norm = float(np.linalg.norm(v))
+    return v / norm if norm > 0.0 else np.zeros_like(v)
+
+
+def _align_motifs(profile: TasteProfile, target_tags: tuple[str, ...]) -> np.ndarray:
+    motifs = np.asarray(profile.motifs, dtype=np.float64)
+    if motifs.size == 0:
+        raise ValueError("TasteProfile.motifs is empty; genome_full.npz is required for v2 archetype assignment.")
+    if not profile.motif_tags:
+        if motifs.shape[0] != len(target_tags):
+            raise ValueError(
+                f"Motif dimension mismatch: profile has {motifs.shape[0]}, model expects {len(target_tags)}."
+            )
+        return motifs
+    if profile.motif_tags == target_tags:
+        return motifs
+
+    idx_map = {tag: i for i, tag in enumerate(profile.motif_tags)}
+    aligned = np.zeros(len(target_tags), dtype=np.float64)
+    matched = 0
+    for j, tag in enumerate(target_tags):
+        if tag in idx_map:
+            aligned[j] = motifs[idx_map[tag]]
+            matched += 1
+    if matched == 0:
+        raise ValueError("No overlap between TasteProfile.motif_tags and model motif_tags.")
+    return aligned
+
+
+def assign_archetypes(
+    profile: TasteProfile,
+    k: int = 3,
+    *,
+    model: ArchetypesV2Model | None = None,
+    data_dir: Path | str | None = None,
+) -> list[tuple[str, float]]:
+    """Assign top-`k` v2 archetypes `(archetype_id, percentage)` from a `TasteProfile` (motifs + collab)."""
+    if k <= 0:
+        return []
+    m = model if model is not None else load_archetypes_v2_model(data_dir)
+    m_vec = _align_motifs(profile, m.motif_tags)
+    motifs_pca = (m_vec - m.pca_mean) @ m.pca_components.T
+
+    m_n = _l2_vec(motifs_pca)
+    c_n = _l2_vec(np.asarray(profile.collab, dtype=np.float64))
+    combined = _l2_vec(np.concatenate([m.weight_motifs * m_n, m.weight_collab * c_n]))
+    if float(np.linalg.norm(combined)) == 0.0:
+        raise ValueError("TasteProfile has zero norm in both motifs and collab layers.")
+
+    d2 = np.maximum(2.0 - 2.0 * (m.centroids @ combined), 0.0)
+    logits = -d2 / m.temperature
+    logits -= logits.max()
+    probs = np.exp(logits)
+    probs /= probs.sum()
+
+    top_n = min(k, len(m.archetype_ids))
+    order = np.argsort(-probs, kind="stable")[:top_n]
+    result = [(m.archetype_ids[int(i)], round(float(probs[i] * 100.0), 2)) for i in order]
+    total_pct = sum(pct for _, pct in result)
+    if total_pct > 100.0 and result:
+        first_id, first_pct = result[0]
+        result[0] = (first_id, round(first_pct - (total_pct - 100.0), 2))
+    return result
 
 
 def _membership(u: np.ndarray, archetypes: list[dict]) -> np.ndarray:

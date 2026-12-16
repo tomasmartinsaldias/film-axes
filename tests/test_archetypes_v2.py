@@ -263,3 +263,128 @@ def test_evaluative_motif_mask_empty_discarded(synth_dir: Path) -> None:
     keep, exc = _evaluative_motif_mask(bank)
     assert keep.shape == (len(bank.tags),)
     assert isinstance(exc, list)
+
+
+def test_assign_archetypes_synthetic_and_missing(synth_dir: Path, tmp_path: Path) -> None:
+    from ml.engine.archetypes import assign_archetypes
+
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+
+    items = [
+        HistoryItem(tconst=cat.df["tconst"][i], rating=4.5 if i % 2 == 0 else 2.5, watched_date=date(2024, 1, 1 + i), review=None)
+        for i in range(10)
+    ]
+    prof = taste_profile(items, cat, genome=bank)
+
+    with pytest.raises(FileNotFoundError, match="archetypes_v2_model.npz"):
+        assign_archetypes(prof, k=3, data_dir=tmp_path)
+
+    rng = np.random.default_rng(7)
+    n_tags = len(bank.tags)
+    pca_dims = 8
+    collab_dim = prof.collab.shape[0]
+    pca_comp = rng.normal(size=(pca_dims, n_tags))
+    pca_comp /= np.linalg.norm(pca_comp, axis=1, keepdims=True)
+    centroids = rng.normal(size=(8, pca_dims + collab_dim))
+    centroids /= np.linalg.norm(centroids, axis=1, keepdims=True)
+
+    np.savez(
+        tmp_path / "archetypes_v2_model.npz",
+        archetype_ids=np.array([f"a{i}" for i in range(1, 9)]),
+        centroids=centroids,
+        pca_components=pca_comp,
+        pca_mean=np.zeros(n_tags, dtype=np.float64),
+        motif_tags=np.array(bank.tags),
+        weight_motifs=np.array(0.40, dtype=np.float64),
+        weight_collab=np.array(0.60, dtype=np.float64),
+        temperature=np.array(0.1186, dtype=np.float64),
+    )
+
+    top3 = assign_archetypes(prof, k=3, data_dir=tmp_path)
+    assert len(top3) == 3
+    assert all(isinstance(aid, str) and 0.0 <= pct <= 100.0 for aid, pct in top3)
+    assert sum(pct for _, pct in top3) <= 100.0
+    assert [pct for _, pct in top3] == sorted((pct for _, pct in top3), reverse=True)
+
+    all8 = assign_archetypes(prof, k=8, data_dir=tmp_path)
+    assert len(all8) == 8
+    assert 99.9 <= sum(pct for _, pct in all8) <= 100.0
+
+
+def test_archetypes_v2_yaml_structure() -> None:
+    import yaml
+
+    yaml_path = Path(__file__).resolve().parents[1] / "data" / "curated" / "archetypes_v2.yaml"
+    data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+    archs = data["archetypes"]
+    assert [a["id"] for a in archs] == [f"a{i}" for i in range(1, 9)]
+    by_id = {a["id"]: a for a in archs}
+    for aid in ("a6", "a8"):
+        assert "con fuerte sesgo hacia películas de los 90" in by_id[aid]["description"]
+    for a in archs:
+        assert a["name"]
+        assert a["description"]
+        assert len(a["motifs"]) > 0
+
+
+def test_assign_archetypes_reproduces_d189_calibration() -> None:
+    import json
+    import os
+    from ml.engine.archetypes import assign_archetypes, load_archetypes_v2_model
+    from ml.eval.twin_profile import _build_halves, load_population
+
+    candidates = [
+        Path(os.getenv("DATA_DIR")) if os.getenv("DATA_DIR") else None,
+        Path(__file__).resolve().parents[1] / "data" / "artifacts",
+        Path("C:/dev/austral/film-axes/data/artifacts"),
+    ]
+    data_dir = next((p for p in candidates if p is not None and (p / "archetypes_v2_model.npz").exists()), None)
+    if data_dir is None:
+        pytest.skip("data/artifacts/archetypes_v2_model.npz not available")
+    ref_path = data_dir / "probes" / "archetypes_v2" / "archetypes_v2.json"
+    if not ref_path.exists():
+        pytest.skip("archetypes_v2.json reference not available")
+
+    cat = load_catalog(data_dir)
+    bank = load_genome_bank(data_dir, cat)
+    assert bank is not None
+    model = load_archetypes_v2_model(data_dir)
+    ref = json.loads(ref_path.read_text(encoding="utf-8"))
+
+    # Fixed subset: people referenced in archetypes_v2.json personas + full N=111 twin calibration
+    pop = load_population(cat)
+    pop_by_slug = {p.slug: p for p in pop}
+    ref_pairs: list[tuple[str, str, float]] = [
+        (p["slug"], a["id"], float(p["membership"]))
+        for a in ref["archetypes"]
+        for p in a["personas"]
+    ]
+    assert len(ref_pairs) > 0
+    for slug, aid, ref_mem in ref_pairs:
+        full_prof = taste_profile(pop_by_slug[slug].items, cat, genome=bank)
+        assigned = dict(assign_archetypes(full_prof, k=8, model=model))
+        # Tolerance 0.02 pp accounts only for 4-decimal JSON rounding in archetypes_v2.json
+        # and 2-decimal percentage rounding in assign_archetypes.
+        assert abs(assigned[aid] - ref_mem * 100.0) <= 0.02
+
+    # Reproduce D-189 twin calibration metrics on the full N=111 population
+    kept, prof_a, prof_b, _, _ = _build_halves(pop, cat, bank, seed=42)
+    assert len(kept) == int(ref["calibration"]["n_people"])
+    top1_agree = 0
+    top3_agree = 0
+    p_a_on_top_b: list[float] = []
+    for pa, pb in zip(prof_a, prof_b):
+        all_a = dict(assign_archetypes(pa, k=8, model=model))
+        top3_a = [aid for aid, _ in assign_archetypes(pa, k=3, model=model)]
+        top1_b = assign_archetypes(pb, k=1, model=model)[0][0]
+        if top3_a[0] == top1_b:
+            top1_agree += 1
+        if top1_b in top3_a:
+            top3_agree += 1
+        p_a_on_top_b.append(all_a[top1_b] / 100.0)
+
+    assert abs(top1_agree / len(kept) - float(ref["calibration"]["top1_agreement"])) <= 1e-3
+    assert abs(top3_agree / len(kept) - float(ref["calibration"]["top3_agreement"])) <= 1e-3
+    assert abs(float(np.mean(p_a_on_top_b)) - float(ref["calibration"]["mean_pA_on_topB"])) <= 1e-3
