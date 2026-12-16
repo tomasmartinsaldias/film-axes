@@ -578,3 +578,78 @@ def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
         assert data["watch_link"] == "https://www.themoviedb.org/movie/123/watch?locale=AR"
         names = [p["name"] for p in data["providers"]]
         assert "Netflix" in names and "MUBI" in names
+        assert isinstance(data["similar_films"], list) and len(data["similar_films"]) >= 1
+        assert all(sim["tconst"] != "tt0060959" for sim in data["similar_films"])
+
+
+def test_film_search_endpoint_and_spanish_aka(client):
+    import polars as pl
+    from ml.engine.copilot_session import search_titles
+
+    # Route /films/search must not collide with /films/{tconst}
+    resp = client.get("/films/search", params={"q": "daisies", "limit": 5})
+    assert resp.status_code == 200
+    items = resp.json()
+    assert len(items) >= 1
+    assert any(entry["film"]["tconst"] == "tt0060959" for entry in items)
+
+    empty = client.get("/films/search", params={"q": "a", "limit": 5})
+    assert empty.status_code == 200
+    assert empty.json() == []
+
+    cat = load_catalog(MOCKS_DIR)
+    cat.lookup = pl.concat([
+        cat.lookup,
+        pl.DataFrame({
+            "title_norm": ["las margaritas"],
+            "year": pl.Series([1966], dtype=pl.Int16),
+            "tconst": ["tt0060959"],
+            "source": ["aka"],
+        }),
+    ])
+    aka_hits = search_titles("las margaritas", cat, limit=5)
+    assert aka_hits
+    assert aka_hits[0][0] == "tt0060959"
+    assert aka_hits[0][1] == "las margaritas"
+
+
+def test_copilot_rejects_hallucinated_missing_film_narrative(monkeypatch):
+    import asyncio
+    from backend import copilot as copilot_mod
+    from backend.models import AxisMeta
+    from contracts.schemas import UserVector
+
+    cat = load_catalog(MOCKS_DIR)
+    axes_meta = [AxisMeta(key=ax, pos_label=ax, neg_label=f"no-{ax}") for ax in AXES]
+    user = UserVector(**_sample_user())
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    async def fake_json(_prompt, _api_key, _model, _timeout):
+        return {
+            "delta": [0.0] * 7,
+            "filters": {"genres_include": [], "genres_exclude": [], "providers": [], "theme": None},
+            "reference_titles": [],
+        }
+
+    async def fake_text(_prompt, _api_key, _model, _timeout):
+        return "No disponemos de la película Daisies (1966) en el catálogo actual para recomendarte."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    resp = asyncio.run(
+        copilot_mod.run_copilot_chat(
+            user=user,
+            message="Daisies",
+            base_filters=None,
+            cat=cat,
+            axes_meta=axes_meta,
+            valid_genres=["Drama", "Comedy"],
+            valid_providers=["MUBI"],
+        )
+    )
+    assert len(resp.references) == 1
+    assert resp.references[0].tconst == "tt0060959"
+    assert "no disponemos" not in resp.narrative.lower()
+    assert "encontramos daisies" in resp.narrative.lower()

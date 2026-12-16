@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, MessageSquare, Send, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Loader2, MessageSquare, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiClientError, copilotChat, getRecommendations } from "@/lib/api";
 import {
@@ -284,10 +284,27 @@ export function CopilotDrawer({
               borderRadius: "var(--radius-md)",
             }}
           >
-            <Send className="h-4 w-4" />
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             {busy ? "Ajustando el motor..." : "Buscar en el catálogo"}
           </button>
         </form>
+
+        {busy && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 flex items-center gap-2.5 border p-3 text-xs font-medium"
+            style={{
+              backgroundColor: "var(--color-surface-raised)",
+              borderColor: "var(--color-accent)",
+              color: "var(--color-text)",
+              borderRadius: "var(--radius-md)",
+            }}
+          >
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: "var(--color-accent)" }} />
+            <span>El Copiloto está analizando tu pedido...</span>
+          </div>
+        )}
 
         {errorMsg && (
           <div

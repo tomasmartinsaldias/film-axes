@@ -3,8 +3,10 @@
 import {
   AlertCircle,
   Compass,
+  Film,
   Filter,
   Heart,
+  Loader2,
   RefreshCw,
   ThumbsDown,
   X,
@@ -12,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
+import { DiscoveryCardDeck } from "@/components/DiscoveryCardDeck";
 import {
   CopilotSessionPanel,
   MobileCopilotPill,
@@ -51,7 +54,9 @@ import {
   type FilmFeedbackKind,
 } from "@/lib/feedback";
 import {
+  appendDescubriteSeen,
   loadColdStartSession,
+  loadDescubriteSeen,
   loadFeedbackHistory,
   loadImportStats,
   loadLastBayesState,
@@ -59,6 +64,7 @@ import {
   loadUnmatchedWatchlist,
   loadWishlistFilms,
   saveColdStartSession,
+  saveDescubriteSeen,
   saveFeedbackHistory,
   saveImportStats,
   saveLastBayesState,
@@ -68,6 +74,7 @@ import {
   toggleWishlistEntry,
   upsertFeedbackEntry,
 } from "@/lib/storage";
+import { useIsMobile } from "@/lib/useIsMobile";
 import {
   AXES,
   type AxisMeta,
@@ -128,6 +135,17 @@ function hasActiveFilters(filters: Filters): boolean {
   );
 }
 
+function shuffleInPlace<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
 export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [route, setRoute] = useState<AppRoute>(initialRoute);
   const [axesMeta, setAxesMeta] = useState<AxisMeta[]>([]);
@@ -152,6 +170,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [copilotSession, setCopilotSession] = useState<CopilotAppliedSession | null>(null);
   const [copilotQuery, setCopilotQuery] = useState("");
   const [copilotBarBusy, setCopilotBarBusy] = useState(false);
+  const [copilotBarStatus, setCopilotBarStatus] = useState<string | null>(null);
   const [copilotBarError, setCopilotBarError] = useState<string | null>(null);
   const [pilotEnabled, setPilotEnabled] = useState(false);
 
@@ -172,12 +191,21 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [loadingMoreRails, setLoadingMoreRails] = useState(false);
   const [discoveryQueue, setDiscoveryQueue] = useState<RecommendationCard[]>([]);
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
+  const [discoveryEmpty, setDiscoveryEmpty] = useState(false);
+  const [descubriteSeenIds, setDescubriteSeenIds] = useState<string[]>([]);
   const [feedbackPrompt, setFeedbackPrompt] = useState<{
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">;
     notice?: string;
   } | null>(null);
+  const isMobile = useIsMobile();
   const profileRef = useRef<ProfileView | null>(profile);
   profileRef.current = profile;
+  const feedbackHistoryRef = useRef<FeedbackEntry[]>(feedbackHistory);
+  feedbackHistoryRef.current = feedbackHistory;
+  const discoveryQueueRef = useRef<RecommendationCard[]>(discoveryQueue);
+  discoveryQueueRef.current = discoveryQueue;
+  const descubriteSeenIdsRef = useRef<string[]>(descubriteSeenIds);
+  descubriteSeenIdsRef.current = descubriteSeenIds;
   const discoverySeenRef = useRef<Set<string>>(new Set());
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
@@ -243,6 +271,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setLanes(null);
         setLanesDirty(false);
         setDiscoveryQueue([]);
+        setDiscoveryEmpty(false);
+        discoverySeenRef.current.clear();
+        setDescubriteSeenIds([]);
+        saveDescubriteSeen(null);
         setRailsRefreshNonce((n) => n + 1);
         navigate("explore");
       } else {
@@ -273,6 +305,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     const savedProfile = loadProfileView();
     setFeedbackHistory(loadFeedbackHistory());
     setWishlistFilms(loadWishlistFilms());
+    setDescubriteSeenIds(loadDescubriteSeen());
     if (savedProfile) {
       setProfile(savedProfile);
       setLastBayesState(loadLastBayesState());
@@ -435,6 +468,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setLanes(null);
         setLanesDirty(false);
         setDiscoveryQueue([]);
+        setDiscoveryEmpty(false);
+        discoverySeenRef.current.clear();
+        setDescubriteSeenIds([]);
+        saveDescubriteSeen(null);
         setRailsRefreshNonce((n) => n + 1);
         navigate("explore");
       } else {
@@ -474,6 +511,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setFeedbackPrompt(null);
     setLanesDirty(false);
     setDiscoveryQueue([]);
+    setDiscoveryEmpty(false);
+    discoverySeenRef.current.clear();
+    setDescubriteSeenIds([]);
+    saveDescubriteSeen(null);
     setRailsRefreshNonce((n) => n + 1);
     saveProfileView(response.result);
     saveImportStats(stats);
@@ -508,7 +549,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setWishlistOpen(false);
     setLanesDirty(false);
     setDiscoveryQueue([]);
+    setDiscoveryEmpty(false);
     discoverySeenRef.current.clear();
+    setDescubriteSeenIds([]);
+    saveDescubriteSeen(null);
     setFeedbackPrompt(null);
     navigate("landing");
     void startColdStart();
@@ -563,8 +607,14 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   }, [descubriteBusy, descubriteMaxDuels, descubriteState, lastBayesState, profile, stepDescubrite]);
 
   useEffect(() => {
+    const isNarrowViewport =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 767px)").matches;
     if (
       route === "descubrite" &&
+      !isMobile &&
+      !isNarrowViewport &&
       profile &&
       !descubriteDuel &&
       !descubriteDone &&
@@ -575,6 +625,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     }
   }, [
     route,
+    isMobile,
     profile,
     descubriteDuel,
     descubriteDone,
@@ -1008,58 +1059,90 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     }
   }, [copilotSession, filters, loadingMoreRails, railsK]);
 
+  const markDescubriteConsumed = useCallback((tconst: string) => {
+    discoverySeenRef.current.add(tconst);
+    setDescubriteSeenIds((prev) => {
+      const next = appendDescubriteSeen(prev, tconst);
+      saveDescubriteSeen(next);
+      return next;
+    });
+    setDiscoveryQueue((prev) => prev.filter((item) => item.film.tconst !== tconst));
+  }, []);
+
   const loadMoreDiscovery = useCallback(async () => {
     const currentProfile = profileRef.current;
     if (!currentProfile || discoveryBusy) return;
     setDiscoveryBusy(true);
+    setDiscoveryEmpty(false);
     try {
-      const extraSeen = Array.from(
-        new Set([
-          ...currentProfile.user.seen,
-          ...Array.from(discoverySeenRef.current),
-          ...discoveryQueue.map((c) => c.film.tconst),
-        ]),
-      );
+      const excludedIds = new Set<string>([
+        ...currentProfile.user.seen,
+        ...Object.keys(currentProfile.user.ratings ?? {}),
+        ...feedbackHistoryRef.current.map((entry) => entry.tconst),
+        ...descubriteSeenIdsRef.current,
+        ...Array.from(discoverySeenRef.current),
+        ...discoveryQueueRef.current.map((c) => c.film.tconst),
+      ]);
       const queryUser: UserVector = {
         ...currentProfile.user,
-        seen: extraSeen,
+        seen: Array.from(excludedIds),
       };
-      const res = await getRecommendations(queryUser, null, 15);
-      const pooled = [
-        ...res.off_radar,
-        ...res.stretch,
-        ...(res.new_releases ?? []),
-        ...res.optimal,
-      ];
-      const existingIds = new Set(extraSeen);
+      const res = await getRecommendations(queryUser, null, 20);
+      const buckets = shuffleInPlace([
+        shuffleInPlace(res.optimal),
+        shuffleInPlace(res.off_radar),
+        shuffleInPlace(res.stretch),
+        shuffleInPlace(res.new_releases ?? []),
+      ]);
       const fresh: RecommendationCard[] = [];
-      for (const item of pooled) {
-        if (existingIds.has(item.film.tconst)) continue;
-        existingIds.add(item.film.tconst);
-        discoverySeenRef.current.add(item.film.tconst);
-        fresh.push(item);
+      const maxLen = Math.max(0, ...buckets.map((b) => b.length));
+      for (let i = 0; i < maxLen && fresh.length < 16; i += 1) {
+        for (const bucket of buckets) {
+          const item = bucket[i];
+          if (!item || excludedIds.has(item.film.tconst)) continue;
+          excludedIds.add(item.film.tconst);
+          fresh.push(item);
+          if (fresh.length >= 16) break;
+        }
       }
       if (fresh.length > 0) {
         setDiscoveryQueue((prev) => [...prev, ...fresh]);
+      } else {
+        setDiscoveryEmpty(true);
       }
     } catch {
-      // Optional continuous fetch
+      setDiscoveryEmpty(true);
     } finally {
       setDiscoveryBusy(false);
     }
-  }, [discoveryBusy, discoveryQueue]);
+  }, [discoveryBusy]);
+
+  useEffect(() => {
+    if (route !== "descubrite") {
+      setDiscoveryEmpty(false);
+    }
+  }, [route]);
 
   useEffect(() => {
     if (
       route === "descubrite" &&
-      descubriteDone &&
-      hasProfile &&
+      ((isMobile && hasProfile) || (!isMobile && descubriteDone && hasProfile)) &&
       discoveryQueue.length === 0 &&
-      !discoveryBusy
+      !discoveryBusy &&
+      !discoveryEmpty
     ) {
       void loadMoreDiscovery();
     }
-  }, [route, descubriteDone, hasProfile, discoveryQueue.length, discoveryBusy, loadMoreDiscovery]);
+  }, [
+    route,
+    isMobile,
+    descubriteDone,
+    hasProfile,
+    discoveryQueue.length,
+    discoveryBusy,
+    discoveryEmpty,
+    loadMoreDiscovery,
+  ]);
 
   const resetFilters = () => {
     setFilters({});
@@ -1111,6 +1194,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       const clean = promptText.trim();
       if (!currentProfile || !clean || copilotBarBusy) return;
       setCopilotBarBusy(true);
+      setCopilotBarStatus(`«${clean}»`);
       setCopilotBarError(null);
       try {
         const resp = await copilotChat(currentProfile.user, clean, filters);
@@ -1142,6 +1226,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         navigate("explore");
       } finally {
         setCopilotBarBusy(false);
+        setCopilotBarStatus(null);
       }
     },
     [copilotBarBusy, filters, navigate],
@@ -1159,6 +1244,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       if (!currentProfile) return;
       setSelectedCard(null);
       const payload = buildFilmPivotPayload(film, preset, filters);
+      setCopilotBarBusy(true);
+      setCopilotBarStatus(payload.label);
       const nextU = computeSessionVector(
         currentProfile.user.u,
         payload.delta,
@@ -1171,7 +1258,11 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       );
       navigate("explore");
       if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        try {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch {
+          // jsdom does not implement scrollTo
+        }
       }
       try {
         const lanesRes = await getRecommendations(sessionUser, payload.filters, 10);
@@ -1191,6 +1282,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             ? err.message
             : "No pudimos ajustar los carriles desde esa película.",
         );
+      } finally {
+        setCopilotBarBusy(false);
+        setCopilotBarStatus(null);
       }
     },
     [filters, navigate],
@@ -1254,7 +1348,30 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         onCopilotQueryChange={setCopilotQuery}
         onCopilotSubmit={(prompt) => void handleCopilotBarSubmit(prompt)}
         onCopilotClear={handleCopilotClear}
+        onSelectSearchFilm={openFilmModalFromFilm}
+        onFindSimilarFromSearch={(film) => void handlePivotFromFilm(film, "similar")}
       />
+
+      {copilotBarBusy && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="copilot-loading-indicator"
+          className="fixed top-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 border px-4 py-2.5 text-xs font-medium shadow-lg backdrop-blur-md"
+          style={{
+            backgroundColor: "var(--color-surface)",
+            borderColor: "var(--color-accent)",
+            color: "var(--color-text)",
+            borderRadius: "var(--radius-md)",
+          }}
+        >
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: "var(--color-accent)" }} />
+          <Film className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
+          <span className="max-w-[70vw] truncate">
+            El Copiloto está buscando en el catálogo{copilotBarStatus ? `: ${copilotBarStatus}` : "..."}
+          </span>
+        </div>
+      )}
 
       {route === "explore" && profile && filtersOpen && (
         <div
@@ -1536,7 +1653,29 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
           {route === "descubrite" && (
             <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
-              {descubriteDuel ? (
+              {isMobile ? (
+                <DiscoveryCardDeck
+                  items={discoveryQueue}
+                  axesMeta={axesMeta}
+                  loading={discoveryBusy}
+                  isInWishlist={(id) => wishlistIds.has(id)}
+                  onLike={(film, watched) => {
+                    markDescubriteConsumed(film.tconst);
+                    void handleFilmFeedback(film, "like", { markSeen: watched, silent: true });
+                  }}
+                  onDislike={(film) => {
+                    markDescubriteConsumed(film.tconst);
+                    void handleFilmFeedback(film, "dislike", { markSeen: true, silent: true });
+                  }}
+                  onToggleWishlist={handleToggleWishlist}
+                  onSkip={(tconst) => {
+                    markDescubriteConsumed(tconst);
+                  }}
+                  onOpenDetail={setSelectedCard}
+                  onNeedMore={() => void loadMoreDiscovery()}
+                  onGoExplore={() => navigate("explore")}
+                />
+              ) : descubriteDuel ? (
                 <BinaryDuelCard
                   duel={descubriteDuel}
                   busy={descubriteBusy}
@@ -1636,6 +1775,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                 onQueryChange={setCopilotQuery}
                 onSubmit={(prompt) => void handleCopilotBarSubmit(prompt)}
                 onClear={handleCopilotClear}
+                onSelectSearchFilm={openFilmModalFromFilm}
+                onFindSimilarFromSearch={(film) => void handlePivotFromFilm(film, "similar")}
               />
 
               {/* Full-bleed 100vw streaming hero flush beneath header */}
@@ -1660,6 +1801,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   session={copilotSession}
                   onSessionChange={setCopilotSession}
                   onSelectCard={setSelectedCard}
+                  onOpenFilm={openFilmModalFromFilm}
                   onClearQuery={() => {
                     setCopilotQuery("");
                     setCopilotBarError(null);

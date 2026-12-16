@@ -1,8 +1,8 @@
 "use client";
 
-import { BarChart2, Film, MessageSquare, RotateCcw, Send, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { ApiClientError, getRecommendations } from "@/lib/api";
+import { BarChart2, Film, Loader2, MessageSquare, RotateCcw, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ApiClientError, getRecommendations, searchFilms } from "@/lib/api";
 import {
   buildSessionUser,
   computeSessionVector,
@@ -13,6 +13,7 @@ import {
   type AxisKey,
   type AxisMeta,
   type FilmCard,
+  type FilmSearchResult,
   type Filters,
   type RecommendationCard,
   type UserVector,
@@ -26,6 +27,7 @@ interface CopilotCommandBarProps {
   session: CopilotAppliedSession | null;
   onSessionChange: (session: CopilotAppliedSession | null) => void;
   onSelectCard: (card: RecommendationCard) => void;
+  onOpenFilm?: (film: FilmCard) => void;
   onClearQuery?: () => void;
   errorMsg?: string | null;
 }
@@ -36,6 +38,7 @@ export function CopilotSessionPanel({
   session,
   onSessionChange,
   onSelectCard,
+  onOpenFilm,
   onClearQuery,
   errorMsg = null,
 }: CopilotCommandBarProps) {
@@ -203,6 +206,51 @@ export function CopilotSessionPanel({
               </button>
             </div>
           </div>
+
+          {session.references.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium" style={{ color: "var(--color-text-muted)" }}>
+                En el catálogo (tocá para abrir ficha):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {session.references.map((ref) => (
+                  <button
+                    key={`cat-ref-${ref.tconst}`}
+                    type="button"
+                    onClick={() =>
+                      onOpenFilm
+                        ? onOpenFilm(ref)
+                        : onSelectCard({
+                            film: ref,
+                            score: 0,
+                            explanation: {
+                              contributions: {},
+                              anchors: [],
+                              consensus_deviation: false,
+                              contrasts: [],
+                              release: null,
+                            },
+                          })
+                    }
+                    aria-label={`Abrir referencia del catálogo: ${ref.title} (${ref.year})`}
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-accent)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <Film className="h-3 w-3 shrink-0" style={{ color: "var(--color-accent)" }} />
+                    <span>{ref.title}</span>
+                    <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                      ({ref.year})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {quickPickCards.length > 0 && (
             <div className="space-y-1.5">
@@ -546,6 +594,8 @@ interface MobileCopilotPillProps {
   onQueryChange: (value: string) => void;
   onSubmit: (prompt: string) => void;
   onClear: () => void;
+  onSelectSearchFilm?: (film: FilmCard) => void;
+  onFindSimilarFromSearch?: (film: FilmCard) => void;
 }
 
 export function MobileCopilotPill({
@@ -555,29 +605,69 @@ export function MobileCopilotPill({
   onQueryChange,
   onSubmit,
   onClear,
+  onSelectSearchFilm,
+  onFindSimilarFromSearch,
 }: MobileCopilotPillProps) {
+  const [focused, setFocused] = useState(false);
+  const [searchResults, setSearchResults] = useState<FilmSearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchReqIdRef = useRef(0);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    const reqId = ++searchReqIdRef.current;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchFilms(trimmed, 5)
+        .then((res) => {
+          if (searchReqIdRef.current === reqId) {
+            setSearchResults(Array.isArray(res) ? res : []);
+          }
+        })
+        .catch(() => {
+          if (searchReqIdRef.current === reqId) {
+            setSearchResults([]);
+          }
+        })
+        .finally(() => {
+          if (searchReqIdRef.current === reqId) {
+            setSearching(false);
+          }
+        });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
   return (
-    <div className="px-4 pt-3 md:hidden">
+    <div className="relative px-4 pt-3 md:hidden">
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (!query.trim() || busy) return;
+          setFocused(false);
           onSubmit(query);
         }}
         className="flex h-10 items-center gap-1.5 border px-3"
         style={{
           backgroundColor: "var(--color-surface)",
-          borderColor: active ? "var(--color-accent)" : "var(--color-border)",
+          borderColor: active || focused ? "var(--color-accent)" : "var(--color-border)",
           borderRadius: "var(--radius-md)",
         }}
       >
-        <MessageSquare className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
+        <Search className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
         <input
           type="text"
           value={query}
+          onFocus={() => setFocused(true)}
+          onBlur={() => window.setTimeout(() => setFocused(false), 140)}
           onChange={(e) => onQueryChange(e.target.value)}
           aria-label="Pedir al Copiloto en mobile"
-          placeholder="Pedile al Copiloto qué querés ver..."
+          placeholder="Buscá una película o pedile al Copiloto..."
           className="min-w-0 flex-1 bg-transparent text-xs outline-none"
           style={{ color: "var(--color-text)" }}
         />
@@ -603,9 +693,91 @@ export function MobileCopilotPill({
             borderRadius: "var(--radius-sm)",
           }}
         >
-          <Send className="h-3 w-3" />
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="h-3.5 w-3.5" />}
         </button>
       </form>
+
+      {focused && !busy && query.trim().length >= 2 && (
+        <div
+          className="absolute right-4 left-4 z-40 mt-1.5 space-y-2 border p-2.5 shadow-lg backdrop-blur-md"
+          style={{
+            backgroundColor: "var(--color-surface)",
+            borderColor: "var(--color-border)",
+            borderRadius: "var(--radius-md)",
+          }}
+        >
+          {searching && searchResults.length === 0 ? (
+            <p className="px-1 py-0.5 text-xs" style={{ color: "var(--color-text-muted)" }}>
+              Buscando en el catálogo...
+            </p>
+          ) : searchResults.length > 0 ? (
+            <div className="space-y-1">
+              {searchResults.slice(0, 5).map((item) => (
+                <div
+                  key={item.film.tconst}
+                  className="flex items-center justify-between gap-2 px-1.5 py-1"
+                  style={{
+                    backgroundColor: "var(--color-surface-raised)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setFocused(false);
+                      onSelectSearchFilm?.(item.film);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                    style={{ color: "var(--color-text)" }}
+                  >
+                    <Film className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
+                    <span className="truncate font-medium">
+                      {item.film.title} ({item.film.year})
+                    </span>
+                  </button>
+                  {onFindSimilarFromSearch && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setFocused(false);
+                        onFindSimilarFromSearch(item.film);
+                      }}
+                      className="shrink-0 border px-2 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-accent)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      Similares
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setFocused(false);
+              onSubmit(query);
+            }}
+            className="flex w-full items-center gap-2 border-t px-1 pt-2 pb-0.5 text-left text-xs font-medium"
+            style={{
+              borderColor: "var(--color-border)",
+              color: "var(--color-accent)",
+            }}
+          >
+            <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Preguntar al Copiloto: «{query.trim()}»</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

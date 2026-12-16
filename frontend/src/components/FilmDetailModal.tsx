@@ -159,6 +159,7 @@ export function FilmDetailModal({
   });
 
   const providers = detail?.providers ?? [];
+  const similarFilms = detail?.similar_films ?? [];
   const lesserKnown = isLesserKnown(film);
   const reasonBadges = buildReasonBadges(activeCard).filter((b) => b.kind !== "discovery");
   const heroBackdrop = detail?.image_urls?.[1] || detail?.backdrop_url || film.poster_url;
@@ -309,15 +310,17 @@ export function FilmDetailModal({
               </div>
 
               <div
-                className="h-[38dvh] min-h-[250px] w-full sm:h-auto sm:aspect-video"
+                className="relative h-[38dvh] min-h-[260px] w-full shrink-0 overflow-hidden sm:h-auto sm:aspect-video"
                 style={{ backgroundColor: "var(--color-background)" }}
               >
                 <iframe
                   title={`Tráiler de ${film.title}`}
                   src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+                  width="100%"
+                  height="100%"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
-                  className="h-full w-full"
+                  className="absolute inset-0 block h-full w-full border-0"
                 />
               </div>
             </div>
@@ -432,7 +435,13 @@ export function FilmDetailModal({
               <button
                 type="button"
                 aria-pressed={showTrailer}
-                onClick={() => setShowTrailer((prev) => !prev)}
+                onClick={() =>
+                  setShowTrailer((prev) => {
+                    const next = !prev;
+                    if (next) scrollDialogTop();
+                    return next;
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: "var(--color-accent)",
@@ -755,6 +764,52 @@ export function FilmDetailModal({
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {(loadingOverview || similarFilms.length > 0) && (
+              <div
+                className="space-y-2.5 border-t pt-4"
+                style={{ borderColor: "var(--color-border)" }}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                    Películas similares
+                  </h4>
+                  {similarFilms.length > 0 && (
+                    <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                      Tocá una para ver su ficha
+                    </span>
+                  )}
+                </div>
+                {loadingOverview && similarFilms.length === 0 ? (
+                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                    Buscando películas similares...
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {similarFilms.slice(0, 6).map((sim) => (
+                      <button
+                        key={sim.tconst}
+                        type="button"
+                        onClick={() => openAnchorFilm(sim)}
+                        aria-label={`Abrir similar ${sim.title} (${sim.year})`}
+                        className="group space-y-1 text-left transition-transform hover:scale-[1.02]"
+                      >
+                        <FilmPoster film={sim} compact />
+                        <p
+                          className="line-clamp-1 text-xs font-medium group-hover:underline"
+                          style={{ color: "var(--color-text)" }}
+                        >
+                          {sim.title}
+                        </p>
+                        <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                          {sim.year} · IMDb {sim.average_rating.toFixed(1)}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

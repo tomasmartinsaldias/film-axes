@@ -5,6 +5,7 @@ import type {
   ColdStartStepResponse,
   CopilotChatResponse,
   FilmDetail,
+  FilmSearchResult,
   FilterOptions,
   Filters,
   ImportLetterboxdResponse,
@@ -123,6 +124,11 @@ export function getSurprise(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user, filters, seed, mode }),
   });
+}
+
+export function searchFilms(query: string, limit = 6): Promise<FilmSearchResult[]> {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  return requestJson<FilmSearchResult[]>(`/films/search?${params.toString()}`);
 }
 
 export function getFilmDetail(tconst: string): Promise<FilmDetail> {

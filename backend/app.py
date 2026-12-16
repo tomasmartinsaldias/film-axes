@@ -30,6 +30,7 @@ from backend.models import (
     CopilotChatRequest,
     CopilotChatResponse,
     FilmDetail,
+    FilmSearchResult,
     FilterOptionsResponse,
     ImportLetterboxdResponse,
     ProfileViewRequest,
@@ -45,8 +46,9 @@ from ml.engine.cold_start_bayes import (
     cold_start_result,
     cold_start_update,
 )
+from ml.engine.copilot_session import search_titles
 from ml.engine.letterboxd_parser import parse_letterboxd_zip, user_from_history
-from ml.engine.reranker_explainer import rank_candidates, surprise
+from ml.engine.reranker_explainer import rank_candidates, similar_films, surprise
 from ml.engine.review_words import load_background, review_voice
 
 logger = logging.getLogger(__name__)
@@ -229,6 +231,13 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             raise APIError(404, "no_candidates", "No hay películas candidatas para los filtros actuales.")
         return card
 
+    @application.get("/films/search", response_model=list[FilmSearchResult])
+    def search_films(request: Request, q: str = "", limit: int = 8) -> list[FilmSearchResult]:
+        cat = _catalog(request)
+        capped = max(1, min(20, limit))
+        matches = search_titles(q, cat, limit=capped)
+        return [FilmSearchResult(film=cat.card(tc), matched_alias=alias) for tc, alias in matches]
+
     @application.get("/films/{tconst}", response_model=FilmDetail)
     async def get_film(tconst: str, request: Request) -> FilmDetail:
         cat = _catalog(request)
@@ -236,7 +245,8 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             raise APIError(404, "film_not_found", f"Película {tconst} no encontrada.")
         card = cat.card(tconst)
         media = await enrich_film_media(tconst, cat, request.app.state.media_cache)
-        return FilmDetail(**card.model_dump(), **media)
+        similar = await run_in_threadpool(similar_films, tconst, cat, 6)
+        return FilmDetail(**card.model_dump(), **media, similar_films=similar)
 
     return application
 

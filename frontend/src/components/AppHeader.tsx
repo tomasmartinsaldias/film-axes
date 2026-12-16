@@ -5,15 +5,17 @@ import {
   Compass,
   Film,
   Filter,
+  Loader2,
   MessageSquare,
-  Send,
+  Search,
   Shuffle,
-  SlidersHorizontal,
   User,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { searchFilms } from "@/lib/api";
+import type { FilmCard, FilmSearchResult } from "@/lib/types";
 import { THEME_LIST } from "@/themes/registry";
 import { useTheme } from "./ThemeProvider";
 
@@ -51,6 +53,8 @@ interface AppHeaderProps {
   onCopilotQueryChange?: (value: string) => void;
   onCopilotSubmit?: (prompt: string) => void;
   onCopilotClear?: () => void;
+  onSelectSearchFilm?: (film: FilmCard) => void;
+  onFindSimilarFromSearch?: (film: FilmCard) => void;
 }
 
 export function AppHeader({
@@ -72,9 +76,44 @@ export function AppHeader({
   onCopilotQueryChange,
   onCopilotSubmit,
   onCopilotClear,
+  onSelectSearchFilm,
+  onFindSimilarFromSearch,
 }: AppHeaderProps) {
   const { theme, setThemeId } = useTheme();
   const [copilotFocused, setCopilotFocused] = useState(false);
+  const [searchResults, setSearchResults] = useState<FilmSearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchReqIdRef = useRef(0);
+
+  useEffect(() => {
+    const trimmed = copilotQuery.trim();
+    if (!hasProfile || !onCopilotSubmit || trimmed.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    const reqId = ++searchReqIdRef.current;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchFilms(trimmed, 5)
+        .then((res) => {
+          if (searchReqIdRef.current === reqId) {
+            setSearchResults(Array.isArray(res) ? res : []);
+          }
+        })
+        .catch(() => {
+          if (searchReqIdRef.current === reqId) {
+            setSearchResults([]);
+          }
+        })
+        .finally(() => {
+          if (searchReqIdRef.current === reqId) {
+            setSearching(false);
+          }
+        });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [copilotQuery, hasProfile, onCopilotSubmit]);
 
   const brandContent = (
     <>
@@ -166,7 +205,7 @@ export function AppHeader({
 
         {/* Slim Copilot AI bar integrated directly into top desktop navbar */}
         {hasProfile && onCopilotSubmit && (
-          <div className="relative hidden max-w-md flex-1 md:block">
+          <div className="relative hidden max-w-lg flex-1 md:block">
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -174,17 +213,17 @@ export function AppHeader({
                 setCopilotFocused(false);
                 onCopilotSubmit(copilotQuery);
               }}
-              className="flex h-9 items-center gap-1 border px-2.5 transition-colors"
+              className="flex h-10 items-center gap-1.5 border px-3 transition-colors"
               style={{
                 backgroundColor: "var(--color-surface)",
                 borderColor:
                   copilotFocused || copilotActive
                     ? "var(--color-accent)"
-                    : "var(--color-border)",
+                    : "color-mix(in srgb, var(--color-accent) 45%, var(--color-border))",
                 borderRadius: "var(--radius-md)",
               }}
             >
-              <MessageSquare
+              <Search
                 className="h-3.5 w-3.5 shrink-0"
                 style={{ color: "var(--color-accent)" }}
               />
@@ -195,7 +234,7 @@ export function AppHeader({
                 onBlur={() => window.setTimeout(() => setCopilotFocused(false), 140)}
                 onChange={(e) => onCopilotQueryChange?.(e.target.value)}
                 aria-label="Pedir al Copiloto"
-                placeholder="Pedile al Copiloto qué querés ver..."
+                placeholder="Buscá una película o preguntale al Copiloto..."
                 className="min-w-0 flex-1 bg-transparent text-xs outline-none"
                 style={{ color: "var(--color-text)" }}
               />
@@ -215,14 +254,19 @@ export function AppHeader({
                 disabled={copilotBusy || !copilotQuery.trim()}
                 aria-label="Enviar pedido al Copiloto"
                 title="Consultar al Copiloto"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="inline-flex h-7 shrink-0 items-center gap-1 px-2.5 text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-40"
                 style={{
                   backgroundColor: "var(--color-accent)",
                   color: "var(--color-accent-contrast)",
                   borderRadius: "var(--radius-sm)",
                 }}
               >
-                <Send className="h-3 w-3" />
+                {copilotBusy ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <MessageSquare className="h-3 w-3" />
+                )}
+                <span>Pedir</span>
               </button>
             </form>
 
@@ -235,34 +279,136 @@ export function AppHeader({
                   borderRadius: "var(--radius-md)",
                 }}
               >
-                <p
-                  className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide"
-                  style={{ color: "var(--color-text-muted)" }}
-                >
-                  Probar con el Copiloto
-                </p>
-                <div className="space-y-1">
-                  {NAVBAR_AI_EXAMPLES.map((example) => (
+                {copilotQuery.trim().length >= 2 ? (
+                  <div className="space-y-2">
+                    <div>
+                      <p
+                        className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide"
+                        style={{ color: "var(--color-text-muted)" }}
+                      >
+                        Películas en el catálogo
+                      </p>
+                      {searching && searchResults.length === 0 ? (
+                        <p className="px-2 py-1 text-xs" style={{ color: "var(--color-text-muted)" }}>
+                          Buscando en el catálogo...
+                        </p>
+                      ) : searchResults.length > 0 ? (
+                        <div className="space-y-1">
+                          {searchResults.slice(0, 5).map((item) => (
+                            <div
+                              key={item.film.tconst}
+                              className="flex items-center justify-between gap-2 px-1.5 py-1"
+                              style={{
+                                backgroundColor: "var(--color-surface-raised)",
+                                borderRadius: "var(--radius-sm)",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setCopilotFocused(false);
+                                  onSelectSearchFilm?.(item.film);
+                                }}
+                                aria-label={`Abrir película buscada: ${item.film.title} (${item.film.year})`}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs hover:opacity-85"
+                                style={{ color: "var(--color-text)" }}
+                              >
+                                <Film className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
+                                <span className="min-w-0 flex-1 truncate font-medium">
+                                  {item.film.title}{" "}
+                                  <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                                    ({item.film.year})
+                                  </span>
+                                  {item.matched_alias && (
+                                    <span
+                                      className="ml-1.5 text-[11px]"
+                                      style={{ color: "var(--color-text-muted)" }}
+                                    >
+                                      · «{item.matched_alias}»
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                              {onFindSimilarFromSearch && (
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    setCopilotFocused(false);
+                                    onFindSimilarFromSearch(item.film);
+                                  }}
+                                  aria-label={`Ver similares a ${item.film.title}`}
+                                  className="shrink-0 border px-2 py-0.5 text-[11px] font-medium hover:opacity-85"
+                                  style={{
+                                    backgroundColor: "var(--color-background)",
+                                    borderColor: "var(--color-border)",
+                                    color: "var(--color-accent)",
+                                    borderRadius: "var(--radius-sm)",
+                                  }}
+                                >
+                                  Similares
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="px-2 py-1 text-xs" style={{ color: "var(--color-text-muted)" }}>
+                          Sin coincidencias exactas de título.
+                        </p>
+                      )}
+                    </div>
+
                     <button
-                      key={example}
                       type="button"
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        onCopilotQueryChange?.(example);
                         setCopilotFocused(false);
-                        onCopilotSubmit(example);
+                        onCopilotSubmit(copilotQuery);
                       }}
-                      className="block w-full px-2 py-1.5 text-left text-xs transition-colors hover:opacity-85"
+                      className="flex w-full items-center gap-2 border-t px-2 pt-2 pb-1 text-left text-xs font-medium hover:opacity-85"
                       style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-accent)",
                       }}
                     >
-                      {example}
+                      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">Pedirle al Copiloto: «{copilotQuery.trim()}»</span>
                     </button>
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <>
+                    <p
+                      className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide"
+                      style={{ color: "var(--color-text-muted)" }}
+                    >
+                      Probar con el Copiloto
+                    </p>
+                    <div className="space-y-1">
+                      {NAVBAR_AI_EXAMPLES.map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            onCopilotQueryChange?.(example);
+                            setCopilotFocused(false);
+                            onCopilotSubmit(example);
+                          }}
+                          className="block w-full px-2 py-1.5 text-left text-xs transition-colors hover:opacity-85"
+                          style={{
+                            backgroundColor: "var(--color-surface-raised)",
+                            color: "var(--color-text)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          {example}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -384,16 +530,19 @@ export function AppHeader({
                     onClick={onOpenCopilot}
                     aria-label="Abrir panel del Copiloto"
                     title="Abrir panel del Copiloto"
-                    className="inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
                     style={{
-                      backgroundColor: copilotActive ? "var(--color-surface-raised)" : "transparent",
-                      borderColor: copilotActive ? "var(--color-accent)" : "var(--color-border)",
-                      color: "var(--color-text)",
+                      backgroundColor: copilotActive ? "var(--color-accent)" : "var(--color-surface-raised)",
+                      borderColor: "var(--color-accent)",
+                      color: copilotActive ? "var(--color-accent-contrast)" : "var(--color-text)",
                       borderRadius: "var(--radius-md)",
                     }}
                   >
-                    <SlidersHorizontal className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-                    <span className="hidden xl:inline">Copiloto</span>
+                    <MessageSquare
+                      className="h-3.5 w-3.5"
+                      style={{ color: copilotActive ? "var(--color-accent-contrast)" : "var(--color-accent)" }}
+                    />
+                    <span>Copiloto</span>
                   </button>
                 )}
 

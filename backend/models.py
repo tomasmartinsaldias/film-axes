@@ -91,6 +91,11 @@ class WatchProviderLink(BaseModel):
     url: str
 
 
+class FilmSearchResult(BaseModel):
+    film: FilmCard
+    matched_alias: str | None = None
+
+
 class FilmDetail(FilmCard):
     overview: str | None = None
     backdrop_url: str | None = None
@@ -99,3 +104,4 @@ class FilmDetail(FilmCard):
     trailer_search_url: str | None = None
     watch_link: str | None = None
     providers: list[WatchProviderLink] = []
+    similar_films: list[FilmCard] = []

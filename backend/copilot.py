@@ -17,7 +17,7 @@ from backend.config import ROOT_DIR
 from backend.models import AxisMeta, CopilotChatResponse
 from contracts.schemas import AXES, CopilotDelta, FilmCard, Filters, Lanes, UserVector
 from ml.engine.catalog import Catalog
-from ml.engine.copilot_session import resolve_titles, session_vector
+from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles, session_vector
 from ml.engine.reranker_explainer import rank_candidates
 
 logger = logging.getLogger(__name__)
@@ -285,7 +285,7 @@ def _build_delta_prompt(
         f"- `providers`: streaming providers (ANY match), ONLY from: {valid_providers}\n"
         "- `runtime_min`, `runtime_max`, `year_min`, `year_max`: integer bounds or null.\n"
         "- `theme`: free-text plot, setting or motif (e.g. 'un robo planeado', 'soledad en la ciudad') or null.\n"
-        "3) `reference_titles`: exact film titles named by the user as references (e.g. 'Drive (2011)'), verbatim.\n\n"
+        "3) `reference_titles`: exact film titles named by the user as references (including Spanish or original titles as written, plus the English title if known).\n\n"
         f"USER REQUEST:\n{message.strip()}"
     )
 
@@ -332,6 +332,39 @@ async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s
     return _extract_candidate_text(payload)
 
 
+_FALSE_MISSING_PATTERNS = (
+    "no disponemos",
+    "no tenemos",
+    "no está en el catálogo",
+    "no esta en el catalogo",
+    "no se encuentra en el catálogo",
+    "no se encuentra en el catalogo",
+    "no figura en el catálogo",
+    "no figura en el catalogo",
+    "no contamos con",
+)
+
+
+def _resolve_exact_message_reference(message: str, cat: Catalog) -> list[str]:
+    clean = message.strip()
+    if not clean:
+        return []
+    direct = resolve_titles([clean], cat)
+    if direct:
+        return direct
+    q_norm = normalize_title(clean)
+    if len(q_norm) < 2:
+        return []
+    matches = search_titles(clean, cat, limit=1)
+    if not matches:
+        return []
+    tc, alias = matches[0]
+    card = cat.card(tc)
+    if q_norm == normalize_title(card.title) or (alias is not None and q_norm == alias):
+        return [tc]
+    return []
+
+
 def _pick_grounded_cards(lanes: Lanes, limit: int = 4) -> list:
     cards = list(lanes.optimal[:limit])
     if len(cards) < limit:
@@ -374,8 +407,8 @@ def _deterministic_narrative(
     if fallback:
         prefix = "Modo determinista (el copiloto no está disponible ahora): "
     elif references:
-        ref_names = ", ".join(r.title for r in references)
-        prefix = f"Tomando como base {ref_names}: "
+        ref_names = ", ".join(f"{r.title} ({r.year})" for r in references)
+        prefix = f"Encontramos {ref_names} en el catálogo y armamos estas recomendaciones afines: "
     elif filters.theme:
         prefix = f"Buscando alrededor de «{filters.theme}»: "
     else:
@@ -420,7 +453,8 @@ def _build_narrative_prompt(
         "Escribí una respuesta breve (2 o 3 oraciones) en castellano rioplatense (voseo) presentando las "
         "películas recomendadas.\n"
         "REGLAS ESTRICTAS:\n"
-        "- Mencioná ÚNICAMENTE títulos presentes en `FILMS` (nunca inventes películas ni datos).\n"
+        "- Las películas listadas en `REFERENCIAS RESUELTAS` SÍ EXISTEN en el catálogo: el motor ya las encontró y las usó como punto de partida para recomendar títulos afines en `FILMS`. NUNCA digas que una película de `REFERENCIAS RESUELTAS` no está disponible o falta en el catálogo.\n"
+        "- Podés nombrar las películas de `REFERENCIAS RESUELTAS` como punto de partida y ÚNICAMENTE títulos presentes en `FILMS` como recomendaciones (nunca inventes películas ni datos).\n"
         "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`) y anclas (`anchors`) provistos.\n"
         "- Tono directo, editorial y claro, sin emojis.\n\n"
         f"PEDIDO DEL USUARIO: {message.strip()}\n"
@@ -491,13 +525,30 @@ async def run_copilot_chat(
 
     if copilot_delta is None:
         clean_base = sanitize_filters(base_filters, valid_genres, valid_providers)
-        fallback_delta = CopilotDelta(delta=[0.0] * 7, filters=clean_base, reference_titles=[])
-        lanes = await run_in_threadpool(rank_candidates, user, cat, clean_base, 10)
-        narrative = _deterministic_narrative(lanes, [], clean_base, axes_meta, fallback=True)
+        ref_tconsts = resolve_titles([message.strip()], cat)
+        references = [cat.card(t) for t in ref_tconsts]
+        fallback_delta = CopilotDelta(
+            delta=[0.0] * 7,
+            filters=clean_base,
+            reference_titles=[r.title for r in references],
+        )
+        u_session = session_vector(user, fallback_delta.delta, ref_tconsts, cat) if ref_tconsts else list(user.u)
+        session_user = (
+            user.model_copy(
+                update={
+                    "u": u_session,
+                    "seen": list(dict.fromkeys(list(user.seen) + ref_tconsts)),
+                }
+            )
+            if ref_tconsts
+            else user
+        )
+        lanes = await run_in_threadpool(rank_candidates, session_user, cat, clean_base, 10)
+        narrative = _deterministic_narrative(lanes, references, clean_base, axes_meta, fallback=True)
         return CopilotChatResponse(
             copilot=fallback_delta,
-            references=[],
-            u_session=list(user.u),
+            references=references,
+            u_session=u_session,
             lanes=lanes,
             narrative=narrative,
             fallback=True,
@@ -511,6 +562,8 @@ async def run_copilot_chat(
     merged_filters = merge_filters(base_filters, sanitized_copilot.filters, valid_genres, valid_providers)
 
     ref_tconsts = resolve_titles(sanitized_copilot.reference_titles, cat)
+    if not ref_tconsts:
+        ref_tconsts = _resolve_exact_message_reference(message, cat)
     references = [cat.card(t) for t in ref_tconsts]
     u_session = session_vector(user, sanitized_copilot.delta, ref_tconsts, cat)
     session_user = user.model_copy(
@@ -544,6 +597,14 @@ async def run_copilot_chat(
                             narrative_prompt, api_key, candidate_model, timeout_s
                         )
                     if text:
+                        lowered = text.lower()
+                        if references and any(pat in lowered for pat in _FALSE_MISSING_PATTERNS):
+                            logger.warning(
+                                "Discarded hallucinated missing-film narrative from %s for refs=%s",
+                                candidate_model,
+                                [r.tconst for r in references],
+                            )
+                            break
                         narrative = text
                         if narrative_cache is not None:
                             narrative_cache[narrative_key] = narrative

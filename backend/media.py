@@ -80,30 +80,47 @@ def _youtube_lookup_enabled() -> bool:
     return os.environ.get("YOUTUBE_TRAILER_LOOKUP", "1").strip() != "0"
 
 
+_YOUTUBE_DISK_CACHE: tuple[Path, int, dict[str, str]] | None = None
+
+
 def _youtube_cache_path() -> Path:
     return ROOT_DIR / "data" / "cache" / "youtube_trailers.json"
 
 
 def _read_youtube_cache() -> dict[str, str]:
+    global _YOUTUBE_DISK_CACHE
     path = _youtube_cache_path()
     if not path.is_file():
+        _YOUTUBE_DISK_CACHE = None
         return {}
     try:
+        resolved = path.resolve()
+        mtime_ns = path.stat().st_mtime_ns
+        if (
+            _YOUTUBE_DISK_CACHE is not None
+            and _YOUTUBE_DISK_CACHE[0] == resolved
+            and _YOUTUBE_DISK_CACHE[1] == mtime_ns
+        ):
+            return dict(_YOUTUBE_DISK_CACHE[2])
         raw = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
-            return {str(k): str(v) for k, v in raw.items() if isinstance(v, str) and v}
+            parsed = {str(k): str(v) for k, v in raw.items() if isinstance(v, str) and v}
+            _YOUTUBE_DISK_CACHE = (resolved, mtime_ns, parsed)
+            return dict(parsed)
     except Exception:
         return {}
     return {}
 
 
 def _write_youtube_cache_entry(tconst: str, video_id: str) -> None:
+    global _YOUTUBE_DISK_CACHE
     path = _youtube_cache_path()
     try:
         cache_data = _read_youtube_cache()
         cache_data[tconst] = video_id
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(cache_data, ensure_ascii=False, indent=2), encoding="utf-8")
+        _YOUTUBE_DISK_CACHE = (path.resolve(), path.stat().st_mtime_ns, dict(cache_data))
     except Exception:
         pass
 
