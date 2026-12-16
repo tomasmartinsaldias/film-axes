@@ -7,12 +7,19 @@ import numpy as np
 import polars as pl
 import pytest
 
+pytest.importorskip("sklearn")
+
 from contracts.schemas import HistoryItem
 from ml.engine.catalog import load_catalog
 from ml.engine.taste_profile import batch_taste_profiles, get_context_index, load_genome_bank, taste_profile
+from ml.eval.twin_profile import PersonEntry
 from ml.offline.cluster_archetypes_v2 import (
+    _WeightedPCA,
     _combine_motifs_collab,
     _compute_archetype_packages,
+    _compute_decade_weights,
+    _epoch_motif_mask,
+    _evaluative_motif_mask,
     _select_k_and_fit,
     _softmax_membership,
     build_review_html,
@@ -178,3 +185,81 @@ def test_compute_archetype_packages_preserves_personas_order(synth_dir: Path) ->
     assert pkgs[0]["personas"][0]["slug"] == "person_for_a1"
     assert pkgs[1]["id"] == "a2"
     assert pkgs[1]["personas"][0]["slug"] == "person_for_a2"
+
+
+def test_weighted_pca_and_epoch_filter(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+
+    # Epoch filter: make a modified Z where column 0 is perfectly correlated with year
+    from dataclasses import replace
+    Z_mod = bank.Z.copy()
+    years = cat.df["year"].to_numpy().astype(np.float32)
+    Z_mod[:, 0] = (years - years.mean()) / max(float(years.std()), 1.0)
+    bank_mod = replace(bank, Z=Z_mod)
+
+    keep_epoch, excluded = _epoch_motif_mask(cat, bank_mod, max_abs_corr=0.30)
+    assert not keep_epoch[0]
+    assert any(e["tag"] == bank.tags[0] for e in excluded)
+
+    # Weighted PCA matches unweighted shape and variance sum <= 1
+    rng = np.random.default_rng(11)
+    X = rng.normal(size=(50, 12))
+    w = rng.uniform(0.5, 2.0, size=50)
+    wpca = _WeightedPCA(n_components=4).fit(X, sample_weight=w)
+    Xt = wpca.transform(X)
+    assert Xt.shape == (50, 4)
+    assert 0.0 < float(wpca.explained_variance_ratio_.sum()) <= 1.0001
+
+
+def test_compute_decade_weights_matches_target(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    years = cat.df["year"].to_numpy()
+    old_rows = np.where(years < 2000)[0][:4]
+    new_rows = np.where(years >= 2000)[0][:4]
+    if len(old_rows) == 0 or len(new_rows) == 0:
+        pytest.skip("synthetic catalog lacks both pre-2000 and post-2000 films")
+
+    # 3 MovieLens users: 2 old, 1 new
+    user_ids = np.array([1, 2, 3], dtype=np.int64)
+    row_idx = np.array([old_rows[0], old_rows[0], new_rows[0]], dtype=np.int32)
+    # 2 Fameboxd people: 1 old, 1 new (50/50)
+    people = [
+        PersonEntry("fb_old", "fameboxd", [HistoryItem(tconst=cat.df["tconst"][int(old_rows[0])], rating=4.0, watched_date=None, review=None)]),
+        PersonEntry("fb_new", "fameboxd", [HistoryItem(tconst=cat.df["tconst"][int(new_rows[0])], rating=4.0, watched_date=None, review=None)]),
+    ]
+    weights, report = _compute_decade_weights(user_ids, row_idx, cat, people)
+    assert weights.shape == (3,)
+    # Old users (2/3 -> 1/2) should get half the weight of new user (1/3 -> 1/2)
+    assert np.isclose(weights[0], weights[1])
+    assert weights[2] > weights[0]
+    for dec, d_info in report["decades"].items():
+        assert np.isclose(d_info["fameboxd_target"], d_info["movielens_after"], atol=1e-3)
+
+
+def test_select_k_and_fit_people_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
+    rng = np.random.default_rng(19)
+    centers = np.eye(4, 16)
+    X = np.vstack([centers[i % 4] + rng.normal(scale=0.05, size=16) for i in range(300)])
+    X = X / np.linalg.norm(X, axis=1, keepdims=True)
+    # People cover clusters 0, 1, 2 (2 each) but NOT cluster 3 -> k=4 fails min_people_top1=2, k=3 passes!
+    people_X = np.vstack([centers[0], centers[0], centers[1], centers[1], centers[2], centers[2]])
+
+    monkeypatch.setattr("ml.offline.cluster_archetypes_v2.K_RANGE", range(3, 5))
+    monkeypatch.setattr("ml.offline.cluster_archetypes_v2.FIT_SAMPLE_SIZE", 150)
+    monkeypatch.setattr("ml.offline.cluster_archetypes_v2.STABILITY_REPS", 3)
+
+    fit_idx = np.arange(150)
+    _, _, sel = _select_k_and_fit(X, fit_idx, np.random.default_rng(42), people_X=people_X, min_people_top1=2)
+    assert sel["by_k"][4]["eligible_people"] is False
+    assert sel["chosen_k"] == 3
+
+
+def test_evaluative_motif_mask_empty_discarded(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+    keep, exc = _evaluative_motif_mask(bank)
+    assert keep.shape == (len(bank.tags),)
+    assert isinstance(exc, list)

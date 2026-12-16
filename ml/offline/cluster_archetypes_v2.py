@@ -42,7 +42,8 @@ from ml.engine.taste_profile import (
     get_genome_bank,
     taste_profile,
 )
-from ml.eval.twin_profile import _build_halves, _normalize_rows, load_population
+from ml.engine.text_encoder_onnx import encode_texts
+from ml.eval.twin_profile import PersonEntry, _build_halves, _normalize_rows, load_population
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 42
@@ -59,6 +60,9 @@ ALL_WEIGHTS = {"axes": 0.30, "motifs": 0.0, "collab": 0.50, "context": 0.20}
 # Describable motif criteria
 MOTIF_MIN_OOF_PEARSON = 0.60
 MOTIF_MAX_R2_IMDB = 0.10
+MAX_YEAR_ABS_CORR = 0.30
+EVALUATIVE_SIM_THRESHOLD = 0.50
+MIN_PEOPLE_TOP1 = 2
 TOP_MOTIFS_PER_ARCHETYPE = 12
 
 # Exemplar criteria
@@ -109,6 +113,151 @@ def _combine_all(
     return _l2_normalize(np.hstack(parts))
 
 
+class _WeightedPCA:
+    """PCA fitted with non-negative sample weights via weighted SVD."""
+
+    def __init__(self, n_components: int) -> None:
+        self.n_components = n_components
+        self.mean_: np.ndarray | None = None
+        self.components_: np.ndarray | None = None
+        self.explained_variance_ratio_: np.ndarray | None = None
+
+    def fit(self, X: np.ndarray, sample_weight: np.ndarray | None = None) -> "_WeightedPCA":
+        X64 = np.asarray(X, dtype=np.float64)
+        if sample_weight is None:
+            w = np.full(X64.shape[0], 1.0 / max(X64.shape[0], 1), dtype=np.float64)
+        else:
+            w = np.asarray(sample_weight, dtype=np.float64)
+            w_sum = float(w.sum())
+            w = w / w_sum if w_sum > 0 else np.full(X64.shape[0], 1.0 / max(X64.shape[0], 1), dtype=np.float64)
+
+        self.mean_ = w @ X64
+        Xc = (X64 - self.mean_) * np.sqrt(w)[:, None]
+        _, s, Vt = np.linalg.svd(Xc, full_matrices=False)
+        k = min(self.n_components, Vt.shape[0])
+        self.components_ = Vt[:k]
+        total_var = float(np.sum(s**2))
+        self.explained_variance_ratio_ = (s[:k] ** 2) / total_var if total_var > 0 else np.zeros(k)
+        return self
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        assert self.mean_ is not None and self.components_ is not None
+        return (np.asarray(X, dtype=np.float64) - self.mean_) @ self.components_.T
+
+
+def _epoch_motif_mask(
+    cat: Catalog,
+    bank: GenomeBank,
+    *,
+    max_abs_corr: float = MAX_YEAR_ABS_CORR,
+) -> tuple[np.ndarray, list[dict]]:
+    """Return boolean mask keeping tags with |corr(Z, year)| < max_abs_corr and excluded report."""
+    years = cat.df["year"].to_numpy().astype(np.float64)
+    yc = years - years.mean()
+    yn = float(np.linalg.norm(yc))
+    Z64 = bank.Z.astype(np.float64)
+    Zc = Z64 - Z64.mean(axis=0, keepdims=True)
+    Zn = np.linalg.norm(Zc, axis=0)
+    corrs = np.where((Zn > 0) & (yn > 0), (yc @ Zc) / np.where(Zn > 0, yn * Zn, 1.0), 0.0)
+    keep = np.abs(corrs) < max_abs_corr
+    exc_idx = np.where(~keep)[0]
+    exc_order = exc_idx[np.argsort(-np.abs(corrs[exc_idx]))]
+    excluded = [
+        {"tag": bank.tags[int(i)], "corr_year": round(float(corrs[i]), 4)}
+        for i in exc_order
+    ]
+    return keep, excluded
+
+
+def _evaluative_motif_mask(
+    bank: GenomeBank,
+    *,
+    threshold: float = EVALUATIVE_SIM_THRESHOLD,
+) -> tuple[np.ndarray, list[dict]]:
+    """Return boolean mask keeping tags with sim(tag, centroid(R2>=0.25)) < threshold."""
+    n_tags = len(bank.tags)
+    disc_tags = [t for t, _, _ in bank.discarded_by_corr]
+    if n_tags == 0 or not disc_tags:
+        return np.ones(n_tags, dtype=bool), []
+    try:
+        emb_disc = _l2_normalize(encode_texts(disc_tags).astype(np.float64))
+        centroid = emb_disc.mean(axis=0)
+        c_norm = float(np.linalg.norm(centroid))
+        if c_norm <= 0:
+            return np.ones(n_tags, dtype=bool), []
+        centroid /= c_norm
+        emb_all = _l2_normalize(encode_texts(list(bank.tags)).astype(np.float64))
+    except Exception:
+        return np.ones(n_tags, dtype=bool), []
+
+    sims = emb_all @ centroid
+    keep = sims < threshold
+    exc_idx = np.where(~keep)[0]
+    exc_order = exc_idx[np.argsort(-sims[exc_idx])]
+    excluded = [
+        {
+            "tag": bank.tags[int(i)],
+            "sim_evaluative": round(float(sims[i]), 4),
+            "r2_imdb": round(float(bank.r2_imdb[i]), 4),
+        }
+        for i in exc_order
+    ]
+    return keep, excluded
+
+
+def _compute_decade_weights(
+    user_ids: np.ndarray,
+    row_idx: np.ndarray,
+    cat: Catalog,
+    people: list[PersonEntry],
+) -> tuple[np.ndarray, dict]:
+    """Reweight MovieLens users by mean watched decade to match Fameboxd distribution."""
+    years = cat.df["year"].to_numpy().astype(np.float64)
+    starts = np.flatnonzero(np.r_[True, user_ids[1:] != user_ids[:-1], True])
+    ml_years = years[row_idx]
+    ml_mean_year = np.add.reduceat(ml_years, starts[:-1]) / np.diff(starts)
+    ml_decs = ((ml_mean_year // 10) * 10).astype(int)
+
+    fb_people = [p for p in people if p.source == "fameboxd"]
+    fb_decs: list[int] = []
+    for p in fb_people:
+        yrs = [years[cat.idx[h.tconst]] for h in p.items if h.tconst in cat.idx]
+        if yrs:
+            fb_decs.append(int((float(np.mean(yrs)) // 10) * 10))
+
+    n_ml = len(ml_decs)
+    n_fb = len(fb_decs)
+    all_decs = sorted(set(ml_decs.tolist()) | set(fb_decs))
+    ml_counts = {d: int(np.sum(ml_decs == d)) for d in all_decs}
+    fb_counts = {d: sum(1 for x in fb_decs if x == d) for d in all_decs}
+
+    ml_dist = {d: ml_counts[d] / n_ml for d in all_decs}
+    fb_dist = {d: fb_counts[d] / n_fb for d in all_decs}
+
+    weights = np.zeros(n_ml, dtype=np.float64)
+    for d in all_decs:
+        if ml_counts[d] > 0 and fb_dist[d] > 0:
+            weights[ml_decs == d] = fb_dist[d] / ml_dist[d]
+    w_sum = float(weights.sum())
+    if w_sum > 0:
+        weights *= n_ml / w_sum
+
+    after_dist = {d: float(weights[ml_decs == d].sum() / w_sum) if w_sum > 0 else 0.0 for d in all_decs}
+    report = {
+        "n_movielens": n_ml,
+        "n_fameboxd": n_fb,
+        "decades": {
+            str(d): {
+                "movielens_before": round(ml_dist[d], 4),
+                "fameboxd_target": round(fb_dist[d], 4),
+                "movielens_after": round(after_dist[d], 4),
+            }
+            for d in all_decs
+        },
+    }
+    return weights, report
+
+
 def _load_movielens_arrays(
     eval_dir: Path,
     cat: Catalog,
@@ -143,13 +292,19 @@ def _select_k_and_fit(
     X_all: np.ndarray,
     fit_idx: np.ndarray,
     rng: np.random.Generator,
+    *,
+    sample_weights: np.ndarray | None = None,
+    people_X: np.ndarray | None = None,
+    min_people_top1: int = 0,
 ) -> tuple[KMeans, np.ndarray, dict]:
-    """Select k in K_RANGE by mean pairwise ARI across 5 subsamples, subject to min share >= 3%."""
+    """Select k in K_RANGE by mean pairwise ARI across 5 subsamples, subject to min share >= 3% and people coverage."""
     n_total = X_all.shape[0]
     X_fit = X_all[fit_idx]
+    w_fit = sample_weights[fit_idx] if sample_weights is not None else None
 
+    pool_idx = np.where(sample_weights > 0)[0] if sample_weights is not None else np.arange(n_total)
     subsamples = [
-        rng.choice(n_total, size=min(FIT_SAMPLE_SIZE, n_total), replace=False)
+        rng.choice(pool_idx, size=min(FIT_SAMPLE_SIZE, len(pool_idx)), replace=False)
         for _ in range(STABILITY_REPS)
     ]
 
@@ -161,7 +316,8 @@ def _select_k_and_fit(
         sub_labels = []
         for rep in range(STABILITY_REPS):
             km_sub = KMeans(n_clusters=k, n_init=10, random_state=SEED + 100 + rep)
-            km_sub.fit(X_all[subsamples[rep]])
+            w_sub = sample_weights[subsamples[rep]] if sample_weights is not None else None
+            km_sub.fit(X_all[subsamples[rep]], sample_weight=w_sub)
             sub_labels.append(km_sub.predict(X_fit))
 
         aris = [
@@ -173,35 +329,81 @@ def _select_k_and_fit(
         std_ari = float(np.std(aris))
 
         km_main = KMeans(n_clusters=k, n_init=10, random_state=SEED)
-        km_main.fit(X_fit)
+        km_main.fit(X_fit, sample_weight=w_fit)
         all_labels = km_main.predict(X_all)
-        counts = np.bincount(all_labels, minlength=k)
-        shares = counts / n_total
+
+        if sample_weights is not None:
+            w_counts = np.bincount(all_labels, weights=sample_weights, minlength=k)
+            shares = w_counts / float(sample_weights.sum())
+        else:
+            shares = np.bincount(all_labels, minlength=k) / n_total
         min_share = float(shares.min())
         max_share = float(shares.max())
+        eligible_share = bool(min_share >= MIN_CLUSTER_SHARE)
 
+        people_counts_list: list[int] | None = None
+        min_people = 0
+        n_covered_ge2 = k
+        eligible_people = True
+        if people_X is not None and min_people_top1 > 0:
+            centroids_u = _l2_normalize(km_main.cluster_centers_)
+            top1_people = np.argmax(people_X @ centroids_u.T, axis=1)
+            p_counts = np.bincount(top1_people, minlength=k)
+            people_counts_list = [int(x) for x in p_counts]
+            min_people = int(p_counts.min())
+            n_covered_ge2 = int(np.sum(p_counts >= min_people_top1))
+            eligible_people = bool(min_people >= min_people_top1)
+
+        eligible = eligible_share and eligible_people
         models[k] = km_main
         labels_by_k[k] = all_labels
-        table[k] = {
+        entry = {
             "k": k,
             "mean_ari": round(mean_ari, 5),
             "std_ari": round(std_ari, 5),
             "min_share": round(min_share, 5),
             "max_share": round(max_share, 5),
-            "eligible": bool(min_share >= MIN_CLUSTER_SHARE),
+            "eligible_share": eligible_share,
+            "eligible_people": eligible_people,
+            "eligible": eligible,
             "inertia": round(float(km_main.inertia_), 2),
         }
+        if people_counts_list is not None:
+            entry["min_people_top1"] = min_people
+            entry["n_archetypes_ge2_people"] = n_covered_ge2
+            entry["people_top1_counts"] = people_counts_list
+        table[k] = entry
+
+        extra = (
+            f" | min_people={min_people} (cov>={min_people_top1}: {n_covered_ge2}/{k})"
+            if people_counts_list is not None
+            else ""
+        )
         print(
             f"k={k:2d} | ARI={mean_ari:.4f}±{std_ari:.4f} | "
-            f"min_share={min_share:.4f} | eligible={table[k]['eligible']}",
+            f"min_share={min_share:.4f}{extra} | eligible={eligible}",
             flush=True,
         )
 
-    eligible = [k for k in K_RANGE if table[k]["eligible"]]
-    if not eligible:
-        eligible = list(K_RANGE)
-    best_k = max(eligible, key=lambda k: (table[k]["mean_ari"], -k))
-    return models[best_k], labels_by_k[best_k], {"chosen_k": best_k, "by_k": table}
+    both_ok = [k for k in K_RANGE if table[k]["eligible"]]
+    fallback_reason = None
+    if both_ok:
+        best_k = max(both_ok, key=lambda k: (table[k]["mean_ari"], -k))
+    elif people_X is not None and min_people_top1 > 0:
+        fallback_reason = f"no k in {list(K_RANGE)} has min_people_top1 >= {min_people_top1}; picked max coverage"
+        share_ok = [k for k in K_RANGE if table[k]["eligible_share"]] or list(K_RANGE)
+        best_k = max(
+            share_ok,
+            key=lambda k: (table[k]["n_archetypes_ge2_people"], table[k]["mean_ari"], -k),
+        )
+    else:
+        share_ok = [k for k in K_RANGE if table[k]["eligible_share"]] or list(K_RANGE)
+        best_k = max(share_ok, key=lambda k: (table[k]["mean_ari"], -k))
+
+    sel_meta = {"chosen_k": best_k, "by_k": table}
+    if fallback_reason is not None:
+        sel_meta["fallback_reason"] = fallback_reason
+    return models[best_k], labels_by_k[best_k], sel_meta
 
 
 def _softmax_membership(X: np.ndarray, centroids: np.ndarray, T: float) -> np.ndarray:
@@ -216,17 +418,26 @@ def _softmax_membership(X: np.ndarray, centroids: np.ndarray, T: float) -> np.nd
 def _calibrate_temperature(
     cat: Catalog,
     bank: GenomeBank,
-    pca: PCA,
+    pca: PCA | _WeightedPCA,
     centroids: np.ndarray,
+    *,
+    motifs_only: bool = False,
+    motif_mask: np.ndarray | None = None,
+    people: list[PersonEntry] | None = None,
 ) -> tuple[float, dict, list[dict]]:
     """Calibrate softmax(-d^2/T) on twin halves so predicted prob matches observed frequency."""
-    people = load_population(cat)
-    kept, prof_a, prof_b, _, _ = _build_halves(people, cat, bank, seed=SEED)
+    pop = people if people is not None else load_population(cat)
+    kept, prof_a, prof_b, _, _ = _build_halves(pop, cat, bank, seed=SEED)
 
     def project(profs) -> np.ndarray:
         m = np.stack([p.motifs for p in profs]).astype(np.float64)
+        if motif_mask is not None:
+            m = m[:, motif_mask]
+        m_pca = pca.transform(m)
+        if motifs_only:
+            return _l2_normalize(m_pca)
         c = np.stack([p.collab for p in profs]).astype(np.float64)
-        return _combine_motifs_collab(pca.transform(m), c)
+        return _combine_motifs_collab(m_pca, c)
 
     Xa = project(prof_a)
     Xb = project(prof_b)
@@ -330,10 +541,13 @@ def _sample_favorites_features(
     cat: Catalog,
     bank: GenomeBank,
     ctx: ContextIndex,
-    pca: PCA,
+    pca: PCA | _WeightedPCA,
     seed: int = SEED,
+    *,
+    motifs_only: bool = False,
+    motif_mask: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Sample up to FAVORITES_K loved (>= 4.0) films per user and return [motifs_pca_norm*0.4, collab_norm*0.6]."""
+    """Sample up to FAVORITES_K loved (>= 4.0) films per user and return clustering features."""
     sub = ratings.filter(
         pl.col("user_id").is_in(target_user_ids.tolist()) & (pl.col("rating") >= LIKED_RATING)
     )
@@ -356,7 +570,14 @@ def _sample_favorites_features(
         genome=bank,
         context_index=ctx,
     )
-    feats = _combine_motifs_collab(pca.transform(bp.motifs.astype(np.float64)), bp.collab.astype(np.float64))
+    m_mat = bp.motifs.astype(np.float64)
+    if motif_mask is not None:
+        m_mat = m_mat[:, motif_mask]
+    m_pca = pca.transform(m_mat)
+    if motifs_only:
+        feats = _l2_normalize(m_pca)
+    else:
+        feats = _combine_motifs_collab(m_pca, bp.collab.astype(np.float64))
     uid_to_row = {int(u): i for i, u in enumerate(bp.user_ids)}
     out = np.zeros((len(target_user_ids), feats.shape[1]), dtype=np.float32)
     for i, u in enumerate(target_user_ids):
@@ -373,22 +594,37 @@ def _eval_coldstart(
     cat: Catalog,
     bank: GenomeBank,
     ctx: ContextIndex,
-    pca: PCA,
+    pca: PCA | _WeightedPCA,
+    *,
+    motifs_only: bool = False,
+    motif_mask: np.ndarray | None = None,
+    sample_weights: np.ndarray | None = None,
 ) -> dict:
     """Train multinomial P(archetype | axes) and P(archetype | axes + 5 favs) and evaluate top-1/top-3."""
     n_total = len(profiles.user_ids)
     in_fit = np.zeros(n_total, dtype=bool)
     in_fit[fit_idx] = True
-    non_fit = np.where(~in_fit)[0]
+    if sample_weights is not None:
+        non_fit = np.where((~in_fit) & (sample_weights > 0))[0]
+    else:
+        non_fit = np.where(~in_fit)[0]
 
     rng = np.random.default_rng(SEED)
     train_idx = rng.choice(fit_idx, size=min(COLDSTART_TRAIN_N, len(fit_idx)), replace=False)
     test_idx = rng.choice(non_fit, size=min(COLDSTART_TEST_N, len(non_fit)), replace=False)
+    w_tr = sample_weights[train_idx] if sample_weights is not None else None
+    w_te = sample_weights[test_idx] if sample_weights is not None else None
 
-    def topk_acc(probs: np.ndarray, y_true: np.ndarray) -> dict[str, float]:
-        top1 = float(np.mean(np.argmax(probs, axis=1) == y_true))
+    def topk_acc(probs: np.ndarray, y_true: np.ndarray, w: np.ndarray | None = None) -> dict[str, float]:
+        t1 = (np.argmax(probs, axis=1) == y_true).astype(np.float64)
         top3_idx = np.argsort(-probs, axis=1)[:, :3]
-        top3 = float(np.mean([y_true[i] in top3_idx[i] for i in range(len(y_true))]))
+        t3 = np.array([y_true[i] in top3_idx[i] for i in range(len(y_true))], dtype=np.float64)
+        if w is not None and float(w.sum()) > 0:
+            top1 = float(np.average(t1, weights=w))
+            top3 = float(np.average(t3, weights=w))
+        else:
+            top1 = float(np.mean(t1))
+            top3 = float(np.mean(t3))
         return {"top1": round(top1, 4), "top3": round(top3, 4)}
 
     X_ax_tr = profiles.axes[train_idx]
@@ -397,30 +633,38 @@ def _eval_coldstart(
     y_te = labels[test_idx]
 
     clf_ax = LogisticRegression(max_iter=500, random_state=SEED)
-    clf_ax.fit(X_ax_tr, y_tr)
-    res_ax_hist = topk_acc(clf_ax.predict_proba(X_ax_te), y_te)
+    clf_ax.fit(X_ax_tr, y_tr, sample_weight=w_tr)
+    res_ax_hist = topk_acc(clf_ax.predict_proba(X_ax_te), y_te, w_te)
 
     # Post-duel simulated axes
-    duel_u_te = _simulate_duels_batch(X_ax_te[:COLDSTART_DUEL_N], cat, seed=SEED)
-    res_ax_duels = topk_acc(clf_ax.predict_proba(duel_u_te), y_te[:COLDSTART_DUEL_N])
+    n_duel = min(COLDSTART_DUEL_N, len(test_idx))
+    duel_u_te = _simulate_duels_batch(X_ax_te[:n_duel], cat, seed=SEED)
+    w_duel = w_te[:n_duel] if w_te is not None else None
+    res_ax_duels = topk_acc(clf_ax.predict_proba(duel_u_te), y_te[:n_duel], w_duel)
 
     # Axes + 5 favorites
-    fav_tr = _sample_favorites_features(ratings, profiles.user_ids[train_idx], cat, bank, ctx, pca, seed=SEED)
-    fav_te = _sample_favorites_features(ratings, profiles.user_ids[test_idx], cat, bank, ctx, pca, seed=SEED + 1)
+    fav_tr = _sample_favorites_features(
+        ratings, profiles.user_ids[train_idx], cat, bank, ctx, pca, seed=SEED,
+        motifs_only=motifs_only, motif_mask=motif_mask,
+    )
+    fav_te = _sample_favorites_features(
+        ratings, profiles.user_ids[test_idx], cat, bank, ctx, pca, seed=SEED + 1,
+        motifs_only=motifs_only, motif_mask=motif_mask,
+    )
 
     X_both_tr = np.hstack([X_ax_tr, fav_tr])
     X_both_te = np.hstack([X_ax_te, fav_te])
     clf_both = LogisticRegression(max_iter=500, random_state=SEED)
-    clf_both.fit(X_both_tr, y_tr)
-    res_both_hist = topk_acc(clf_both.predict_proba(X_both_te), y_te)
+    clf_both.fit(X_both_tr, y_tr, sample_weight=w_tr)
+    res_both_hist = topk_acc(clf_both.predict_proba(X_both_te), y_te, w_te)
 
-    X_both_duels = np.hstack([duel_u_te, fav_te[:COLDSTART_DUEL_N]])
-    res_both_duels = topk_acc(clf_both.predict_proba(X_both_duels), y_te[:COLDSTART_DUEL_N])
+    X_both_duels = np.hstack([duel_u_te, fav_te[:n_duel]])
+    res_both_duels = topk_acc(clf_both.predict_proba(X_both_duels), y_te[:n_duel], w_duel)
 
     return {
         "n_train": len(train_idx),
         "n_test": len(test_idx),
-        "n_duels_test": COLDSTART_DUEL_N,
+        "n_duels_test": n_duel,
         "axes_only_history": res_ax_hist,
         "axes_only_post_duels": res_ax_duels,
         "axes_plus_5favs_history": res_both_hist,
@@ -544,6 +788,9 @@ def _compute_archetype_packages(
     bank: GenomeBank,
     ctx: ContextIndex,
     people_records: list[dict],
+    *,
+    describable_extra_mask: np.ndarray | None = None,
+    sample_weights: np.ndarray | None = None,
 ) -> list[dict]:
     k = len(order)
     inv_order = {int(old_k): new_pos for new_pos, old_k in enumerate(order)}
@@ -561,42 +808,55 @@ def _compute_archetype_packages(
     # Describable motif mask
     oof_arr = bank.oof_pearson if bank.oof_pearson is not None else np.ones(len(bank.tags))
     describable_mask = (oof_arr >= MOTIF_MIN_OOF_PEARSON) & (bank.r2_imdb < MOTIF_MAX_R2_IMDB)
-    pop_motifs_mean = profiles.motifs.mean(axis=0).astype(np.float64)
-    pop_ctx_mean = profiles.context.mean(axis=0).astype(np.float64)
+    if describable_extra_mask is not None:
+        describable_mask = describable_mask & describable_extra_mask
+
+    n_users = len(profiles.user_ids)
+    w_arr = sample_weights.astype(np.float64) if sample_weights is not None else np.ones(n_users, dtype=np.float64)
+    w_total = float(w_arr.sum())
+    w_norm = w_arr / w_total if w_total > 0 else np.full(n_users, 1.0 / max(n_users, 1))
+    pop_motifs_mean = (w_norm @ profiles.motifs.astype(np.float64))
+    pop_ctx_mean = (w_norm @ profiles.context.astype(np.float64))
 
     # Exemplar table (>= 4.0*, >= 100k votes)
     known = cat.df.filter(pl.col("num_votes") >= EXEMPLAR_MIN_VOTES)["tconst"]
     cluster_df = pl.DataFrame(
-        {"user_id": profiles.user_ids, "cluster": ordered_labels},
+        {"user_id": profiles.user_ids, "cluster": ordered_labels, "w": w_arr},
         schema_overrides={"user_id": ratings["user_id"].dtype},
     )
     liked = ratings.filter(
         (pl.col("rating") >= LIKED_RATING) & pl.col("tconst").is_in(known.implode())
     ).join(cluster_df, on="user_id")
-    n_users = len(profiles.user_ids)
     film_table = (
         liked.group_by("cluster", "tconst")
-        .len()
-        .join(cluster_df.group_by("cluster").len(name="size"), on="cluster")
-        .join(liked.group_by("tconst").len(name="all"), on="tconst")
-        .filter(pl.col("len") >= VARIED_MIN_SHARE * pl.col("size"))
+        .agg(pl.col("w").sum().alias("w_len"))
+        .join(cluster_df.group_by("cluster").agg(pl.col("w").sum().alias("size_w")), on="cluster")
+        .join(liked.group_by("tconst").agg(pl.col("w").sum().alias("all_w")), on="tconst")
+        .filter((pl.col("size_w") > 0) & (pl.col("w_len") >= VARIED_MIN_SHARE * pl.col("size_w")))
         .with_columns(
-            share=pl.col("len") / pl.col("size"),
-            lift=(pl.col("len") / pl.col("size")) / (pl.col("all") / n_users),
+            share=pl.col("w_len") / pl.col("size_w"),
+            lift=(pl.col("w_len") / pl.col("size_w")) / (pl.col("all_w") / w_total),
         )
         .sort(["cluster", "lift", "tconst"], descending=[False, True, False])
     )
     film_meta = _build_film_meta(cat)
+
+    top1_counts = np.bincount(
+        [int(np.argmax(r["probs"])) for r in people_records], minlength=k
+    ) if people_records else np.zeros(k, dtype=int)
 
     # `people_records` probabilities are already ordered as `a1..ak` by `_calibrate_temperature`.
     packages = []
     for c in range(k):
         mask = ordered_labels == c
         size = int(mask.sum())
-        share_pop = size / n_users
+        w_c = w_arr[mask]
+        w_c_sum = float(w_c.sum())
+        share_pop = w_c_sum / w_total if w_total > 0 else size / max(n_users, 1)
+        wc_norm = (w_c / w_c_sum) if w_c_sum > 0 else np.full(size, 1.0 / max(size, 1))
 
         # 1. Motivos distintivos (top 12, one per synonym group, describable + real-only sign match)
-        c_motifs_mean = profiles.motifs[mask].mean(axis=0).astype(np.float64)
+        c_motifs_mean = (wc_norm @ profiles.motifs[mask].astype(np.float64)) if size > 0 else np.zeros_like(pop_motifs_mean)
         lift_all = c_motifs_mean - pop_motifs_mean
         lift_real = real_cluster_means[c] - real_pop_mean
 
@@ -683,7 +943,7 @@ def _compute_archetype_packages(
                     break
 
         # 4. Contexto (dominant decades & languages vs population)
-        c_ctx_mean = profiles.context[mask].mean(axis=0).astype(np.float64)
+        c_ctx_mean = (wc_norm @ profiles.context[mask].astype(np.float64)) if size > 0 else np.zeros_like(pop_ctx_mean)
         ctx_delta = c_ctx_mean - pop_ctx_mean
         decades_ctx = []
         langs_ctx = []
@@ -711,11 +971,13 @@ def _compute_archetype_packages(
             for p in ranked_people
         ]
 
+        axes_mean_vec = (wc_norm @ profiles.axes[mask].astype(np.float64)) if size > 0 else np.zeros(profiles.axes.shape[1])
         packages.append({
             "id": f"a{c + 1}",
             "size": size,
             "share": round(share_pop, 4),
-            "axes_mean": [round(float(x), 4) for x in profiles.axes[mask].mean(axis=0)],
+            "top1_people_count": int(top1_counts[c]),
+            "axes_mean": [round(float(x), 4) for x in axes_mean_vec],
             "motifs": motifs_list,
             "typical_films": typical,
             "varied_films": varied,
@@ -821,9 +1083,10 @@ async def _generate_llm_drafts_async(packages: list[dict], cache_path: Path) -> 
     return True
 
 
-def build_review_html(artifact: dict) -> str:
+def build_review_html(artifact: dict, *, version_label: str = "v2") -> str:
     """Build self-contained dark-mode review.html (responsive down to 390px)."""
     archetypes = artifact["archetypes"]
+    storage_key = f"film_axes_archetypes_{version_label}_review"
     initial_json = json.dumps(
         [
             {
@@ -914,7 +1177,7 @@ def build_review_html(artifact: dict) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Revisión Arquetipos v2 (k={len(archetypes)})</title>
+  <title>Revisión Arquetipos {html.escape(version_label)} (k={len(archetypes)})</title>
   <style>
     :root {{
       --bg: #0f1115;
@@ -1008,13 +1271,13 @@ def build_review_html(artifact: dict) -> str:
 <body>
   <div class="wrap">
     <div class="topbar">
-      <h1>Revisión Arquetipos v2 (k={len(archetypes)})</h1>
+      <h1>Revisión Arquetipos {html.escape(version_label)} (k={len(archetypes)})</h1>
       <button type="button" class="btn-copy" id="copyBtn">Copiar respuestas</button>
     </div>
     {''.join(cards_html)}
   </div>
   <script>
-    const STORAGE_KEY = "film_axes_archetypes_v2_review";
+    const STORAGE_KEY = {json.dumps(storage_key)};
     const DEFAULTS = {initial_json};
     let state = Object.fromEntries(DEFAULTS.map(d => [d.id, d]));
     try {{
@@ -1177,6 +1440,143 @@ def run_pipeline(data_dir: Path, eval_dir: Path, out_dir: Path, *, skip_llm: boo
     return artifact
 
 
+def run_pipeline_v2b(data_dir: Path, eval_dir: Path, out_dir: Path, *, skip_llm: bool = False) -> dict:
+    """Epoch-debiased motifs-only archetype clustering (D-193, D-194)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["DATA_DIR"] = str(data_dir)
+
+    cat = load_catalog(data_dir)
+    bank = get_genome_bank(cat)
+    if bank is None:
+        raise RuntimeError(f"genome_full.npz not found in {data_dir}")
+    ctx = get_context_index(cat)
+    people = load_population(cat)
+
+    keep_epoch, epoch_excluded = _epoch_motif_mask(cat, bank, max_abs_corr=MAX_YEAR_ABS_CORR)
+    keep_eval, eval_excluded = _evaluative_motif_mask(bank, threshold=EVALUATIVE_SIM_THRESHOLD)
+    print(
+        f"Epoch motif filter (|r| >= {MAX_YEAR_ABS_CORR}): kept {int(keep_epoch.sum())}/{len(bank.tags)}, "
+        f"excluded {len(epoch_excluded)}.",
+        flush=True,
+    )
+    print(
+        f"Evaluative motif filter (sim >= {EVALUATIVE_SIM_THRESHOLD}): "
+        f"excluded {len(eval_excluded)} for description.",
+        flush=True,
+    )
+
+    print("Loading MovieLens train ratings...", flush=True)
+    ratings, user_ids, row_idx, rating_vals, days = _load_movielens_arrays(eval_dir, cat)
+    print("Computing vectorized taste profiles...", flush=True)
+    profiles = batch_taste_profiles(
+        user_ids, row_idx, rating_vals, days, cat, genome=bank, context_index=ctx
+    )
+    n_users = len(profiles.user_ids)
+    print(f"Computed profiles for {n_users:,} users.", flush=True)
+
+    user_weights, decade_report = _compute_decade_weights(user_ids, row_idx, cat, people)
+    eligible_pool = np.where(user_weights > 0)[0]
+    rng = np.random.default_rng(SEED)
+    fit_idx = rng.choice(eligible_pool, size=min(FIT_SAMPLE_SIZE, len(eligible_pool)), replace=False)
+
+    print(f"Fitting weighted {PCA_DIMS}-dim PCA on epoch-filtered motifs...", flush=True)
+    motifs_clean = profiles.motifs[:, keep_epoch].astype(np.float64)
+    pca = _WeightedPCA(n_components=PCA_DIMS).fit(motifs_clean[fit_idx], sample_weight=user_weights[fit_idx])
+    motifs_pca = pca.transform(motifs_clean)
+    X_m = _l2_normalize(motifs_pca)
+
+    # Project the 111 people (Fameboxd + critics) into the same space for utility selection criterion
+    people_profiles = [taste_profile(p.items, cat, genome=bank) for p in people]
+    people_m = np.stack([p.motifs for p in people_profiles]).astype(np.float64)[:, keep_epoch]
+    people_X = _l2_normalize(pca.transform(people_m))
+
+    model, labels, selection = _select_k_and_fit(
+        X_m,
+        fit_idx,
+        rng,
+        sample_weights=user_weights,
+        people_X=people_X,
+        min_people_top1=MIN_PEOPLE_TOP1,
+    )
+    best_k = selection["chosen_k"]
+
+    # Order clusters largest to smallest by weighted share
+    w_counts = np.bincount(labels, weights=user_weights, minlength=best_k)
+    order = np.argsort(-w_counts, kind="stable")
+    centroids_ordered = _l2_normalize(model.cluster_centers_[order])
+
+    print("Calibrating softmax temperature T on twin halves...", flush=True)
+    T_opt, cal_report, people_records = _calibrate_temperature(
+        cat, bank, pca, centroids_ordered, motifs_only=True, motif_mask=keep_epoch, people=people
+    )
+
+    print("Evaluating cold-start predictors...", flush=True)
+    coldstart_report = _eval_coldstart(
+        ratings, profiles, labels, fit_idx, cat, bank, ctx, pca,
+        motifs_only=True, motif_mask=keep_epoch, sample_weights=user_weights,
+    )
+
+    print("Building archetype packages...", flush=True)
+    packages = _compute_archetype_packages(
+        order, labels, ratings, user_ids, row_idx, profiles, cat, bank, ctx, people_records,
+        describable_extra_mask=(keep_epoch & keep_eval),
+        sample_weights=user_weights,
+    )
+
+    llm_used = False
+    if not skip_llm:
+        llm_used = asyncio.run(
+            _generate_llm_drafts_async(packages, out_dir / "archetypes_v2b_llm_cache.json")
+        )
+    else:
+        for pkg in packages:
+            pkg["llm_prompt"] = _build_llm_prompt(pkg)
+
+    artifact = {
+        "version": "2.1.0-v2b",
+        "space": {
+            "name": "motifs_only_debiased",
+            "weights": {"motifs": 1.0, "collab": 0.0},
+            "pca_dims": PCA_DIMS,
+            "pca_explained_variance_sum": round(float(pca.explained_variance_ratio_.sum()), 4),
+            "n_motifs_total": len(bank.tags),
+            "n_motifs_kept_epoch": int(keep_epoch.sum()),
+        },
+        "epoch_filter": {
+            "max_abs_corr_year": MAX_YEAR_ABS_CORR,
+            "n_excluded": len(epoch_excluded),
+            "excluded_tags": epoch_excluded,
+        },
+        "evaluative_filter": {
+            "sim_threshold": EVALUATIVE_SIM_THRESHOLD,
+            "centroid_tags": [t for t, _, _ in bank.discarded_by_corr],
+            "n_excluded": len(eval_excluded),
+            "excluded_tags": eval_excluded,
+        },
+        "decade_reweighting": decade_report,
+        "population": {
+            "n_users": n_users,
+            "n_eligible_users": int(len(eligible_pool)),
+            "fit_sample": len(fit_idx),
+            "seed": SEED,
+        },
+        "k": best_k,
+        "selection": selection,
+        "calibration": cal_report,
+        "coldstart": coldstart_report,
+        "llm_drafts_generated": llm_used,
+        "archetypes": packages,
+    }
+
+    (out_dir / "archetypes_v2b.json").write_text(
+        json.dumps(artifact, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    (out_dir / "review.html").write_text(
+        build_review_html(artifact, version_label="v2b"), encoding="utf-8"
+    )
+    return artifact
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data" / "artifacts")
@@ -1186,9 +1586,13 @@ def main() -> None:
         type=Path,
         default=ROOT / "data" / "artifacts" / "probes" / "archetypes_v2",
     )
+    parser.add_argument("--variant", choices=["v2", "v2b"], default="v2")
     parser.add_argument("--skip-llm", action="store_true")
     args = parser.parse_args()
-    run_pipeline(args.data_dir, args.eval, args.out, skip_llm=args.skip_llm)
+    if args.variant == "v2b":
+        run_pipeline_v2b(args.data_dir, args.eval, args.out, skip_llm=args.skip_llm)
+    else:
+        run_pipeline(args.data_dir, args.eval, args.out, skip_llm=args.skip_llm)
 
 
 if __name__ == "__main__":
