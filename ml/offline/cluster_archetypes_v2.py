@@ -763,6 +763,13 @@ async def _generate_llm_drafts_async(packages: list[dict], cache_path: Path) -> 
 
     for pkg in packages:
         pkg["llm_prompt"] = _build_llm_prompt(pkg)
+        aid = pkg["id"]
+        if aid in cache and cache[aid].get("name") and cache[aid].get("description"):
+            pkg["name"] = cache[aid]["name"]
+            pkg["description"] = cache[aid]["description"]
+
+    if all(pkg.get("name") and pkg.get("description") for pkg in packages):
+        return True
 
     api_key = load_gemini_api_key() or load_gemini_api_key(ROOT / ".env")
     if not api_key:
