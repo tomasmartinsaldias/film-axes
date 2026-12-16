@@ -22,6 +22,7 @@ from ml.offline.cluster_archetypes_v2 import (
     _evaluative_motif_mask,
     _select_k_and_fit,
     _softmax_membership,
+    _warmstart_centroids_from_v2b,
     build_review_html,
 )
 from tests.test_taste_profile import N, synth_dir  # noqa: F401
@@ -263,3 +264,70 @@ def test_evaluative_motif_mask_empty_discarded(synth_dir: Path) -> None:
     keep, exc = _evaluative_motif_mask(bank)
     assert keep.shape == (len(bank.tags),)
     assert isinstance(exc, list)
+
+
+def test_decade_weights_capped_at_max_ratio(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    years = cat.df["year"].to_numpy()
+    # Pick one row from early decade and many from late decade to force a large ratio
+    early_rows = np.where(years < 1995)[0]
+    late_rows = np.where(years >= 2010)[0]
+    if len(early_rows) == 0 or len(late_rows) == 0:
+        pytest.skip("synth catalog lacks decade spread")
+
+    # 19 users in early decade, 1 user in late decade; Fameboxd target 100% late -> raw ratio 20x
+    user_ids = np.arange(1, 21, dtype=np.int64)
+    row_idx = np.concatenate([
+        np.full(19, int(early_rows[0]), dtype=np.int32),
+        np.array([int(late_rows[0])], dtype=np.int32),
+    ])
+    early_tconst = str(cat.df["tconst"][int(early_rows[0])])
+    fb_tconst = str(cat.df["tconst"][int(late_rows[0])])
+    people = [
+        PersonEntry(
+            slug="fb_early",
+            source="fameboxd",
+            items=[HistoryItem(tconst=early_tconst, rating=4.5, watched_date=date(2024, 1, 1), review=None)],
+        ),
+        *[
+            PersonEntry(
+                slug=f"fb_late_{i}",
+                source="fameboxd",
+                items=[HistoryItem(tconst=fb_tconst, rating=4.5, watched_date=date(2024, 1, 1), review=None)],
+            )
+            for i in range(19)
+        ],
+    ]
+    # Add one user in late decade? No, user 20 is in late decade -> raw weight is 20.0
+    w_uncapped, _ = _compute_decade_weights(user_ids, row_idx, cat, people)
+    assert w_uncapped.max() / w_uncapped.mean() > 5.0
+
+    w_capped, rep = _compute_decade_weights(user_ids, row_idx, cat, people, max_weight_ratio=5.0)
+    assert w_capped.max() / w_capped.mean() <= 5.0 + 1e-6
+    assert rep["max_weight_ratio_cap"] == 5.0
+    assert rep["max_weight_ratio_actual"] <= 5.0 + 1e-4
+
+
+def test_warmstart_centroids_drops_selected_clusters() -> None:
+    rng = np.random.default_rng(11)
+    X_fit = rng.normal(size=(140, 16))
+    X_fit = X_fit / np.linalg.norm(X_fit, axis=1, keepdims=True)
+    v2b_labels = np.repeat(np.arange(14), 10)
+    weights = np.ones(140, dtype=np.float64)
+
+    centroids = _warmstart_centroids_from_v2b(X_fit, v2b_labels, weights, drop_clusters=(5, 11))
+    assert centroids.shape == (12, 16)
+    np.testing.assert_allclose(np.linalg.norm(centroids, axis=1), 1.0, atol=1e-6)
+
+
+def test_combine_motifs_collab_weight_zero_is_motifs_only() -> None:
+    rng = np.random.default_rng(3)
+    m = rng.normal(size=(10, 8))
+    c = rng.normal(size=(10, 16))
+    out0 = _combine_motifs_collab(m, c, weight_collab=0.0)
+    assert out0.shape == (10, 8)
+    np.testing.assert_allclose(np.linalg.norm(out0, axis=1), 1.0, atol=1e-6)
+
+    out20 = _combine_motifs_collab(m, c, weight_collab=0.20)
+    assert out20.shape == (10, 24)
+    np.testing.assert_allclose(np.linalg.norm(out20, axis=1), 1.0, atol=1e-6)
