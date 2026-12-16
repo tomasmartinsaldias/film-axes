@@ -1,0 +1,46 @@
+# Draft names and descriptions for taste-profile archetypes v2.1 (k=8, B1+B2, D-206/D-207).
+# Names and descriptions are drafts for human review; cluster definitions and
+# assignments live in data/artifacts/archetypes_v2_1_model.npz (do not reorder a1..a8).
+# Motifs below exclude the evaluative tags filtered in v2b (D-193/D-197).
+version: "2.1"
+archetypes:
+  - id: a1
+    name: "Romántico de Fábulas y Ternura"
+    share: 0.1723
+    description: "Te encantan los cuentos de hadas, las comedias románticas y las historias luminosas centradas en la amistad y la familia. Buscás relatos cálidos y encantadores donde la fantasía amable y el optimismo le ganan al cinismo."
+    motifs: ["wizards", "cute!", "girlie movie", "kids", "fairy tale", "friendship"]
+  - id: a2
+    name: "Buscador de Abismos Existenciales"
+    share: 0.1641
+    description: "Te fascinan el cine de culto, los dilemas filosóficos y los retratos psicológicos atravesados por la obsesión. Buscás películas hipnóticas e inquietantes donde los personajes quedan atrapados en crímenes torcidos y preguntas existenciales."
+    motifs: ["cult film", "existentialism", "philosophical", "crime gone awry", "psychological", "obsession"]
+  - id: a3
+    name: "Seguidor de Grandes Franquicias"
+    share: 0.1533
+    description: "Disfrutás de las superproducciones de alto presupuesto, los universos de superhéroes y la mitología de sagas épicas. Buscás acción desmedida y espectáculo visual donde mutantes, héroes y mundos fantásticos marcan el ritmo."
+    motifs: ["big budget", "super-hero", "franchise", "action packed", "mythology", "mutants"]
+  - id: a4
+    name: "Explorador de Historia y Dilemas Morales"
+    share: 0.1283
+    description: "Te atrapan los dramas históricos, las tramas de corrupción y los conflictos atravesados por la religión, la guerra y la memoria. Buscás relatos densos y humanos donde el peso del contexto social y moral define cada decisión."
+    motifs: ["history", "corruption", "1950s", "jews", "religion", "world war ii"]
+  - id: a5
+    name: "Viajero de Mundos Futuristas"
+    share: 0.1166
+    description: "Te atraen las óperas espaciales, los mundos futuristas con robots y las propuestas de gran despliegue visual. Disfrutás tanto de la fantasía épica como de clásicos de alto impacto visual donde la imaginación técnica abre nuevos horizontes."
+    motifs: ["wizards", "space opera", "visuals", "futuristic", "robots", "dynamic cgi action"]
+  - id: a6
+    name: "Lector de Giros y Resiliencia"
+    share: 0.1097
+    description: "Te enganchan las historias con giros inesperados y tensión psicológica combinadas con relatos inspiradores de superación. Buscás tramas que alternen el suspenso y el crimen con el espíritu de revancha del que corre de atrás."
+    motifs: ["twists & turns", "psychological", "inspirational", "feel-good", "underdog", "crime"]
+  - id: a7
+    name: "Fanático de Acción Juvenil y Espectáculo"
+    share: 0.084
+    description: "Buscás ritmo ágil, peleas, relatos juveniles de transformación y entretenimiento sin solemnidad. Disfrutás de historias cargadas de acción, rebelión y efectos especiales pensadas para dejarse llevar."
+    motifs: ["fighting", "plot holes", "revolution", "action packed", "teen movie", "special effects"]
+  - id: a8
+    name: "Cazador de Tensión Urbana y Justicia"
+    share: 0.0717
+    description: "Te atraen los thrillers directos sobre tráfico de armas, segregación, justicia y brutalidad contados sin rodeos. Buscás adaptaciones intensas y acción cruda donde el choque frontal y la tensión ética llevan la batuta."
+    motifs: ["segregation", "better than expected", "adaptation", "justice", "arms dealer", "brutality"]

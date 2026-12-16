@@ -334,6 +334,96 @@ def taste_profile(
     )
 
 
+def contrast_taste_profile(
+    items: list[HistoryItem],
+    cat: Catalog,
+    *,
+    genome: GenomeBank | None = None,
+    coldstart_fallback: str = "pop_mean",
+    min_contrast_films: int = 10,
+) -> TasteProfile:
+    """Compute contrast-only TasteProfile for v2.1 (share=1.0), with pop-mean fallback for cold-start.
+
+    When `coldstart_fallback == "pop_mean"` and either `n_rated < min_contrast_films` or `denom <= 0`
+    (e.g. 5 all-positive favorites without negative ratings), falls back to population-mean centered
+    choice on motifs (`bank.pop_mean`) and recency-weighted choice on SVD64 (`cat.svd`).
+    """
+    if coldstart_fallback not in ("pop_mean", "none"):
+        raise ValueError(f"Unsupported coldstart_fallback: {coldstart_fallback!r}")
+
+    user = user_from_history(items, [], cat)
+    axes = np.asarray(user.u, dtype=np.float32)
+
+    known = [h for h in items if h.tconst in cat.idx]
+    rows = [cat.idx[h.tconst] for h in known]
+    bank = genome if genome is not None else get_genome_bank(cat)
+    ctx = get_context_index(cat)
+    n_svd = cat.svd.shape[1]
+
+    if not known:
+        motifs = np.zeros(len(bank.tags), dtype=np.float32) if bank is not None else np.empty(0, dtype=np.float32)
+        motif_tags = bank.tags if bank is not None else ()
+        return TasteProfile(
+            user=user,
+            axes=axes,
+            motifs=motifs,
+            collab=np.zeros(n_svd, dtype=np.float32),
+            context=np.zeros(len(ctx.labels), dtype=np.float32),
+            motif_tags=motif_tags,
+            context_labels=ctx.labels,
+        )
+
+    imdb = cat.df["average_rating"].to_numpy()[rows].astype(np.float64)
+    weights = _recency_weights(known)
+    delta = _residuals(known, imdb)
+    signed = delta * weights
+    denom = float(np.abs(signed).sum())
+    n_rated = sum(1 for h in known if h.rating is not None)
+
+    use_contrast = denom > 0.0 and (coldstart_fallback == "none" or n_rated >= min_contrast_films)
+    if use_contrast:
+        if bank is None or len(bank.tags) == 0:
+            motifs = np.empty(0, dtype=np.float32)
+            motif_tags = ()
+        else:
+            motifs = ((signed @ bank.Z[rows].astype(np.float64)) / (denom + 1e-9)).astype(np.float32)
+            motif_tags = bank.tags
+        collab = ((signed @ cat.svd[rows].astype(np.float64)) / (denom + 1e-9)).astype(np.float32)
+        context = ((signed @ ctx.C[rows].astype(np.float64)) / (denom + 1e-9)).astype(np.float32)
+    elif coldstart_fallback == "pop_mean":
+        w_sum = float(weights.sum())
+        if bank is None or len(bank.tags) == 0:
+            motifs = np.empty(0, dtype=np.float32)
+            motif_tags = ()
+        elif w_sum > 0.0:
+            motifs = ((weights @ bank.Z[rows].astype(np.float64)) / (w_sum + 1e-9) - bank.pop_mean.astype(np.float64)).astype(np.float32)
+            motif_tags = bank.tags
+        else:
+            motifs = np.zeros(len(bank.tags), dtype=np.float32)
+            motif_tags = bank.tags
+        if w_sum > 0.0:
+            collab = ((weights @ cat.svd[rows].astype(np.float64)) / (w_sum + 1e-9)).astype(np.float32)
+            context = ((weights @ ctx.C[rows].astype(np.float64)) / (w_sum + 1e-9) - ctx.pop_mean.astype(np.float64)).astype(np.float32)
+        else:
+            collab = np.zeros(n_svd, dtype=np.float32)
+            context = np.zeros(len(ctx.labels), dtype=np.float32)
+    else:
+        motifs = np.zeros(len(bank.tags), dtype=np.float32) if bank is not None else np.empty(0, dtype=np.float32)
+        motif_tags = bank.tags if bank is not None else ()
+        collab = np.zeros(n_svd, dtype=np.float32)
+        context = np.zeros(len(ctx.labels), dtype=np.float32)
+
+    return TasteProfile(
+        user=user,
+        axes=axes,
+        motifs=motifs,
+        collab=collab,
+        context=context,
+        motif_tags=motif_tags,
+        context_labels=ctx.labels,
+    )
+
+
 def top_motifs(
     prof: TasteProfile,
     cat: Catalog,

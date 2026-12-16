@@ -43,6 +43,7 @@ from ml.engine.taste_profile import (
     HALF_LIFE_DAYS,
     SIGMA_FLOOR,
     BatchTasteProfiles,
+    contrast_taste_profile,
     ContextIndex,
     GenomeBank,
     _blended_layer,
@@ -200,20 +201,8 @@ def contrast_only_person_vectors(
     bank: GenomeBank,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute contrast-only (motifs, collab) vectors for a HistoryItem list using taste_profile primitives."""
-    known = [h for h in items if h.tconst in cat.idx]
-    if not known:
-        return np.zeros(len(bank.tags), dtype=np.float32), np.zeros(cat.svd.shape[1], dtype=np.float32)
-    rows = [cat.idx[h.tconst] for h in known]
-    imdb = cat.df["average_rating"].to_numpy()[rows].astype(np.float64)
-    weights = _recency_weights(known)
-    delta = _residuals(known, imdb)
-    signed = delta * weights
-    denom = float(np.abs(signed).sum())
-    if denom <= 0:
-        return np.zeros(len(bank.tags), dtype=np.float32), np.zeros(cat.svd.shape[1], dtype=np.float32)
-    motifs = _blended_layer(bank.Z[rows], bank.pop_mean, weights, signed, denom, 1.0)
-    collab = ((signed @ cat.svd[rows].astype(np.float64)) / (denom + 1e-9)).astype(np.float32)
-    return motifs, collab
+    prof = contrast_taste_profile(items, cat, genome=bank, coldstart_fallback="none")
+    return prof.motifs, prof.collab
 
 
 def compute_user_medians(
@@ -554,6 +543,7 @@ def _run_arm(
     np.ndarray,
     np.ndarray,
     BatchTasteProfiles,
+    contrast_taste_profile,
     np.ndarray,
     PCA,
     np.ndarray,
