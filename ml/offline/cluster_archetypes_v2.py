@@ -29,7 +29,7 @@ from sklearn.decomposition import PCA
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import adjusted_rand_score
 
-from backend.copilot import COPILOT_FALLBACK_MODELS, COPILOT_MODEL, _extract_candidate_text, load_gemini_api_key
+from backend.copilot import COPILOT_FALLBACK_MODELS, COPILOT_MODEL, load_gemini_api_key
 from contracts.schemas import HistoryItem
 from ml.engine import cold_start_bayes as duels
 from ml.engine.catalog import POSTER_BASE_URL, Catalog, load_catalog
@@ -588,11 +588,7 @@ def _compute_archetype_packages(
     )
     film_meta = _build_film_meta(cat)
 
-    # Reorder people probabilities to match `order`
-    for rec in people_records:
-        p_arr = np.array(rec["probs"])
-        rec["probs_ordered"] = p_arr[order].tolist()
-
+    # `people_records` probabilities are already ordered as `a1..ak` by `_calibrate_temperature`.
     packages = []
     for c in range(k):
         mask = ordered_labels == c
@@ -703,14 +699,14 @@ def _compute_archetype_packages(
         # 5. Personas (top 5 by soft membership)
         ranked_people = sorted(
             people_records,
-            key=lambda r: -r["probs_ordered"][c],
+            key=lambda r: -r["probs"][c],
         )[:5]
         personas = [
             {
                 "slug": p["slug"],
                 "source": p["source"],
                 "n_films": p["n_films"],
-                "membership": round(float(p["probs_ordered"][c]), 4),
+                "membership": round(float(p["probs"][c]), 4),
             }
             for p in ranked_people
         ]
@@ -768,7 +764,7 @@ async def _generate_llm_drafts_async(packages: list[dict], cache_path: Path) -> 
     for pkg in packages:
         pkg["llm_prompt"] = _build_llm_prompt(pkg)
 
-    api_key = load_gemini_api_key() or load_gemini_api_key(Path(r"C:\dev\austral\film-axes\.env"))
+    api_key = load_gemini_api_key() or load_gemini_api_key(ROOT / ".env")
     if not api_key:
         return False
 
@@ -804,7 +800,9 @@ async def _generate_llm_drafts_async(packages: list[dict], cache_path: Path) -> 
                 try:
                     resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
                     resp.raise_for_status()
-                    parsed = json.loads(_extract_candidate_text(resp.json()))
+                    parts = resp.json()["candidates"][0]["content"]["parts"]
+                    raw_text = "".join(p.get("text", "") for p in parts)
+                    parsed = json.loads(raw_text)
                     pkg["name"] = str(parsed["name"]).strip()
                     pkg["description"] = str(parsed["description"]).strip()
                     cache[aid] = {"name": pkg["name"], "description": pkg["description"], "model": model}

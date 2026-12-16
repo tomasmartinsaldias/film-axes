@@ -4,13 +4,15 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import pytest
 
 from contracts.schemas import HistoryItem
 from ml.engine.catalog import load_catalog
-from ml.engine.taste_profile import batch_taste_profiles, load_genome_bank, taste_profile
+from ml.engine.taste_profile import batch_taste_profiles, get_context_index, load_genome_bank, taste_profile
 from ml.offline.cluster_archetypes_v2 import (
     _combine_motifs_collab,
+    _compute_archetype_packages,
     _select_k_and_fit,
     _softmax_membership,
     build_review_html,
@@ -112,3 +114,67 @@ def test_build_review_html_self_contained() -> None:
     assert "try {" in page
     assert "Copiar respuestas" in page
     assert "Cine de Prueba" in page
+
+
+def test_batch_taste_profiles_empty_and_single_film(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+
+    empty = batch_taste_profiles(
+        np.empty(0, dtype=np.int64),
+        np.empty(0, dtype=np.int32),
+        np.empty(0, dtype=np.float32),
+        np.empty(0, dtype=np.int64),
+        cat,
+        genome=bank,
+    )
+    assert empty.user_ids.shape == (0,)
+    assert empty.axes.shape == (0, 7)
+
+    single_item = [HistoryItem(tconst=cat.df["tconst"][0], rating=4.0, watched_date=date(2024, 1, 1), review=None)]
+    sp = taste_profile(single_item, cat, genome=bank)
+    batch = batch_taste_profiles(
+        np.array([99], dtype=np.int64),
+        np.array([0], dtype=np.int32),
+        np.array([4.0], dtype=np.float32),
+        np.array([date(2024, 1, 1).toordinal()], dtype=np.int64),
+        cat,
+        genome=bank,
+    )
+    np.testing.assert_allclose(batch.axes[0], sp.axes, atol=1e-5)
+    np.testing.assert_allclose(batch.motifs[0], sp.motifs, atol=1e-5)
+
+
+def test_compute_archetype_packages_preserves_personas_order(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+    ctx = get_context_index(cat)
+
+    user_ids = np.array([1, 1, 2, 2], dtype=np.int64)
+    row_idx = np.array([0, 1, 2, 3], dtype=np.int32)
+    ratings_arr = np.array([4.5, 4.0, 4.5, 4.0], dtype=np.float32)
+    days = np.array([738886, 738887, 738886, 738887], dtype=np.int64)
+    profiles = batch_taste_profiles(user_ids, row_idx, ratings_arr, days, cat, genome=bank, context_index=ctx)
+    ratings_df = pl.DataFrame({
+        "user_id": user_ids,
+        "tconst": [cat.df["tconst"][int(i)] for i in row_idx],
+        "rating": ratings_arr,
+        "timestamp": [1_700_000_000] * 4,
+    })
+
+    # Non-identity order: [1, 0] (cluster 1 -> a1, cluster 0 -> a2)
+    order = np.array([1, 0])
+    labels = np.array([0, 1])
+    people_records = [
+        {"slug": "person_for_a1", "source": "critic", "n_films": 100, "probs": [0.95, 0.05]},
+        {"slug": "person_for_a2", "source": "critic", "n_films": 100, "probs": [0.05, 0.95]},
+    ]
+    pkgs = _compute_archetype_packages(
+        order, labels, ratings_df, user_ids, row_idx, profiles, cat, bank, ctx, people_records
+    )
+    assert pkgs[0]["id"] == "a1"
+    assert pkgs[0]["personas"][0]["slug"] == "person_for_a1"
+    assert pkgs[1]["id"] == "a2"
+    assert pkgs[1]["personas"][0]["slug"] == "person_for_a2"
