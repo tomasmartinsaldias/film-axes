@@ -1,0 +1,12 @@
+{
+ "classifier": {
+  "n_train": 432,
+  "n_test": 109,
+  "f1_binary": 0.803,
+  "f1_macro4": 0.542,
+  "accuracy4": 0.615,
+  "share_keep_test": 0.624
+ },
+ "passes_step1": true,
+ "profiles": 6
+}
