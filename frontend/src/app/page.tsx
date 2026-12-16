@@ -1,26 +1,86 @@
 "use client";
 
-import { AlertCircle, ArrowRight, Compass, RefreshCw, SlidersHorizontal, Upload } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Compass,
+  Filter,
+  RefreshCw,
+  SlidersHorizontal,
+  Upload,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
+import { FilmDetailModal } from "@/components/FilmDetailModal";
 import { IdentityCard } from "@/components/IdentityCard";
-import { ApiClientError, coldStartStep, getAxesMeta } from "@/lib/api";
+import { RecommendationRail } from "@/components/RecommendationRail";
+import { ZipDropzone } from "@/components/ZipDropzone";
+import {
+  ApiClientError,
+  coldStartStep,
+  getAxesMeta,
+  getFilterOptions,
+  getRecommendations,
+} from "@/lib/api";
 import {
   loadColdStartSession,
+  loadImportStats,
+  loadLastBayesState,
   loadProfileView,
+  loadUnmatchedWatchlist,
   saveColdStartSession,
+  saveImportStats,
+  saveLastBayesState,
   saveProfileView,
+  saveUnmatchedWatchlist,
 } from "@/lib/storage";
-import type { AxisMeta, BayesState, DuelChoice, DuelPair, ProfileView } from "@/lib/types";
+import type {
+  AxisMeta,
+  BayesState,
+  DuelChoice,
+  DuelPair,
+  FilterOptions,
+  Filters,
+  ImportLetterboxdResponse,
+  ImportStatsSummary,
+  Lanes,
+  ProfileView,
+  RecommendationCard,
+} from "@/lib/types";
 
-type ViewMode = "landing" | "duel" | "profile";
+type ViewMode = "landing" | "duel" | "import" | "profile";
+
+function hasActiveFilters(filters: Filters): boolean {
+  return Boolean(
+    filters.runtime_max ||
+      filters.year_min ||
+      (filters.genres_include && filters.genres_include.length > 0) ||
+      (filters.genres_exclude && filters.genres_exclude.length > 0) ||
+      (filters.providers && filters.providers.length > 0) ||
+      (filters.theme && filters.theme.trim()),
+  );
+}
 
 export default function HomePage() {
   const [axesMeta, setAxesMeta] = useState<AxisMeta[]>([]);
+  const [filterOptions, setFilterOptions] = useState<FilterOptions>({ genres: [], providers: [] });
   const [mode, setMode] = useState<ViewMode>("landing");
   const [bayesState, setBayesState] = useState<BayesState | null>(null);
+  const [lastBayesState, setLastBayesState] = useState<BayesState | null>(null);
+  const [duelMax, setDuelMax] = useState<number>(10);
   const [duel, setDuel] = useState<DuelPair | null>(null);
   const [profile, setProfile] = useState<ProfileView | null>(null);
+  const [importStats, setImportStats] = useState<ImportStatsSummary | null>(null);
+  const [unmatchedWatchlist, setUnmatchedWatchlist] = useState<string[]>([]);
+
+  const [filters, setFilters] = useState<Filters>({});
+  const [themeDraft, setThemeDraft] = useState("");
+  const [lanes, setLanes] = useState<Lanes | null>(null);
+  const [railsBusy, setRailsBusy] = useState(false);
+  const [railsError, setRailsError] = useState<string | null>(null);
+  const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -36,6 +96,12 @@ export default function HomePage() {
           : "No pudimos conectar con el backend. Levantá `uvicorn backend.app:app --reload` en la raíz del repo.";
       setErrorMsg(detail);
     }
+    try {
+      const opts = await getFilterOptions();
+      setFilterOptions(opts);
+    } catch {
+      // Optional metadata; manual filter inputs remain usable without preloaded options
+    }
   }, []);
 
   useEffect(() => {
@@ -43,6 +109,9 @@ export default function HomePage() {
     const savedProfile = loadProfileView();
     if (savedProfile) {
       setProfile(savedProfile);
+      setLastBayesState(loadLastBayesState());
+      setImportStats(loadImportStats());
+      setUnmatchedWatchlist(loadUnmatchedWatchlist());
       setMode("profile");
       return;
     }
@@ -50,24 +119,61 @@ export default function HomePage() {
     if (savedColdStart?.duel) {
       setBayesState(savedColdStart.state);
       setDuel(savedColdStart.duel);
+      setDuelMax(savedColdStart.duel.total || 10);
       setMode("duel");
     }
   }, [loadMeta]);
 
+  useEffect(() => {
+    if (mode !== "profile" || !profile) return;
+    let cancelled = false;
+    setRailsBusy(true);
+    setRailsError(null);
+    const activeFilters = hasActiveFilters(filters) ? filters : null;
+    getRecommendations(profile.user, activeFilters, 10)
+      .then((res) => {
+        if (!cancelled) setLanes(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRailsError(
+            err instanceof ApiClientError
+              ? err.message
+              : "No se pudieron cargar las recomendaciones.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRailsBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, profile, filters]);
+
   const startColdStart = async () => {
     setBusy(true);
     setErrorMsg(null);
+    setDuelMax(10);
     try {
-      const resp = await coldStartStep(null, null);
+      const resp = await coldStartStep(null, null, 10);
       setBayesState(resp.state);
       setDuel(resp.duel);
       setProfile(resp.result);
       if (resp.result) {
         saveProfileView(resp.result);
+        saveLastBayesState(resp.state);
+        setLastBayesState(resp.state);
         saveColdStartSession(null);
+        saveImportStats(null);
+        saveUnmatchedWatchlist(null);
+        setImportStats(null);
+        setUnmatchedWatchlist([]);
         setMode("profile");
       } else {
         saveProfileView(null);
+        saveLastBayesState(null);
+        setLastBayesState(null);
         saveColdStartSession({ state: resp.state, duel: resp.duel });
         setMode("duel");
       }
@@ -82,22 +188,56 @@ export default function HomePage() {
     }
   };
 
+  const continueRefining = async () => {
+    const baseState = lastBayesState ?? bayesState;
+    if (!baseState) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setDuelMax(20);
+    try {
+      const resp = await coldStartStep(baseState, null, 20);
+      if (resp.duel) {
+        setBayesState(resp.state);
+        setDuel(resp.duel);
+        saveColdStartSession({ state: resp.state, duel: resp.duel });
+        setMode("duel");
+      } else if (resp.result) {
+        setProfile(resp.result);
+        setLastBayesState(resp.state);
+        saveProfileView(resp.result);
+        saveLastBayesState(resp.state);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "No se pudieron cargar más duelos.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleAnswer = async (choice: DuelChoice, seen: string[]) => {
     if (!bayesState || !duel) return;
     setBusy(true);
     setErrorMsg(null);
     try {
-      const resp = await coldStartStep(bayesState, {
-        pair_id: duel.pair_id,
-        choice,
-        seen,
-      });
+      const resp = await coldStartStep(
+        bayesState,
+        { pair_id: duel.pair_id, choice, seen },
+        duelMax,
+      );
       setBayesState(resp.state);
       setDuel(resp.duel);
       if (resp.result) {
         setProfile(resp.result);
+        setLastBayesState(resp.state);
         saveProfileView(resp.result);
+        saveLastBayesState(resp.state);
         saveColdStartSession(null);
+        saveImportStats(null);
+        saveUnmatchedWatchlist(null);
+        setImportStats(null);
+        setUnmatchedWatchlist([]);
         setMode("profile");
       } else {
         saveColdStartSession({ state: resp.state, duel: resp.duel });
@@ -113,14 +253,61 @@ export default function HomePage() {
     }
   };
 
+  const handleImportSuccess = (response: ImportLetterboxdResponse) => {
+    const stats: ImportStatsSummary = {
+      matched: response.matched,
+      unmatched: response.unmatched,
+      unmatched_sample: response.unmatched_sample,
+    };
+    setProfile(response.result);
+    setImportStats(stats);
+    setUnmatchedWatchlist(response.unmatched_watchlist);
+    setLastBayesState(null);
+    setBayesState(null);
+    setDuel(null);
+    setLanes(null);
+    saveProfileView(response.result);
+    saveImportStats(stats);
+    saveUnmatchedWatchlist(response.unmatched_watchlist);
+    saveLastBayesState(null);
+    saveColdStartSession(null);
+    setMode("profile");
+  };
+
   const handleRestart = () => {
     saveProfileView(null);
     saveColdStartSession(null);
+    saveLastBayesState(null);
+    saveImportStats(null);
+    saveUnmatchedWatchlist(null);
     setProfile(null);
     setBayesState(null);
+    setLastBayesState(null);
     setDuel(null);
+    setLanes(null);
+    setImportStats(null);
+    setUnmatchedWatchlist([]);
     setMode("landing");
     void startColdStart();
+  };
+
+  const handleMarkSeen = (tconst: string) => {
+    if (!profile) return;
+    if (profile.user.seen.includes(tconst)) return;
+    const updatedProfile: ProfileView = {
+      ...profile,
+      user: {
+        ...profile.user,
+        seen: [...profile.user.seen, tconst],
+      },
+    };
+    setProfile(updatedProfile);
+    saveProfileView(updatedProfile);
+  };
+
+  const resetFilters = () => {
+    setFilters({});
+    setThemeDraft("");
   };
 
   return (
@@ -160,8 +347,283 @@ export default function HomePage() {
         <BinaryDuelCard duel={duel} busy={busy} onAnswer={handleAnswer} />
       )}
 
+      {mode === "import" && (
+        <ZipDropzone
+          onSuccess={handleImportSuccess}
+          onStartColdStart={() => void startColdStart()}
+          onBack={() => setMode(profile ? "profile" : "landing")}
+        />
+      )}
+
       {mode === "profile" && profile && axesMeta.length > 0 && (
-        <IdentityCard profile={profile} axesMeta={axesMeta} onRestart={handleRestart} />
+        <div className="space-y-10">
+          <IdentityCard
+            profile={profile}
+            axesMeta={axesMeta}
+            bayesState={lastBayesState}
+            importStats={importStats}
+            busy={busy}
+            onRestart={handleRestart}
+            onRefine={() => void continueRefining()}
+            onImportNew={() => setMode("import")}
+          />
+
+          <section className="mx-auto max-w-6xl space-y-6" aria-label="Recomendaciones">
+            <div
+              className="space-y-3 border p-4"
+              style={{
+                backgroundColor: "var(--color-surface)",
+                borderColor: "var(--color-border)",
+                borderRadius: "var(--radius-lg)",
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide"
+                  style={{ color: "var(--color-text-muted)" }}
+                >
+                  <Filter className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                  Filtrar carriles
+                </span>
+                {hasActiveFilters(filters) && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                    style={{ color: "var(--color-accent)" }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <label className="space-y-1 text-xs">
+                  <span style={{ color: "var(--color-text-muted)" }}>Tema o trama</span>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={themeDraft}
+                      onChange={(e) => setThemeDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          setFilters((prev) => ({
+                            ...prev,
+                            theme: themeDraft.trim() || null,
+                          }));
+                        }
+                      }}
+                      placeholder="Ej. robo, soledad..."
+                      className="w-full border px-2.5 py-1.5 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFilters((prev) => ({ ...prev, theme: themeDraft.trim() || null }))
+                      }
+                      className="shrink-0 border px-2.5 py-1.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      Buscar
+                    </button>
+                  </div>
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span style={{ color: "var(--color-text-muted)" }}>Género</span>
+                  <select
+                    aria-label="Filtrar por género"
+                    value={filters.genres_include?.[0] ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFilters((prev) => ({ ...prev, genres_include: val ? [val] : [] }));
+                    }}
+                    className="w-full border px-2.5 py-1.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <option value="">Todos los géneros</option>
+                    {filterOptions.genres.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span style={{ color: "var(--color-text-muted)" }}>Plataforma</span>
+                  <select
+                    aria-label="Filtrar por plataforma"
+                    value={filters.providers?.[0] ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFilters((prev) => ({ ...prev, providers: val ? [val] : [] }));
+                    }}
+                    className="w-full border px-2.5 py-1.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <option value="">Todas las plataformas</option>
+                    {filterOptions.providers.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span style={{ color: "var(--color-text-muted)" }}>Duración máxima</span>
+                  <select
+                    aria-label="Duración máxima"
+                    value={filters.runtime_max ? String(filters.runtime_max) : ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFilters((prev) => ({
+                        ...prev,
+                        runtime_max: val ? Number(val) : null,
+                      }));
+                    }}
+                    className="w-full border px-2.5 py-1.5 text-xs tabular-nums"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <option value="">Cualquier duración</option>
+                    <option value="100">Hasta 100 min</option>
+                    <option value="120">Hasta 120 min</option>
+                    <option value="150">Hasta 150 min</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span style={{ color: "var(--color-text-muted)" }}>Desde el año</span>
+                  <select
+                    aria-label="Año mínimo"
+                    value={filters.year_min ? String(filters.year_min) : ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFilters((prev) => ({
+                        ...prev,
+                        year_min: val ? Number(val) : null,
+                      }));
+                    }}
+                    className="w-full border px-2.5 py-1.5 text-xs tabular-nums"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <option value="">Cualquier época</option>
+                    <option value="2020">2020 en adelante</option>
+                    <option value="2010">2010 en adelante</option>
+                    <option value="2000">2000 en adelante</option>
+                    <option value="1990">1990 en adelante</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {railsBusy && !lanes && (
+              <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+                Calculando tus carriles...
+              </p>
+            )}
+
+            {railsError && (
+              <div
+                className="border p-4 text-sm"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text-muted)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                {railsError}
+              </div>
+            )}
+
+            {lanes && (
+              <div className="space-y-10">
+                <RecommendationRail
+                  title="En tu Zona Óptima"
+                  subtitle="Máxima afinidad directa con tu perfil, calibrada al nivel de exposición de lo que solés ver."
+                  items={lanes.optimal}
+                  axesMeta={axesMeta}
+                  onSelectCard={setSelectedCard}
+                  emptyMessage="Ninguna película de tu zona óptima cumple todos los filtros activos."
+                />
+
+                {(lanes.new_releases?.length ?? 0) > 0 && (
+                  <RecommendationRail
+                    title="Estrenos para vos"
+                    subtitle="Películas de 2023 en adelante combinando familiaridad con tu equipo favorito y perfil."
+                    items={lanes.new_releases ?? []}
+                    axesMeta={axesMeta}
+                    onSelectCard={setSelectedCard}
+                  />
+                )}
+
+                <RecommendationRail
+                  title="Fuera de tu Radar"
+                  subtitle="Obras menos masivas que tu mediana habitual, en décadas y géneros que exploraste menos."
+                  items={lanes.off_radar}
+                  axesMeta={axesMeta}
+                  onSelectCard={setSelectedCard}
+                  emptyMessage="No quedaron joyas ocultas bajo los filtros actuales."
+                />
+
+                <RecommendationRail
+                  title="Un Paso Afuera"
+                  subtitle="Comparten dos rasgos fuertes con vos y contradicen al menos uno a propósito, sin bajar la vara."
+                  items={lanes.stretch}
+                  axesMeta={axesMeta}
+                  onSelectCard={setSelectedCard}
+                  emptyMessage="Ninguna película cumple la regla de contraste con tus filtros o con un perfil casi neutro: no rellenamos este carril con más de lo mismo."
+                />
+
+                {(lanes.watchlist.length > 0 || unmatchedWatchlist.length > 0) && (
+                  <RecommendationRail
+                    title="Tu Watchlist Ordenada"
+                    subtitle="Tus pendientes priorizados por afinidad y por lo que agregaste más recientemente."
+                    items={lanes.watchlist}
+                    axesMeta={axesMeta}
+                    onSelectCard={setSelectedCard}
+                    unmatchedTitles={unmatchedWatchlist}
+                  />
+                )}
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
       {mode === "profile" && profile && axesMeta.length === 0 && !errorMsg && (
@@ -203,8 +665,9 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
-                disabled
-                className="inline-flex cursor-not-allowed items-center gap-2 border px-5 py-3 text-sm font-medium opacity-70"
+                disabled={busy}
+                onClick={() => setMode("import")}
+                className="inline-flex items-center gap-2 border px-5 py-3 text-sm font-medium transition-colors hover:opacity-90 disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--color-surface)",
                   borderColor: "var(--color-border)",
@@ -213,7 +676,7 @@ export default function HomePage() {
                 }}
               >
                 <Upload className="h-4 w-4" />
-                Importar exportación de Letterboxd (Gate 3)
+                Importar exportación de Letterboxd
               </button>
             </div>
           </section>
@@ -274,6 +737,16 @@ export default function HomePage() {
             </article>
           </section>
         </div>
+      )}
+
+      {selectedCard && profile && (
+        <FilmDetailModal
+          card={selectedCard}
+          userVector={profile.user.u}
+          axesMeta={axesMeta}
+          onClose={() => setSelectedCard(null)}
+          onMarkSeen={handleMarkSeen}
+        />
       )}
     </div>
   );
