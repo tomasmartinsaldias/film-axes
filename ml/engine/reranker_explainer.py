@@ -34,6 +34,10 @@ THEME_MIN_POOL_OFF_RADAR = 80
 THEME_LEX_MIN = 0.05
 THEME_BLEND_OPTIMAL = 0.65
 THEME_BLEND_SECONDARY = 0.55
+THEME_GENOME_WEIGHT = 0.20  # D-184: blind judgment 11/12 tone, 7-2-3 plot (D-183 rule)
+THEME_GENOME_TOP_K = 5
+THEME_GENOME_TEMP = 0.05
+THEME_GENOME_MIN_SIM = 0.35
 
 EXPLAIN_MIN_STARS = 3.5  # rated films below this never explain a recommendation
 MAX_SHARED_MOTIFS = 3
@@ -160,12 +164,32 @@ def _select_theme_pool(
     return keep
 
 
+def _theme_genome_similarity(cat: Catalog, query_emb: np.ndarray) -> np.ndarray | None:
+    """Compute non-negative weighted Genome tag z-score similarity for a query embedding."""
+    if cat.genome_z is None or not cat.genome_tags:
+        return None
+    tag_emb = cat.genome_tag_embeddings
+    if tag_emb.shape[0] == 0:
+        return None
+    sims = tag_emb @ query_emb
+    k = min(THEME_GENOME_TOP_K, len(sims))
+    top_k = np.argsort(-sims)[:k]
+    if float(sims[top_k[0]]) < THEME_GENOME_MIN_SIM:
+        return None
+    s_k = sims[top_k]
+    w = np.exp((s_k - s_k.max()) / THEME_GENOME_TEMP)
+    w = (w / w.sum()).astype(np.float32)
+    return np.clip(cat.genome_z[:, top_k].astype(np.float32) @ w, 0.0, None)
+
+
 def _theme_retrieval(
     cat: Catalog,
     filters: Filters,
     mask: np.ndarray,
+    *,
+    genome_weight: float = THEME_GENOME_WEIGHT,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Narrow `mask` to films matching `filters.theme` via hybrid dense + TF-IDF relevance."""
+    """Narrow `mask` to films matching `filters.theme` via hybrid dense + TF-IDF (+ Genome tags) relevance."""
     theme = (filters.theme or "").strip()
     if not theme:
         return mask, mask, None
@@ -174,9 +198,11 @@ def _theme_retrieval(
         return mask, mask, None
 
     has_dense = bool(cat.D.any())
+    use_genome = genome_weight > 0.0 and cat.genome_z is not None and bool(cat.genome_tags)
+    query_emb = encode_texts([theme])[0] if (has_dense or use_genome) else None
     sd = (
-        np.clip(cat.D.astype(np.float32) @ encode_texts([theme])[0], 0.0, None)
-        if has_dense
+        np.clip(cat.D.astype(np.float32) @ query_emb, 0.0, None)
+        if has_dense and query_emb is not None
         else np.zeros(cat.df.height, dtype=np.float32)
     )
     sl = cat.theme_lexical_similarity(theme)
@@ -192,6 +218,13 @@ def _theme_retrieval(
         rel = sd / d_max
     else:
         rel = sl / l_max
+
+    if use_genome and query_emb is not None:
+        sg = _theme_genome_similarity(cat, query_emb)
+        if sg is not None:
+            g_max = float(sg[rows].max())
+            if g_max > 0.0:
+                rel = (1.0 - genome_weight) * rel + genome_weight * (sg / g_max)
 
     top_rel = float(rel[rows].max())
     narrow_rows = _select_theme_pool(rows, rel, max(0.35, 0.55 * top_rel), THEME_MIN_POOL, THEME_FILMS)
