@@ -520,6 +520,7 @@ class Explanation(BaseModel):
     consensus_deviation: bool           # IMDb < 7.2 y alta alineación
     contrasts: list[str] = []           # claves de eje en las que rompe con el perfil, la más fuerte primero (§5.1 del doc 5)
     release: ReleaseNote | None = None  # explicación de estreno ("Estreno {year} · del {role} de {via}, que viste"), D-145
+    shared_motifs: list[str] = []       # hasta 3 créditos compartidos y keywords TMDB raras frente a las anclas (D-168)
 
 class RecommendationCard(BaseModel):
     film: FilmCard; score: float; explanation: Explanation
