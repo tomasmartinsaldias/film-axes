@@ -83,6 +83,7 @@ MIN_WATCHLIST_FOR_TARGET = 10  # in-catalog watchlist films needed to blend into
 
 NEW_RELEASES_MIN_YEAR = 2023  # D-145
 NEW_RELEASES_MIN_VOTES = 1000  # D-145
+OPTIMAL_EXCLUDES_NEW_RELEASES = True  # D-181: 2023+ films live only in new_releases
 NEW_RELEASES_WEIGHTS = {  # D-145: percentiles within user's release candidates
     "votes": 0.30,
     "familiarity": 0.30,
@@ -843,6 +844,16 @@ def _release_note(user: UserVector, cat: Catalog, i: int) -> ReleaseNote:
     )
 
 
+def _optimal_eligible(cat: Catalog, exclude_new_releases: bool | None = None) -> np.ndarray:
+    """Eligibility mask for `optimal`: MovieLens films pre-2023, or also 2023+ when OPTIMAL_EXCLUDES_NEW_RELEASES is False."""
+    exclude = OPTIMAL_EXCLUDES_NEW_RELEASES if exclude_new_releases is None else exclude_new_releases
+    has_ml = cat.df["movie_id"].is_not_null().to_numpy()
+    years = cat.df["year"].to_numpy()
+    if exclude:
+        return has_ml & (years < NEW_RELEASES_MIN_YEAR)
+    return has_ml | (years >= NEW_RELEASES_MIN_YEAR)
+
+
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes:
     filters = filters or Filters()
     mask = _mask(user, cat, filters)
@@ -868,8 +879,10 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
         if seen_rows:
             seen_languages = {lang for lang in cat.df["original_language"].gather(seen_rows).to_list() if lang}
 
-    # D-145: optimal drops pre-2023 films without MovieLens
-    optimal_eligible = cat.df["movie_id"].is_not_null().to_numpy() | (cat.df["year"].to_numpy() >= NEW_RELEASES_MIN_YEAR)
+    # D-145 / D-181: optimal drops pre-2023 films without MovieLens, and 2023+ films when OPTIMAL_EXCLUDES_NEW_RELEASES is True.
+    # Kept when the session narrows to themes (new_releases ignores filters.theme) or to 2023+ years (optimal would be empty).
+    narrowed = theme_rel is not None or (filters.year_min is not None and filters.year_min >= NEW_RELEASES_MIN_YEAR)
+    optimal_eligible = _optimal_eligible(cat, exclude_new_releases=False if narrowed else None)
     if theme_rel is not None:
         opt_mask = themed & optimal_eligible & free
         opt_key = _blend_theme_scores(scores, theme_rel, opt_mask, THEME_BLEND_OPTIMAL)
