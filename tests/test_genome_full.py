@@ -6,17 +6,20 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ml" / "offline"))
 
 from build_genome_full import mask_style_and_subs, pearson_per_column  # noqa: E402
+from probe_axes_style_reception import build_imputer_matrix  # noqa: E402
 
 
 def test_mask_zeroes_only_style_and_subs_of_given_rows():
-    d_text, d_subs, d_graph = 3, 2, 4
-    width = 3 * d_text + 1 + d_subs + 1 + d_graph
-    x = np.arange(4 * width, dtype=float).reshape(4, width) + 1.0
+    d_text, d_subs, d_graph, n = 3, 2, 4, 4
+    blocks = {"short": 1.0, "long": 2.0, "wiki": 3.0, "subs": 5.0, "graph": 7.0}
+    x = build_imputer_matrix(
+        "I3", np.full((n, d_text), blocks["short"]), np.full((n, d_text), blocks["long"]),
+        np.full((n, d_text), blocks["wiki"]), np.ones(n, bool), np.full((n, d_subs), blocks["subs"]),
+        np.ones(n, bool), None, None, np.full((n, d_graph), blocks["graph"]))
     out = mask_style_and_subs(x, np.array([1, 3]), d_text, d_subs)
-    start, stop = 2 * d_text, 3 * d_text + 1 + d_subs + 1
-    assert (out[[1, 3], start:stop] == 0).all()
-    np.testing.assert_array_equal(out[[1, 3], :start], x[[1, 3], :start])  # short and long kept
-    np.testing.assert_array_equal(out[[1, 3], stop:], x[[1, 3], stop:])  # crew graph kept
+    masked = out[[1, 3]]
+    assert set(np.unique(masked)) == {0.0, blocks["short"], blocks["long"], blocks["graph"]}
+    assert (masked == blocks["short"]).sum() == 2 * d_text and (masked == blocks["graph"]).sum() == 2 * d_graph
     np.testing.assert_array_equal(out[[0, 2]], x[[0, 2]])  # other rows untouched
     assert (x != 0).all()  # input not modified
 

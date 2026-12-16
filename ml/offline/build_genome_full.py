@@ -6,7 +6,7 @@ imdb_z, OPUS subtitles, crew graph on the 60 axis tags), but the targets are all
 (D-39), Gold films never enter the imputer fit nor the orthogonalisation.
 
 Per tag it also stores the out-of-fold Pearson r on the films with real Genome (GroupKFold(5) by director):
-  - oof_pearson: with every input, as the catalog is imputed;
+  - oof_pearson: with every input, as the catalog is imputed (raw predictions; `values` is clipped to [0, 1]);
   - oof_pearson_short: same folds, but the held-out films lose Wikipedia style/reception and subtitles (as a
     2024+ release, which has neither), keeping short/long text and the crew graph.
 
@@ -91,7 +91,8 @@ def main() -> None:
 
     order = pl.read_parquet(data_dir / "artifacts" / "catalog_7axes.parquet", columns=["tconst"])["tconst"]
     base = pl.read_parquet(data_dir / "artifacts" / "catalog_base.parquet")
-    assert set(order) == set(base["tconst"]), "catalog_base and catalog_7axes hold different films"
+    assert order.n_unique() == len(order) == base.height and set(order) == set(base["tconst"]), (
+        "catalog_base and catalog_7axes must hold the same films, once each")
     catalog = order.to_frame().join(base, on="tconst", how="left", maintain_order="left")
     tconsts = catalog["tconst"].to_list()
     n = catalog.height
@@ -137,7 +138,8 @@ def main() -> None:
                                 graph_features(matrices, values60, known), pool[train])
         ridge, alpha = fit_ridge_pool(hidden[pool[train]], target[pool[train]], groups_all[pool[train]])
         oof[held] = ridge.predict(hidden[pool[held]])
-        oof_short[held] = ridge.predict(mask_style_and_subs(hidden, pool[held], d_text, d_subs)[pool[held]])
+        held_x = hidden[pool[held]]
+        oof_short[held] = ridge.predict(mask_style_and_subs(held_x, np.arange(len(held)), d_text, d_subs))
         print(f"fold {fold + 1}/{N_FOLDS}: alpha {alpha}", flush=True)
     oof_pearson = pearson_per_column(oof, target[pool])
     oof_pearson_short = pearson_per_column(oof_short, target[pool])
