@@ -5,16 +5,21 @@ import {
   ArrowRight,
   Compass,
   Filter,
+  MessageSquare,
   RefreshCw,
+  Shuffle,
   SlidersHorizontal,
   Upload,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
+import { CopilotDrawer, type CopilotAppliedSession } from "@/components/CopilotDrawer";
 import { FilmDetailModal } from "@/components/FilmDetailModal";
 import { IdentityCard } from "@/components/IdentityCard";
+import { PilotPanel } from "@/components/PilotPanel";
 import { RecommendationRail } from "@/components/RecommendationRail";
+import { SurpriseModal } from "@/components/SurpriseModal";
 import { ZipDropzone } from "@/components/ZipDropzone";
 import {
   ApiClientError,
@@ -80,6 +85,10 @@ export default function HomePage() {
   const [railsBusy, setRailsBusy] = useState(false);
   const [railsError, setRailsError] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [surpriseOpen, setSurpriseOpen] = useState(false);
+  const [copilotSession, setCopilotSession] = useState<CopilotAppliedSession | null>(null);
+  const [pilotEnabled, setPilotEnabled] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -106,6 +115,10 @@ export default function HomePage() {
 
   useEffect(() => {
     void loadMeta();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setPilotEnabled(params.get("pilot") === "1");
+    }
     const savedProfile = loadProfileView();
     if (savedProfile) {
       setProfile(savedProfile);
@@ -266,6 +279,7 @@ export default function HomePage() {
     setBayesState(null);
     setDuel(null);
     setLanes(null);
+    setCopilotSession(null);
     saveProfileView(response.result);
     saveImportStats(stats);
     saveUnmatchedWatchlist(response.unmatched_watchlist);
@@ -285,6 +299,7 @@ export default function HomePage() {
     setLastBayesState(null);
     setDuel(null);
     setLanes(null);
+    setCopilotSession(null);
     setImportStats(null);
     setUnmatchedWatchlist([]);
     setMode("landing");
@@ -308,7 +323,11 @@ export default function HomePage() {
   const resetFilters = () => {
     setFilters({});
     setThemeDraft("");
+    setCopilotSession(null);
   };
+
+  const displayedLanes = copilotSession ? copilotSession.lanes : lanes;
+  const displayedVector = copilotSession ? copilotSession.uSession : profile?.user.u;
 
   return (
     <div className="space-y-8">
@@ -369,6 +388,92 @@ export default function HomePage() {
           />
 
           <section className="mx-auto max-w-6xl space-y-6" aria-label="Recomendaciones">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <h2
+                  className="text-2xl font-semibold tracking-tight"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Tus recomendaciones
+                </h2>
+                <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                  Pedile un ajuste al copiloto, probá los filtros o dejate sorprender con una película al azar controlado.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCopilotOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: "var(--color-accent)",
+                    color: "var(--color-accent-contrast)",
+                    borderRadius: "var(--radius-md)",
+                  }}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Copiloto
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSurpriseOpen(true)}
+                  className="inline-flex items-center gap-2 border px-4 py-2 text-xs font-semibold transition-colors hover:opacity-90"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-md)",
+                  }}
+                >
+                  <Shuffle className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                  Sorprendeme
+                </button>
+              </div>
+            </div>
+
+            {copilotSession && (
+              <div
+                role="status"
+                className="flex flex-wrap items-start justify-between gap-3 border p-4 text-sm"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderColor: "var(--color-accent)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                <div className="max-w-3xl space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--color-accent)" }}>
+                    Sesión del Copiloto activa {copilotSession.fallback ? "(modo determinista)" : ""}
+                  </p>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
+                    {copilotSession.narrative}
+                  </p>
+                  {copilotSession.references.length > 0 && (
+                    <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                      Referencias tomadas como base:{" "}
+                      {copilotSession.references.map((r) => `${r.title} (${r.year})`).join(", ")}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCopilotSession(null)}
+                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium"
+                  style={{
+                    backgroundColor: "var(--color-surface-raised)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Volver a mi perfil habitual
+                </button>
+              </div>
+            )}
+
             <div
               className="space-y-3 border p-4"
               style={{
@@ -571,22 +676,22 @@ export default function HomePage() {
               </div>
             )}
 
-            {lanes && (
+            {displayedLanes && (
               <div className="space-y-10">
                 <RecommendationRail
                   title="En tu Zona Óptima"
                   subtitle="Máxima afinidad directa con tu perfil, calibrada al nivel de exposición de lo que solés ver."
-                  items={lanes.optimal}
+                  items={displayedLanes.optimal}
                   axesMeta={axesMeta}
                   onSelectCard={setSelectedCard}
                   emptyMessage="Ninguna película de tu zona óptima cumple todos los filtros activos."
                 />
 
-                {(lanes.new_releases?.length ?? 0) > 0 && (
+                {(displayedLanes.new_releases?.length ?? 0) > 0 && (
                   <RecommendationRail
                     title="Estrenos para vos"
                     subtitle="Películas de 2023 en adelante combinando familiaridad con tu equipo favorito y perfil."
-                    items={lanes.new_releases ?? []}
+                    items={displayedLanes.new_releases ?? []}
                     axesMeta={axesMeta}
                     onSelectCard={setSelectedCard}
                   />
@@ -595,7 +700,7 @@ export default function HomePage() {
                 <RecommendationRail
                   title="Fuera de tu Radar"
                   subtitle="Obras menos masivas que tu mediana habitual, en décadas y géneros que exploraste menos."
-                  items={lanes.off_radar}
+                  items={displayedLanes.off_radar}
                   axesMeta={axesMeta}
                   onSelectCard={setSelectedCard}
                   emptyMessage="No quedaron joyas ocultas bajo los filtros actuales."
@@ -604,17 +709,17 @@ export default function HomePage() {
                 <RecommendationRail
                   title="Un Paso Afuera"
                   subtitle="Comparten dos rasgos fuertes con vos y contradicen al menos uno a propósito, sin bajar la vara."
-                  items={lanes.stretch}
+                  items={displayedLanes.stretch}
                   axesMeta={axesMeta}
                   onSelectCard={setSelectedCard}
                   emptyMessage="Ninguna película cumple la regla de contraste con tus filtros o con un perfil casi neutro: no rellenamos este carril con más de lo mismo."
                 />
 
-                {(lanes.watchlist.length > 0 || unmatchedWatchlist.length > 0) && (
+                {(displayedLanes.watchlist.length > 0 || unmatchedWatchlist.length > 0) && (
                   <RecommendationRail
                     title="Tu Watchlist Ordenada"
                     subtitle="Tus pendientes priorizados por afinidad y por lo que agregaste más recientemente."
-                    items={lanes.watchlist}
+                    items={displayedLanes.watchlist}
                     axesMeta={axesMeta}
                     onSelectCard={setSelectedCard}
                     unmatchedTitles={unmatchedWatchlist}
@@ -623,6 +728,8 @@ export default function HomePage() {
               </div>
             )}
           </section>
+
+          {pilotEnabled && <PilotPanel profile={profile} lanes={displayedLanes} />}
         </div>
       )}
 
@@ -739,14 +846,38 @@ export default function HomePage() {
         </div>
       )}
 
-      {selectedCard && profile && (
+      {selectedCard && profile && displayedVector && (
         <FilmDetailModal
           card={selectedCard}
-          userVector={profile.user.u}
+          userVector={displayedVector}
           axesMeta={axesMeta}
           onClose={() => setSelectedCard(null)}
           onMarkSeen={handleMarkSeen}
         />
+      )}
+
+      {profile && (
+        <>
+          <CopilotDrawer
+            open={copilotOpen}
+            user={profile.user}
+            baseFilters={filters}
+            axesMeta={axesMeta}
+            onClose={() => setCopilotOpen(false)}
+            onApplySession={(session) => setCopilotSession(session)}
+            onSelectCard={(card) => setSelectedCard(card)}
+          />
+
+          <SurpriseModal
+            open={surpriseOpen}
+            user={profile.user}
+            filters={filters}
+            axesMeta={axesMeta}
+            onClose={() => setSurpriseOpen(false)}
+            onMarkSeen={handleMarkSeen}
+            onOpenDetail={(card) => setSelectedCard(card)}
+          />
+        </>
       )}
     </div>
   );
