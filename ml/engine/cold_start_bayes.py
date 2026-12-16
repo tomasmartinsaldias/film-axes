@@ -8,7 +8,7 @@ from typing import Literal
 
 import numpy as np
 import polars as pl
-from scipy.special import log_ndtr
+from scipy.special import log_ndtr, ndtr
 
 from contracts.schemas import BayesState, UserVector
 from ml.engine.catalog import Catalog
@@ -19,6 +19,7 @@ MAX_REFINE_DUELS = 20  # D-67: optional refinement cap when the user chooses "Se
 NOISE_STD = 0.5  # sigma of the preference noise
 DRAW_MARGIN = 0.3  # epsilon_0
 TRACE_RATIO = 0.35  # tau: stop once trace(Sigma) falls to this share of the prior's
+BALD_AFFINITY_WEIGHT = 0.25
 
 
 def cold_start_init(cat: Catalog) -> BayesState:
@@ -29,14 +30,39 @@ def _difference(cat: Catalog, tconst_a: str, tconst_b: str) -> np.ndarray:
     return (cat.M[cat.idx[tconst_a]] - cat.M[cat.idx[tconst_b]]).astype(np.float64)
 
 
-def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = MAX_DUELS) -> str | None:
-    """Unused pair pointing where the uncertainty is largest (max dᵀΣd); None when the test is over."""
-    sigma = np.array(state.sigma)
-    if len(state.asked) >= max_duels:
-        return None
-    # Early uncertainty stop only applies to the initial test; explicit refinement keeps asking up to max_duels.
-    if max_duels <= MAX_DUELS and len(state.asked) >= MIN_DUELS and np.trace(sigma) <= TRACE_RATIO * np.trace(cat.sigma0):
-        return None
+def cold_start_uncertainty(state: BayesState, cat: Catalog) -> float:
+    """Normalized posterior uncertainty in [0, 1]; starts at 1.0 and decreases monotonically."""
+    prior_trace = float(np.trace(cat.sigma0))
+    if prior_trace <= 0:
+        return 0.0
+    ratio = max(float(np.trace(np.array(state.sigma, dtype=np.float64))), 0.0) / prior_trace
+    return float(np.clip(np.sqrt(ratio), 0.0, 1.0))
+
+
+def _bald_score(mu: np.ndarray, sigma: np.ndarray, d: np.ndarray, mid: np.ndarray) -> float:
+    """BALD mutual information (Houlsby et al., 2011) with a gentle midpoint affinity nudge."""
+    mu_d = float(d @ mu)
+    v_d = max(float(d @ sigma @ d), 0.0)
+    s2 = NOISE_STD**2
+    p = float(np.clip(ndtr(mu_d / np.sqrt(v_d + s2)), 1e-12, 1.0 - 1e-12))
+    h1 = -(p * np.log2(p) + (1.0 - p) * np.log2(1.0 - p))
+    c = np.pi * np.log(2.0) / 2.0
+    denom = s2 + c * v_d
+    h2 = (NOISE_STD / np.sqrt(denom)) * np.exp(-(mu_d**2) / (2.0 * denom))
+    mi = max(h1 - h2, 0.0)
+    return mi * (1.0 + BALD_AFFINITY_WEIGHT * float(np.tanh(float(mid @ mu))))
+
+
+def cold_start_next(state: BayesState, cat: Catalog, max_duels: int | None = MAX_DUELS) -> str | None:
+    """Unused pair maximizing BALD score with midpoint affinity nudge; None when the test is over."""
+    mu = np.array(state.mu, dtype=np.float64)
+    sigma = np.array(state.sigma, dtype=np.float64)
+    if max_duels is not None:
+        if len(state.asked) >= max_duels:
+            return None
+        # Early uncertainty stop only applies to fixed initial caps; open mode (None) runs until bank exhaustion.
+        if max_duels <= MAX_DUELS and len(state.asked) >= MIN_DUELS and np.trace(sigma) <= TRACE_RATIO * np.trace(cat.sigma0):
+            return None
     shown = set(state.asked) | set(state.skipped)
     asked_set = set(state.asked)
     bank_rows = list(cat.bank.select("pair_id", "target_axis", "tconst_a", "tconst_b").iter_rows())
@@ -47,12 +73,13 @@ def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = MAX_DUELS)
     unasked_axis_pairs = [row for row in unshown if row[1] not in asked_axes]
     pool = unasked_axis_pairs if unasked_axis_pairs else unshown
 
-    best, best_variance = None, -np.inf
+    best, best_score = None, -np.inf
     for pair_id, _, a, b in pool:
         d = _difference(cat, a, b)
-        variance = d @ sigma @ d
-        if variance > best_variance:  # ties keep bank order
-            best, best_variance = pair_id, variance
+        mid = 0.5 * (cat.M[cat.idx[a]] + cat.M[cat.idx[b]]).astype(np.float64)
+        score = _bald_score(mu, sigma, d, mid)
+        if score > best_score:  # ties keep bank order
+            best, best_score = pair_id, score
     return best
 
 

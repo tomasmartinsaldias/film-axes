@@ -138,6 +138,56 @@ def test_cold_start_full_flow_and_errors(client):
     assert refine_body["duel"]["step"] == len(state["asked"]) + 1
 
 
+def test_cold_start_open_mode_uncertainty_and_finish(client):
+    bad_finish = client.post("/cold-start/step", json={"state": None, "answer": None, "finish": True})
+    assert bad_finish.status_code == 422
+    assert bad_finish.json()["error"] == "invalid_request"
+
+    init = client.post("/cold-start/step", json={"state": None, "answer": None, "max_duels": None})
+    assert init.status_code == 200
+    body = init.json()
+    assert body["uncertainty"] == pytest.approx(1.0)
+    assert body["duel"] is not None
+
+    state = body["state"]
+    duel = body["duel"]
+    prev_uncertainty = body["uncertainty"]
+
+    # Open mode goes past MAX_DUELS (10) without cutting early
+    for idx in range(12):
+        step_resp = client.post(
+            "/cold-start/step",
+            json={
+                "state": state,
+                "answer": {"pair_id": duel["pair_id"], "choice": "a" if idx % 2 == 0 else "b", "seen": []},
+                "max_duels": None,
+            },
+        )
+        assert step_resp.status_code == 200
+        body = step_resp.json()
+        assert 0.0 <= body["uncertainty"] < prev_uncertainty
+        prev_uncertainty = body["uncertainty"]
+        assert body["duel"] is not None
+        assert body["result"] is None
+        state = body["state"]
+        duel = body["duel"]
+
+    assert len(state["asked"]) == 12
+    assert duel["step"] == 13
+
+    # finish=True closes immediately and returns ProfileView
+    finish_resp = client.post(
+        "/cold-start/step",
+        json={"state": state, "answer": None, "max_duels": None, "finish": True},
+    )
+    assert finish_resp.status_code == 200
+    finished = finish_resp.json()
+    assert finished["duel"] is None
+    assert finished["result"] is not None
+    assert finished["uncertainty"] == pytest.approx(prev_uncertainty)
+    assert finished["result"]["user"]["source"] == "coldstart"
+
+
 def test_import_letterboxd_valid_and_errors(client, monkeypatch, make_export):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:

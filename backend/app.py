@@ -44,6 +44,7 @@ from ml.engine.cold_start_bayes import (
     cold_start_init,
     cold_start_next,
     cold_start_result,
+    cold_start_uncertainty,
     cold_start_update,
 )
 from ml.engine.copilot_session import search_titles
@@ -121,7 +122,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     @application.post("/cold-start/step", response_model=ColdStartStepResponse)
     def cold_start_step(req: ColdStartStepRequest, request: Request) -> ColdStartStepResponse:
         cat = _catalog(request)
-        if req.state is None and req.answer is not None:
+        if req.state is None and (req.answer is not None or req.finish):
             raise APIError(422, "invalid_request", "No se puede enviar una respuesta sin estado previo.")
         if req.state is None:
             state = cold_start_init(cat)
@@ -133,21 +134,27 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         else:
             state = req.state
 
+        uncertainty = round(cold_start_uncertainty(state, cat), 4)
+        if req.finish:
+            result = profile_view(cold_start_result(state), cat)
+            return ColdStartStepResponse(state=state, duel=None, result=result, uncertainty=uncertainty)
+
         next_pair_id = cold_start_next(state, cat, max_duels=req.max_duels)
         if next_pair_id is None:
             result = profile_view(cold_start_result(state), cat)
-            return ColdStartStepResponse(state=state, duel=None, result=result)
+            return ColdStartStepResponse(state=state, duel=None, result=result, uncertainty=uncertainty)
 
         row = cat.bank.row(by_predicate=pl.col("pair_id") == next_pair_id, named=True)
+        total = req.max_duels if req.max_duels is not None else max(cat.bank.height, len(state.asked) + 1)
         duel = DuelPair(
             pair_id=next_pair_id,
             target_axis=row["target_axis"],
             a=cat.card(row["tconst_a"]),
             b=cat.card(row["tconst_b"]),
             step=len(state.asked) + 1,
-            total=req.max_duels,
+            total=total,
         )
-        return ColdStartStepResponse(state=state, duel=duel, result=None)
+        return ColdStartStepResponse(state=state, duel=duel, result=None, uncertainty=uncertainty)
 
     @application.post("/import/letterboxd", response_model=ImportLetterboxdResponse)
     async def import_letterboxd(request: Request, file: UploadFile = File(...)) -> ImportLetterboxdResponse:

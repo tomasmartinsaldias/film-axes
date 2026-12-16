@@ -13,6 +13,7 @@ from ml.engine.cold_start_bayes import (
     _posterior,
     cold_start_init,
     cold_start_next,
+    cold_start_uncertainty,
     cold_start_update,
 )
 
@@ -154,3 +155,43 @@ def test_build_bank_prefers_high_votes_and_falls_back_on_small_catalogs():
 
     bank_two = build_bank(df, pairs_per_axis=2)
     assert bank_two.height == 14  # falls back cleanly to fill the second pair per axis
+
+
+def test_bald_adapts_to_mu_open_mode_and_uncertainty(cat):
+    # (d) cold_start_uncertainty starts at 1.0 and decreases strictly with answers
+    s_a = cold_start_init(cat)
+    s_b = cold_start_init(cat)
+    u0 = cold_start_uncertainty(s_a, cat)
+    assert u0 == pytest.approx(1.0)
+
+    # (b) duel 1 still picks maximum variance
+    first = cold_start_next(s_a, cat, max_duels=None)
+    variances = {p: difference(cat, p) @ cat.sigma0 @ difference(cat, p) for p in cat.bank["pair_id"]}
+    assert variances[first] == pytest.approx(max(variances.values()))
+
+    prev_u = u0
+    for step in range(7):
+        p_a = cold_start_next(s_a, cat, max_duels=None)
+        p_b = cold_start_next(s_b, cat, max_duels=None)
+        assert p_a is not None and p_b is not None
+        s_a = cold_start_update(s_a, p_a, "a", [], cat)
+        s_b = cold_start_update(s_b, p_b, "b", [], cat)
+        u_now = cold_start_uncertainty(s_a, cat)
+        assert 0.0 <= u_now < prev_u
+        prev_u = u_now
+
+    # (a) opposite answers in state.mu lead BALD to select different next pairs after covering the 7 axes
+    next_after_a = [cold_start_next(s_a, cat, max_duels=None)]
+    next_after_b = [cold_start_next(s_b, cat, max_duels=None)]
+    for _ in range(3):
+        s_a = cold_start_update(s_a, next_after_a[-1], "a", [], cat)
+        s_b = cold_start_update(s_b, next_after_b[-1], "b", [], cat)
+        next_after_a.append(cold_start_next(s_a, cat, max_duels=None))
+        next_after_b.append(cold_start_next(s_b, cat, max_duels=None))
+    assert next_after_a != next_after_b
+
+    # (c) max_duels=None does not stop at MIN_DUELS, MAX_DUELS, or TRACE_RATIO
+    s_open = cold_start_init(cat)
+    s_open.asked = [f"x{i}" for i in range(MAX_DUELS)]
+    s_open.sigma = (np.eye(7) * 1e-4).tolist()
+    assert cold_start_next(s_open, cat, max_duels=None) is not None

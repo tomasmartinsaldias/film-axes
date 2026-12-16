@@ -37,13 +37,15 @@ class ColdStartAnswer(BaseModel):
 class ColdStartStepRequest(BaseModel):
     state: BayesState | None = None
     answer: ColdStartAnswer | None = None
-    max_duels: int = Field(default=10, ge=10, le=60)
+    max_duels: int | None = Field(default=10, ge=1, le=200)
+    finish: bool = False
 
 
 class ColdStartStepResponse(BaseModel):
     state: BayesState
     duel: DuelPair | None = None
     result: ProfileView | None = None
+    uncertainty: float | None = None
 
 
 class ImportLetterboxdResponse(BaseModel):

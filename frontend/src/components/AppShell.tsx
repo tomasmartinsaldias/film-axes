@@ -171,7 +171,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [filterOptions, setFilterOptions] = useState<FilterOptions>({ genres: [], providers: [] });
   const [bayesState, setBayesState] = useState<BayesState | null>(null);
   const [lastBayesState, setLastBayesState] = useState<BayesState | null>(null);
-  const [duelMax, setDuelMax] = useState<number>(10);
+  const [duelMax, setDuelMax] = useState<number | null>(null);
+  const [duelUncertainty, setDuelUncertainty] = useState<number | null>(null);
   const [duel, setDuel] = useState<DuelPair | null>(null);
   const [onboardingPhase, setOnboardingPhase] = useState<"favorites" | "duels">("favorites");
   const [coldStartFavorites, setColdStartFavorites] = useState<FilmCard[]>([]);
@@ -202,7 +203,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [descubriteBusy, setDescubriteBusy] = useState(false);
   const [descubriteDone, setDescubriteDone] = useState(false);
   const [descubriteError, setDescubriteError] = useState<string | null>(null);
-  const [descubriteMaxDuels, setDescubriteMaxDuels] = useState<number>(60);
+  const [descubriteMaxDuels, setDescubriteMaxDuels] = useState<number | null>(null);
+  const [descubriteUncertainty, setDescubriteUncertainty] = useState<number | null>(null);
   const [feedbackHistory, setFeedbackHistory] = useState<FeedbackEntry[]>([]);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [wishlistFilms, setWishlistFilms] = useState<FilmCard[]>([]);
@@ -278,50 +280,68 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     navigate("onboarding");
   }, [navigate]);
 
+  const completeColdStart = useCallback(
+    (finalState: BayesState, finalProfile: ProfileView, fresh = false) => {
+      const isRefining = !fresh && Boolean(profileRef.current);
+      const pendingFavs = coldStartFavoritesRef.current;
+      const mergedUser = applyColdStartFavorites(
+        finalProfile.user,
+        pendingFavs,
+        isRefining ? profileRef.current?.user : undefined,
+      );
+      const mergedProfile: ProfileView = { ...finalProfile, user: mergedUser };
+      setProfile(mergedProfile);
+      setLastBayesState(finalState);
+      saveProfileView(mergedProfile);
+      saveLastBayesState(finalState);
+      saveColdStartSession(null);
+      saveColdStartFavorites(null);
+      setColdStartFavorites([]);
+      coldStartFavoritesRef.current = [];
+      if (!isRefining) {
+        const seededFeedback = buildFavoriteFeedbackEntries(pendingFavs);
+        saveImportStats(null);
+        saveUnmatchedWatchlist(null);
+        saveFeedbackHistory(seededFeedback.length > 0 ? seededFeedback : null);
+        setImportStats(null);
+        setUnmatchedWatchlist([]);
+        setFeedbackHistory(seededFeedback);
+        setFeedbackPrompt(null);
+        setDescubriteState(null);
+        setDescubriteDuel(null);
+        setDescubriteDone(false);
+        setDescubriteError(null);
+        setDescubriteUncertainty(null);
+        setDiscoveryQueue([]);
+        setDiscoveryEmpty(false);
+        discoverySeenRef.current.clear();
+        setDescubriteSeenIds([]);
+        saveDescubriteSeen(null);
+      }
+      setLanes(null);
+      setLanesDirty(false);
+      setRailsRefreshNonce((n) => n + 1);
+      navigate("explore");
+    },
+    [navigate],
+  );
+
+
   const beginColdStartDuels = useCallback(
     async (favorites: FilmCard[]) => {
       setBusy(true);
       setErrorMsg(null);
-      setDuelMax(10);
+      setDuelMax(null);
       setColdStartFavorites(favorites);
       coldStartFavoritesRef.current = favorites;
       saveColdStartFavorites(favorites);
       try {
-        const resp = await coldStartStep(null, null, 10);
+        const resp = await coldStartStep(null, null, null);
         setBayesState(resp.state);
         setDuel(resp.duel);
+        setDuelUncertainty(resp.uncertainty ?? null);
         if (resp.result) {
-          const mergedUser = applyColdStartFavorites(resp.result.user, favorites);
-          const mergedProfile: ProfileView = { ...resp.result, user: mergedUser };
-          const seededFeedback = buildFavoriteFeedbackEntries(favorites);
-          setProfile(mergedProfile);
-          saveProfileView(mergedProfile);
-          saveLastBayesState(resp.state);
-          setLastBayesState(resp.state);
-          saveColdStartSession(null);
-          saveColdStartFavorites(null);
-          setColdStartFavorites([]);
-          coldStartFavoritesRef.current = [];
-          saveImportStats(null);
-          saveUnmatchedWatchlist(null);
-          saveFeedbackHistory(seededFeedback.length > 0 ? seededFeedback : null);
-          setImportStats(null);
-          setUnmatchedWatchlist([]);
-          setFeedbackHistory(seededFeedback);
-          setFeedbackPrompt(null);
-          setDescubriteState(null);
-          setDescubriteDuel(null);
-          setDescubriteDone(false);
-          setDescubriteError(null);
-          setLanes(null);
-          setLanesDirty(false);
-          setDiscoveryQueue([]);
-          setDiscoveryEmpty(false);
-          discoverySeenRef.current.clear();
-          setDescubriteSeenIds([]);
-          saveDescubriteSeen(null);
-          setRailsRefreshNonce((n) => n + 1);
-          navigate("explore");
+          completeColdStart(resp.state, resp.result, true);
         } else {
           setProfile(null);
           saveProfileView(null);
@@ -341,7 +361,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setBusy(false);
       }
     },
-    [navigate],
+    [completeColdStart, navigate],
   );
 
   useEffect(() => {
@@ -373,7 +393,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     if (savedColdStart?.duel) {
       setBayesState(savedColdStart.state);
       setDuel(savedColdStart.duel);
-      setDuelMax(savedColdStart.duel.total || 10);
+      setDuelMax(null);
       setOnboardingPhase("duels");
       if (initialRoute === "landing" || initialRoute === "onboarding") {
         navigate("onboarding", true);
@@ -471,9 +491,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     if (!baseState) return;
     setBusy(true);
     setErrorMsg(null);
-    setDuelMax(20);
+    setDuelMax(null);
     try {
-      const resp = await coldStartStep(baseState, null, 20);
+      const resp = await coldStartStep(baseState, null, null);
+      setDuelUncertainty(resp.uncertainty ?? null);
       if (resp.duel) {
         setBayesState(resp.state);
         setDuel(resp.duel);
@@ -513,46 +534,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       );
       setBayesState(resp.state);
       setDuel(resp.duel);
+      setDuelUncertainty(resp.uncertainty ?? null);
       if (resp.result) {
-        const isRefining = Boolean(profileRef.current);
-        const pendingFavs = coldStartFavoritesRef.current;
-        const mergedUser = applyColdStartFavorites(
-          resp.result.user,
-          pendingFavs,
-          profileRef.current?.user,
-        );
-        const mergedProfile: ProfileView = { ...resp.result, user: mergedUser };
-        setProfile(mergedProfile);
-        setLastBayesState(resp.state);
-        saveProfileView(mergedProfile);
-        saveLastBayesState(resp.state);
-        saveColdStartSession(null);
-        saveColdStartFavorites(null);
-        setColdStartFavorites([]);
-        coldStartFavoritesRef.current = [];
-        if (!isRefining) {
-          const seededFeedback = buildFavoriteFeedbackEntries(pendingFavs);
-          saveImportStats(null);
-          saveUnmatchedWatchlist(null);
-          saveFeedbackHistory(seededFeedback.length > 0 ? seededFeedback : null);
-          setImportStats(null);
-          setUnmatchedWatchlist([]);
-          setFeedbackHistory(seededFeedback);
-          setFeedbackPrompt(null);
-          setDescubriteState(null);
-          setDescubriteDuel(null);
-          setDescubriteDone(false);
-          setDescubriteError(null);
-          setDiscoveryQueue([]);
-          setDiscoveryEmpty(false);
-          discoverySeenRef.current.clear();
-          setDescubriteSeenIds([]);
-          saveDescubriteSeen(null);
-        }
-        setLanes(null);
-        setLanesDirty(false);
-        setRailsRefreshNonce((n) => n + 1);
-        navigate("explore");
+        completeColdStart(resp.state, resp.result);
       } else {
         saveColdStartSession({ state: resp.state, duel: resp.duel });
       }
@@ -561,6 +545,38 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         err instanceof ApiClientError
           ? err.message
           : "Falló el envío de la respuesta. Intentá de nuevo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const finishColdStart = async () => {
+    if (!bayesState) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const resp = await coldStartStep(bayesState, null, null, true);
+      setDuelUncertainty(resp.uncertainty ?? null);
+      let finalResult = resp.result;
+      if (!finalResult) {
+        const fallbackUser: UserVector = {
+          u: bayesState.mu.map((v) => Math.max(-1, Math.min(1, v))) as Vec7,
+          source: "coldstart",
+          anchors_pool: bayesState.liked,
+          seen: bayesState.seen,
+          watchlist: [],
+        };
+        finalResult = await getProfileView(fallbackUser);
+      }
+      setBayesState(resp.state);
+      setDuel(null);
+      completeColdStart(resp.state, finalResult);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "No se pudo finalizar el test. Intentá de nuevo.",
       );
     } finally {
       setBusy(false);
@@ -643,12 +659,12 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     async (
       state: BayesState | null,
       answer: { pair_id: string; choice: DuelChoice; seen: string[] } | null,
-      cap: number,
+      cap: number | null,
     ) => {
       try {
         return await coldStartStep(state, answer, cap);
       } catch (err) {
-        if (err instanceof ApiClientError && err.status === 422 && cap > 20) {
+        if (err instanceof ApiClientError && err.status === 422 && (cap === null || cap > 20)) {
           setDescubriteMaxDuels(20);
           const fallbackState =
             state && answer === null && state.asked.length >= 20
@@ -675,6 +691,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       setDescubriteState(calibrated);
       setDescubriteDuel(resp.duel);
       setDescubriteDone(!resp.duel);
+      setDescubriteUncertainty(resp.uncertainty ?? null);
     } catch (err) {
       const detail =
         err instanceof ApiClientError
@@ -734,6 +751,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
       setDescubriteDuel(resp.duel);
       setDescubriteDone(!resp.duel);
+      setDescubriteUncertainty(resp.uncertainty ?? null);
 
       let updatedUser: UserVector = profile.user;
       let nextHistory = feedbackHistory;
@@ -894,6 +912,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteDuel(null);
     setDescubriteDone(false);
     setDescubriteError(null);
+    setDescubriteUncertainty(null);
   };
 
   useEffect(() => {
@@ -1702,6 +1721,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
               axesMeta={axesMeta}
               onGoHome={() => navigate("landing")}
               onOpenImport={() => navigate("import")}
+              answeredCount={bayesState?.asked.length ?? 0}
+              uncertainty={duelUncertainty}
+              onFinish={() => void finishColdStart()}
             />
           ) : (
             <ColdStartFavoritesStep
@@ -1782,6 +1804,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   axesMeta={axesMeta}
                   mode="descubrite"
                   hideMobileNav
+                  uncertainty={descubriteUncertainty}
                 />
               ) : descubriteDone ? (
                 <section

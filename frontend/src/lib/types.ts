@@ -201,6 +201,7 @@ export interface ColdStartStepResponse {
   state: BayesState;
   duel: DuelPair | null;
   result: ProfileView | null;
+  uncertainty?: number | null;
 }
 
 export interface ImportLetterboxdResponse {

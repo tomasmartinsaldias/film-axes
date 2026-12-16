@@ -21,7 +21,7 @@ MIN_RATING = 6.8
 MIN_RATING_FALLBACK = 6.5
 MAX_RATING_GAP = 0.5  # D-66
 MIN_SEPARATION = 1.2
-PAIRS_PER_AXIS = 8  # contract asks for at least 4; the rest replace skipped duels
+PAIRS_PER_AXIS = 15  # 105 unique pairs (210 films/directors); contract asks for >= 4
 TIERS = (
     (MIN_VOTES_PREFERRED, MIN_RATING),
     (MIN_VOTES_FALLBACK[0], MIN_RATING_FALLBACK),

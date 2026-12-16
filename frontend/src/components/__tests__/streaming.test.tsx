@@ -526,7 +526,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(csSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ asked: [] }),
       { pair_id: "cs_011", choice: "a", seen: [] },
-      60,
+      null,
     );
     expect(profSpy).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(loadProfileView()?.user.u[0]).toBe(0.6));
@@ -699,7 +699,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     const { unmount } = render(<AppShell initialRoute="descubrite" />);
     expect(await screen.findByRole("button", { name: /^elegir daisies$/i })).toBeInTheDocument();
     expect(csSpy).toHaveBeenCalledTimes(2);
-    expect(csSpy).toHaveBeenNthCalledWith(1, null, null, 60);
+    expect(csSpy).toHaveBeenNthCalledWith(1, null, null, null);
     expect(csSpy).toHaveBeenNthCalledWith(2, null, null, 20);
     unmount();
 
@@ -890,7 +890,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
       2,
       expect.any(Object),
       { pair_id: "cs_011", choice: "skip", seen: [] },
-      60,
+      null,
     );
     await waitFor(() => expect(profSpy).toHaveBeenCalledTimes(1));
     const afterNeither = loadProfileView()!.user;
@@ -906,7 +906,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
       3,
       expect.any(Object),
       { pair_id: "cs_012", choice: "skip", seen: [] },
-      60,
+      null,
     );
     await waitFor(() => expect(profSpy).toHaveBeenCalledTimes(2));
     const afterBoth = loadProfileView()!.user;

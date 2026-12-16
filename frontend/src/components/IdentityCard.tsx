@@ -78,7 +78,6 @@ export function IdentityCard({
   const canRefine =
     profile.user.source === "coldstart" &&
     Boolean(bayesState) &&
-    (bayesState?.asked.length ?? 0) < 20 &&
     Boolean(onRefine);
 
   const reviewVoice = profile.review_voice;
@@ -147,7 +146,7 @@ export function IdentityCard({
                 }}
               >
                 <Sliders className="h-3.5 w-3.5" />
-                Seguir afinando ({bayesState?.asked.length ?? 0}/20)
+                Seguir afinando ({bayesState?.asked.length ?? 0} duelos)
               </button>
             )}
 
