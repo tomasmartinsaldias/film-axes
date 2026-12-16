@@ -131,6 +131,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [descubriteDuel, setDescubriteDuel] = useState<DuelPair | null>(null);
   const [descubriteBusy, setDescubriteBusy] = useState(false);
   const [descubriteDone, setDescubriteDone] = useState(false);
+  const [descubriteError, setDescubriteError] = useState<string | null>(null);
+  const [descubriteMaxDuels, setDescubriteMaxDuels] = useState<number>(60);
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
     setRoute(nextRoute);
@@ -185,6 +187,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setDescubriteState(null);
         setDescubriteDuel(null);
         setDescubriteDone(false);
+        setDescubriteError(null);
         navigate("explore");
       } else {
         saveProfileView(null);
@@ -344,6 +347,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setDescubriteState(null);
         setDescubriteDuel(null);
         setDescubriteDone(false);
+        setDescubriteError(null);
         navigate("explore");
       } else {
         saveColdStartSession({ state: resp.state, duel: resp.duel });
@@ -376,6 +380,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteState(null);
     setDescubriteDuel(null);
     setDescubriteDone(false);
+    setDescubriteError(null);
     saveProfileView(response.result);
     saveImportStats(stats);
     saveUnmatchedWatchlist(response.unmatched_watchlist);
@@ -401,19 +406,48 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteState(null);
     setDescubriteDuel(null);
     setDescubriteDone(false);
+    setDescubriteError(null);
     navigate("landing");
     void startColdStart();
   };
 
+  const stepDescubrite = useCallback(
+    async (
+      state: BayesState | null,
+      answer: { pair_id: string; choice: DuelChoice; seen: string[] } | null,
+      cap: number,
+    ) => {
+      try {
+        return await coldStartStep(state, answer, cap);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 422 && cap > 20) {
+          setDescubriteMaxDuels(20);
+          const fallbackState =
+            state && answer === null && state.asked.length >= 20
+              ? { ...state, asked: [], skipped: [] }
+              : state;
+          return await coldStartStep(fallbackState, answer, 20);
+        }
+        throw err;
+      }
+    },
+    [],
+  );
+
   const loadDescubriteDuel = useCallback(async () => {
     if (!profile || descubriteBusy) return;
     setDescubriteBusy(true);
+    setDescubriteError(null);
     setErrorMsg(null);
     try {
       const existing = descubriteState ?? lastBayesState;
-      const resp = await coldStartStep(existing ?? null, null, 60);
+      const resp = await stepDescubrite(existing ?? null, null, descubriteMaxDuels);
       const seededState: BayesState = existing
-        ? resp.state
+        ? {
+            ...resp.state,
+            mu: resp.state.asked.length === 0 ? [...profile.user.u] : resp.state.mu,
+            seen: Array.from(new Set([...resp.state.seen, ...profile.user.seen])),
+          }
         : {
             ...resp.state,
             mu: [...profile.user.u],
@@ -423,31 +457,48 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       setDescubriteDuel(resp.duel);
       setDescubriteDone(!resp.duel);
     } catch (err) {
-      setErrorMsg(
+      const detail =
         err instanceof ApiClientError
           ? err.message
-          : "No pudimos cargar los duelos de Descubrite.",
-      );
+          : "No pudimos cargar los duelos de Descubrite.";
+      setDescubriteError(detail);
+      setErrorMsg(detail);
     } finally {
       setDescubriteBusy(false);
     }
-  }, [descubriteBusy, descubriteState, lastBayesState, profile]);
+  }, [descubriteBusy, descubriteMaxDuels, descubriteState, lastBayesState, profile, stepDescubrite]);
 
   useEffect(() => {
-    if (route === "descubrite" && profile && !descubriteDuel && !descubriteDone && !descubriteBusy) {
+    if (
+      route === "descubrite" &&
+      profile &&
+      !descubriteDuel &&
+      !descubriteDone &&
+      !descubriteBusy &&
+      !descubriteError
+    ) {
       void loadDescubriteDuel();
     }
-  }, [route, profile, descubriteDuel, descubriteDone, descubriteBusy, loadDescubriteDuel]);
+  }, [
+    route,
+    profile,
+    descubriteDuel,
+    descubriteDone,
+    descubriteBusy,
+    descubriteError,
+    loadDescubriteDuel,
+  ]);
 
   const handleDescubriteAnswer = async (choice: DuelChoice, seen: string[]) => {
     if (!profile || !descubriteState || !descubriteDuel) return;
     setDescubriteBusy(true);
+    setDescubriteError(null);
     setErrorMsg(null);
     try {
-      const resp = await coldStartStep(
+      const resp = await stepDescubrite(
         descubriteState,
         { pair_id: descubriteDuel.pair_id, choice, seen },
-        60,
+        descubriteMaxDuels,
       );
       setDescubriteState(resp.state);
       setDescubriteDuel(resp.duel);
@@ -476,11 +527,12 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         }
       }
     } catch (err) {
-      setErrorMsg(
+      const detail =
         err instanceof ApiClientError
           ? err.message
-          : "No pudimos guardar tu elección en Descubrite.",
-      );
+          : "No pudimos guardar tu elección en Descubrite.";
+      setDescubriteError(detail);
+      setErrorMsg(detail);
     } finally {
       setDescubriteBusy(false);
     }
@@ -501,6 +553,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteState(resetState);
     setDescubriteDuel(null);
     setDescubriteDone(false);
+    setDescubriteError(null);
   };
 
   const handleMarkSeen = (tconst: string) => {
@@ -804,6 +857,32 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     Volver a empezar duelos
                   </button>
                 </div>
+              </section>
+            ) : descubriteError ? (
+              <section
+                className="mx-auto flex max-w-xl flex-col items-start gap-3 border p-5"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: "var(--radius-lg)",
+                }}
+              >
+                <p className="text-sm" style={{ color: "var(--color-text)" }}>
+                  {descubriteError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadDescubriteDuel()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--color-accent)",
+                    color: "var(--color-accent-contrast)",
+                    borderRadius: "var(--radius-md)",
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Reintentar
+                </button>
               </section>
             ) : (
               <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>

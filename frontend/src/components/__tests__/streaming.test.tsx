@@ -573,4 +573,75 @@ describe("Mobile Tinder BinaryDuelCard", () => {
       await screen.findByText("Elegí películas por cómo se sienten, no por lo que está de moda."),
     ).toBeInTheDocument();
   });
+
+  it("falls back cleanly from max_duels=60 to 20 on 422 and stops without looping on 500 error in Descubrite", async () => {
+    window.localStorage.clear();
+    const baseState: BayesState = {
+      mu: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+      sigma: Array.from({ length: 7 }, (_, i) => Array.from({ length: 7 }, (__, j) => (i === j ? 0.5 : 0))),
+      asked: [],
+      liked: [],
+      skipped: [],
+      seen: [],
+    };
+    saveProfileView({
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    });
+
+    const duel1: DuelPair = {
+      pair_id: "cs_021",
+      target_axis: "artifice",
+      a: makeFilm("tt0060959", "Daisies"),
+      b: makeFilm("tt0073486", "Cuckoo's Nest"),
+      step: 1,
+      total: 20,
+    };
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+
+    const csSpy = vi
+      .spyOn(api, "coldStartStep")
+      .mockRejectedValueOnce(
+        new api.ApiClientError(422, "validation_error", "body.max_duels: Input should be less than or equal to 20"),
+      )
+      .mockResolvedValueOnce({ state: baseState, duel: duel1, result: null });
+
+    const { unmount } = render(<AppShell initialRoute="descubrite" />);
+    expect(await screen.findByRole("button", { name: /^elegir daisies$/i })).toBeInTheDocument();
+    expect(csSpy).toHaveBeenCalledTimes(2);
+    expect(csSpy).toHaveBeenNthCalledWith(1, null, null, 60);
+    expect(csSpy).toHaveBeenNthCalledWith(2, null, null, 20);
+    unmount();
+
+    const errSpy = vi
+      .spyOn(api, "coldStartStep")
+      .mockRejectedValue(new api.ApiClientError(500, "server_error", "Error interno en el servidor."));
+
+    render(<AppShell initialRoute="descubrite" />);
+    const retryButtons = await screen.findAllByRole("button", { name: /reintentar/i });
+    expect(retryButtons.length).toBeGreaterThanOrEqual(1);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -89,7 +89,7 @@ export function MobileBottomNav(props: MobileBottomNavProps) {
   return (
     <nav
       aria-label="Navegación principal móvil"
-      className="fixed right-0 bottom-0 left-0 z-40 grid h-16 grid-cols-5 border-t md:hidden"
+      className="fixed right-0 bottom-0 left-0 z-50 grid h-16 grid-cols-5 border-t md:hidden"
       style={{
         backgroundColor: "var(--color-surface)",
         borderColor: "var(--color-border)",
