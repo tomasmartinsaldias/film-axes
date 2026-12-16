@@ -12,7 +12,15 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
-import { CopilotDrawer, type CopilotAppliedSession } from "@/components/CopilotDrawer";
+import { CopilotCommandBar } from "@/components/CopilotCommandBar";
+import { CopilotDrawer } from "@/components/CopilotDrawer";
+import {
+  buildFilmPivotPayload,
+  buildSessionUser,
+  computeSessionVector,
+  type CopilotAppliedSession,
+  type FilmPivotPreset,
+} from "@/lib/copilotSession";
 import { FilmDetailModal } from "@/components/FilmDetailModal";
 import { IdentityCard } from "@/components/IdentityCard";
 import { LandingView } from "@/components/LandingView";
@@ -341,6 +349,14 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       cancelled = true;
     };
   }, [isAppRoute, hasProfile, filters, railsRefreshNonce]);
+
+  const prevFiltersRef = useRef<Filters>(filters);
+  useEffect(() => {
+    if (prevFiltersRef.current !== filters) {
+      prevFiltersRef.current = filters;
+      setCopilotSession(null);
+    }
+  }, [filters]);
 
   const prevRouteRef = useRef<AppRoute>(route);
   useEffect(() => {
@@ -1082,6 +1098,49 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     [feedbackHistory],
   );
 
+  const handlePivotFromFilm = useCallback(
+    async (film: FilmCard, preset: FilmPivotPreset) => {
+      const currentProfile = profileRef.current;
+      if (!currentProfile) return;
+      setSelectedCard(null);
+      const payload = buildFilmPivotPayload(film, preset, filters);
+      const nextU = computeSessionVector(
+        currentProfile.user.u,
+        payload.delta,
+        payload.references,
+      );
+      const sessionUser = buildSessionUser(
+        currentProfile.user,
+        nextU,
+        payload.references,
+      );
+      navigate("explore");
+      if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      try {
+        const lanesRes = await getRecommendations(sessionUser, payload.filters, 10);
+        setCopilotSession({
+          uSession: nextU,
+          delta: payload.delta,
+          filters: payload.filters,
+          references: payload.references,
+          lanes: lanesRes,
+          narrative: payload.narrative,
+          fallback: false,
+          prompt: payload.label,
+        });
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos ajustar los carriles desde esa película.",
+        );
+      }
+    },
+    [filters, navigate],
+  );
+
   const openFilmModalFromFilm = (film: FilmCard) => {
     const existing = [
       ...(displayedLanes?.optimal ?? []),
@@ -1509,7 +1568,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
           {route === "explore" && (
             <section className="w-full space-y-6" aria-label="Recomendaciones">
-              {/* Full-bleed 100vw streaming hero flush beneath header */}
+              <CopilotCommandBar
+                user={profile.user}
+                baseFilters={filters}
+                axesMeta={axesMeta}
+                session={copilotSession}
+                onSessionChange={setCopilotSession}
+              />
+
+              {/* Full-bleed 100vw streaming hero flush beneath Copilot bar */}
               {heroCard && (
                 <StreamingHero
                   card={heroCard}
@@ -1525,49 +1592,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
               )}
 
               <div className="mx-auto w-full max-w-[1600px] space-y-8 px-4 sm:px-8 lg:px-10">
-                {copilotSession && (
-                <div
-                  role="status"
-                  className="flex flex-wrap items-start justify-between gap-3 border p-4 text-sm"
-                  style={{
-                    backgroundColor: "var(--color-surface)",
-                    borderColor: "var(--color-accent)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <div className="max-w-3xl space-y-1">
-                    <p
-                      className="text-xs font-semibold uppercase tracking-wide"
-                      style={{ color: "var(--color-accent)" }}
-                    >
-                      Sesión del Copiloto activa {copilotSession.fallback ? "(modo determinista)" : ""}
-                    </p>
-                    <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
-                      {copilotSession.narrative}
-                    </p>
-                    {copilotSession.references.length > 0 && (
-                      <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                        Referencias tomadas como base:{" "}
-                        {copilotSession.references.map((r) => `${r.title} (${r.year})`).join(", ")}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCopilotSession(null)}
-                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium"
-                    style={{
-                      backgroundColor: "var(--color-surface-raised)",
-                      borderColor: "var(--color-border)",
-                      color: "var(--color-text)",
-                      borderRadius: "var(--radius-sm)",
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Volver a mi perfil habitual
-                  </button>
-                </div>
-              )}
 
               {railsBusy && !lanes && (
                 <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
@@ -1730,6 +1754,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
           isInWishlist={(id) => wishlistIds.has(id)}
           onToggleWishlist={handleToggleWishlist}
+          onPivotFromFilm={(film, preset) => void handlePivotFromFilm(film, preset)}
         />
       )}
 

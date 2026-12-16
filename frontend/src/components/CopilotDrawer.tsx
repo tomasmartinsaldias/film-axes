@@ -4,6 +4,10 @@ import { AlertTriangle, ArrowRight, MessageSquare, Send, X } from "lucide-react"
 import { useEffect, useState } from "react";
 import { ApiClientError, copilotChat, getRecommendations } from "@/lib/api";
 import {
+  computeSessionVector,
+  type CopilotAppliedSession,
+} from "@/lib/copilotSession";
+import {
   AXES,
   type AxisKey,
   type AxisMeta,
@@ -16,14 +20,7 @@ import {
 } from "@/lib/types";
 import { FilmPoster } from "./FilmPoster";
 
-export interface CopilotAppliedSession {
-  uSession: Vec7;
-  filters: Filters;
-  references: FilmCard[];
-  lanes: Lanes;
-  narrative: string;
-  fallback: boolean;
-}
+export type { CopilotAppliedSession };
 
 interface CopilotDrawerProps {
   open: boolean;
@@ -41,17 +38,6 @@ const EXAMPLE_PROMPTS = [
   "Una película sobre un robo planeado, nada de terror",
   "Drama íntimo y lúcido de los últimos diez años",
 ];
-
-function computeSessionVector(userU: Vec7, delta: Vec7, refs: FilmCard[]): Vec7 {
-  const base: Vec7 = refs.length
-    ? (AXES.map(
-        (_, k) => refs.reduce((acc, r) => acc + (r.m[k] ?? 0), 0) / refs.length,
-      ) as Vec7)
-    : userU;
-  return AXES.map((_, k) =>
-    Math.max(-1, Math.min(1, (base[k] ?? 0) + (delta[k] ?? 0))),
-  ) as Vec7;
-}
 
 export function CopilotDrawer({
   open,
@@ -607,11 +593,13 @@ export function CopilotDrawer({
                   onClick={() => {
                     onApplySession({
                       uSession,
+                      delta,
                       filters: activeFilters,
                       references,
                       lanes,
                       narrative,
                       fallback,
+                      prompt: message.trim() || undefined,
                     });
                     onClose();
                   }}

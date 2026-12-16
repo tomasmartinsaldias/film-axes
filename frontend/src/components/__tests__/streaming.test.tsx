@@ -1153,4 +1153,113 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /no la conozco · saltar/i }));
     expect(onAnswerMobile).toHaveBeenCalledWith("skip", []);
   });
+
+  it("puts CopilotCommandBar at center of /explorar with 0-token presets, live 7-axis diff, editable chips, and FilmDetailModal pivots", async () => {
+    window.localStorage.clear();
+    const heroRec = makeRec("tt8613070", "Portrait of a Lady on Fire", 180_000);
+    const pivotFilmRec = makeRec("tt6751668", "Parasite", 900_000);
+    const presetLanes: Lanes = {
+      optimal: [pivotFilmRec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    };
+    const chatLanes: Lanes = {
+      optimal: [heroRec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    };
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    const recSpy = vi.spyOn(api, "getRecommendations")
+      .mockResolvedValueOnce({
+        optimal: [heroRec],
+        off_radar: [],
+        stretch: [],
+        watchlist: [],
+        new_releases: [],
+      })
+      .mockResolvedValueOnce(presetLanes)
+      .mockResolvedValueOnce(presetLanes);
+    const chatSpy = vi.spyOn(api, "copilotChat").mockResolvedValue({
+      copilot: {
+        delta: [0, 0, -0.5, 0.4, 0, 0, 0],
+        filters: { genres_include: [], genres_exclude: [], providers: [], theme: "robo planeado" },
+        reference_titles: [],
+      },
+      references: [],
+      u_session: [0.4, -0.2, -0.2, 0.5, 0, -0.1, 0.2],
+      lanes: chatLanes,
+      narrative: "Sesión armada alrededor de un robo planeado.",
+      fallback: false,
+    });
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...pivotFilmRec.film,
+      overview: "Tensión social y humor negro.",
+      providers: [],
+    });
+
+    render(<AppShell initialRoute="explore" />);
+    expect(await screen.findByLabelText("Pedir al Copiloto")).toBeInTheDocument();
+
+    // 1. Zero-token quick preset uses getRecommendations without calling copilotChat
+    fireEvent.click(screen.getByRole("button", { name: /^menos de 100 min$/i }));
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
+    expect(chatSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(/hasta 100 min/i)).toBeInTheDocument();
+
+    // Toggle 7-axis diff chart
+    fireEvent.click(screen.getByRole("button", { name: /ver impacto en tus 7 ejes/i }));
+    expect(screen.getByText("Sesión actual")).toBeInTheDocument();
+
+    // Remove editable filter chip deterministically (0 LLM calls)
+    fireEvent.click(screen.getByRole("button", { name: /hasta 100 min/i }));
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(3));
+    expect(chatSpy).not.toHaveBeenCalled();
+
+    // 2. Submit natural-language request via CopilotCommandBar
+    const input = screen.getByLabelText("Pedir al Copiloto") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "un robo planeado" } });
+    fireEvent.click(screen.getByRole("button", { name: /^pedir al copiloto$/i }));
+    expect(await screen.findByText(/sesión armada alrededor de un robo planeado/i)).toBeInTheDocument();
+    expect(chatSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/tema: «robo planeado»/i)).toBeInTheDocument();
+
+    // 3. FilmDetailModal contextual 0-token pivot
+    const onPivot = vi.fn();
+    render(
+      <FilmDetailModal
+        card={pivotFilmRec}
+        userVector={savedProfile.user.u}
+        axesMeta={AXES_META}
+        onClose={vi.fn()}
+        onMarkSeen={vi.fn()}
+        onPivotFromFilm={onPivot}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^parecidas a esta$/i }));
+    expect(onPivot).toHaveBeenCalledWith(pivotFilmRec.film, "similar");
+  });
 });

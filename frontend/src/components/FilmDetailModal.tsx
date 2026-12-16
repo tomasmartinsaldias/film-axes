@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bookmark,
   BookmarkCheck,
+  Compass,
   ExternalLink,
   Eye,
   Heart,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
+import { FILM_PIVOT_PRESETS, type FilmPivotPreset } from "@/lib/copilotSession";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
   AXES,
@@ -38,6 +40,7 @@ interface FilmDetailModalProps {
   onDislikeFilm?: (film: FilmCard) => void;
   isInWishlist?: (tconst: string) => boolean;
   onToggleWishlist?: (film: FilmCard) => void;
+  onPivotFromFilm?: (film: FilmCard, preset: FilmPivotPreset) => void;
 }
 
 function buildAnchorCard(anchor: FilmCard, userVector: Vec7): RecommendationCard {
@@ -72,6 +75,7 @@ export function FilmDetailModal({
   onDislikeFilm,
   isInWishlist,
   onToggleWishlist,
+  onPivotFromFilm,
 }: FilmDetailModalProps) {
   const [activeCard, setActiveCard] = useState<RecommendationCard>(card);
   const [historyStack, setHistoryStack] = useState<RecommendationCard[]>([]);
@@ -716,6 +720,38 @@ export function FilmDetailModal({
                       <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
                         {anchor.year} · Ver ficha
                       </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {onPivotFromFilm && (
+              <div
+                className="space-y-2.5 border-t pt-4"
+                style={{ borderColor: "var(--color-border)" }}
+              >
+                <div className="flex items-center gap-1.5">
+                  <Compass className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                  <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                    Explorar con el Copiloto desde esta película
+                  </h4>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {FILM_PIVOT_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onPivotFromFilm(film, preset.id)}
+                      className="border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      {preset.label}
                     </button>
                   ))}
                 </div>

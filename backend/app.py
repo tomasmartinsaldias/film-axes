@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -72,6 +73,8 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     """Build the FastAPI application loading catalog and axis metadata on startup."""
     resolved_data_dir = Path(data_dir) if data_dir is not None else DEFAULT_DATA_DIR
     resolved_anchors_path = Path(anchors_path) if anchors_path is not None else DEFAULT_ANCHORS_PATH
+    if data_dir is None:
+        os.environ.setdefault("DATA_DIR", str(resolved_data_dir))
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
