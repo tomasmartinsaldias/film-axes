@@ -193,7 +193,7 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
     expect(screen.getByText("Descripción verificada.")).toBeInTheDocument();
   });
 
-  it("supports mobile Tinder-style left/right swipe in BinaryDuelCard", () => {
+  it("locks desktop BinaryDuelCard height to viewport with zero scroll", () => {
     const onAnswer = vi.fn();
     const duel: DuelPair = {
       pair_id: "cs_001",
@@ -204,15 +204,128 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
       total: 10,
     };
 
-    render(<BinaryDuelCard duel={duel} onAnswer={onAnswer} />);
+    render(<BinaryDuelCard duel={duel} axesMeta={AXES_META} onAnswer={onAnswer} />);
     const stage = screen.getByTestId("duel-stage");
+    expect(stage.className).toContain("overflow-hidden");
+    expect(stage.className).toContain("max-h-[calc(100dvh-6.25rem)]");
+    expect(screen.getByText("Daisies")).toBeInTheDocument();
+    expect(screen.getByText("Cuckoo's Nest")).toBeInTheDocument();
+  });
+});
 
-    fireEvent.touchStart(stage, { touches: [{ clientX: 200, clientY: 200 }] });
-    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 100, clientY: 200 }] });
-    expect(onAnswer).toHaveBeenCalledWith("a", []);
+describe("Mobile Tinder BinaryDuelCard", () => {
+  const originalMatchMedia = window.matchMedia;
 
-    fireEvent.touchStart(stage, { touches: [{ clientX: 100, clientY: 200 }] });
-    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 200, clientY: 200 }] });
-    expect(onAnswer).toHaveBeenCalledWith("b", []);
+  const mockMobileViewport = () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("max-width: 767px"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  };
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    vi.restoreAllMocks();
+  });
+
+  it("shows single full-screen film without duel header or Las dos / Ninguna buttons", () => {
+    mockMobileViewport();
+    const duel: DuelPair = {
+      pair_id: "cs_001",
+      target_axis: "artifice",
+      a: makeFilm("tt0060959", "Daisies", 35_000),
+      b: makeFilm("tt0073486", "Cuckoo's Nest", 900_000),
+      step: 1,
+      total: 10,
+    };
+
+    render(
+      <BinaryDuelCard
+        duel={duel}
+        axesMeta={AXES_META}
+        onAnswer={vi.fn()}
+        onGoHome={vi.fn()}
+        onOpenImport={vi.fn()}
+      />,
+    );
+
+    const screenEl = screen.getByTestId("mobile-duel-screen");
+    expect(screenEl.className).toContain("max-h-[100dvh]");
+    expect(screen.getByText("Daisies")).toBeInTheDocument();
+    expect(screen.queryByText("Cuckoo's Nest")).not.toBeInTheDocument();
+    expect(screen.queryByText(/duelo 1 de 10/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/las dos/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ninguna/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/explora tu gusto: artificio/i)).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /navegación rápida/i })).toBeInTheDocument();
+  });
+
+  it("lets mobile user mark Ya la vi without skipping, then maps 2 Tinder votes cleanly", () => {
+    mockMobileViewport();
+    const onAnswer = vi.fn();
+    const duel: DuelPair = {
+      pair_id: "cs_001",
+      target_axis: "artifice",
+      a: makeFilm("tt0060959", "Daisies"),
+      b: makeFilm("tt0073486", "Cuckoo's Nest"),
+      step: 1,
+      total: 10,
+    };
+
+    const { rerender } = render(
+      <BinaryDuelCard duel={duel} axesMeta={AXES_META} onAnswer={onAnswer} />,
+    );
+
+    // Toggle "Ya la vi" on film A: marks seen and stays on film A
+    const seenBtn = screen.getByRole("button", { name: /ya la vi/i });
+    fireEvent.click(seenBtn);
+    expect(screen.getByRole("button", { name: /vista/i })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Daisies")).toBeInTheDocument();
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    // Swipe right on A (Me gusta) -> advances to B
+    const stage = screen.getByTestId("mobile-duel-stage");
+    fireEvent.touchStart(stage, { touches: [{ clientX: 50, clientY: 200 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 170, clientY: 205 }] });
+
+    expect(screen.getByText("Cuckoo's Nest")).toBeInTheDocument();
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    // Swipe left on B (No) -> submits "a" with seen=[tt0060959]
+    fireEvent.touchStart(stage, { touches: [{ clientX: 170, clientY: 200 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 50, clientY: 200 }] });
+    expect(onAnswer).toHaveBeenCalledWith("a", ["tt0060959"]);
+
+    // Verify (like, like) -> "both" on next duel
+    onAnswer.mockClear();
+    rerender(
+      <BinaryDuelCard
+        duel={{ ...duel, pair_id: "cs_002", step: 2 }}
+        axesMeta={AXES_META}
+        onAnswer={onAnswer}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^me gusta daisies$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^me gusta cuckoo's nest$/i }));
+    expect(onAnswer).toHaveBeenCalledWith("both", []);
+
+    // Verify (dislike, dislike) -> "neither" on next duel
+    onAnswer.mockClear();
+    rerender(
+      <BinaryDuelCard
+        duel={{ ...duel, pair_id: "cs_003", step: 3 }}
+        axesMeta={AXES_META}
+        onAnswer={onAnswer}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^no me gusta daisies$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^no me gusta cuckoo's nest$/i }));
+    expect(onAnswer).toHaveBeenCalledWith("neither", []);
   });
 });

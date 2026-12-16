@@ -20,6 +20,7 @@ import { BinaryDuelCard } from "@/components/BinaryDuelCard";
 import { CopilotDrawer, type CopilotAppliedSession } from "@/components/CopilotDrawer";
 import { FilmDetailModal } from "@/components/FilmDetailModal";
 import { IdentityCard } from "@/components/IdentityCard";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { PilotPanel } from "@/components/PilotPanel";
 import { RecommendationRail } from "@/components/RecommendationRail";
 import { StreamingHero } from "@/components/StreamingHero";
@@ -395,7 +396,14 @@ export default function HomePage() {
       )}
 
       {mode === "duel" && duel && (
-        <BinaryDuelCard duel={duel} busy={busy} onAnswer={handleAnswer} />
+        <BinaryDuelCard
+          duel={duel}
+          busy={busy}
+          onAnswer={handleAnswer}
+          axesMeta={axesMeta}
+          onGoHome={() => setMode("landing")}
+          onOpenImport={() => setMode("import")}
+        />
       )}
 
       {mode === "import" && (
@@ -407,7 +415,7 @@ export default function HomePage() {
       )}
 
       {mode === "profile" && profile && axesMeta.length > 0 && (
-        <div className="mx-auto max-w-6xl space-y-6">
+        <div className="mx-auto max-w-6xl space-y-6 pb-20 md:pb-0">
           {/* Compact streaming navigation + archetype banner */}
           <div
             className="flex flex-wrap items-center justify-between gap-4 border p-4 sm:px-6"
@@ -429,7 +437,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
               <div
                 role="tablist"
                 aria-label="Vistas del recomendador"
@@ -880,6 +888,14 @@ export default function HomePage() {
           )}
 
           {pilotEnabled && <PilotPanel profile={profile} lanes={displayedLanes} />}
+
+          <MobileBottomNav
+            variant="app"
+            activeTab={profileTab}
+            onSelectTab={setProfileTab}
+            onOpenCopilot={() => setCopilotOpen(true)}
+            onOpenSurprise={() => setSurpriseOpen(true)}
+          />
         </div>
       )}
 

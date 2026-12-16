@@ -3,6 +3,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   ExternalLink,
   Eye,
   Heart,
@@ -78,6 +79,7 @@ export function TrailerFeed({
   const [muted, setMuted] = useState(true);
   const [dragOffsetX, setDragOffsetX] = useState(0);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [markedSeen, setMarkedSeen] = useState<Record<string, boolean>>({});
   const [detailMap, setDetailMap] = useState<Record<string, FilmDetail>>({});
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -184,9 +186,11 @@ export function TrailerFeed({
 
   const triggerSeen = () => {
     onMarkSeen(film.tconst);
-    setFeedbackBanner(`Marcada como vista: ${film.title}`);
-    goNext();
+    setMarkedSeen((prev) => ({ ...prev, [film.tconst]: true }));
+    setFeedbackBanner(`Marcada como vista: ${film.title}. Ahora elegí si te gustó o no.`);
   };
+
+  const isMarkedSeen = Boolean(markedSeen[film.tconst]);
 
   const swipeIntent: "like" | "dislike" | null =
     dragOffsetX >= SWIPE_THRESHOLD_PX
@@ -554,17 +558,18 @@ export function TrailerFeed({
 
               <button
                 type="button"
+                aria-pressed={isMarkedSeen}
                 onClick={triggerSeen}
                 className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium"
                 style={{
-                  backgroundColor: "transparent",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text)",
+                  backgroundColor: isMarkedSeen ? "var(--color-surface-raised)" : "transparent",
+                  borderColor: isMarkedSeen ? "var(--color-accent)" : "var(--color-border)",
+                  color: isMarkedSeen ? "var(--color-accent)" : "var(--color-text)",
                   borderRadius: "var(--radius-md)",
                 }}
               >
-                <Eye className="h-3.5 w-3.5" />
-                Ya la vi
+                {isMarkedSeen ? <Check className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {isMarkedSeen ? "Vista" : "Ya la vi"}
               </button>
 
               <button

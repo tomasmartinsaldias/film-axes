@@ -8,6 +8,7 @@ interface FilmPosterProps {
   film: FilmCard;
   compact?: boolean;
   resolution?: "w500" | "w780";
+  fitHeight?: boolean;
   className?: string;
 }
 
@@ -23,6 +24,7 @@ export function FilmPoster({
   film,
   compact = false,
   resolution = "w500",
+  fitHeight = false,
   className = "",
 }: FilmPosterProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -36,11 +38,12 @@ export function FilmPoster({
   }, [film.tconst, imageUrl]);
 
   const showImage = Boolean(imageUrl) && !imgFailed;
+  const sizeClass = fitHeight ? "aspect-[2/3] h-full max-w-full" : "aspect-[2/3] w-full";
 
   if (showImage && imageUrl) {
     return (
       <div
-        className={`relative aspect-[2/3] w-full overflow-hidden border ${className}`}
+        className={`relative ${sizeClass} overflow-hidden border ${className}`}
         style={{
           backgroundColor: "var(--color-surface-raised)",
           borderColor: "var(--color-border)",
@@ -65,7 +68,7 @@ export function FilmPoster({
 
   return (
     <div
-      className={`flex aspect-[2/3] w-full flex-col justify-between border p-4 text-left sm:p-5 ${className}`}
+      className={`flex ${sizeClass} flex-col justify-between border p-4 text-left sm:p-5 ${className}`}
       style={{
         backgroundColor: "var(--color-surface-raised)",
         borderColor: "var(--color-border)",

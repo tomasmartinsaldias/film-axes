@@ -57,7 +57,8 @@ Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/p
 | Componente | Comportamiento |
 | --- | --- |
 | `AppHeader` | Cabecera con marca activa y selector en vivo entre **Sala Sur** y **Cinedoc**. |
-| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). Dos pósters `2:3` enfrentados con género y dirección, atajos `1`/`2`/flechas, swipe táctil estilo Tinder en mobile, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi" opcional por póster. |
+| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). En desktop, dos pósters `2:3` enfrentados en altura bloqueada al viewport (`100dvh`, sin scroll vertical), atajos `1`/`2`/flechas, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi". En mobile (`<= 767px`), tarjeta única a pantalla completa (`100dvh`) con barra inferior tipo red social (`MobileBottomNav`), swipe izquierda/derecha (*No* / *Me gusta*) y sin botones de "Las dos"/"Ninguna" ni contador superior de duelos. |
+| `MobileBottomNav` | Barra de navegación inferior fija en mobile estilo red social (`Explorar`, `Tráilers`, `Copiloto`, `Sorpresa`, `Perfil` en el recomendador; `Inicio`, `Descubrir`, `Importar`, `Tema` en el onboarding). |
 | `StreamingHero` | Cabecera destacada tipo plataforma de streaming (100% por tokens del tema) para la primera recomendación de *En tu Zona Óptima*, en el orden fijo: imagen -> título -> descripción -> dónde verla -> por qué te la recomendamos. |
 | `TrailerFeed` | Feed vertical tipo TikTok/Reels para descubrir recomendaciones con tráiler embebido (o póster + link YouTube), swipe horizontal estilo Tinder (*Me gusta* / *No me interesa*), botón *Ya la vi* y el orden fijo de ficha. |
 | `DivergingBarChart` | Barras horizontales divergentes desde `0` en `--font-mono`, superposición opcional de marcador en diamante (crítico o película) y franjas de confianza del 90% (`BayesState.sigma`) con etiqueta «abierto» si cruza `0`. |
