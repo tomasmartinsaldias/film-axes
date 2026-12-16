@@ -57,12 +57,14 @@ Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/p
 | Componente | Comportamiento |
 | --- | --- |
 | `AppHeader` | Cabecera con marca activa y selector en vivo entre **Sala Sur** y **Cinedoc**. |
-| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). Dos pósters `2:3` enfrentados, atajos `1`/`2`/flechas, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi" opcional por póster. |
+| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). Dos pósters `2:3` enfrentados con género y dirección, atajos `1`/`2`/flechas, swipe táctil estilo Tinder en mobile, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi" opcional por póster. |
+| `StreamingHero` | Cabecera destacada tipo plataforma de streaming (100% por tokens del tema) para la primera recomendación de *En tu Zona Óptima*, en el orden fijo: imagen -> título -> descripción -> dónde verla -> por qué te la recomendamos. |
+| `TrailerFeed` | Feed vertical tipo TikTok/Reels para descubrir recomendaciones con tráiler embebido (o póster + link YouTube), swipe horizontal estilo Tinder (*Me gusta* / *No me interesa*), botón *Ya la vi* y el orden fijo de ficha. |
 | `DivergingBarChart` | Barras horizontales divergentes desde `0` en `--font-mono`, superposición opcional de marcador en diamante (crítico o película) y franjas de confianza del 90% (`BayesState.sigma`) con etiqueta «abierto» si cruza `0`. |
 | `IdentityCard` | Arquetipo, `DivergingBarChart`, **Tu voz en reseñas** (`review_voice` cuando existe), resumen del import, **Críticos de referencia** interactivos, **Seguir afinando (hasta 20 duelos)** y toggle de formato vertical. |
 | `ZipDropzone` | Guía en 3 pasos para exportar desde Letterboxd, validación cliente (`.zip`, ≤ 20 MB), estado de carga y CTA al test rápido ante `422 not_enough_signal`. |
-| `RecommendationRail` / `RecommendationCard` | 5 carriles (*En tu Zona Óptima*, *Estrenos para vos*, *Fuera de tu Radar*, *Un Paso Afuera* con aviso explícito D-92 si queda vacío, y *Tu Watchlist Ordenada* con lista de títulos sin puntuar). |
-| `FilmDetailModal` | Sinopsis de `GET /films/{tconst}`, comparación `DivergingBarChart` usuario vs. película, desglose completo de los 7 ejes, hasta 3 anclas y botón "Ya la vi (ocultar)". |
+| `RecommendationRail` / `RecommendationCard` | 5 carriles (*En tu Zona Óptima*, *Estrenos para vos*, *Fuera de tu Radar*, *Un Paso Afuera* con aviso explícito D-92 si queda vacío, y *Tu Watchlist Ordenada* con lista de títulos sin puntuar), badge «Quizás no la conozcas», motivos cortos y botón rápido *Ya la vi*. |
+| `FilmDetailModal` | Ficha completa en orden fijo: tráiler YouTube embebido (o backdrop/póster + búsqueda YouTube), título + metadatos, descripción (`GET /films/{tconst}`), dónde verla con links directos por plataforma, comparación `DivergingBarChart`, motivos cortos, anclas y botón "Ya la vi (ocultar)". |
 | `CopilotDrawer` | Panel lateral "Copiloto" con chips editables/eliminables antes de aplicar resultados (referencias, ajustes de ejes y filtros), banner honesto en fallback determinista y síntesis narrativa con grounding. |
 | `SurpriseModal` | Modal "Sorprendeme" con modos *Algo para mí* y *Sacame de mi zona*, exclusión de ya mostradas en sesión y manejo de `404 no_candidates`. |
 | `PilotPanel` | Panel oculto activado solo con `?pilot=1` para registrar métricas del piloto (§7.4) y descargar `pilot.csv` y `pilot_vectors.csv` sin PII. |

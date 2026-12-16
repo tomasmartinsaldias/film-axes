@@ -11,6 +11,8 @@ interface RecommendationRailProps {
   items: RecommendationCardData[];
   axesMeta: AxisMeta[];
   onSelectCard: (card: RecommendationCardData) => void;
+  laneKey?: string;
+  onMarkSeen?: (tconst: string) => void;
   emptyMessage?: string;
   unmatchedTitles?: string[];
 }
@@ -21,6 +23,8 @@ export function RecommendationRail({
   items,
   axesMeta,
   onSelectCard,
+  laneKey,
+  onMarkSeen,
   emptyMessage,
   unmatchedTitles = [],
 }: RecommendationRailProps) {
@@ -105,6 +109,8 @@ export function RecommendationRail({
               card={card}
               axesMeta={axesMeta}
               onSelect={onSelectCard}
+              laneKey={laneKey}
+              onMarkSeen={onMarkSeen}
             />
           ))}
         </div>

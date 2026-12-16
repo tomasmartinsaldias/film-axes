@@ -33,8 +33,18 @@ export interface FilmCard {
   m: Vec7;
 }
 
+export interface WatchProviderLink {
+  name: string;
+  url: string;
+}
+
 export interface FilmDetail extends FilmCard {
   overview: string | null;
+  backdrop_url?: string | null;
+  trailer_key?: string | null;
+  trailer_search_url?: string | null;
+  watch_link?: string | null;
+  providers?: WatchProviderLink[];
 }
 
 export interface Filters {
