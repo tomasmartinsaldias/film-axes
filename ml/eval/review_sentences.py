@@ -5,7 +5,7 @@ Step 1: logistic regression on the app's MiniLM embeddings, trained on 80 % of t
 Step 2: for the profiles that show words today, writes both word lists in random order for a blind comparison
 (local only: the exports are personal).
 
-    DATA_DIR=data/artifacts python -m ml.eval.review_sentences
+    python -m ml.eval.review_sentences --data-dir data/artifacts --blind-out <carpeta fuera del repo>
 """
 
 import argparse
@@ -24,6 +24,8 @@ from ml.offline.label_review_sentences import profiles, split_sentences
 
 KEEP = ("themes", "form")  # labels whose sentences feed the word list (D-154)
 MIN_BINARY_F1 = 0.70
+MIN_GAIN_OVER_KEEP_ALL = 0.05  # D-158: must beat sending every sentence to the list
+REPORT = Path(__file__).resolve().parents[2] / "reports" / "review_sentences.json"
 SEED = 42
 
 
@@ -78,14 +80,20 @@ def main() -> None:
     ap.add_argument("--critics-dir", type=Path, default=Path("data/curated/critics_profiles"))
     ap.add_argument("--blind-out", type=Path, required=True, help="local folder for the blind lists (never the repo)")
     args = ap.parse_args()
+    repo = REPORT.parents[1]
+    if args.blind_out.resolve().is_relative_to(repo):
+        raise SystemExit("--blind-out must be outside the repo: the lists contain words from real exports")
     logging.disable(logging.WARNING)
     df = pl.read_parquet(LABELS_PATH).filter(pl.col("label").is_not_null())
     metrics, model = classifier_step(df)
     print(json.dumps(metrics))
-    report = {"classifier": metrics, "passes_step1": metrics["f1_binary"] >= MIN_BINARY_F1}
+    p = metrics["share_keep_test"]
+    metrics["f1_keep_all"] = round(2 * p / (1 + p), 3)
+    report = {"classifier": metrics, "passes_step1": metrics["f1_binary"] >= MIN_BINARY_F1
+              and metrics["f1_binary"] >= metrics["f1_keep_all"] + MIN_GAIN_OVER_KEEP_ALL}
     if not report["passes_step1"]:
-        print("paso 1 no pasa: se corta (D-154)")
-        Path("reports/review_sentences.json").write_text(json.dumps(report, indent=1), "utf-8")
+        print("paso 1 no pasa: se corta (D-154, D-158)")
+        REPORT.write_text(json.dumps(report, indent=1), "utf-8")
         return
 
     cat = load_catalog(args.data_dir)
@@ -111,7 +119,7 @@ def main() -> None:
     (args.blind_out / "ciego.txt").write_text("\n".join(blind), "utf-8")
     (args.blind_out / "clave.json").write_text(json.dumps(key, indent=1), "utf-8")
     report["profiles"] = len(key)
-    Path("reports/review_sentences.json").write_text(json.dumps(report, indent=1), "utf-8")
+    REPORT.write_text(json.dumps(report, indent=1), "utf-8")
     print(f"listas a ciegas: {args.blind_out / 'ciego.txt'} ({len(key)} perfiles); la clave queda aparte")
 
 

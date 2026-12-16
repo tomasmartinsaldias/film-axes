@@ -33,6 +33,7 @@ TEMPERATURE = 1.0
 LABELS = ("themes", "form", "plot", "other")  # the first two feed the word list (D-154)
 PER_AUTHOR = 75  # ~500 sentences in all (D-154)
 BATCH = 50
+MIN_AGREEMENT = 0.80  # D-154: below this the labels are ambiguous
 MIN_SENTENCE_CHARS = 15
 SEED = 42
 
@@ -152,7 +153,10 @@ def main() -> None:
         return
     p1, p2 = label_pass(rows, 1), label_pass(rows, 2)
     both = [r["id"] for r in rows if r["id"] in p1 and r["id"] in p2]
-    agree = sum(p1[i] == p2[i] for i in both) / len(both)
+    agree = sum(p1[i] == p2[i] for i in both) / len(both) if both else 0.0
+    if agree < MIN_AGREEMENT:
+        print(f"acuerdo entre pasadas {agree:.3f} < {MIN_AGREEMENT}: etiquetas ambiguas, se corta (D-154)")
+        return
     p3 = label_pass([r for r in rows if r["id"] in p1 and r["id"] in p2 and p1[r["id"]] != p2[r["id"]]], 3)
     for r in rows:
         a, b = p1.get(r["id"]), p2.get(r["id"])
