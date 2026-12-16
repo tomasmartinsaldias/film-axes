@@ -389,6 +389,7 @@ def _build_narrative_prompt(
             "overview": overview,
             "top_axes": top_axes,
             "anchors": anchors,
+            "shared_motifs": card.explanation.shared_motifs,
         })
     ref_titles = [f"{r.title} ({r.year})" for r in references]
     return (
@@ -396,7 +397,7 @@ def _build_narrative_prompt(
         "películas recomendadas.\n"
         "REGLAS ESTRICTAS:\n"
         "- Mencioná ÚNICAMENTE títulos presentes en `FILMS` (nunca inventes películas ni datos).\n"
-        "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`) y anclas (`anchors`) provistos.\n"
+        "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`), anclas (`anchors`) y motivos compartidos (`shared_motifs`) provistos.\n"
         "- Tono directo, editorial y claro, sin emojis.\n\n"
         f"PEDIDO DEL USUARIO: {message.strip()}\n"
         f"REFERENCIAS RESUELTAS: {json.dumps(ref_titles, ensure_ascii=False)}\n"

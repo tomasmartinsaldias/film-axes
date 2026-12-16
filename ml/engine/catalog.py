@@ -2,6 +2,8 @@
 
 import json
 import logging
+import math
+import re
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -18,6 +20,22 @@ SVD_FACTORS = 64
 CREW_ROLES = ("director", "writer", "cinematographer", "editor", "composer")
 _EXTRA_CREW_ROLES = ("cinematographer", "editor", "composer")
 _CATALOG_CREDIT_COLUMNS = (("director", "director_ids"), ("writer", "writer_ids"))
+
+_EXCLUDED_KEYWORDS = frozenset({
+    "woman director", "sequel", "remake", "prequel", "reboot", "spin off",
+    "duringcreditsstinger", "aftercreditsstinger", "3d", "3d animation", "imax",
+    "short film", "independent film", "feature film", "direct to video", "tv movie",
+    "biography", "love", "death", "family", "friendship", "murder",
+    "admiring", "amused", "audacious", "bold", "proud", "eager", "excited", "grateful", "cheerful", "wonder",
+})
+_EXCLUDED_KEYWORD_RE = re.compile(r"^based on\b", re.IGNORECASE)
+_KEYWORD_MAX_DF_FRAC = 0.025
+
+
+def is_motif_keyword(keyword: str) -> bool:
+    """Return True if a TMDB keyword is a concrete motif rather than meta/noise/reaction."""
+    kw = keyword.strip().lower()
+    return bool(kw) and kw not in _EXCLUDED_KEYWORDS and not _EXCLUDED_KEYWORD_RE.match(kw)
 
 _LOOKUP_SCHEMA = {"title_norm": pl.String, "year": pl.Int16, "tconst": pl.String, "source": pl.String}
 _CREW_SCHEMA = {"tconst": pl.String, "person": pl.String, "role": pl.String}
@@ -94,6 +112,25 @@ class Catalog:
     def credit_people(self) -> dict[str, list[str]]:
         """Per role (5 crew roles), column index -> person id/name matching `credits`."""
         return self._credit_index[1]
+
+    @cached_property
+    def keyword_idf(self) -> dict[str, float]:
+        """IDF weights over rare motif TMDB keywords (df >= 2 and df/N <= _KEYWORD_MAX_DF_FRAC)."""
+        if "tmdb_keywords" not in self.df.columns or self.df.height == 0:
+            return {}
+        n = self.df.height
+        df_counts: dict[str, int] = {}
+        for kws in self.df["tmdb_keywords"].to_list():
+            if not kws:
+                continue
+            unique = {kw.strip().lower() for kw in kws if isinstance(kw, str) and kw.strip()}
+            for kw in unique:
+                df_counts[kw] = df_counts.get(kw, 0) + 1
+        return {
+            kw: math.log((n + 1) / (df + 1))
+            for kw, df in df_counts.items()
+            if is_motif_keyword(kw) and df >= 2 and (df / n <= _KEYWORD_MAX_DF_FRAC if n >= 100 else df < n)
+        }
 
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]

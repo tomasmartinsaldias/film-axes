@@ -1,5 +1,6 @@
 """Lanes, MMR diversity, "Sorprendeme" and explanations (doc 4 §4.4, doc 5 §5.1)."""
 
+import re
 from collections import Counter
 from collections.abc import Mapping
 from typing import Literal
@@ -27,6 +28,15 @@ THEME_FILMS = 300  # closest films to the theme: optimal and stretch
 THEME_FILMS_OFF_RADAR = 1000
 
 EXPLAIN_MIN_STARS = 3.5  # rated films below this never explain a recommendation
+MAX_SHARED_MOTIFS = 3
+MAX_SHARED_CREDIT_MOTIFS = 2
+_IMDB_NAME_ID_RE = re.compile(r"^nm\d+$")
+_SHARED_CREW_LABELS = (
+    ("writer", "Mismo guionista"),
+    ("cinematographer", "Misma fotografía"),
+    ("composer", "Misma música"),
+    ("editor", "Mismo montaje"),
+)
 MIN_HISTORY = 10  # recognized seen films needed to define a personal radar
 OFF_RADAR_QUALITY_QUANTILE = 0.25  # imdb_z floor, over the recommendable films
 OFF_RADAR_VOTES_QUANTILE = 0.25  # lowest votes threshold, so the lane does not empty for niche histories
@@ -453,6 +463,121 @@ def _marked(u: list[float]) -> np.ndarray:
     return u * (MARKED / top) if FLAT <= top < MARKED else u
 
 
+def _shared_motifs(
+    cat: Catalog,
+    tconst: str,
+    anchor_tconsts: list[str],
+    max_motifs: int = MAX_SHARED_MOTIFS,
+) -> list[str]:
+    """Return up to `max_motifs` shared credits and rare TMDB keywords vs `anchor_tconsts` (D-168)."""
+    if not anchor_tconsts or tconst not in cat.idx:
+        return []
+    anchor_rows = [cat.idx[t] for t in anchor_tconsts if t in cat.idx and t != tconst]
+    if not anchor_rows:
+        return []
+
+    i = cat.idx[tconst]
+    credit_motifs: list[str] = []
+    seen_credits: set[str] = set()
+
+    def _add_director(name: str) -> None:
+        clean = name.strip()
+        if not clean or _IMDB_NAME_ID_RE.match(clean):
+            return
+        label = f"Dirección de {clean}"
+        if label not in seen_credits:
+            seen_credits.add(label)
+            credit_motifs.append(label)
+
+    dir_names_i = (
+        (cat.df["director_names"].gather([i]).to_list()[0] or [])
+        if "director_names" in cat.df.columns
+        else []
+    )
+    matched_director = False
+    if (
+        "director_ids" in cat.df.columns
+        and cat.credits["director"].shape[1] > 0
+        and len(cat.credits["director"][i].indices) > 0
+    ):
+        cand_cols = cat.credits["director"][i].indices
+        anchor_cols = {int(c) for r in anchor_rows for c in cat.credits["director"][r].indices}
+        shared_cols = set(int(c) for c in cand_cols) & anchor_cols
+        if shared_cols:
+            shared_ids = {cat.credit_people["director"][c] for c in shared_cols}
+            dir_ids_i = cat.df["director_ids"].gather([i]).to_list()[0] or []
+            id_to_name = dict(zip(dir_ids_i, dir_names_i))
+            for did in dir_ids_i:
+                if did in shared_ids and did in id_to_name:
+                    before = len(credit_motifs)
+                    _add_director(id_to_name[did])
+                    if len(credit_motifs) > before:
+                        matched_director = True
+
+    if not matched_director and dir_names_i and "director_names" in cat.df.columns:
+        anchor_dir_names = {
+            n.strip()
+            for r in anchor_rows
+            for n in (cat.df["director_names"].gather([r]).to_list()[0] or [])
+            if isinstance(n, str) and n.strip() and not _IMDB_NAME_ID_RE.match(n.strip())
+        }
+        for name in dir_names_i:
+            if isinstance(name, str) and name.strip() in anchor_dir_names:
+                _add_director(name)
+
+    for role, label in _SHARED_CREW_LABELS:
+        mat = cat.credits[role]
+        if mat.shape[1] == 0:
+            continue
+        cand_cols = {int(c) for c in mat[i].indices}
+        if cand_cols and any(cand_cols.intersection(int(c) for c in mat[r].indices) for r in anchor_rows):
+            if label not in seen_credits:
+                seen_credits.add(label)
+                credit_motifs.append(label)
+
+    keyword_motifs: list[str] = []
+    if "tmdb_keywords" in cat.df.columns and cat.keyword_idf:
+        own_genres: set[str] = set()
+        if "genres" in cat.df.columns:
+            for g in cat.df["genres"].gather([i]).to_list()[0] or []:
+                if isinstance(g, str) and g.strip():
+                    gl = g.strip().lower()
+                    own_genres.update((gl, gl.replace("-", " "), gl.replace(" ", "-")))
+        cand_kws = {
+            kw.strip().lower()
+            for kw in (cat.df["tmdb_keywords"].gather([i]).to_list()[0] or [])
+            if isinstance(kw, str) and kw.strip()
+        }
+        cand_kws = {kw for kw in cand_kws if kw in cat.keyword_idf and kw not in own_genres}
+        if cand_kws:
+            anchor_kw_sets = [
+                {
+                    kw.strip().lower()
+                    for kw in (cat.df["tmdb_keywords"].gather([r]).to_list()[0] or [])
+                    if isinstance(kw, str) and kw.strip()
+                }
+                for r in anchor_rows
+            ]
+            scored: list[tuple[str, int]] = []
+            for kw in cand_kws:
+                hits = sum(1 for aset in anchor_kw_sets if kw in aset)
+                if hits > 0:
+                    scored.append((kw, hits))
+            scored.sort(key=lambda item: (-cat.keyword_idf[item[0]], -item[1], item[0]))
+            keyword_motifs = [kw for kw, _ in scored]
+
+    motifs = credit_motifs[:MAX_SHARED_CREDIT_MOTIFS]
+    for kw in keyword_motifs:
+        if len(motifs) >= max_motifs:
+            break
+        motifs.append(kw)
+    for extra_credit in credit_motifs[MAX_SHARED_CREDIT_MOTIFS:]:
+        if len(motifs) >= max_motifs:
+            break
+        motifs.append(extra_credit)
+    return motifs[:max_motifs]
+
+
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     m = cat.M[cat.idx[tconst]]
     u = np.array(user.u)
@@ -464,11 +589,13 @@ def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation:
     # in proportion to the profile: mild profiles never reach u·m/7 > ALIGNED (D-106)
     aligned = np.abs(u).max() >= FLAT and float(product.sum()) / float(np.abs(u).sum()) > ALIGNED
     rating = round(cat.df["average_rating"][cat.idx[tconst]], 1)  # float32 7.2 reads as 7.1999998
+    anchor_tconsts = _nearest_anchors(user, cat, tconst)
     return Explanation(
         contributions={axis: float(100 * s) for axis, s in zip(AXES, share)},
-        anchors=[cat.card(t) for t in _nearest_anchors(user, cat, tconst)],
+        anchors=[cat.card(t) for t in anchor_tconsts],
         consensus_deviation=aligned and rating < 7.2,
         contrasts=[AXES[k] for k in np.argsort(product, kind="stable") if clashes[k]],
+        shared_motifs=_shared_motifs(cat, tconst, anchor_tconsts),
     )
 
 

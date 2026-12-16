@@ -135,6 +135,7 @@ class Explanation(BaseModel):
     consensus_deviation: bool  # IMDb < 7.2 and high alignment
     contrasts: list[str] = []  # axis keys that clash with the profile, strongest first
     release: ReleaseNote | None = None  # D-145: new release provenance ("Estreno {year} · del {role} de {via}, que viste")
+    shared_motifs: list[str] = []  # D-168: up to 3 shared credits / rare TMDB keywords vs anchors
 
 
 class RecommendationCard(BaseModel):

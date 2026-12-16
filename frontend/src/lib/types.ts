@@ -137,6 +137,7 @@ export interface Explanation {
   consensus_deviation: boolean;
   contrasts: AxisKey[];
   release?: ReleaseNote | null;
+  shared_motifs?: string[];
 }
 
 export interface RecommendationCard {
