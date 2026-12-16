@@ -1,12 +1,33 @@
 {
- "classifier": {
-  "n_train": 432,
-  "n_test": 109,
-  "f1_binary": 0.803,
-  "f1_macro4": 0.542,
-  "accuracy4": 0.615,
-  "share_keep_test": 0.624
+ "variants": {
+  "minilm": {
+   "n_train": 1606,
+   "n_test": 402,
+   "f1_binary": 0.784,
+   "f1_macro4": 0.645,
+   "accuracy4": 0.659,
+   "share_keep_test": 0.614,
+   "f1_keep_all": 0.761
+  },
+  "minilm_tfidf": {
+   "n_train": 1606,
+   "n_test": 402,
+   "f1_binary": 0.804,
+   "f1_macro4": 0.646,
+   "accuracy4": 0.667,
+   "share_keep_test": 0.614,
+   "f1_keep_all": 0.761
+  }
  },
- "passes_step1": true,
- "profiles": 6
+ "chosen_variant": "minilm_tfidf",
+ "classifier": {
+  "n_train": 1606,
+  "n_test": 402,
+  "f1_binary": 0.804,
+  "f1_macro4": 0.646,
+  "accuracy4": 0.667,
+  "share_keep_test": 0.614,
+  "f1_keep_all": 0.761
+ },
+ "passes_step1": false
 }

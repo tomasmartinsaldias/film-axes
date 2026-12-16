@@ -13,17 +13,19 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import random
 import re
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
 
 from ml.engine import review_words as rw
-from ml.offline.check_gemini_knowledge import api_key
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "data" / "cache" / "review" / "labels"
@@ -31,11 +33,16 @@ OUT = ROOT / "data" / "cache" / "review" / "sentence_labels.parquet"
 MODEL = "gemini-3.5-flash-lite"
 TEMPERATURE = 1.0
 LABELS = ("themes", "form", "plot", "other")  # the first two feed the word list (D-154)
-PER_AUTHOR = 75  # ~500 sentences in all (D-154)
+PER_AUTHOR = 750  # D-158: expand from 75/author (~557) to ~2,050 total
 BATCH = 50
 MIN_AGREEMENT = 0.80  # D-154: below this the labels are ambiguous
 MIN_SENTENCE_CHARS = 15
 SEED = 42
+_PARQUET_SCHEMA = {
+    "author": pl.String, "tconst": pl.String, "lang": pl.String,
+    "context": pl.String, "sentence": pl.String, "id": pl.Int64,
+    "label1": pl.String, "label2": pl.String, "label3": pl.String, "label": pl.String,
+}
 
 _SPLIT = re.compile(r"(?<=[.!?…])\s+(?=[\"“«¿¡(\[]?[A-ZÁÉÍÓÚÑ0-9])")
 
@@ -72,25 +79,54 @@ def profiles(cat, exports_dir: Path, critics_dir: Path) -> list[tuple[str, list]
     return out
 
 
-def sample_sentences(hist_by_author: list[tuple[str, list]], per_author: int = PER_AUTHOR) -> list[dict]:
-    """Up to `per_author` (sentence, previous sentence) pairs of loved reviews >= MIN_REVIEW_CHARS per author."""
+def load_api_key(env_file: Path | None = None) -> str:
+    """Read GEMINI_API_KEY from env, then env_file, then ROOT/.env."""
+    if env_key := os.environ.get("GEMINI_API_KEY", "").strip():
+        return env_key
+    candidates = [env_file] if env_file is not None else []
+    candidates.append(ROOT / ".env")
+    for path in candidates:
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
+                name, _, value = line.partition("=")
+                if name.strip() == "GEMINI_API_KEY" and value.strip():
+                    return value.strip().strip("\"'")
+    raise SystemExit("GEMINI_API_KEY missing in environment and .env")
+
+
+def sample_sentences(
+    hist_by_author: list[tuple[str, list]],
+    per_author: int = PER_AUTHOR,
+    existing_rows: list[dict] | None = None,
+) -> list[dict]:
+    """Up to `per_author` unseen (sentence, previous sentence) pairs of loved reviews >= MIN_REVIEW_CHARS per author."""
+    existing = existing_rows or []
+    seen = {(r["author"], r["tconst"], r["context"], r["sentence"]) for r in existing}
+    existing_counts = Counter(r["author"] for r in existing)
     rng = random.Random(SEED)
     rows = []
     for author, hist in hist_by_author:
+        need = max(0, per_author - existing_counts[author])
+        if need == 0:
+            continue
         pool = []
         for h, loved in zip(hist, rw._loved_mask(hist)):
             if not loved or not h.review or len(rw._clean_text(h.review).strip()) < rw.MIN_REVIEW_CHARS:
                 continue
             sents = split_sentences(h.review)
-            pool += [{"author": author, "tconst": h.tconst, "lang": rw.detect_language(h.review),
-                      "context": sents[k - 1] if k else "", "sentence": s} for k, s in enumerate(sents)]
-        rows += rng.sample(pool, min(per_author, len(pool)))
+            for k, s in enumerate(sents):
+                ctx = sents[k - 1] if k else ""
+                if (author, h.tconst, ctx, s) not in seen:
+                    pool.append({"author": author, "tconst": h.tconst, "lang": rw.detect_language(h.review),
+                                 "context": ctx, "sentence": s})
+        rows += rng.sample(pool, min(need, len(pool)))
+    start_id = max((int(r["id"]) for r in existing), default=-1) + 1
     for i, r in enumerate(rows):
-        r["id"] = i
+        r["id"] = start_id + i
     return rows
 
 
-def request(prompt: str) -> list:
+def request(prompt: str, key: str | None = None) -> list:
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": TEMPERATURE, "responseMimeType": "application/json",
                                  "responseSchema": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
@@ -98,7 +134,9 @@ def request(prompt: str) -> list:
                                      "required": ["id", "label"]}}}}
     call = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-        data=json.dumps(body).encode(), headers={"x-goog-api-key": api_key(), "Content-Type": "application/json"})
+        data=json.dumps(body).encode(),
+        headers={"x-goog-api-key": key or load_api_key(), "Content-Type": "application/json"},
+    )
     for attempt in range(6):
         try:
             with urllib.request.urlopen(call, timeout=300) as response:
@@ -113,18 +151,26 @@ def request(prompt: str) -> list:
     raise SystemExit("Gemini did not answer; rerun to continue from the cache")
 
 
-def label_pass(rows: list[dict], run: int) -> dict[int, str]:
+def label_pass(
+    rows: list[dict],
+    run: int,
+    labels_cache: Path = CACHE,
+    key_fn: Callable[[], str] = load_api_key,
+) -> dict[int, str]:
     """{id: label} for one pass, batch by batch, cached by (model, pass, batch content)."""
-    CACHE.mkdir(parents=True, exist_ok=True)
+    labels_cache.mkdir(parents=True, exist_ok=True)
     out: dict[int, str] = {}
+    api_k: str | None = None
     for start in range(0, len(rows), BATCH):
         batch = rows[start:start + BATCH]
         items = "\n".join(json.dumps({"id": r["id"], "context": r["context"], "sentence": r["sentence"]},
                                      ensure_ascii=False) for r in batch)
         key = hashlib.sha1(f"{MODEL}|{run}|{items}".encode()).hexdigest()
-        path = CACHE / f"{key}.json"
+        path = labels_cache / f"{key}.json"
         if not path.exists():
-            path.write_text(json.dumps(request(PROMPT + items), ensure_ascii=False), "utf-8")
+            if api_k is None:
+                api_k = key_fn()
+            path.write_text(json.dumps(request(PROMPT + items, key=api_k), ensure_ascii=False), "utf-8")
         answer = json.loads(path.read_text("utf-8"))
         ids = {r["id"] for r in batch}
         for a in answer:
@@ -140,31 +186,58 @@ def main() -> None:
     ap.add_argument("--data-dir", type=Path, default=ROOT / "data" / "artifacts")
     ap.add_argument("--exports-dir", type=Path, default=ROOT / "data" / "raw" / "letterboxd")
     ap.add_argument("--critics-dir", type=Path, default=ROOT / "data" / "curated" / "critics_profiles")
+    ap.add_argument("--cache-dir", type=Path, default=ROOT / "data" / "cache" / "review")
+    ap.add_argument("--per-author", type=int, default=PER_AUTHOR)
+    ap.add_argument("--env-file", type=Path, default=None)
     ap.add_argument("--dry-run", action="store_true", help="sample and count, no requests")
     args = ap.parse_args()
+    os.environ["DATA_DIR"] = str(args.data_dir)
     logging.disable(logging.WARNING)
+
+    labels_cache = args.cache_dir / "labels"
+    out_parquet = args.cache_dir / "sentence_labels.parquet"
+    existing_df = pl.read_parquet(out_parquet) if out_parquet.exists() else None
+    existing_rows = existing_df.to_dicts() if existing_df is not None else []
+
     cat = load_catalog(args.data_dir)
     hist = profiles(cat, args.exports_dir, args.critics_dir)
-    rows = sample_sentences(hist)
-    by_author = pl.DataFrame(rows).group_by("author").len().sort("author")
-    print(f"oraciones: {len(rows)}  tandas por pasada: {-(-len(rows) // BATCH)}")
-    print(by_author)
-    if args.dry_run:
+    new_rows = sample_sentences(hist, per_author=args.per_author, existing_rows=existing_rows)
+    print(f"existentes: {len(existing_rows)}  nuevas: {len(new_rows)}  tandas por pasada: {-(-len(new_rows) // BATCH)}")
+    if new_rows:
+        print(pl.DataFrame(new_rows).group_by("author").len().sort("author"))
+    if args.dry_run or not new_rows:
         return
-    p1, p2 = label_pass(rows, 1), label_pass(rows, 2)
-    both = [r["id"] for r in rows if r["id"] in p1 and r["id"] in p2]
+
+    key_fn = lambda: load_api_key(args.env_file)
+    p1 = label_pass(new_rows, 1, labels_cache=labels_cache, key_fn=key_fn)
+    p2 = label_pass(new_rows, 2, labels_cache=labels_cache, key_fn=key_fn)
+    both = [r["id"] for r in new_rows if r["id"] in p1 and r["id"] in p2]
     agree = sum(p1[i] == p2[i] for i in both) / len(both) if both else 0.0
     if agree < MIN_AGREEMENT:
-        print(f"acuerdo entre pasadas {agree:.3f} < {MIN_AGREEMENT}: etiquetas ambiguas, se corta (D-154)")
+        print(f"acuerdo entre pasadas (lote nuevo) {agree:.3f} < {MIN_AGREEMENT}: etiquetas ambiguas, se corta (D-154)")
         return
-    p3 = label_pass([r for r in rows if r["id"] in p1 and r["id"] in p2 and p1[r["id"]] != p2[r["id"]]], 3)
-    for r in rows:
+    p3 = label_pass(
+        [r for r in new_rows if r["id"] in p1 and r["id"] in p2 and p1[r["id"]] != p2[r["id"]]],
+        3,
+        labels_cache=labels_cache,
+        key_fn=key_fn,
+    )
+    for r in new_rows:
         a, b = p1.get(r["id"]), p2.get(r["id"])
         r["label1"], r["label2"], r["label3"] = a, b, p3.get(r["id"])
         r["label"] = a if a == b else (r["label3"] if r["label3"] in (a, b) else None)
-    df = pl.DataFrame(rows)
-    df.write_parquet(OUT)
-    print(f"acuerdo entre pasadas: {agree:.3f} (n={len(both)})   sin etiqueta final: {df['label'].null_count()}")
+
+    new_df = pl.DataFrame(new_rows, schema=_PARQUET_SCHEMA)
+    df = pl.concat([existing_df.cast(_PARQUET_SCHEMA), new_df]) if existing_df is not None else new_df
+    out_parquet.parent.mkdir(parents=True, exist_ok=True)
+    df.write_parquet(out_parquet)
+
+    all_both = df.filter(pl.col("label1").is_not_null() & pl.col("label2").is_not_null())
+    combined_agree = (
+        float((all_both["label1"] == all_both["label2"]).mean()) if len(all_both) else 0.0
+    )
+    print(f"acuerdo lote nuevo: {agree:.3f} (n={len(both)})   acuerdo combinado: {combined_agree:.3f} (n={len(all_both)})")
+    print(f"total filas: {len(df)}   sin etiqueta final: {df['label'].null_count()}")
     print(df.group_by("label").len().sort("label"))
 
 
