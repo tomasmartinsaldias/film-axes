@@ -69,16 +69,18 @@ describe("applyColdStartFavorites", () => {
     expect(out.seen).toEqual(["tt0060959", "tt0073486", "tt0068646", "tt0245429"]);
   });
 
-  it("preserves prior ratings when refining existing user", () => {
+  it("preserves prior ratings and watchlist when refining existing user", () => {
     const prev = {
       ratings: { tt0110912: 5.0 },
       anchors_pool: ["tt0110912"],
       seen: ["tt0110912"],
+      watchlist: [{ tconst: "tt0245429", added: "2026-12-01" }],
     };
     const out = applyColdStartFavorites(baseUser, [], prev);
     expect(out.ratings).toEqual({ tt0110912: 5.0 });
     expect(out.anchors_pool).toEqual(["tt0110912", "tt0060959"]);
     expect(out.seen).toEqual(["tt0060959", "tt0073486", "tt0110912"]);
+    expect(out.watchlist).toEqual([{ tconst: "tt0245429", added: "2026-12-01" }]);
   });
 });
 
@@ -143,6 +145,24 @@ describe("ColdStartFavoritesStep", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /omitir y pasar a los duelos/i }));
     expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows honest empty state and API error state when searching", async () => {
+    const searchSpy = vi
+      .spyOn(api, "searchFilms")
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("network down"));
+
+    render(<ColdStartFavoritesStep onContinue={vi.fn()} onSkip={vi.fn()} />);
+
+    const input = screen.getByRole("searchbox", { name: /buscar películas favoritas/i });
+    fireEvent.change(input, { target: { value: "pelicula inexistente" } });
+
+    await screen.findByText(/no encontramos ese título en el catálogo/i);
+    expect(searchSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(input, { target: { value: "otra busqueda" } });
+    await screen.findByText(/no pudimos buscar en el catálogo/i);
   });
 });
 

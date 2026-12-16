@@ -1705,8 +1705,13 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             />
           ) : (
             <ColdStartFavoritesStep
-              initialSelected={coldStartFavorites}
+              selected={coldStartFavorites}
               busy={busy}
+              onSelectedChange={(nextFavs) => {
+                setColdStartFavorites(nextFavs);
+                coldStartFavoritesRef.current = nextFavs;
+                saveColdStartFavorites(nextFavs);
+              }}
               onContinue={(favs) => void beginColdStartDuels(favs)}
               onSkip={() => void beginColdStartDuels([])}
               onGoHome={() => navigate("landing")}

@@ -123,7 +123,7 @@ export function applyFilmFeedback(
 export function applyColdStartFavorites(
   user: UserVector,
   favorites: Pick<FilmCard, "tconst">[],
-  previous?: Pick<UserVector, "ratings" | "anchors_pool" | "seen"> | null,
+  previous?: Pick<UserVector, "ratings" | "anchors_pool" | "seen" | "watchlist"> | null,
 ): UserVector {
   const favIds = Array.from(new Set(favorites.map((f) => f.tconst).filter(Boolean)));
   const mergedRatings: Record<string, number> = {
@@ -134,6 +134,12 @@ export function applyColdStartFavorites(
     mergedRatings[id] = 5.0;
   }
   const hasRatings = Object.keys(mergedRatings).length > 0;
+  const seenWatchlist = new Set<string>();
+  const mergedWatchlist = [...user.watchlist, ...(previous?.watchlist ?? [])].filter((item) => {
+    if (seenWatchlist.has(item.tconst)) return false;
+    seenWatchlist.add(item.tconst);
+    return true;
+  });
   return {
     ...user,
     ratings: hasRatings ? mergedRatings : (user.ratings ?? {}),
@@ -143,5 +149,6 @@ export function applyColdStartFavorites(
     seen: Array.from(
       new Set([...user.seen, ...(previous?.seen ?? []), ...favIds]),
     ),
+    watchlist: mergedWatchlist,
   };
 }

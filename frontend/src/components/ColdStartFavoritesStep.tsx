@@ -1,14 +1,16 @@
 "use client";
 
 import { ArrowRight, Check, Film, Loader2, Plus, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError, searchFilms } from "@/lib/api";
 import type { FilmCard, FilmSearchResult } from "@/lib/types";
 import { MobileBottomNav } from "./MobileBottomNav";
 
 interface ColdStartFavoritesStepProps {
+  selected?: FilmCard[];
   initialSelected?: FilmCard[];
   busy?: boolean;
+  onSelectedChange?: (favorites: FilmCard[]) => void;
   onContinue: (favorites: FilmCard[]) => void;
   onSkip: () => void;
   onGoHome?: () => void;
@@ -17,6 +19,7 @@ interface ColdStartFavoritesStepProps {
 
 const MAX_FAVORITES = 5;
 const IDEAL_MIN = 3;
+const EMPTY_SELECTED: FilmCard[] = [];
 
 const STARTER_QUERIES = [
   "El padrino",
@@ -32,21 +35,37 @@ const STARTER_QUERIES = [
 ] as const;
 
 export function ColdStartFavoritesStep({
-  initialSelected = [],
+  selected: selectedProp,
+  initialSelected = EMPTY_SELECTED,
   busy = false,
+  onSelectedChange,
   onContinue,
   onSkip,
   onGoHome,
   onOpenImport,
 }: ColdStartFavoritesStepProps) {
-  const [selected, setSelected] = useState<FilmCard[]>(() =>
+  const [internalSelected, setInternalSelected] = useState<FilmCard[]>(() =>
     initialSelected.slice(0, MAX_FAVORITES),
   );
+  const selected = selectedProp ? selectedProp.slice(0, MAX_FAVORITES) : internalSelected;
+  const selectedRef = useRef<FilmCard[]>(selected);
+  selectedRef.current = selected;
+
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FilmSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+
+  const updateSelection = useCallback(
+    (next: FilmCard[]) => {
+      if (selectedProp === undefined) {
+        setInternalSelected(next);
+      }
+      onSelectedChange?.(next);
+    },
+    [onSelectedChange, selectedProp],
+  );
 
   const selectedIds = useMemo(
     () => new Set(selected.map((film) => film.tconst)),
@@ -96,22 +115,29 @@ export function ColdStartFavoritesStep({
     };
   }, [query]);
 
-  const toggleFilm = useCallback((film: FilmCard) => {
-    setSelected((prev) => {
+  const toggleFilm = useCallback(
+    (film: FilmCard) => {
+      const prev = selectedRef.current;
       const exists = prev.some((item) => item.tconst === film.tconst);
       if (exists) {
-        return prev.filter((item) => item.tconst !== film.tconst);
+        updateSelection(prev.filter((item) => item.tconst !== film.tconst));
+      } else if (prev.length < MAX_FAVORITES) {
+        updateSelection([...prev, film]);
       }
-      if (prev.length >= MAX_FAVORITES) {
-        return prev;
-      }
-      return [...prev, film];
-    });
-  }, []);
+    },
+    [updateSelection],
+  );
 
-  const removeFilm = useCallback((tconst: string) => {
-    setSelected((prev) => prev.filter((item) => item.tconst !== tconst));
-  }, []);
+  const removeFilm = useCallback(
+    (tconst: string) => {
+      const prev = selectedRef.current;
+      const next = prev.filter((item) => item.tconst !== tconst);
+      if (next.length !== prev.length) {
+        updateSelection(next);
+      }
+    },
+    [updateSelection],
+  );
 
   const guidanceText =
     selected.length >= MAX_FAVORITES
