@@ -2,6 +2,10 @@
 
 import json
 import logging
+import math
+import re
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -18,6 +22,99 @@ SVD_FACTORS = 64
 CREW_ROLES = ("director", "writer", "cinematographer", "editor", "composer")
 _EXTRA_CREW_ROLES = ("cinematographer", "editor", "composer")
 _CATALOG_CREDIT_COLUMNS = (("director", "director_ids"), ("writer", "writer_ids"))
+
+_EXCLUDED_KEYWORDS = frozenset({
+    "woman director", "sequel", "remake", "prequel", "reboot", "spin off",
+    "duringcreditsstinger", "aftercreditsstinger", "3d", "3d animation", "imax",
+    "short film", "independent film", "feature film", "direct to video", "tv movie",
+    "biography", "love", "death", "family", "friendship", "murder",
+    "admiring", "amused", "audacious", "bold", "proud", "eager", "excited", "grateful", "cheerful", "wonder",
+})
+_EXCLUDED_KEYWORD_RE = re.compile(r"^based on\b", re.IGNORECASE)
+_KEYWORD_MAX_DF_FRAC = 0.025
+
+_LATAM_COUNTRIES = (
+    "AR", "BO", "BR", "CL", "CO", "CR", "CU", "DO", "EC", "GT", "HN", "HT",
+    "MX", "NI", "PA", "PE", "PR", "PY", "SV", "UY", "VE",
+)
+_EUROPE_COUNTRIES = (
+    "AT", "BE", "BG", "CH", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB",
+    "GR", "HR", "HU", "IE", "IS", "IT", "LT", "LU", "LV", "NL", "NO", "PL",
+    "PT", "RO", "RS", "RU", "SE", "SI", "SK", "TR", "UA",
+)
+_NORDIC_COUNTRIES = ("DK", "FI", "IS", "NO", "SE")
+_EAST_ASIA_COUNTRIES = ("CN", "HK", "JP", "KR", "TW")
+
+REGION_COUNTRIES: dict[str, tuple[str, ...]] = {
+    "LATAM": _LATAM_COUNTRIES,
+    "LATINOAMERICA": _LATAM_COUNTRIES,
+    "SOUTH_AMERICA": ("AR", "BO", "BR", "CL", "CO", "EC", "GY", "PE", "PY", "SR", "UY", "VE"),
+    "NORTH_AMERICA": ("CA", "MX", "US"),
+    "EUROPE": _EUROPE_COUNTRIES,
+    "EUROPA": _EUROPE_COUNTRIES,
+    "NORDIC": _NORDIC_COUNTRIES,
+    "NORDICO": _NORDIC_COUNTRIES,
+    "EAST_ASIA": _EAST_ASIA_COUNTRIES,
+    "ASIA_ORIENTAL": _EAST_ASIA_COUNTRIES,
+    "ASIA": (
+        "AE", "AF", "BD", "CN", "HK", "ID", "IL", "IN", "IR", "JP", "KH", "KR",
+        "KZ", "LB", "LK", "MM", "MY", "NP", "PH", "PK", "PS", "QA", "SA", "SG",
+        "SY", "TH", "TR", "TW", "UZ", "VN",
+    ),
+    "AFRICA": ("BF", "CI", "CM", "DZ", "EG", "ET", "GH", "KE", "MA", "ML", "NG", "SN", "TN", "ZA"),
+    "OCEANIA": ("AU", "FJ", "NZ", "PG"),
+    "UK": ("GB",),
+}
+
+_THEME_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_THEME_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "into", "about", "over",
+    "under", "after", "before", "between", "through", "during", "while", "where",
+    "when", "who", "whom", "whose", "which", "what", "why", "how", "are", "was",
+    "were", "been", "being", "have", "has", "had", "having", "does", "did", "doing",
+    "will", "would", "should", "could", "can", "may", "might", "must", "shall",
+    "not", "but", "yet", "nor", "than", "then", "there", "their", "they", "them",
+    "she", "her", "hers", "him", "his", "its", "our", "ours", "you", "your", "yours",
+    "one", "two", "out", "off", "all", "any", "each", "more", "most", "other",
+    "some", "such", "only", "own", "same", "too", "very", "just", "also", "even",
+    "film", "movie", "story",
+    # Spanish stopwords & common false friends ("solo" != Han/Goodbye Solo) when theme skips Step 1
+    "solo", "como", "para", "una", "con", "sin", "mas", "que", "del", "las", "los",
+    "por", "sobre", "entre", "sino", "pelicula", "cine",
+})
+
+
+def expand_countries(values: Sequence[str]) -> list[str]:
+    """Normalize country codes to uppercase and expand macro-regions, preserving order."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in values:
+        if not isinstance(raw, str):
+            continue
+        code = raw.strip().upper()
+        if not code:
+            continue
+        region_key = code.replace(" ", "_").replace("-", "_")
+        expanded = REGION_COUNTRIES.get(region_key) or (code,)
+        for c in expanded:
+            if c not in seen:
+                seen.add(c)
+                out.append(c)
+    return out
+
+
+def _tokenize_theme(text: str) -> list[str]:
+    return [
+        tok
+        for tok in _THEME_TOKEN_RE.findall(text.lower())
+        if (len(tok) > 2 or tok == "ai") and tok not in _THEME_STOPWORDS
+    ]
+
+
+def is_motif_keyword(keyword: str) -> bool:
+    """Return True if a TMDB keyword is a concrete motif rather than meta/noise/reaction."""
+    kw = keyword.strip().lower()
+    return bool(kw) and kw not in _EXCLUDED_KEYWORDS and not _EXCLUDED_KEYWORD_RE.match(kw)
 
 _LOOKUP_SCHEMA = {"title_norm": pl.String, "year": pl.Int16, "tconst": pl.String, "source": pl.String}
 _CREW_SCHEMA = {"tconst": pl.String, "person": pl.String, "role": pl.String}
@@ -45,10 +142,26 @@ class Catalog:
     pop_mean: np.ndarray | None = None
     crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
     svd: np.ndarray | None = None  # (N, 64) float32, df row order
+    subs: np.ndarray | None = None  # (N, 64) float32 L2-normalized, df row order
 
     def __post_init__(self) -> None:
         if self.svd is None:
             self.svd = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
+        if self.subs is None:
+            self.subs = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
+
+    @cached_property
+    def has_sub(self) -> np.ndarray:
+        """(N,) bool: catalog rows with a non-zero subtitle SVD vector."""
+        return np.linalg.norm(self.subs, axis=1) > 0
+
+    @cached_property
+    def subs_mean(self) -> np.ndarray:
+        """(64,) float32 mean subtitle vector over recommendable (>= 5000 votes) films with subtitles."""
+        mask = self.has_sub & (self.df["num_votes"].to_numpy() >= 5000)
+        if not mask.any():
+            return np.zeros(self.subs.shape[1], dtype=np.float32)
+        return self.subs[mask].mean(axis=0, dtype=np.float32)
 
     @cached_property
     def _credit_index(self) -> tuple[dict[str, scipy.sparse.csr_matrix], dict[str, list[str]]]:
@@ -78,6 +191,132 @@ class Catalog:
     def credit_people(self) -> dict[str, list[str]]:
         """Per role (5 crew roles), column index -> person id/name matching `credits`."""
         return self._credit_index[1]
+
+    @cached_property
+    def keyword_idf(self) -> dict[str, float]:
+        """IDF weights over rare motif TMDB keywords (df >= 2 and df/N <= _KEYWORD_MAX_DF_FRAC)."""
+        if "tmdb_keywords" not in self.df.columns or self.df.height == 0:
+            return {}
+        n = self.df.height
+        df_counts: dict[str, int] = {}
+        for kws in self.df["tmdb_keywords"].to_list():
+            if not kws:
+                continue
+            unique = {kw.strip().lower() for kw in kws if isinstance(kw, str) and kw.strip()}
+            for kw in unique:
+                df_counts[kw] = df_counts.get(kw, 0) + 1
+        return {
+            kw: math.log((n + 1) / (df + 1))
+            for kw, df in df_counts.items()
+            if is_motif_keyword(kw) and df >= 2 and (df / n <= _KEYWORD_MAX_DF_FRAC if n >= 100 else df < n)
+        }
+
+    @cached_property
+    def _theme_tfidf(self) -> tuple[scipy.sparse.csr_matrix, dict[str, int], np.ndarray]:
+        """Lazy sublinear TF-IDF index over title + overview + tmdb_keywords (weights 1 / 1 / 2 + 3 for phrases)."""
+        n = self.df.height
+        if n == 0:
+            return scipy.sparse.csr_matrix((0, 0), dtype=np.float32), {}, np.empty(0, dtype=np.float32)
+
+        titles = self.df["title"].to_list() if "title" in self.df.columns else [None] * n
+        overviews = self.df["overview"].to_list() if "overview" in self.df.columns else [None] * n
+        keywords_col = self.df["tmdb_keywords"].to_list() if "tmdb_keywords" in self.df.columns else [None] * n
+
+        doc_tfs: list[Counter[str]] = []
+        df_counts: Counter[str] = Counter()
+        for title, overview, kws in zip(titles, overviews, keywords_col):
+            tf: Counter[str] = Counter()
+            if isinstance(title, str) and title:
+                tf.update(_tokenize_theme(title))
+            if isinstance(overview, str) and overview:
+                tf.update(_tokenize_theme(overview))
+            if kws:
+                for kw in kws:
+                    if not isinstance(kw, str) or not kw.strip():
+                        continue
+                    toks = _tokenize_theme(kw)
+                    for tok in toks:
+                        tf[tok] += 2
+                    if len(toks) >= 2:
+                        tf[" ".join(toks)] += 3
+            doc_tfs.append(tf)
+            df_counts.update(tf.keys())
+
+        min_df = 2 if n >= 20 else 1
+        max_df = max(2, int(0.15 * n)) if n >= 20 else n
+        terms = [
+            term
+            for term, df in sorted(df_counts.items())
+            if min_df <= df <= max_df
+        ]
+        vocab = {term: i for i, term in enumerate(terms)}
+        if not vocab:
+            return scipy.sparse.csr_matrix((n, 0), dtype=np.float32), {}, np.empty(0, dtype=np.float32)
+
+        idf = np.empty(len(vocab), dtype=np.float32)
+        for term, col in vocab.items():
+            idf[col] = math.log((n + 1) / (df_counts[term] + 1)) + 1.0
+
+        rows: list[int] = []
+        cols: list[int] = []
+        data: list[float] = []
+        for r, tf in enumerate(doc_tfs):
+            row_cols: list[int] = []
+            row_vals: list[float] = []
+            for term, count in tf.items():
+                col = vocab.get(term)
+                if col is not None and count > 0:
+                    row_cols.append(col)
+                    row_vals.append((1.0 + math.log(count)) * float(idf[col]))
+            if row_vals:
+                norm = math.sqrt(sum(v * v for v in row_vals))
+                if norm > 0:
+                    inv = 1.0 / norm
+                    rows.extend([r] * len(row_cols))
+                    cols.extend(row_cols)
+                    data.extend(v * inv for v in row_vals)
+
+        mat = scipy.sparse.csr_matrix(
+            (np.asarray(data, dtype=np.float32), (rows, cols)),
+            shape=(n, len(vocab)),
+            dtype=np.float32,
+        )
+        return mat, vocab, idf
+
+    def theme_lexical_similarity(self, query: str) -> np.ndarray:
+        """Return (N,) float32 cosine TF-IDF similarity for `query` (unigrams + adjacent bigrams)."""
+        n = self.df.height
+        mat, vocab, idf = self._theme_tfidf
+        if n == 0 or not vocab:
+            return np.zeros(n, dtype=np.float32)
+        toks = _tokenize_theme(query)
+        if not toks:
+            return np.zeros(n, dtype=np.float32)
+
+        q_tf: Counter[str] = Counter(toks)
+        for a, b in zip(toks, toks[1:]):
+            q_tf[f"{a} {b}"] += 2
+
+        q_cols: list[int] = []
+        q_vals: list[float] = []
+        for term, count in q_tf.items():
+            col = vocab.get(term)
+            if col is not None and count > 0:
+                q_cols.append(col)
+                q_vals.append((1.0 + math.log(count)) * float(idf[col]))
+        if not q_vals:
+            return np.zeros(n, dtype=np.float32)
+
+        q_vec = scipy.sparse.csr_matrix(
+            (np.asarray(q_vals, dtype=np.float32), ([0] * len(q_cols), q_cols)),
+            shape=(1, len(vocab)),
+            dtype=np.float32,
+        )
+        norm = float(np.linalg.norm(q_vec.data))
+        if norm <= 0:
+            return np.zeros(n, dtype=np.float32)
+        q_vec.data /= norm
+        return (mat @ q_vec.T).toarray().ravel().astype(np.float32)
 
     def card(self, tconst: str) -> FilmCard:
         i = self.idx[tconst]
@@ -140,6 +379,28 @@ def _load_svd(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
     return out
 
 
+def _load_subs(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
+    n = len(idx)
+    subs_path = data_dir / "subs_tfidf_svd64.npz"
+    if not subs_path.exists():
+        return np.zeros((n, SVD_FACTORS), dtype=np.float32)
+    with np.load(subs_path) as data:
+        tconsts = [str(t) for t in data["tconsts"].tolist()]
+        vectors = np.asarray(data["vectors"], dtype=np.float32)
+        has_sub = np.asarray(data["has_sub"], dtype=bool) if "has_sub" in data else np.linalg.norm(vectors, axis=1) > 0
+    out = np.zeros((n, vectors.shape[1]), dtype=np.float32)
+    pairs = [(i, idx[t]) for i, t in enumerate(tconsts) if has_sub[i] and t in idx]
+    if pairs:
+        src_rows, dst_rows = zip(*pairs)
+        selected = vectors[list(src_rows)]
+        norms = np.linalg.norm(selected, axis=1, keepdims=True)
+        nonzero = norms[:, 0] > 0
+        selected[nonzero] /= norms[nonzero]
+        selected[~nonzero] = 0.0
+        out[list(dst_rows)] = selected
+    return out
+
+
 def load_catalog(data_dir: Path) -> Catalog:
     """Only catalog_7axes.parquet is required; other artifacts fall back to empty values."""
     data_dir = Path(data_dir)
@@ -151,6 +412,7 @@ def load_catalog(data_dir: Path) -> Catalog:
         idx=idx,
         knn=_load_knn(data_dir, idx),
         svd=_load_svd(data_dir, idx),
+        subs=_load_subs(data_dir, idx),
         lookup=pl.DataFrame(schema=_LOOKUP_SCHEMA),
         D=np.zeros((df.height, 384), dtype=np.float16),
     )

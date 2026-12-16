@@ -32,6 +32,8 @@ def test_extract_tmdb_fields_ar_providers_and_dedup() -> None:
     payload = {
         "id": 550,
         "original_language": "en",
+        "origin_country": ["US", " de "],
+        "production_countries": [{"iso_3166_1": "de"}, {"iso_3166_1": "GB"}],
         "overview": "  An insomniac office worker.  ",
         "poster_path": "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg",
         "budget": 63_000_000,
@@ -57,6 +59,7 @@ def test_extract_tmdb_fields_ar_providers_and_dedup() -> None:
     fields = enrich_tmdb.extract_tmdb_fields(payload, year=1999, region="AR")
     assert fields["tmdb_id"] == 550
     assert fields["original_language"] == "en"
+    assert fields["countries"] == ["US", "DE", "GB"]
     assert fields["overview"] == "An insomniac office worker."
     assert fields["cast_size"] == 3
     assert fields["tmdb_keywords"] == ["dual identity", "nihilism"]
@@ -87,6 +90,8 @@ def test_apply_cache_to_catalog_preserves_schema_and_uncached() -> None:
     payload = {
         "id": 550,
         "original_language": "en",
+        "origin_country": ["US"],
+        "production_countries": [{"iso_3166_1": "US"}, {"iso_3166_1": "DE"}],
         "overview": "Soap maker.",
         "poster_path": "/poster.jpg",
         "budget": 0,
@@ -102,6 +107,8 @@ def test_apply_cache_to_catalog_preserves_schema_and_uncached() -> None:
     out = enrich_tmdb.apply_cache_to_catalog(df, conn, region="AR").sort("tconst")
     assert out["tmdb_id"].to_list() == [550, 42]
     assert out["original_language"].to_list() == ["en", None]
+    assert out.schema["countries"] == pl.List(pl.String)
+    assert out["countries"].to_list() == [["US", "DE"], []]
     assert out["budget_usd_adj"].to_list() == [None, None]
     assert out["cast_size"].to_list() == [1, None]
     assert out["providers"].to_list() == [["MUBI"], []]

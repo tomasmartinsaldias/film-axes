@@ -65,6 +65,15 @@ export function mergeWithBaseFilters(base: Filters, extra: Filters): Filters {
   const providers = Array.from(
     new Set([...(base.providers ?? []), ...(extra.providers ?? [])]),
   );
+  const languages = Array.from(
+    new Set([...(base.languages ?? []), ...(extra.languages ?? [])]),
+  );
+  const countries = Array.from(
+    new Set([...(base.countries ?? []), ...(extra.countries ?? [])]),
+  );
+  const directors = Array.from(
+    new Set([...(base.directors ?? []), ...(extra.directors ?? [])]),
+  );
   return {
     runtime_min: extra.runtime_min ?? base.runtime_min ?? null,
     runtime_max: extra.runtime_max ?? base.runtime_max ?? null,
@@ -73,6 +82,9 @@ export function mergeWithBaseFilters(base: Filters, extra: Filters): Filters {
     genres_include: genresInclude,
     genres_exclude: genresExclude,
     providers,
+    languages,
+    countries,
+    directors,
     theme: extra.theme ?? base.theme ?? null,
   };
 }
@@ -172,11 +184,53 @@ export function buildFilmPivotPayload(
   }
 }
 
-export function buildSessionUser(user: UserVector, uSession: Vec7, refs: FilmCard[]): UserVector {
+export const COPILOT_DELTA_OVERRIDE = 0.25;
+
+/**
+ * Mirror ml/engine/copilot_session.py `copilot_session_user` (D-169) so
+ * historical SVD ratings never override reference-based or strong-delta sessions.
+ */
+export function buildSessionUser(
+  user: UserVector,
+  uSession: Vec7,
+  refs: FilmCard[],
+  delta: Vec7 = [0, 0, 0, 0, 0, 0, 0],
+): UserVector {
   const refIds = refs.map((r) => r.tconst);
+  const seen = Array.from(new Set([...user.seen, ...refIds]));
+  const strongDelta = delta.some((x) => Math.abs(x) >= COPILOT_DELTA_OVERRIDE);
+
+  if (refIds.length > 0 && strongDelta) {
+    return {
+      ...user,
+      u: uSession,
+      source: "coldstart",
+      ratings: {},
+      anchors_pool: refIds,
+      seen,
+    };
+  }
+  if (refIds.length > 0) {
+    return {
+      ...user,
+      u: uSession,
+      ratings: Object.fromEntries(refIds.map((t) => [t, 5.0])),
+      anchors_pool: refIds,
+      seen,
+    };
+  }
+  if (strongDelta) {
+    return {
+      ...user,
+      u: uSession,
+      source: "coldstart",
+      ratings: {},
+      seen,
+    };
+  }
   return {
     ...user,
     u: uSession,
-    seen: Array.from(new Set([...user.seen, ...refIds])),
+    seen,
   };
 }

@@ -653,3 +653,40 @@ def test_copilot_rejects_hallucinated_missing_film_narrative(monkeypatch):
     assert resp.references[0].tconst == "tt0060959"
     assert "no disponemos" not in resp.narrative.lower()
     assert "encontramos daisies" in resp.narrative.lower()
+
+
+def test_similar_films_edge_cases_and_director_cap():
+    import numpy as np
+    import polars as pl
+    from ml.engine.reranker_explainer import MAX_PER_DIRECTOR, similar_films
+
+    cat = load_catalog(MOCKS_DIR)
+    assert similar_films("tt_does_not_exist", cat, k=6) == []
+
+    # Director cap: at most MAX_PER_DIRECTOR (2) when enough distinct directors exist
+    n = cat.df.height
+    cat.df = cat.df.with_columns(pl.Series("director_names", [["Same Director"] if i > 0 else ["Seed Dir"] for i in range(n)]))
+    cat.D = np.zeros((n, 384), dtype=np.float16)
+    cat.svd = np.zeros((n, 64), dtype=np.float32)
+    if hasattr(cat, "_similar_cache"):
+        delattr(cat, "_similar_cache")
+    if hasattr(cat, "_similar_index"):
+        delattr(cat, "_similar_index")
+
+    seed_tc = cat.df["tconst"][0]
+    res_zero = similar_films(seed_tc, cat, k=4)
+    assert len(res_zero) == 4
+    assert all(c.tconst != seed_tc for c in res_zero)
+
+    # Restore varied directors + give first 5 candidates the same director to check cap <= 2
+    varied = [["Repeated Dir"] if 1 <= i <= 5 else [f"Dir {i}"] for i in range(n)]
+    cat.df = cat.df.with_columns(pl.Series("director_names", varied))
+    if hasattr(cat, "_similar_cache"):
+        delattr(cat, "_similar_cache")
+    if hasattr(cat, "_similar_index"):
+        delattr(cat, "_similar_index")
+
+    res_capped = similar_films(seed_tc, cat, k=4)
+    assert len(res_capped) == 4
+    repeated_count = sum(1 for c in res_capped if "Repeated Dir" in c.director_names)
+    assert repeated_count <= MAX_PER_DIRECTOR

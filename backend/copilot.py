@@ -16,8 +16,14 @@ from fastapi.concurrency import run_in_threadpool
 from backend.config import ROOT_DIR
 from backend.models import AxisMeta, CopilotChatResponse
 from contracts.schemas import AXES, CopilotDelta, FilmCard, Filters, Lanes, UserVector
-from ml.engine.catalog import Catalog
-from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles, session_vector
+from ml.engine.catalog import Catalog, expand_countries
+from ml.engine.copilot_session import (
+    copilot_session_user,
+    normalize_title,
+    resolve_titles,
+    search_titles,
+    session_vector,
+)
 from ml.engine.reranker_explainer import rank_candidates
 
 logger = logging.getLogger(__name__)
@@ -174,6 +180,9 @@ _DELTA_RESPONSE_SCHEMA = {
                 "genres_include": {"type": "ARRAY", "items": {"type": "STRING"}},
                 "genres_exclude": {"type": "ARRAY", "items": {"type": "STRING"}},
                 "providers": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "languages": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "countries": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "directors": {"type": "ARRAY", "items": {"type": "STRING"}},
                 "theme": {"type": "STRING", "nullable": True},
             },
             "required": ["genres_include", "genres_exclude", "providers"],
@@ -208,16 +217,38 @@ def catalog_filter_options(cat: Catalog) -> tuple[list[str], list[str]]:
     return sorted(genres), sorted(providers)
 
 
+def catalog_geo_options(cat: Catalog) -> tuple[list[str], list[str]]:
+    """Return sorted unique ISO language and country codes present in the catalog."""
+    languages: set[str] = set()
+    if "original_language" in cat.df.columns:
+        for lang in cat.df["original_language"].to_list():
+            if isinstance(lang, str) and lang.strip():
+                languages.add(lang.strip().lower())
+
+    countries: set[str] = set()
+    if "countries" in cat.df.columns:
+        for row in cat.df["countries"].to_list():
+            for c in row or []:
+                if isinstance(c, str) and c.strip():
+                    countries.add(c.strip().upper())
+
+    return sorted(languages), sorted(countries)
+
+
 def sanitize_filters(
     filters: Filters | None,
     valid_genres: list[str],
     valid_providers: list[str],
+    valid_languages: list[str] | None = None,
+    valid_countries: list[str] | None = None,
 ) -> Filters:
-    """Normalize genre/provider names against catalog vocabulary and drop unknown values."""
+    """Normalize filter vocabularies and drop unknown values."""
     if filters is None:
         return Filters()
     genre_map = {g.lower(): g for g in valid_genres}
     provider_map = {p.lower(): p for p in valid_providers}
+    lang_set = {lang.strip().lower() for lang in (valid_languages or []) if lang.strip()}
+    country_set = {c.strip().upper() for c in (valid_countries or []) if c.strip()}
 
     genres_include = list(dict.fromkeys(
         genre_map[g.strip().lower()] for g in filters.genres_include if g.strip().lower() in genre_map
@@ -227,6 +258,19 @@ def sanitize_filters(
     ))
     providers = list(dict.fromkeys(
         provider_map[p.strip().lower()] for p in filters.providers if p.strip().lower() in provider_map
+    ))
+    languages = list(dict.fromkeys(
+        lang.strip().lower()
+        for lang in filters.languages
+        if isinstance(lang, str) and lang.strip() and (not lang_set or lang.strip().lower() in lang_set)
+    ))
+    countries = [
+        c
+        for c in expand_countries(filters.countries)
+        if not country_set or c in country_set
+    ]
+    directors = list(dict.fromkeys(
+        d.strip() for d in filters.directors if isinstance(d, str) and d.strip()
     ))
     theme = filters.theme.strip() if isinstance(filters.theme, str) and filters.theme.strip() else None
 
@@ -238,6 +282,9 @@ def sanitize_filters(
         genres_include=genres_include,
         genres_exclude=genres_exclude,
         providers=providers,
+        languages=languages,
+        countries=countries,
+        directors=directors,
         theme=theme,
     )
 
@@ -247,18 +294,25 @@ def merge_filters(
     incoming: Filters | None,
     valid_genres: list[str],
     valid_providers: list[str],
+    valid_languages: list[str] | None = None,
+    valid_countries: list[str] | None = None,
 ) -> Filters:
     """Merge existing UI filters with copilot-extracted filters, validating vocabulary."""
-    b = sanitize_filters(base, valid_genres, valid_providers)
-    inc = sanitize_filters(incoming, valid_genres, valid_providers)
+    b = sanitize_filters(base, valid_genres, valid_providers, valid_languages, valid_countries)
+    inc = sanitize_filters(incoming, valid_genres, valid_providers, valid_languages, valid_countries)
+    inc_excl = set(inc.genres_exclude)
+    inc_incl = set(inc.genres_include)
     return Filters(
         runtime_min=inc.runtime_min if inc.runtime_min is not None else b.runtime_min,
         runtime_max=inc.runtime_max if inc.runtime_max is not None else b.runtime_max,
         year_min=inc.year_min if inc.year_min is not None else b.year_min,
         year_max=inc.year_max if inc.year_max is not None else b.year_max,
-        genres_include=list(dict.fromkeys(b.genres_include + inc.genres_include)),
-        genres_exclude=list(dict.fromkeys(b.genres_exclude + inc.genres_exclude)),
+        genres_include=[g for g in dict.fromkeys(b.genres_include + inc.genres_include) if g not in inc_excl],
+        genres_exclude=[g for g in dict.fromkeys(b.genres_exclude + inc.genres_exclude) if g not in inc_incl],
         providers=list(dict.fromkeys(b.providers + inc.providers)),
+        languages=list(dict.fromkeys(b.languages + inc.languages)),
+        countries=list(dict.fromkeys(b.countries + inc.countries)),
+        directors=list(dict.fromkeys(b.directors + inc.directors)),
         theme=inc.theme if inc.theme is not None else b.theme,
     )
 
@@ -283,8 +337,18 @@ def _build_delta_prompt(
         f"- `genres_include`: IMDb English genre names (ALL required), ONLY from: {valid_genres}\n"
         f"- `genres_exclude`: IMDb English genre names to exclude, ONLY from: {valid_genres}\n"
         f"- `providers`: streaming providers (ANY match), ONLY from: {valid_providers}\n"
+        "- `languages`: ISO 639-1 lowercase language codes when requested (e.g. \"es\", \"ko\", \"ja\"), else [].\n"
+        "- `countries`: ISO 3166-1 alpha-2 uppercase country codes (e.g. \"AR\", \"KR\", \"FR\") or macro-regions "
+        "(\"LATAM\", \"EUROPE\", \"ASIA\", \"NORDIC\", \"NORTH_AMERICA\", \"AFRICA\", \"OCEANIA\") when requested, else [].\n"
+        "- `directors`: director names explicitly requested by the user, else [].\n"
         "- `runtime_min`, `runtime_max`, `year_min`, `year_max`: integer bounds or null.\n"
-        "- `theme`: free-text plot, setting or motif (e.g. 'un robo planeado', 'soledad en la ciudad') or null.\n"
+        "- `theme`: expand the underlying theme or metaphor into 5-12 concrete English film/plot motifs and "
+        "synopsis vocabulary (HyDE-style, never just literal translation), or null.\n"
+        "  Examples:\n"
+        "  * 'una película con temática de dobles, de perseguir lo ilusorio, ficción y realidad' -> "
+        "'doppelganger double identity obsession illusion blurring fiction reality dream psychological'\n"
+        "  * 'el transporte como vehículo que no solo te cambia de espacio, sino que transforma' -> "
+        "'road movie journey car train inner transformation self-discovery existential travel'\n"
         "3) `reference_titles`: exact film titles named by the user as references (including Spanish or original titles as written, plus the English title if known).\n\n"
         f"USER REQUEST:\n{message.strip()}"
     )
@@ -447,6 +511,7 @@ def _build_narrative_prompt(
             "overview": overview,
             "top_axes": top_axes,
             "anchors": anchors,
+            "shared_motifs": card.explanation.shared_motifs,
         })
     ref_titles = [f"{r.title} ({r.year})" for r in references]
     return (
@@ -455,7 +520,7 @@ def _build_narrative_prompt(
         "REGLAS ESTRICTAS:\n"
         "- Las películas listadas en `REFERENCIAS RESUELTAS` SÍ EXISTEN en el catálogo: el motor ya las encontró y las usó como punto de partida para recomendar títulos afines en `FILMS`. NUNCA digas que una película de `REFERENCIAS RESUELTAS` no está disponible o falta en el catálogo.\n"
         "- Podés nombrar las películas de `REFERENCIAS RESUELTAS` como punto de partida y ÚNICAMENTE títulos presentes en `FILMS` como recomendaciones (nunca inventes películas ni datos).\n"
-        "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`) y anclas (`anchors`) provistos.\n"
+        "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`), anclas (`anchors`) y motivos compartidos (`shared_motifs`) provistos.\n"
         "- Tono directo, editorial y claro, sin emojis.\n\n"
         f"PEDIDO DEL USUARIO: {message.strip()}\n"
         f"REFERENCIAS RESUELTAS: {json.dumps(ref_titles, ensure_ascii=False)}\n"
@@ -523,26 +588,28 @@ async def run_copilot_chat(
                         break
                     await asyncio.sleep(0.3)
 
+    valid_languages, valid_countries = catalog_geo_options(cat)
     if copilot_delta is None:
-        clean_base = sanitize_filters(base_filters, valid_genres, valid_providers)
-        ref_tconsts = resolve_titles([message.strip()], cat)
+        clean_base = sanitize_filters(
+            base_filters,
+            valid_genres,
+            valid_providers,
+            valid_languages=valid_languages,
+            valid_countries=valid_countries,
+        )
+        ref_tconsts = _resolve_exact_message_reference(message, cat)
         references = [cat.card(t) for t in ref_tconsts]
         fallback_delta = CopilotDelta(
             delta=[0.0] * 7,
             filters=clean_base,
             reference_titles=[r.title for r in references],
         )
-        u_session = session_vector(user, fallback_delta.delta, ref_tconsts, cat) if ref_tconsts else list(user.u)
         session_user = (
-            user.model_copy(
-                update={
-                    "u": u_session,
-                    "seen": list(dict.fromkeys(list(user.seen) + ref_tconsts)),
-                }
-            )
+            copilot_session_user(user, fallback_delta.delta, ref_tconsts, cat)
             if ref_tconsts
             else user
         )
+        u_session = list(session_user.u)
         lanes = await run_in_threadpool(rank_candidates, session_user, cat, clean_base, 10)
         narrative = _deterministic_narrative(lanes, references, clean_base, axes_meta, fallback=True)
         return CopilotChatResponse(
@@ -556,22 +623,30 @@ async def run_copilot_chat(
 
     sanitized_copilot = CopilotDelta(
         delta=copilot_delta.delta,
-        filters=sanitize_filters(copilot_delta.filters, valid_genres, valid_providers),
+        filters=sanitize_filters(
+            copilot_delta.filters,
+            valid_genres,
+            valid_providers,
+            valid_languages=valid_languages,
+            valid_countries=valid_countries,
+        ),
         reference_titles=copilot_delta.reference_titles,
     )
-    merged_filters = merge_filters(base_filters, sanitized_copilot.filters, valid_genres, valid_providers)
+    merged_filters = merge_filters(
+        base_filters,
+        sanitized_copilot.filters,
+        valid_genres,
+        valid_providers,
+        valid_languages=valid_languages,
+        valid_countries=valid_countries,
+    )
 
     ref_tconsts = resolve_titles(sanitized_copilot.reference_titles, cat)
     if not ref_tconsts:
         ref_tconsts = _resolve_exact_message_reference(message, cat)
     references = [cat.card(t) for t in ref_tconsts]
-    u_session = session_vector(user, sanitized_copilot.delta, ref_tconsts, cat)
-    session_user = user.model_copy(
-        update={
-            "u": u_session,
-            "seen": list(dict.fromkeys(list(user.seen) + ref_tconsts)),
-        }
-    )
+    session_user = copilot_session_user(user, sanitized_copilot.delta, ref_tconsts, cat)
+    u_session = list(session_user.u)
     lanes = await run_in_threadpool(rank_candidates, session_user, cat, merged_filters, 10)
 
     narrative: str | None = None

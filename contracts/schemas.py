@@ -54,6 +54,9 @@ class Filters(BaseModel):
     genres_include: list[str] = []  # AND, IMDb names in English
     genres_exclude: list[str] = []  # none of them
     providers: list[str] = []  # OR
+    languages: list[str] = []  # ISO 639-1 lowercase, OR over original_language
+    countries: list[str] = []  # ISO 3166-1 alpha-2 uppercase or macro-regions, OR over countries
+    directors: list[str] = []  # director names, OR by normalized tokens over director_names
     theme: str | None = None  # free-text plot or theme
 
 
@@ -135,6 +138,7 @@ class Explanation(BaseModel):
     consensus_deviation: bool  # IMDb < 7.2 and high alignment
     contrasts: list[str] = []  # axis keys that clash with the profile, strongest first
     release: ReleaseNote | None = None  # D-145: new release provenance ("Estreno {year} · del {role} de {via}, que viste")
+    shared_motifs: list[str] = []  # D-168: up to 3 shared credits / rare TMDB keywords vs anchors
 
 
 class RecommendationCard(BaseModel):

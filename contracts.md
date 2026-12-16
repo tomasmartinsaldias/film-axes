@@ -73,6 +73,7 @@ data/artifacts/                # gitignored · se comparten por Drive
   item_knn_index.json          # ➕ Rol 1 (ya no lo usa el motor: D-144)
   svd_item_factors.npz         # ➕ Rol 2 (SVD 64, señal colaborativa w₂: D-144)
   svd_item_index.json          # ➕ Rol 2
+  subs_tfidf_svd64.npz         # ➕ Rol 2 · opcional: similitud de diálogo en off_radar, D-165/D-166
   catalog_7axes.parquet        # Rol 2
   axes_report.json             # ➕ Rol 2
   sigma0.npy                   # ➕ Rol 2
@@ -306,6 +307,11 @@ En línea: `p_k = clip(coef_k · x + intercept_k, -1, 1)`, con `x` el embedding 
 
 Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película, sin los tags de valoración (D-75), codificado con el mismo MiniLM de `models/`; los textos largos van en trozos promediados (D-110) (~28 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
 
+#### `data/artifacts/subs_tfidf_svd64.npz` ➕ (opcional)
+**Rol 2 (`reranker_explainer._off_radar`) · D-165/D-166** — exportado por `ml/offline/build_subs_svd.py` (`export_subs_artifact`)
+
+Copia compacta en `float16` ya normalizada L2 (~3.5–4.5 MB) con claves `tconsts`, `vectors` `(N, 64)` y `has_sub` `(bool)`. Si falta (ej. `data/mocks/`), `load_catalog` deja `Catalog.subs` en ceros silenciosamente y `_off_radar` reparte su peso (`0,25`) proporcionalmente entre `base` y `svd`.
+
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5 · §7.2, §7.3** — sale de `ml/eval/*`
 
@@ -345,6 +351,7 @@ class Catalog:
     idx: dict[str, int]            # tconst -> fila
     knn: scipy.sparse.csr_matrix   # reindexada al orden de df (solo evaluación desde D-144)
     svd: np.ndarray                # (N, 64) float32, svd_item_factors alineado a df; ceros sin notas
+    subs: np.ndarray | None = None # (N, 64) float32, subs_tfidf_svd64 L2-normalizado; ceros si falta
     lookup: pl.DataFrame           # title_lookup (§4.1): lo usan parse_letterboxd_zip y resolve_titles
     D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
     bank: pl.DataFrame             # cold_start_bank
@@ -375,7 +382,8 @@ def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts
 # cold_start_bayes.py · §4.2
 def cold_start_init(cat: Catalog) -> BayesState
 def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = 10) -> str | None      # pair_id; None = terminado
-    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los `max_duels` respondidos,
+    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b), cubriendo primero los 7 ejes distintos
+    # en los primeros 7 duelos (D-167). Termina (None) a los `max_duels` respondidos,
     # o desde el 6.º (si max_duels <= 10) cuando trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2). Con max_duels=20 permite "Seguir afinando" (D-67)
 def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "both", "neither", "skip"],
                       seen: list[str], cat: Catalog) -> BayesState
@@ -385,9 +393,10 @@ def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): 
 
 # hybrid_scorer.py · §4.3
 WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w2: D-144 (SVD 64); w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
+COLDSTART_WEIGHTS = {"w1": 0.95, "w2": 0.15, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # D-167: usado si weights is None, source=="coldstart" y ratings vacío
 def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None,
           affinity: np.ndarray | None = None, signal: np.ndarray | None = ...) -> np.ndarray
-    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
+    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS (o COLDSTART_WEIGHTS en cold-start sin ratings) en cada llamada (también rank_candidates)
 
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
@@ -397,13 +406,20 @@ def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, see
     # sorteo entre las 200 mejores con p ∝ softmax(score / 0.1) (funciona con scores negativos), máx. 2 por director y 50 por década
     # affine: de off_radar, o de optimal si queda vacío; stretch: contradice un eje fuerte (doc 4 §4.4)
     # sin candidatos, None. seed fija = reproducible (tests)
+def similar_films(tconst: str, cat: Catalog, k: int = 6) -> list[FilmCard]
+    # top-k películas similares a `tconst` combinando SVD, 7 ejes, MiniLM y géneros (máx. 2 por dirección), cacheado en Catalog
 
 # copilot_session.py · §5.2 (doc 5)
-def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
+def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden y sin repetidos; los no resueltos se descartan
     # "Drive (2011)" → título + año con regex r"\s*\((\d{4})\)\s*$"; el título se normaliza igual que title_norm (§4.1)
     # con año: mismo matching que §4.1 (exacto → year ± 1); sin año: entre los matches, el de más num_votes
+def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, str | None]]
+    # búsqueda interactiva por substring/tokens sobre título principal, original y aka (castellano/internacional) en title_lookup
 def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> Vec7
     # base = u si no hay refs; si hay, promedio de sus m. Devuelve clip(base + delta, -1, 1)
+def copilot_session_user(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> UserVector
+    # construye el UserVector transitorio del copiloto (D-169): si hay refs y |delta|_max < 0.25 usa SVD de las refs
+    # (ratings={ref: 5.0}, anchors_pool=refs); si |delta|_max >= 0.25 pasa a source="coldstart", ratings={} para no arrastrar w2=0.80 del historial viejo
 
 # archetypes (en reranker_explainer.py o en un archetypes.py aparte)
 def profile_view(user: UserVector, cat: Catalog) -> ProfileView    # arquetipo + afinidad con críticos
@@ -413,11 +429,12 @@ Reglas:
 - Funciones **puras**: sin I/O ni estado global, salvo `load_catalog` y el encoder, que carga una sola vez `models/` y `minilm_calibrator.json` desde `DATA_DIR`. El zip nunca se escribe a disco.
 - **Señal colaborativa (D-144):** `S̃_SVD = V @ (notas @ V[vistas])` con `user.ratings`, dividida por su máximo absoluto entre las recomendables no vistas y recortada a `[-1, 1]`; las películas de entrada quedan en 0. Para un usuario *cold start* (sin `ratings`) se usa `user.anchors_pool` con valor 1.
 - Si una película no tiene `movie_id`, w₂ se redistribuye hacia w₁ adentro de `score` (§4.3).
-- **Filtro por tema:** si `filters.theme` viene, `rank_candidates` lo codifica con `encode_texts` y, después de los demás filtros, se queda con las películas de mayor coseno contra `cat.D`: las 300 primeras para `optimal` y `stretch`, y las 1.000 primeras para `off_radar` (porque después ese carril se queda solo con las menos votadas que la mediana de lo visto, doc 4 §4.4, y con 300 casi no quedarían). Entre esas rankea por `score` como siempre. El tema decide *de qué trata*; los ejes, *cuál de esas es para vos*. La watchlist no se filtra por tema. Sin `doc_minilm.npy`, el tema se ignora.
+- **Filtro por tema (D-169):** si `filters.theme` viene, `rank_candidates` combina de forma híbrida similitud densa (`cat.D` contra `encode_texts([theme])`) y similitud léxica pura TF-IDF en `scipy.sparse` (`cat.theme_lexical_similarity(theme)` sobre `title`, `overview` y `tmdb_keywords`, con peso extra en keywords y frases multi-palabra). Cuando ambas señales están activas se mezclan `0,55 · d_norm + 0,45 · l_norm` (si falta `doc_minilm.npy`, usa solo TF-IDF); selecciona con piso adaptativo y techo estricto hasta 150 películas para `optimal`/`stretch` (mínimo 25) y 500 para `off_radar` (mínimo 80), y mezcla relevancia temática con el puntaje del motor (`0,65` tema + `0,35` score en `optimal` sin `_calibrated`; `0,55` tema + `0,45` key en `off_radar` y `stretch`). La watchlist y `new_releases` no se filtran por tema.
 - **Recomendables:** `optimal`, `off_radar` y `stretch` solo toman películas con `num_votes >= 5000`; además, `optimal` deja de recibir películas sin MovieLens (`movie_id` nulo) con `year < 2023` (D-145). `new_releases` toma películas con `year >= 2023` y `num_votes >= 1000`, con o sin MovieLens. El historial, el vector del usuario y la watchlist usan el catálogo completo.
 - **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `new_releases` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril `new_releases` ("Estrenos para vos", D-145):** candidatas con `year >= 2023`, `num_votes >= 1000`, no vistas, que pasan los filtros duros y no salieron en `watchlist` ni en `optimal`, estén o no en MovieLens. Se ordenan por suma ponderada de cinco señales pasadas a percentil (`rango / n`) dentro de las candidatas del usuario: `0,30 · log(num_votes)` dentro de su año de estreno + `0,30 · familiarity` + `0,15 · imdb_z` + `0,20 · SVD` + `0,05 · (u·m/7)`. Sin MovieLens (o sin señal SVD del usuario), el `0,20` de SVD se reparte proporcionalmente entre las otras cuatro (dividiendo por `0,80`). En SVD, el percentil se calcula solo entre las candidatas con MovieLens (D-150). Corte en `k`, sin MMR ni calibración. No aplica `filters.theme` (como la watchlist): el tema ya recorta mucho y los estrenos son pocos. Su `Explanation.release` informa año y la persona del equipo con más películas vistas por el usuario (desempate: director, writer, cinematographer, editor, composer).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
+- **Carril `off_radar` ("Fuera de tu Radar", D-165, D-166, D-167):** en `user.source == "import"` con `>= 10` vistas reconocidas, combina tres señales llevadas a **percentil dentro de 10 franjas de `log(num_votes)` (`bin_pct`)** sobre las candidatas del usuario: `0,20 · p_base + 0,55 · p_svd + 0,25 · p_sub` (`base` = `axis_affinity + 0,05 · rarity`; `svd` = `cat.svd @ (vals @ cat.svd[rows])` sobre `avail_svd` con `movie_id`; `subs` = coseno contra el centroide `loved_centered` `cat.subs[loved] - cat.subs_mean` sobre `avail_sub` con `has_sub`). Donde falta `has_svd` o `has_sub`, el peso se redistribuye proporcionalmente (`convex`) entre las señales disponibles de esa película. En `coldstart` (o `< 10` vistas) mantiene `key_base` puro sin alimentar `anchors_pool` a SVD/subs, filtrando al rango cinéfilo `[20.000, max(q75, 40.000))` votos (con fallback transparente a `< mediana` en catálogos chicos). Además, `_mmr` aplica una penalización suave (`+0,25` a la similitud, recortada a `[0, 1]`) por repetir un mismo `original_language` no-inglés ausente en `user.seen` (D-167).
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
 ---
@@ -446,6 +463,9 @@ class Filters(BaseModel):
     genres_include: list[str] = []      # Y: la película tiene TODOS ("acción y romance" = ambos)
     genres_exclude: list[str] = []      # no tiene NINGUNO ("nada de terror")
     providers: list[str] = []           # O: disponible en al menos uno
+    languages: list[str] = []           # O: ISO 639-1 lowercase sobre original_language (D-169)
+    countries: list[str] = []           # O: ISO 3166-1 alpha-2 uppercase o macro-regiones sobre countries (D-169)
+    directors: list[str] = []           # O: tokens normalizados sobre director_names (D-169)
     theme: str | None = None            # trama o tema en texto libre ("un robo planeado", "soledad en la ciudad"), §5
 
 @dataclass
@@ -510,6 +530,7 @@ class Explanation(BaseModel):
     consensus_deviation: bool           # IMDb < 7.2 y alta alineación
     contrasts: list[str] = []           # claves de eje en las que rompe con el perfil, la más fuerte primero (§5.1 del doc 5)
     release: ReleaseNote | None = None  # explicación de estreno ("Estreno {year} · del {role} de {via}, que viste"), D-145
+    shared_motifs: list[str] = []       # hasta 3 créditos compartidos y keywords TMDB raras frente a las anclas (D-168)
 
 class RecommendationCard(BaseModel):
     film: FilmCard; score: float; explanation: Explanation
@@ -538,9 +559,10 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
-| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
+| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `copilot_session_user(...)` (§5, D-169): calcula `u_session = session_vector(...)`, suma `refs` a `seen` y evita arrastrar `w2=0.80` del historial viejo cuando hay `refs` o `\|delta\|_max >= 0.25`. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los filtros desconocidos se descartan y los conflictos `genres_include` vs `genres_exclude` se resuelven a favor del pedido entrante. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
 | `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros o ya mostradas). En `stretch` también si ninguna contradice el perfil: no se completa con películas afines (doc 4 §4.4). Por lo mismo, `Lanes.stretch` puede venir vacío en `/recommend`, y el front debe mostrar un aviso en ese caso |
-| `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION` |
+| `GET /films/search` | `?q={str}&limit={int=8}` | `[{film: FilmCard, matched_alias?: str \| null}]` | buscador por título principal, original o variante `aka` (castellano/internacional) vía `search_titles`; `q` de ≥ 2 chars normalizados (`limit` en `[1, 20]`) |
+| `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` + `similar_films[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION`; `similar_films` devuelve hasta 6 `FilmCard` vía `similar_films(tconst, cat, k=6)` |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1), `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 

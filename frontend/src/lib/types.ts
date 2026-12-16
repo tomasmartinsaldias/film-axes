@@ -62,6 +62,9 @@ export interface Filters {
   genres_include?: string[];
   genres_exclude?: string[];
   providers?: string[];
+  languages?: string[];
+  countries?: string[];
+  directors?: string[];
   theme?: string | null;
 }
 
@@ -143,6 +146,7 @@ export interface Explanation {
   consensus_deviation: boolean;
   contrasts: AxisKey[];
   release?: ReleaseNote | null;
+  shared_motifs?: string[];
 }
 
 export interface RecommendationCard {

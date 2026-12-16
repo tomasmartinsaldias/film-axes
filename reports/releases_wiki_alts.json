@@ -1,0 +1,979 @@
+{
+ "releases_wiki_alts": {
+  "step": "releases_wiki_alts",
+  "users": 0,
+  "bar": "D-171",
+  "celebrities": 81,
+  "split": {
+   "tune": 40,
+   "report": 41
+  },
+  "ridge_imputer": {
+   "train_pre2023_count": 27076,
+   "best_alpha": 1000.0,
+   "oof_cosine": 0.49684,
+   "oof_cosine_by_alpha": {
+    "10.0": 0.38639,
+    "100.0": 0.44525,
+    "1000.0": 0.49684
+   }
+  },
+  "selected_by_family": {
+   "A": {
+    "key": "rec_lsa128|all_centered|w=0.15",
+    "eligible_on_tune": true
+   },
+   "B": {
+    "key": "svd_imp|fill_svd|w=0.20",
+    "eligible_on_tune": false
+   },
+   "C": {
+    "key": "plot_clean_lsa128|all_centered|w=0.10",
+    "eligible_on_tune": true
+   },
+   "D": {
+    "key": "wiki_plus_kw|all_centered|blindspot|w=0.15",
+    "eligible_on_tune": true
+   }
+  },
+  "overall_selected": {
+   "family": "D",
+   "key": "wiki_plus_kw|all_centered|blindspot|w=0.15",
+   "eligible_on_tune": true
+  },
+  "tune": {
+   "baseline": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.87642,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643
+   },
+   "rec_tfidf|maxsim_5|w=0.10": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88282,
+    "hits_new_releases": 1.25,
+    "hits_union": 2.125,
+    "jaccard": 0.1727,
+    "pct_vs_baseline": {
+     "diff": 0.0064,
+     "ci_low": 0.00382,
+     "ci_high": 0.00919
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.05,
+     "ci_low": -0.225,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.05,
+     "ci_low": -0.225,
+     "ci_high": 0.125
+    },
+    "family": "A",
+    "eligible": false
+   },
+   "rec_tfidf|maxsim_5|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88452,
+    "hits_new_releases": 1.25,
+    "hits_union": 2.125,
+    "jaccard": 0.1747,
+    "pct_vs_baseline": {
+     "diff": 0.0081,
+     "ci_low": 0.00433,
+     "ci_high": 0.01207
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.05,
+     "ci_low": -0.225,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.05,
+     "ci_low": -0.225,
+     "ci_high": 0.125
+    },
+    "family": "A",
+    "eligible": false
+   },
+   "rec_tfidf|all_centered|w=0.10": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88189,
+    "hits_new_releases": 1.275,
+    "hits_union": 2.15,
+    "jaccard": 0.1824,
+    "pct_vs_baseline": {
+     "diff": 0.00546,
+     "ci_low": 0.00245,
+     "ci_high": 0.00881
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.025,
+     "ci_low": -0.125,
+     "ci_high": 0.075
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.025,
+     "ci_low": -0.125,
+     "ci_high": 0.075
+    },
+    "family": "A",
+    "eligible": false
+   },
+   "rec_tfidf|all_centered|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88379,
+    "hits_new_releases": 1.25,
+    "hits_union": 2.125,
+    "jaccard": 0.1788,
+    "pct_vs_baseline": {
+     "diff": 0.00736,
+     "ci_low": 0.00293,
+     "ci_high": 0.01228
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.05,
+     "ci_low": -0.175,
+     "ci_high": 0.075
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.05,
+     "ci_low": -0.175,
+     "ci_high": 0.075
+    },
+    "family": "A",
+    "eligible": false
+   },
+   "rec_lsa128|maxsim_5|w=0.10": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88557,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1724,
+    "pct_vs_baseline": {
+     "diff": 0.00914,
+     "ci_low": 0.00566,
+     "ci_high": 0.01309
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": -0.125,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": -0.125,
+     "ci_high": 0.125
+    },
+    "family": "A",
+    "eligible": true
+   },
+   "rec_lsa128|maxsim_5|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88811,
+    "hits_new_releases": 1.275,
+    "hits_union": 2.15,
+    "jaccard": 0.1739,
+    "pct_vs_baseline": {
+     "diff": 0.01169,
+     "ci_low": 0.00668,
+     "ci_high": 0.01726
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.025,
+     "ci_low": -0.15,
+     "ci_high": 0.1
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.025,
+     "ci_low": -0.15,
+     "ci_high": 0.1
+    },
+    "family": "A",
+    "eligible": false
+   },
+   "rec_lsa128|all_centered|w=0.10": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88411,
+    "hits_new_releases": 1.325,
+    "hits_union": 2.2,
+    "jaccard": 0.1775,
+    "pct_vs_baseline": {
+     "diff": 0.00768,
+     "ci_low": 0.0042,
+     "ci_high": 0.01196
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.025,
+     "ci_low": -0.075,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.025,
+     "ci_low": -0.075,
+     "ci_high": 0.125
+    },
+    "family": "A",
+    "eligible": true
+   },
+   "rec_lsa128|all_centered|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88681,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1737,
+    "pct_vs_baseline": {
+     "diff": 0.01039,
+     "ci_low": 0.00535,
+     "ci_high": 0.01653
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": -0.125,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": -0.125,
+     "ci_high": 0.125
+    },
+    "family": "A",
+    "eligible": true
+   },
+   "svd_imp|fill_svd|w=0.20": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.89243,
+    "hits_new_releases": 1.125,
+    "hits_union": 2.0,
+    "jaccard": 0.1523,
+    "pct_vs_baseline": {
+     "diff": 0.016,
+     "ci_low": 0.01017,
+     "ci_high": 0.02206
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.175,
+     "ci_low": -0.35,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.175,
+     "ci_low": -0.35,
+     "ci_high": 0.0
+    },
+    "family": "B",
+    "eligible": false
+   },
+   "svd_imp|6th_signal|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88829,
+    "hits_new_releases": 1.15,
+    "hits_union": 2.025,
+    "jaccard": 0.1426,
+    "pct_vs_baseline": {
+     "diff": 0.01187,
+     "ci_low": 0.00669,
+     "ci_high": 0.01737
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.15,
+     "ci_low": -0.35,
+     "ci_high": 0.075
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.15,
+     "ci_low": -0.35,
+     "ci_high": 0.075
+    },
+    "family": "B",
+    "eligible": false
+   },
+   "svd_imp|6th_signal|w=0.25": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88927,
+    "hits_new_releases": 1.075,
+    "hits_union": 1.95,
+    "jaccard": 0.1278,
+    "pct_vs_baseline": {
+     "diff": 0.01284,
+     "ci_low": 0.0051,
+     "ci_high": 0.0211
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.225,
+     "ci_low": -0.45,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.225,
+     "ci_low": -0.45,
+     "ci_high": 0.0
+    },
+    "family": "B",
+    "eligible": false
+   },
+   "plot_clean_lsa128|maxsim_5|w=0.10": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88141,
+    "hits_new_releases": 1.15,
+    "hits_union": 2.025,
+    "jaccard": 0.1373,
+    "pct_vs_baseline": {
+     "diff": 0.00498,
+     "ci_low": 0.00078,
+     "ci_high": 0.01001
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.15,
+     "ci_low": -0.325,
+     "ci_high": 0.025
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.15,
+     "ci_low": -0.325,
+     "ci_high": 0.025
+    },
+    "family": "C",
+    "eligible": false
+   },
+   "plot_clean_lsa128|maxsim_5|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88168,
+    "hits_new_releases": 1.0,
+    "hits_union": 1.875,
+    "jaccard": 0.12,
+    "pct_vs_baseline": {
+     "diff": 0.00526,
+     "ci_low": -0.00083,
+     "ci_high": 0.01257
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.3,
+     "ci_low": -0.525,
+     "ci_high": -0.1
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.3,
+     "ci_low": -0.525,
+     "ci_high": -0.1
+    },
+    "family": "C",
+    "eligible": false
+   },
+   "plot_clean_lsa128|all_centered|w=0.10": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88383,
+    "hits_new_releases": 1.35,
+    "hits_union": 2.225,
+    "jaccard": 0.1249,
+    "pct_vs_baseline": {
+     "diff": 0.0074,
+     "ci_low": 0.00347,
+     "ci_high": 0.01172
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.05,
+     "ci_low": -0.175,
+     "ci_high": 0.275
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.05,
+     "ci_low": -0.175,
+     "ci_high": 0.275
+    },
+    "family": "C",
+    "eligible": true
+   },
+   "plot_clean_lsa128|all_centered|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88506,
+    "hits_new_releases": 1.2,
+    "hits_union": 2.075,
+    "jaccard": 0.1109,
+    "pct_vs_baseline": {
+     "diff": 0.00864,
+     "ci_low": 0.00281,
+     "ci_high": 0.01505
+    },
+    "hits_nr_vs_baseline": {
+     "diff": -0.1,
+     "ci_low": -0.3,
+     "ci_high": 0.1
+    },
+    "hits_union_vs_baseline": {
+     "diff": -0.1,
+     "ci_low": -0.3,
+     "ci_high": 0.1
+    },
+    "family": "C",
+    "eligible": false
+   },
+   "rec_lsa128|maxsim_5|blindspot|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88689,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643,
+    "pct_vs_baseline": {
+     "diff": 0.01046,
+     "ci_low": 0.00535,
+     "ci_high": 0.01648
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "rec_lsa128|maxsim_5|tiebreak|w=0.05": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88156,
+    "hits_new_releases": 1.35,
+    "hits_union": 2.225,
+    "jaccard": 0.1717,
+    "pct_vs_baseline": {
+     "diff": 0.00513,
+     "ci_low": 0.00333,
+     "ci_high": 0.0071
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.05,
+     "ci_low": -0.075,
+     "ci_high": 0.175
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.05,
+     "ci_low": -0.075,
+     "ci_high": 0.175
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "rec_lsa128|all_centered|blindspot|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88548,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643,
+    "pct_vs_baseline": {
+     "diff": 0.00906,
+     "ci_low": 0.0041,
+     "ci_high": 0.01534
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "rec_lsa128|all_centered|tiebreak|w=0.05": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88072,
+    "hits_new_releases": 1.325,
+    "hits_union": 2.2,
+    "jaccard": 0.1749,
+    "pct_vs_baseline": {
+     "diff": 0.00429,
+     "ci_low": 0.00247,
+     "ci_high": 0.00647
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.025,
+     "ci_low": -0.075,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.025,
+     "ci_low": -0.075,
+     "ci_high": 0.125
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "plot_clean_lsa128|maxsim_5|blindspot|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.8802,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643,
+    "pct_vs_baseline": {
+     "diff": 0.00377,
+     "ci_low": -0.00214,
+     "ci_high": 0.01073
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "plot_clean_lsa128|maxsim_5|tiebreak|w=0.05": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.87959,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1614,
+    "pct_vs_baseline": {
+     "diff": 0.00316,
+     "ci_low": 0.00101,
+     "ci_high": 0.00579
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": -0.125,
+     "ci_high": 0.125
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": -0.125,
+     "ci_high": 0.125
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "plot_clean_lsa128|all_centered|blindspot|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88376,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643,
+    "pct_vs_baseline": {
+     "diff": 0.00734,
+     "ci_low": 0.00206,
+     "ci_high": 0.01335
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "plot_clean_lsa128|all_centered|tiebreak|w=0.05": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88074,
+    "hits_new_releases": 1.4,
+    "hits_union": 2.275,
+    "jaccard": 0.1377,
+    "pct_vs_baseline": {
+     "diff": 0.00432,
+     "ci_low": 0.00239,
+     "ci_high": 0.00643
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.1,
+     "ci_low": -0.05,
+     "ci_high": 0.25
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.1,
+     "ci_low": -0.05,
+     "ci_high": 0.25
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "wiki_plus_kw|maxsim_5|blindspot|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88548,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643,
+    "pct_vs_baseline": {
+     "diff": 0.00906,
+     "ci_low": 0.00222,
+     "ci_high": 0.01685
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "wiki_plus_kw|maxsim_5|tiebreak|w=0.05": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88183,
+    "hits_new_releases": 1.4,
+    "hits_union": 2.275,
+    "jaccard": 0.1512,
+    "pct_vs_baseline": {
+     "diff": 0.00541,
+     "ci_low": 0.00272,
+     "ci_high": 0.00839
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.1,
+     "ci_low": -0.025,
+     "ci_high": 0.225
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.1,
+     "ci_low": -0.025,
+     "ci_high": 0.225
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "wiki_plus_kw|all_centered|blindspot|w=0.15": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88859,
+    "hits_new_releases": 1.3,
+    "hits_union": 2.175,
+    "jaccard": 0.1643,
+    "pct_vs_baseline": {
+     "diff": 0.01216,
+     "ci_low": 0.00535,
+     "ci_high": 0.01977
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0
+    },
+    "family": "D",
+    "eligible": true
+   },
+   "wiki_plus_kw|all_centered|tiebreak|w=0.05": {
+    "n_celebs": 40,
+    "n_celebs_with_rel": 37,
+    "pct_new_releases": 0.88288,
+    "hits_new_releases": 1.425,
+    "hits_union": 2.3,
+    "jaccard": 0.1405,
+    "pct_vs_baseline": {
+     "diff": 0.00646,
+     "ci_low": 0.00394,
+     "ci_high": 0.00916
+    },
+    "hits_nr_vs_baseline": {
+     "diff": 0.125,
+     "ci_low": -0.05,
+     "ci_high": 0.3
+    },
+    "hits_union_vs_baseline": {
+     "diff": 0.125,
+     "ci_low": -0.05,
+     "ci_high": 0.3
+    },
+    "family": "D",
+    "eligible": true
+   }
+  },
+  "report": {
+   "baseline": {
+    "n_celebs": 41,
+    "n_celebs_with_rel": 34,
+    "pct_new_releases": 0.91223,
+    "hits_new_releases": 1.4634,
+    "hits_union": 2.3171,
+    "jaccard": 0.1907
+   },
+   "families": {
+    "A": {
+     "n_celebs": 41,
+     "n_celebs_with_rel": 34,
+     "pct_new_releases": 0.92091,
+     "hits_new_releases": 1.3902,
+     "hits_union": 2.2439,
+     "jaccard": 0.2002,
+     "pct_vs_baseline": {
+      "diff": 0.00868,
+      "ci_low": 0.00454,
+      "ci_high": 0.01324,
+      "p_value": 0.0
+     },
+     "hits_nr_vs_baseline": {
+      "diff": -0.07317,
+      "ci_low": -0.19512,
+      "ci_high": 0.04878
+     },
+     "hits_union_vs_baseline": {
+      "diff": -0.07317,
+      "ci_low": -0.19512,
+      "ci_high": 0.04878
+     },
+     "pct_vs_shuffled": {
+      "diff": 0.00285,
+      "ci_low": 5e-05,
+      "ci_high": 0.00632,
+      "p_value": 0.0227
+     },
+     "family": "A",
+     "selected_key": "rec_lsa128|all_centered|w=0.15",
+     "eligible_on_tune": true,
+     "shuffled": {
+      "n_celebs": 41,
+      "n_celebs_with_rel": 34,
+      "pct_new_releases": 0.91806,
+      "hits_new_releases": 1.4146,
+      "hits_union": 2.2683,
+      "jaccard": 0.2031,
+      "pct_vs_baseline": {
+       "diff": 0.00582,
+       "ci_low": 0.0023,
+       "ci_high": 0.00992
+      },
+      "hits_nr_vs_baseline": {
+       "diff": -0.04878,
+       "ci_low": -0.14634,
+       "ci_high": 0.04878
+      },
+      "hits_union_vs_baseline": {
+       "diff": -0.04878,
+       "ci_low": -0.14634,
+       "ci_high": 0.04878
+      }
+     },
+     "p_holm_vs_baseline": 0.0,
+     "p_holm_vs_shuffled": 0.0908,
+     "significant_after_holm": false
+    },
+    "B": {
+     "n_celebs": 41,
+     "n_celebs_with_rel": 34,
+     "pct_new_releases": 0.9208,
+     "hits_new_releases": 0.9756,
+     "hits_union": 1.8293,
+     "jaccard": 0.1746,
+     "pct_vs_baseline": {
+      "diff": 0.00856,
+      "ci_low": 0.0017,
+      "ci_high": 0.01479,
+      "p_value": 0.0083
+     },
+     "hits_nr_vs_baseline": {
+      "diff": -0.4878,
+      "ci_low": -0.78049,
+      "ci_high": -0.2439
+     },
+     "hits_union_vs_baseline": {
+      "diff": -0.4878,
+      "ci_low": -0.78049,
+      "ci_high": -0.2439
+     },
+     "pct_vs_shuffled": {
+      "diff": 0.00272,
+      "ci_low": -0.00182,
+      "ci_high": 0.00726,
+      "p_value": 0.1141
+     },
+     "family": "B",
+     "selected_key": "svd_imp|fill_svd|w=0.20",
+     "eligible_on_tune": false,
+     "shuffled": {
+      "n_celebs": 41,
+      "n_celebs_with_rel": 34,
+      "pct_new_releases": 0.91807,
+      "hits_new_releases": 0.9268,
+      "hits_union": 1.7805,
+      "jaccard": 0.1787,
+      "pct_vs_baseline": {
+       "diff": 0.00584,
+       "ci_low": 0.00026,
+       "ci_high": 0.0116
+      },
+      "hits_nr_vs_baseline": {
+       "diff": -0.53659,
+       "ci_low": -0.80488,
+       "ci_high": -0.29268
+      },
+      "hits_union_vs_baseline": {
+       "diff": -0.53659,
+       "ci_low": -0.80488,
+       "ci_high": -0.29268
+      }
+     },
+     "p_holm_vs_baseline": 0.0083,
+     "p_holm_vs_shuffled": 0.2282,
+     "significant_after_holm": false
+    },
+    "C": {
+     "n_celebs": 41,
+     "n_celebs_with_rel": 34,
+     "pct_new_releases": 0.91802,
+     "hits_new_releases": 1.1463,
+     "hits_union": 2.0,
+     "jaccard": 0.1461,
+     "pct_vs_baseline": {
+      "diff": 0.00578,
+      "ci_low": 0.00247,
+      "ci_high": 0.00915,
+      "p_value": 0.0002
+     },
+     "hits_nr_vs_baseline": {
+      "diff": -0.31707,
+      "ci_low": -0.4878,
+      "ci_high": -0.14634
+     },
+     "hits_union_vs_baseline": {
+      "diff": -0.31707,
+      "ci_low": -0.4878,
+      "ci_high": -0.14634
+     },
+     "pct_vs_shuffled": {
+      "diff": 0.00299,
+      "ci_low": -0.00093,
+      "ci_high": 0.00694,
+      "p_value": 0.0668
+     },
+     "family": "C",
+     "selected_key": "plot_clean_lsa128|all_centered|w=0.10",
+     "eligible_on_tune": true,
+     "shuffled": {
+      "n_celebs": 41,
+      "n_celebs_with_rel": 34,
+      "pct_new_releases": 0.91502,
+      "hits_new_releases": 0.9512,
+      "hits_union": 1.8049,
+      "jaccard": 0.1476,
+      "pct_vs_baseline": {
+       "diff": 0.00279,
+       "ci_low": -0.00134,
+       "ci_high": 0.00681
+      },
+      "hits_nr_vs_baseline": {
+       "diff": -0.5122,
+       "ci_low": -0.73171,
+       "ci_high": -0.29268
+      },
+      "hits_union_vs_baseline": {
+       "diff": -0.5122,
+       "ci_low": -0.73171,
+       "ci_high": -0.29268
+      }
+     },
+     "p_holm_vs_baseline": 0.0006,
+     "p_holm_vs_shuffled": 0.2004,
+     "significant_after_holm": false
+    },
+    "D": {
+     "n_celebs": 41,
+     "n_celebs_with_rel": 34,
+     "pct_new_releases": 0.92088,
+     "hits_new_releases": 1.4634,
+     "hits_union": 2.3171,
+     "jaccard": 0.1907,
+     "pct_vs_baseline": {
+      "diff": 0.00865,
+      "ci_low": 0.00304,
+      "ci_high": 0.01447,
+      "p_value": 0.0016
+     },
+     "hits_nr_vs_baseline": {
+      "diff": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0
+     },
+     "hits_union_vs_baseline": {
+      "diff": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0
+     },
+     "pct_vs_shuffled": {
+      "diff": 0.00284,
+      "ci_low": -0.00222,
+      "ci_high": 0.00801,
+      "p_value": 0.1328
+     },
+     "family": "D",
+     "selected_key": "wiki_plus_kw|all_centered|blindspot|w=0.15",
+     "eligible_on_tune": true,
+     "shuffled": {
+      "n_celebs": 41,
+      "n_celebs_with_rel": 34,
+      "pct_new_releases": 0.91804,
+      "hits_new_releases": 1.4634,
+      "hits_union": 2.3171,
+      "jaccard": 0.1907,
+      "pct_vs_baseline": {
+       "diff": 0.00581,
+       "ci_low": -0.0001,
+       "ci_high": 0.01196
+      },
+      "hits_nr_vs_baseline": {
+       "diff": 0.0,
+       "ci_low": 0.0,
+       "ci_high": 0.0
+      },
+      "hits_union_vs_baseline": {
+       "diff": 0.0,
+       "ci_low": 0.0,
+       "ci_high": 0.0
+      }
+     },
+     "p_holm_vs_baseline": 0.0032,
+     "p_holm_vs_shuffled": 0.2282,
+     "significant_after_holm": false
+    }
+   }
+  },
+  "significant_families_count": 0
+ }
+}

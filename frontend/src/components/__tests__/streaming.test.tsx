@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
+import { buildSessionUser } from "@/lib/copilotSession";
 import {
   applyFilmFeedback,
   calibrateBayesForDescubrite,
@@ -1721,5 +1722,112 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     });
     fireEvent.click(refBtn);
     expect(await screen.findByRole("dialog", { name: /the godfather/i })).toBeInTheDocument();
+  });
+
+  it("enforces D-169 in buildSessionUser and closes CopilotDrawer cleanly on Escape/pivot layering", async () => {
+    // 1. D-169: strong delta clears historical SVD ratings and switches to coldstart; ref pins ref ratings
+    const importedUser: UserVector = {
+      u: [0.3, 0.1, -0.2, 0.4, 0, -0.1, 0.2],
+      source: "import",
+      anchors_pool: ["tt0000001"],
+      seen: ["tt0000001"],
+      watchlist: [],
+      ratings: { tt0000001: 5.0, tt0000002: 4.5 },
+    };
+    const strongDeltaSession = buildSessionUser(
+      importedUser,
+      [0.3, 0.1, -0.7, 0.4, 0, -0.1, 0.2],
+      [],
+      [0, 0, -0.5, 0, 0, 0, 0],
+    );
+    expect(strongDeltaSession.source).toBe("coldstart");
+    expect(strongDeltaSession.ratings).toEqual({});
+
+    const refFilm = makeFilm("tt7000001", "Drive", 500_000);
+    const refSession = buildSessionUser(
+      importedUser,
+      refFilm.m,
+      [refFilm],
+      [0, 0, 0, 0, 0, 0, 0],
+    );
+    expect(refSession.ratings).toEqual({ tt7000001: 5.0 });
+    expect(refSession.anchors_pool).toEqual(["tt7000001"]);
+    expect(refSession.seen).toContain("tt7000001");
+
+    // 2. Escape closes only FilmDetailModal when opened over CopilotDrawer; pivoting closes both
+    window.localStorage.clear();
+    const rec = makeRec("tt7000002", "Sorcerer", 80_000);
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: [] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [rec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "copilotChat").mockResolvedValue({
+      copilot: {
+        delta: [0, 0, 0, 0, 0, 0, 0],
+        filters: { genres_include: [], genres_exclude: [], providers: [], languages: [], countries: [], directors: [] },
+        reference_titles: [],
+      },
+      references: [],
+      u_session: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+      lanes: { optimal: [rec], off_radar: [], stretch: [], watchlist: [], new_releases: [] },
+      narrative: "Recomendamos Sorcerer.",
+      fallback: false,
+    });
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...rec.film,
+      overview: "Suspenso en la selva.",
+      providers: [],
+    });
+
+    render(<AppShell initialRoute="explore" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /abrir panel del copiloto/i }));
+    const drawerInput = screen.getByPlaceholderText(/ej: hoy quiero algo corto/i);
+    fireEvent.change(drawerInput, { target: { value: "suspenso" } });
+    fireEvent.click(screen.getByRole("button", { name: /buscar en el catálogo/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /ver ficha de sorcerer \(2019\)/i }));
+    expect(await screen.findByRole("dialog", { name: /sorcerer/i })).toBeInTheDocument();
+
+    // Escape closes FilmDetailModal ONLY, keeping CopilotDrawer open
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /sorcerer/i })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("dialog", { name: /copiloto/i })).toBeInTheDocument();
+
+    // Re-open FilmDetailModal and click a pivot -> closes both FilmDetailModal and CopilotDrawer
+    fireEvent.click(screen.getByRole("button", { name: /ver ficha de sorcerer \(2019\)/i }));
+    expect(await screen.findByRole("dialog", { name: /sorcerer/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^parecidas a esta$/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /copiloto/i })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("dialog", { name: /sorcerer/i })).not.toBeInTheDocument();
   });
 });

@@ -70,13 +70,16 @@ def _l2_normalize(vectors: np.ndarray) -> np.ndarray:
 
 
 def build_subs_svd(data_dir: Path, force: bool = False) -> Path:
-    from sklearn.decomposition import TruncatedSVD
-    from sklearn.feature_extraction.text import TfidfVectorizer
-
     out_path = data_dir / "cache" / "subs_tfidf_svd64.npz"
     if out_path.exists() and not force:
+        artifact_path = data_dir / "artifacts" / "subs_tfidf_svd64.npz"
+        if not artifact_path.exists():
+            export_subs_artifact(out_path, data_dir / "artifacts")
         print(f"exists: {out_path} (pass --force to rebuild)", flush=True)
         return out_path
+
+    from sklearn.decomposition import TruncatedSVD
+    from sklearn.feature_extraction.text import TfidfVectorizer
 
     catalog = pl.read_parquet(data_dir / "artifacts" / "catalog_base.parquet").select("tconst", "num_votes")
     gold_tconsts: set[str] = set()
@@ -145,7 +148,23 @@ def build_subs_svd(data_dir: Path, force: bool = False) -> Path:
         meta_json=np.array(json.dumps(meta)),
     )
     tmp_path.replace(out_path)
+    export_subs_artifact(out_path, data_dir / "artifacts")
     print(f"wrote {out_path}: {vectors.shape}, coverage {int(has_sub.sum())}/{len(tconsts)}", flush=True)
+    return out_path
+
+
+def export_subs_artifact(cache_path: Path, artifacts_dir: Path) -> Path:
+    """Export a compact float16 L2-normalized copy of the subtitle SVD cache to artifacts."""
+    with np.load(cache_path) as data:
+        tconsts = np.asarray(data["tconsts"])
+        vectors = _l2_normalize(np.asarray(data["vectors"])).astype(np.float16)
+        has_sub = np.asarray(data["has_sub"], dtype=bool)
+    vectors[~has_sub] = np.float16(0.0)
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    out_path = artifacts_dir / "subs_tfidf_svd64.npz"
+    tmp_path = out_path.with_name(f"{out_path.stem}.tmp.npz")
+    np.savez_compressed(tmp_path, tconsts=tconsts, vectors=vectors, has_sub=has_sub)
+    tmp_path.replace(out_path)
     return out_path
 
 

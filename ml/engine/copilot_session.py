@@ -39,19 +39,46 @@ def resolve_titles(titles: list[str], cat: Catalog) -> list[str]:
 _SOURCE_RANK = {"primary": 2, "original": 1, "aka": 0}
 
 
+def _get_search_index(cat: Catalog) -> dict:
+    cached = getattr(cat, "_search_index", None)
+    n = cat.df.height
+    if cached is not None and cached["n"] == n:
+        return cached
+    tconsts_col = cat.df["tconst"].to_list()
+    titles_col = cat.df["title"].to_list()
+    votes_col = cat.df["num_votes"].to_list()
+    orig_col = (
+        cat.df["original_title"].to_list()
+        if "original_title" in cat.df.columns
+        else [None] * len(tconsts_col)
+    )
+    votes = dict(zip(tconsts_col, votes_col))
+    primary_norm = {tc: normalize_title(str(t)) for tc, t in zip(tconsts_col, titles_col)}
+    orig_norm = [normalize_title(str(orig)) if orig else "" for orig in orig_col]
+    cached = {
+        "n": n,
+        "tconsts_col": tconsts_col,
+        "votes": votes,
+        "primary_norm": primary_norm,
+        "orig_norm": orig_norm,
+    }
+    setattr(cat, "_search_index", cached)
+    return cached
+
+
 def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, str | None]]:
     """Search catalog titles across primary, original, and Spanish/AKA variants."""
     q = normalize_title(query)
     if len(q) < 2 or limit <= 0:
         return []
 
-    tconsts_col = cat.df["tconst"].to_list()
-    titles_col = cat.df["title"].to_list()
-    votes_col = cat.df["num_votes"].to_list()
-    votes = dict(zip(tconsts_col, votes_col))
-    primary_norm = {tc: normalize_title(str(t)) for tc, t in zip(tconsts_col, titles_col)}
+    sidx = _get_search_index(cat)
+    tconsts_col = sidx["tconsts_col"]
+    votes = sidx["votes"]
+    primary_norm = sidx["primary_norm"]
+    orig_norm = sidx["orig_norm"]
 
-    # (tier, num_votes, source_rank, tconst, title_norm)
+    # (tier, num_votes, source_rank, title_norm)
     best: dict[str, tuple[int, int, int, str]] = {}
 
     def _consider(tc: str, norm: str, source: str, tier: int) -> None:
@@ -87,19 +114,13 @@ def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, s
                 _consider(str(row["tconst"]), norm, str(row.get("source") or "aka"), _score_norm(norm))
 
     if cat.lookup.height == 0 or len(best) < limit:
-        orig_col = (
-            cat.df["original_title"].to_list()
-            if "original_title" in cat.df.columns
-            else [None] * len(tconsts_col)
-        )
         tokens = [tok for tok in q.split() if len(tok) >= 2]
-        for tc, norm_title, orig in zip(tconsts_col, [primary_norm[t] for t in tconsts_col], orig_col):
+        for tc, norm_orig in zip(tconsts_col, orig_norm):
+            norm_title = primary_norm[tc]
             if q in norm_title or (len(tokens) >= 2 and all(tok in norm_title for tok in tokens)):
                 _consider(tc, norm_title, "primary", _score_norm(norm_title))
-            if orig:
-                norm_orig = normalize_title(str(orig))
-                if q in norm_orig or (len(tokens) >= 2 and all(tok in norm_orig for tok in tokens)):
-                    _consider(tc, norm_orig, "original", _score_norm(norm_orig))
+            if norm_orig and (q in norm_orig or (len(tokens) >= 2 and all(tok in norm_orig for tok in tokens))):
+                _consider(tc, norm_orig, "original", _score_norm(norm_orig))
 
     ranked = sorted(best.items(), key=lambda kv: kv[1][:3], reverse=True)[:limit]
     out: list[tuple[str, str | None]] = []
@@ -109,7 +130,52 @@ def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, s
     return out
 
 
+COPILOT_DELTA_OVERRIDE = 0.25
+
+
 def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> Vec7:
     rows = [cat.idx[t] for t in ref_tconsts if t in cat.idx]
     base = cat.M[rows].mean(axis=0) if rows else np.array(user.u)
     return np.clip(base + np.array(delta), -1, 1).tolist()
+
+
+def copilot_session_user(
+    user: UserVector,
+    delta: Vec7,
+    ref_tconsts: list[str],
+    cat: Catalog,
+) -> UserVector:
+    """Build the transient UserVector for a copilot turn without leaking old SVD/history when overridden."""
+    u_session = session_vector(user, delta, ref_tconsts, cat)
+    seen = list(dict.fromkeys(list(user.seen) + ref_tconsts))
+    strong_delta = max((abs(float(x)) for x in delta), default=0.0) >= COPILOT_DELTA_OVERRIDE
+
+    if ref_tconsts and strong_delta:
+        return user.model_copy(
+            update={
+                "u": u_session,
+                "source": "coldstart",
+                "ratings": {},
+                "anchors_pool": list(ref_tconsts),
+                "seen": seen,
+            }
+        )
+    if ref_tconsts:
+        return user.model_copy(
+            update={
+                "u": u_session,
+                "ratings": {t: 5.0 for t in ref_tconsts},
+                "anchors_pool": list(ref_tconsts),
+                "seen": seen,
+            }
+        )
+    if strong_delta:
+        return user.model_copy(
+            update={
+                "u": u_session,
+                "source": "coldstart",
+                "ratings": {},
+                "seen": seen,
+            }
+        )
+    return user.model_copy(update={"u": u_session, "seen": seen})

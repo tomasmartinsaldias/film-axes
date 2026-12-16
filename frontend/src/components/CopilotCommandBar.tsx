@@ -67,7 +67,7 @@ export function CopilotSessionPanel({
     setBusy(true);
     setLocalError(null);
     const nextU = computeSessionVector(user.u, nextDelta, nextRefs);
-    const sessionUser = buildSessionUser(user, nextU, nextRefs);
+    const sessionUser = buildSessionUser(user, nextU, nextRefs, nextDelta);
     try {
       const updatedLanes = await getRecommendations(sessionUser, nextFilters, 10);
       onSessionChange({
@@ -112,7 +112,10 @@ export function CopilotSessionPanel({
         Boolean(activeFilters.year_max) ||
         Boolean(activeFilters.genres_include?.length) ||
         Boolean(activeFilters.genres_exclude?.length) ||
-        Boolean(activeFilters.providers?.length)),
+        Boolean(activeFilters.providers?.length) ||
+        Boolean(activeFilters.languages?.length) ||
+        Boolean(activeFilters.countries?.length) ||
+        Boolean(activeFilters.directors?.length)),
   );
 
   const quickPickCards: RecommendationCard[] = session
@@ -557,6 +560,90 @@ export function CopilotSessionPanel({
                     }}
                   >
                     En {prov}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+
+                {activeFilters.languages?.map((lang) => (
+                  <button
+                    key={`lang-${lang}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          languages: (activeFilters.languages ?? []).filter((l) => l !== lang),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Idioma: {lang.toUpperCase()}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+
+                {activeFilters.countries?.map((country) => (
+                  <button
+                    key={`country-${country}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          countries: (activeFilters.countries ?? []).filter((c) => c !== country),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    País: {country}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+
+                {activeFilters.directors?.map((dir) => (
+                  <button
+                    key={`dir-${dir}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          directors: (activeFilters.directors ?? []).filter((d) => d !== dir),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Dirección: {dir}
                     <X className="h-3 w-3" />
                   </button>
                 ))}

@@ -24,6 +24,7 @@ export type { CopilotAppliedSession };
 
 interface CopilotDrawerProps {
   open: boolean;
+  modalOpen?: boolean;
   user: UserVector;
   baseFilters: Filters;
   axesMeta: AxisMeta[];
@@ -41,6 +42,7 @@ const EXAMPLE_PROMPTS = [
 
 export function CopilotDrawer({
   open,
+  modalOpen = false,
   user,
   baseFilters,
   axesMeta,
@@ -67,13 +69,13 @@ export function CopilotDrawer({
   >;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || modalOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, modalOpen, onClose]);
 
   if (!open) return null;
 
@@ -112,11 +114,38 @@ export function CopilotDrawer({
     setErrorMsg(null);
     const nextU = computeSessionVector(user.u, nextDelta, nextRefs);
     const refIds = nextRefs.map((r) => r.tconst);
-    const sessionUser: UserVector = {
-      ...user,
-      u: nextU,
-      seen: Array.from(new Set([...user.seen, ...refIds])),
-    };
+    const seen = Array.from(new Set([...user.seen, ...refIds]));
+    const strongDelta = nextDelta.some((v) => Math.abs(v) >= 0.25);
+    const sessionUser: UserVector = refIds.length > 0 && strongDelta
+      ? {
+          ...user,
+          u: nextU,
+          source: "coldstart",
+          ratings: {},
+          anchors_pool: refIds,
+          seen,
+        }
+      : refIds.length > 0
+        ? {
+            ...user,
+            u: nextU,
+            ratings: Object.fromEntries(refIds.map((t) => [t, 5.0])),
+            anchors_pool: refIds,
+            seen,
+          }
+        : strongDelta
+          ? {
+              ...user,
+              u: nextU,
+              source: "coldstart",
+              ratings: {},
+              seen,
+            }
+          : {
+              ...user,
+              u: nextU,
+              seen,
+            };
     try {
       const updatedLanes = await getRecommendations(sessionUser, nextFilters, 10);
       setDelta(nextDelta);
@@ -171,7 +200,10 @@ export function CopilotDrawer({
     Boolean(activeFilters.year_max) ||
     Boolean(activeFilters.genres_include?.length) ||
     Boolean(activeFilters.genres_exclude?.length) ||
-    Boolean(activeFilters.providers?.length);
+    Boolean(activeFilters.providers?.length) ||
+    Boolean(activeFilters.languages?.length) ||
+    Boolean(activeFilters.countries?.length) ||
+    Boolean(activeFilters.directors?.length);
 
   return (
     <div
@@ -562,6 +594,78 @@ export function CopilotDrawer({
                       }}
                     >
                       En {prov}
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+
+                  {activeFilters.languages?.map((lang) => (
+                    <button
+                      key={`lang-${lang}`}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        removeFilterChip((prev) => ({
+                          ...prev,
+                          languages: (prev.languages ?? []).filter((l) => l !== lang),
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      Idioma: {lang.toUpperCase()}
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+
+                  {activeFilters.countries?.map((country) => (
+                    <button
+                      key={`country-${country}`}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        removeFilterChip((prev) => ({
+                          ...prev,
+                          countries: (prev.countries ?? []).filter((c) => c !== country),
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      País: {country}
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+
+                  {activeFilters.directors?.map((dir) => (
+                    <button
+                      key={`dir-${dir}`}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        removeFilterChip((prev) => ({
+                          ...prev,
+                          directors: (prev.directors ?? []).filter((d) => d !== dir),
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      Dirección: {dir}
                       <X className="h-3 w-3" />
                     </button>
                   ))}

@@ -38,10 +38,17 @@ def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = MAX_DUELS)
     if max_duels <= MAX_DUELS and len(state.asked) >= MIN_DUELS and np.trace(sigma) <= TRACE_RATIO * np.trace(cat.sigma0):
         return None
     shown = set(state.asked) | set(state.skipped)
+    asked_set = set(state.asked)
+    bank_rows = list(cat.bank.select("pair_id", "target_axis", "tconst_a", "tconst_b").iter_rows())
+    asked_axes = {axis for pair_id, axis, _, _ in bank_rows if pair_id in asked_set}
+    unshown = [(pair_id, axis, a, b) for pair_id, axis, a, b in bank_rows if pair_id not in shown]
+    if not unshown:
+        return None
+    unasked_axis_pairs = [row for row in unshown if row[1] not in asked_axes]
+    pool = unasked_axis_pairs if unasked_axis_pairs else unshown
+
     best, best_variance = None, -np.inf
-    for pair_id, a, b in cat.bank.select("pair_id", "tconst_a", "tconst_b").iter_rows():
-        if pair_id in shown:
-            continue
+    for pair_id, _, a, b in pool:
         d = _difference(cat, a, b)
         variance = d @ sigma @ d
         if variance > best_variance:  # ties keep bank order
