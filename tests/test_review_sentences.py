@@ -72,3 +72,63 @@ def test_step1_passes_thresholds():
     assert rs.step1_passes({"f1_binary": 0.699, "f1_keep_all": 0.50}) is False
     assert rs.step1_passes({"f1_binary": 0.803, "f1_keep_all": 0.768}) is False
     assert rs.step1_passes({"f1_binary": 0.818, "f1_keep_all": 0.768}) is True
+
+
+def test_filtered_history_with_minilm_tfidf(monkeypatch):
+    from scipy.sparse import csr_matrix
+
+    from ml.engine import review_words as rw
+
+    loved_long = (
+        "El conflicto moral sostiene toda la tensión dramática del tercer acto. "
+        "Un personaje entra en una habitación vacía al final."
+    )
+    non_loved_long = (
+        "Esta película tiene una fotografía aburrida, un ritmo muy lento y un guion completamente predecible de principio a fin."
+    )
+    hist = [
+        _item(1, 5.0, loved_long, liked=True),
+        _item(2, 2.0, non_loved_long, liked=False),
+    ] + [_item(10 + i, 5.0, None, liked=True) for i in range(6)]
+
+    def fake_embed(texts: list[str]) -> np.ndarray:
+        return np.zeros((len(texts), 4), dtype=np.float32)
+
+    class DummyTfidf:
+        def transform(self, texts: list[str]):
+            return csr_matrix(np.ones((len(texts), 2), dtype=np.float32))
+
+    class DummyClf:
+        def predict(self, X) -> np.ndarray:
+            assert X.shape == (2, 6)
+            return np.array(["themes", "plot"])
+
+    monkeypatch.setattr(rs, "embed", fake_embed)
+    out = rs.filtered_history(hist, rs._MiniLmTfidf(DummyTfidf(), DummyClf()))
+    assert out[0].review == "El conflicto moral sostiene toda la tensión dramática del tercer acto."
+    assert out[1].review == non_loved_long
+
+
+def test_background_without_author_excludes_raw_fingerprint():
+    from ml.engine import review_words as rw
+
+    hist = [_item(1, 5.0, "Una reseña larga sobre el sentido oculto de la puesta en escena y la memoria.")]
+    fp = rw.reviews_fingerprint(h.review for h in hist)
+    bg = rw.ReviewBackground(sources={fp: {"lang": {"es": {"memoria": 3}}}, "other_fp": {"lang": {"es": {"cine": 5}}}})
+    out_bg = rs.background_without_author(bg, hist)
+    assert fp not in out_bg.sources
+    assert "other_fp" in out_bg.sources
+
+
+def test_sample_sentences_incremental_preserves_existing():
+    from ml.offline.label_review_sentences import sample_sentences
+
+    s0 = "La puesta en escena construye un clima opresivo desde el inicio."
+    s1 = "Los planos largos dejan respirar cada silencio de la casa."
+    s2 = "El montaje final cierra con precisión todas las líneas abiertas."
+    hist = [_item(1, 5.0, f"{s0} {s1} {s2}", liked=True)]
+    existing_rows = [{"author": "a1", "tconst": "tt0000001", "context": "", "sentence": s0, "id": 10}]
+    new_rows = sample_sentences([("a1", hist)], per_author=2, existing_rows=existing_rows)
+    assert len(new_rows) == 1
+    assert new_rows[0]["sentence"] != s0
+    assert new_rows[0]["id"] == 11

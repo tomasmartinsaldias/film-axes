@@ -144,6 +144,12 @@ def filtered_history(hist: list, model) -> list:
     return out
 
 
+def background_without_author(bg: rw.ReviewBackground, hist: list) -> rw.ReviewBackground:
+    """Drop the raw author's fingerprint from bg so filtered/length-gated histories still exclude self."""
+    author_fp = rw.reviews_fingerprint(h.review for h in hist)
+    return rw.ReviewBackground(sources={k: v for k, v in bg.sources.items() if k != author_fp})
+
+
 def _judge_request(prompt: str, api_k: str) -> dict:
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -271,14 +277,15 @@ def main() -> None:
     critic_data: dict[str, tuple[list, list[str], list[str], dict[str, str]]] = {}
     individual_texts: dict[str, str] = {}
     for author, hist in profiles(cat, args.exports_dir, args.critics_dir):
-        base = rw.review_voice(hist, bg)
+        author_bg = background_without_author(bg, hist)
+        base = rw.review_voice(hist, author_bg)
         if base is None:
             continue
         filtered = filtered_history(hist, model)
         old_min = rw.MIN_REVIEW_CHARS
         rw.MIN_REVIEW_CHARS = 0  # the length gate already ran on the full review in filtered_history
         try:
-            variant = rw.review_voice(filtered, bg)
+            variant = rw.review_voice(filtered, author_bg)
         finally:
             rw.MIN_REVIEW_CHARS = old_min
         lists = [("largo", base.words), ("clasificador", variant.words if variant else [])]

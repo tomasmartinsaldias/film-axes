@@ -38,6 +38,11 @@ BATCH = 50
 MIN_AGREEMENT = 0.80  # D-154: below this the labels are ambiguous
 MIN_SENTENCE_CHARS = 15
 SEED = 42
+_PARQUET_SCHEMA = {
+    "author": pl.String, "tconst": pl.String, "lang": pl.String,
+    "context": pl.String, "sentence": pl.String, "id": pl.Int64,
+    "label1": pl.String, "label2": pl.String, "label3": pl.String, "label": pl.String,
+}
 
 _SPLIT = re.compile(r"(?<=[.!?…])\s+(?=[\"“«¿¡(\[]?[A-ZÁÉÍÓÚÑ0-9])")
 
@@ -222,15 +227,8 @@ def main() -> None:
         r["label1"], r["label2"], r["label3"] = a, b, p3.get(r["id"])
         r["label"] = a if a == b else (r["label3"] if r["label3"] in (a, b) else None)
 
-    new_df = pl.DataFrame(
-        new_rows,
-        schema=existing_df.schema if existing_df is not None else {
-            "author": pl.String, "tconst": pl.String, "lang": pl.String,
-            "context": pl.String, "sentence": pl.String, "id": pl.Int64,
-            "label1": pl.String, "label2": pl.String, "label3": pl.String, "label": pl.String,
-        },
-    )
-    df = pl.concat([existing_df, new_df]) if existing_df is not None else new_df
+    new_df = pl.DataFrame(new_rows, schema=_PARQUET_SCHEMA)
+    df = pl.concat([existing_df.cast(_PARQUET_SCHEMA), new_df]) if existing_df is not None else new_df
     out_parquet.parent.mkdir(parents=True, exist_ok=True)
     df.write_parquet(out_parquet)
 
