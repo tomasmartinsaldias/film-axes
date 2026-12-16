@@ -19,6 +19,8 @@ interface RecommendationRailProps {
   feedbackMap?: Record<string, "seen" | "like" | "dislike">;
   emptyMessage?: string;
   unmatchedTitles?: string[];
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
 }
 
 export function RecommendationRail({
@@ -35,6 +37,8 @@ export function RecommendationRail({
   feedbackMap,
   emptyMessage,
   unmatchedTitles = [],
+  onLoadMore,
+  loadingMore = false,
 }: RecommendationRailProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
@@ -109,6 +113,14 @@ export function RecommendationRail({
       {items.length > 0 ? (
         <div
           ref={scrollerRef}
+          onScroll={() => {
+            if (!onLoadMore || loadingMore) return;
+            const el = scrollerRef.current;
+            if (!el) return;
+            if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 280) {
+              onLoadMore();
+            }
+          }}
           className="flex snap-x gap-4 overflow-x-auto py-2"
         >
           {items.map((card) => (

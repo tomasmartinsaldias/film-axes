@@ -153,6 +153,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [wishlistFilms, setWishlistFilms] = useState<FilmCard[]>([]);
   const [lanesDirty, setLanesDirty] = useState(false);
   const [railsRefreshNonce, setRailsRefreshNonce] = useState(0);
+  const [railsK, setRailsK] = useState(10);
+  const [loadingMoreRails, setLoadingMoreRails] = useState(false);
   const [discoveryQueue, setDiscoveryQueue] = useState<RecommendationCard[]>([]);
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [feedbackPrompt, setFeedbackPrompt] = useState<{
@@ -314,6 +316,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     let cancelled = false;
     setRailsBusy(true);
     setRailsError(null);
+    setRailsK(10);
     const activeFilters = hasActiveFilters(filters) ? filters : null;
     getRecommendations(profileRef.current.user, activeFilters, 10)
       .then((res) => {
@@ -880,7 +883,38 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     };
     setProfile(updatedProfile);
     saveProfileView(updatedProfile);
-    setLanesDirty(true);
+    setLanes((prev) => {
+      if (!prev) return prev;
+      if (!added) {
+        return {
+          ...prev,
+          watchlist: prev.watchlist.filter((c) => c.film.tconst !== film.tconst),
+        };
+      }
+      if (prev.watchlist.some((c) => c.film.tconst === film.tconst)) {
+        return prev;
+      }
+      const existingCard =
+        prev.optimal.find((c) => c.film.tconst === film.tconst) ??
+        prev.off_radar.find((c) => c.film.tconst === film.tconst) ??
+        prev.stretch.find((c) => c.film.tconst === film.tconst) ??
+        prev.new_releases?.find((c) => c.film.tconst === film.tconst) ??
+        (selectedCard?.film.tconst === film.tconst ? selectedCard : null);
+      const cardToInsert: RecommendationCard = existingCard ?? {
+        film,
+        score: 0.5,
+        explanation: {
+          contributions: {},
+          anchors: [],
+          contrasts: [],
+          consensus_deviation: false,
+        },
+      };
+      return {
+        ...prev,
+        watchlist: [cardToInsert, ...prev.watchlist],
+      };
+    });
     if (route !== "descubrite") {
       setFeedbackPrompt({
         film,
@@ -905,9 +939,51 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       };
       setProfile(updatedProfile);
       saveProfileView(updatedProfile);
-      setLanesDirty(true);
+      setLanes((prev) =>
+        prev
+          ? {
+              ...prev,
+              watchlist: prev.watchlist.filter((c) => c.film.tconst !== tconst),
+            }
+          : prev,
+      );
     }
   };
+
+  const handleLoadMoreRails = useCallback(async () => {
+    const currentProfile = profileRef.current;
+    if (!currentProfile || loadingMoreRails || railsK >= 50 || copilotSession) return;
+    const nextK = Math.min(50, railsK + 10);
+    setLoadingMoreRails(true);
+    try {
+      const activeFilters = hasActiveFilters(filters) ? filters : null;
+      const res = await getRecommendations(currentProfile.user, activeFilters, nextK);
+      const appendUnique = (
+        existing: RecommendationCard[],
+        incoming: RecommendationCard[],
+      ): RecommendationCard[] => {
+        const seenIds = new Set(existing.map((c) => c.film.tconst));
+        const extra = incoming.filter((c) => !seenIds.has(c.film.tconst));
+        return extra.length > 0 ? [...existing, ...extra] : existing;
+      };
+      setLanes((prev) =>
+        prev
+          ? {
+              optimal: appendUnique(prev.optimal, res.optimal),
+              off_radar: appendUnique(prev.off_radar, res.off_radar),
+              stretch: appendUnique(prev.stretch, res.stretch),
+              watchlist: prev.watchlist,
+              new_releases: appendUnique(prev.new_releases ?? [], res.new_releases ?? []),
+            }
+          : res,
+      );
+      setRailsK(nextK);
+    } catch {
+      // Keep existing rails intact on transient load-more failure
+    } finally {
+      setLoadingMoreRails(false);
+    }
+  }, [copilotSession, filters, loadingMoreRails, railsK]);
 
   const loadMoreDiscovery = useCallback(async () => {
     const currentProfile = profileRef.current;
@@ -1528,6 +1604,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onToggleWishlist={handleToggleWishlist}
                     feedbackMap={feedbackMap}
                     emptyMessage="Ninguna película de tu zona óptima cumple todos los filtros activos."
+                    onLoadMore={copilotSession ? undefined : () => void handleLoadMoreRails()}
+                    loadingMore={loadingMoreRails}
                   />
 
                   {(displayedLanes.new_releases?.length ?? 0) > 0 && (
@@ -1543,6 +1621,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       wishlistIds={wishlistIds}
                       onToggleWishlist={handleToggleWishlist}
                       feedbackMap={feedbackMap}
+                      onLoadMore={copilotSession ? undefined : () => void handleLoadMoreRails()}
+                      loadingMore={loadingMoreRails}
                     />
                   )}
 
@@ -1559,6 +1639,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onToggleWishlist={handleToggleWishlist}
                     feedbackMap={feedbackMap}
                     emptyMessage="No quedaron joyas ocultas bajo los filtros actuales."
+                    onLoadMore={copilotSession ? undefined : () => void handleLoadMoreRails()}
+                    loadingMore={loadingMoreRails}
                   />
 
                   <RecommendationRail
@@ -1574,6 +1656,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onToggleWishlist={handleToggleWishlist}
                     feedbackMap={feedbackMap}
                     emptyMessage="Ninguna película cumple la regla de contraste con tus filtros o con un perfil casi neutro: no rellenamos este carril con más de lo mismo."
+                    onLoadMore={copilotSession ? undefined : () => void handleLoadMoreRails()}
+                    loadingMore={loadingMoreRails}
                   />
 
                   {(displayedLanes.watchlist.length > 0 || unmatchedWatchlist.length > 0) && (
