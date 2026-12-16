@@ -374,9 +374,9 @@ def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts
 
 # cold_start_bayes.py · §4.2
 def cold_start_init(cat: Catalog) -> BayesState
-def cold_start_next(state: BayesState, cat: Catalog) -> str | None      # pair_id; None = terminado
-    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los 10 respondidos,
-    # o desde el 6.º si trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2)
+def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = 10) -> str | None      # pair_id; None = terminado
+    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los `max_duels` respondidos,
+    # o desde el 6.º (si max_duels <= 10) cuando trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2). Con max_duels=20 permite "Seguir afinando" (D-67)
 def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "both", "neither", "skip"],
                       seen: list[str], cat: Catalog) -> BayesState
     # a/b = gana un polo; both/neither = empate (indiferencia en d); skip = sin actualización. Modelo en doc 4 §4.2
@@ -533,15 +533,16 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | Método y ruta | Request | Response | Notas |
 | --- | --- | --- | --- |
 | `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
-| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
+| `GET /meta/filters` | — | `{genres: list[str], providers: list[str]}` | vocabulario ordenado del catálogo actual |
+| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null, max_duels: int = 10}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result`. `max_duels` en `[10, 60]` habilita "Seguir afinando" (D-67) y `/descubrite` |
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `u_session = session_vector(...)` (§5): `clip(base + δ, -1, 1)`, con `base = u` o, si hay referencias resueltas, su promedio. Para excluir las referencias de los carriles, el backend llama a `rank_candidates` con `UserVector(u = u_session, seen = user.seen + refs)`, sin tocar su firma. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los géneros que no estén en el vocabulario del catálogo se descartan antes de filtrar. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
 | `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros o ya mostradas). En `stretch` también si ninguna contradice el perfil: no se completa con películas afines (doc 4 §4.4). Por lo mismo, `Lanes.stretch` puede venir vacío en `/recommend`, y el front debe mostrar un aviso en ese caso |
-| `GET /films/{tconst}` | — | `FilmCard` + `overview` | |
+| `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION` |
 
-Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1). El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1), `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 
 ---
 

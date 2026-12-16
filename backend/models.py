@@ -4,13 +4,28 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from contracts.schemas import BayesState, DuelPair, FilmCard, Filters, ProfileView, UserVector
+from contracts.schemas import (
+    BayesState,
+    CopilotDelta,
+    DuelPair,
+    FilmCard,
+    Filters,
+    Lanes,
+    ProfileView,
+    UserVector,
+    Vec7,
+)
 
 
 class AxisMeta(BaseModel):
     key: str
     pos_label: str
     neg_label: str
+
+
+class FilterOptionsResponse(BaseModel):
+    genres: list[str]
+    providers: list[str]
 
 
 class ColdStartAnswer(BaseModel):
@@ -22,6 +37,7 @@ class ColdStartAnswer(BaseModel):
 class ColdStartStepRequest(BaseModel):
     state: BayesState | None = None
     answer: ColdStartAnswer | None = None
+    max_duels: int = Field(default=10, ge=10, le=60)
 
 
 class ColdStartStepResponse(BaseModel):
@@ -55,5 +71,31 @@ class SurpriseRequest(BaseModel):
     mode: Literal["affine", "stretch"] = "affine"
 
 
+class CopilotChatRequest(BaseModel):
+    user: UserVector
+    message: str = Field(min_length=1, max_length=600)
+    filters: Filters | None = None
+
+
+class CopilotChatResponse(BaseModel):
+    copilot: CopilotDelta
+    references: list[FilmCard]
+    u_session: Vec7
+    lanes: Lanes
+    narrative: str
+    fallback: bool
+
+
+class WatchProviderLink(BaseModel):
+    name: str
+    url: str
+
+
 class FilmDetail(FilmCard):
     overview: str | None = None
+    backdrop_url: str | None = None
+    image_urls: list[str] = []
+    trailer_key: str | None = None
+    trailer_search_url: str | None = None
+    watch_link: str | None = None
+    providers: list[WatchProviderLink] = []

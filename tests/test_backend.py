@@ -1,4 +1,6 @@
 import io
+import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -16,9 +18,17 @@ ANCHORS_PATH = ROOT_DIR / "data" / "curated" / "anchors_14.yaml"
 
 @pytest.fixture(scope="module")
 def client():
-    app = create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)
-    with TestClient(app) as test_client:
-        yield test_client
+    prev = os.environ.get("YOUTUBE_TRAILER_LOOKUP")
+    os.environ["YOUTUBE_TRAILER_LOOKUP"] = "0"
+    try:
+        app = create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        if prev is None:
+            os.environ.pop("YOUTUBE_TRAILER_LOOKUP", None)
+        else:
+            os.environ["YOUTUBE_TRAILER_LOOKUP"] = prev
 
 
 def _sample_user(seen: list[str] | None = None) -> dict:
@@ -42,6 +52,14 @@ def test_health_and_meta_axes(client):
     items = axes_resp.json()
     assert [item["key"] for item in items] == list(AXES)
     assert all(item["pos_label"] and item["neg_label"] for item in items)
+
+    filters_resp = client.get("/meta/filters")
+    assert filters_resp.status_code == 200
+    filters_body = filters_resp.json()
+    assert len(filters_body["genres"]) > 0
+    assert filters_body["genres"] == sorted(filters_body["genres"])
+    assert len(filters_body["providers"]) > 0
+    assert filters_body["providers"] == sorted(filters_body["providers"])
 
 
 def test_cold_start_full_flow_and_errors(client):
@@ -110,6 +128,14 @@ def test_cold_start_full_flow_and_errors(client):
     assert all(-1.0 <= val <= 1.0 for val in result["user"]["u"])
     assert result["archetype"]["id"]
     assert len(result["critics"]) >= 4
+
+    # D-67: "Seguir afinando" continues from finished BayesState up to max_duels=20
+    refine = client.post("/cold-start/step", json={"state": state, "answer": None, "max_duels": 20})
+    assert refine.status_code == 200
+    refine_body = refine.json()
+    assert refine_body["duel"] is not None
+    assert refine_body["duel"]["total"] == 20
+    assert refine_body["duel"]["step"] == len(state["asked"]) + 1
 
 
 def test_import_letterboxd_valid_and_errors(client, monkeypatch, make_export):
@@ -283,3 +309,227 @@ def test_validation_and_not_found_error_format(client):
     unknown_route = client.get("/nonexistent-endpoint")
     assert unknown_route.status_code == 404
     assert unknown_route.json()["error"] == "not_found"
+
+    empty_chat = client.post("/copilot/chat", json={"user": _sample_user(), "message": ""})
+    assert empty_chat.status_code == 422
+    assert empty_chat.json()["error"] == "validation_error"
+
+
+def test_copilot_chat_mocked_and_fallback(monkeypatch, tmp_path):
+    from backend import copilot as copilot_mod
+
+    cat = load_catalog(MOCKS_DIR)
+    sample_row = cat.df.row(0, named=True)
+    ref_title = f"{sample_row['title']} ({sample_row['year']})"
+    ref_tconst = sample_row["tconst"]
+    user = _sample_user(seen=[])
+
+    # 1. Fallback when GEMINI_API_KEY is absent
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(copilot_mod, "ROOT_DIR", tmp_path)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as local_client:
+        fb_resp = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "algo tranquilo para hoy", "filters": {"genres_include": ["Drama"]}},
+        )
+        assert fb_resp.status_code == 200
+        fb_body = fb_resp.json()
+        assert fb_body["fallback"] is True
+        assert fb_body["copilot"]["delta"] == [0.0] * 7
+        assert fb_body["references"] == []
+        assert fb_body["u_session"] == pytest.approx(user["u"])
+        assert fb_body["narrative"]
+
+    # 2. Mocked Gemini delta + unknown genre stripped + resolved reference excluded from lanes
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+    async def fake_json(_prompt, _key, _model, _timeout):
+        return {
+            "delta": [0.4, 0.0, -2.5, 0.2, 0.0, 0.0, -0.3],
+            "filters": {
+                "runtime_max": 160,
+                "genres_include": ["drama", "InventedGenre"],
+                "genres_exclude": ["Horror"],
+                "providers": [],
+                "theme": None,
+            },
+            "reference_titles": [ref_title, "Pelicula Totalmente Inexistente 9999"],
+        }
+
+    async def fake_text(_prompt, _key, _model, _timeout):
+        return "Respuesta grounded sobre películas reales del catálogo."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as live_client:
+        ok_resp = live_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": f"algo como {ref_title} pero menos épico"},
+        )
+        assert ok_resp.status_code == 200
+        body = ok_resp.json()
+        assert body["fallback"] is False
+        assert [r["tconst"] for r in body["references"]] == [ref_tconst]
+        assert body["copilot"]["filters"]["genres_include"] == ["Drama"]
+        assert all(-1.0 <= v <= 1.0 for v in body["u_session"])
+        assert all(-1.0 <= v <= 1.0 for v in body["copilot"]["delta"])
+        returned_cards = (
+            body["lanes"]["optimal"]
+            + body["lanes"]["off_radar"]
+            + body["lanes"]["stretch"]
+            + body["lanes"]["watchlist"]
+            + body["lanes"]["new_releases"]
+        )
+        assert all(c["film"]["tconst"] != ref_tconst for c in returned_cards)
+        assert body["narrative"] == "Respuesta grounded sobre películas reales del catálogo."
+
+        # 3. Fallback when Gemini Step 1 raises an error
+        async def broken_json(*_args, **_kwargs):
+            raise RuntimeError("network timeout")
+
+        monkeypatch.setattr(copilot_mod, "_gemini_generate_json", broken_json)
+        err_resp = live_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "otra consulta distinta que falla"},
+        )
+        assert err_resp.status_code == 200
+        assert err_resp.json()["fallback"] is True
+        assert err_resp.json()["copilot"]["delta"] == [0.0] * 7
+        assert err_resp.json()["references"] == []
+
+
+def test_copilot_rate_limit_daily_budget_and_caches(monkeypatch):
+    from backend import copilot as copilot_mod
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_RATE_LIMIT_PER_MIN", "2")
+    monkeypatch.setenv("COPILOT_RATE_LIMIT_PER_HOUR", "10")
+    monkeypatch.setenv("COPILOT_DAILY_LLM_LIMIT", "2")
+
+    calls = {"json": 0, "text": 0}
+
+    async def fake_json(_prompt, _key, _model, _timeout):
+        calls["json"] += 1
+        return {
+            "delta": [0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            "filters": {"genres_include": [], "genres_exclude": [], "providers": [], "theme": None},
+            "reference_titles": [],
+        }
+
+    async def fake_text(_prompt, _key, _model, _timeout):
+        calls["text"] += 1
+        return "Resumen cacheable."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    user = _sample_user(seen=[])
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as local_client:
+        # 1st call consumes 2 daily LLM calls (Step 1 + Step 2)
+        r1 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "cine contemplativo"},
+            headers={"x-forwarded-for": "10.0.0.1"},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["fallback"] is False
+        assert calls == {"json": 1, "text": 1}
+
+        # 2nd identical call hits both caches -> 0 extra Gemini calls
+        r2 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "cine contemplativo"},
+            headers={"x-forwarded-for": "10.0.0.1"},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["narrative"] == "Resumen cacheable."
+        assert calls == {"json": 1, "text": 1}
+
+        # 3rd call from same IP within 1 minute -> 429 rate_limited
+        r3 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "otra consulta"},
+            headers={"x-forwarded-for": "10.0.0.1"},
+        )
+        assert r3.status_code == 429
+        assert r3.json()["error"] == "rate_limited"
+        assert calls == {"json": 1, "text": 1}
+
+        # Different IP with new prompt hits global daily budget (limit=2 already spent) -> deterministic fallback
+        r4 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "algo completamente distinto"},
+            headers={"x-forwarded-for": "10.0.0.2"},
+        )
+        assert r4.status_code == 200
+        assert r4.json()["fallback"] is True
+        assert calls == {"json": 1, "text": 1}
+
+
+def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
+    from backend import media as media_mod
+
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    monkeypatch.setenv("YOUTUBE_TRAILER_LOOKUP", "1")
+    monkeypatch.setattr(media_mod, "ROOT_DIR", tmp_path)
+
+    async def fake_yt_none(_title, _year):
+        return None
+
+    monkeypatch.setattr(media_mod, "fetch_youtube_trailer_key", fake_yt_none)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_no_key:
+        resp = client_no_key.get("/films/tt0060959")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["trailer_key"] is None
+        assert data["trailer_search_url"].startswith("https://www.youtube.com/results?search_query=")
+        assert isinstance(data["providers"], list) and len(data["providers"]) >= 1
+        assert all(p["name"] and p["url"].startswith("https://") for p in data["providers"])
+
+    yt_calls = 0
+
+    async def fake_yt_found(_title, _year):
+        nonlocal yt_calls
+        yt_calls += 1
+        return "5xH0HfJHsaY"
+
+    monkeypatch.setattr(media_mod, "fetch_youtube_trailer_key", fake_yt_found)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_yt:
+        resp1 = client_yt.get("/films/tt0060959")
+        assert resp1.status_code == 200
+        assert resp1.json()["trailer_key"] == "5xH0HfJHsaY"
+        cache_file = tmp_path / "data" / "cache" / "youtube_trailers.json"
+        assert cache_file.is_file()
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["tt0060959"] == "5xH0HfJHsaY"
+        # Second call hits memory/disk cache without extra network lookup
+        resp2 = client_yt.get("/films/tt0060959")
+        assert resp2.status_code == 200
+        assert resp2.json()["trailer_key"] == "5xH0HfJHsaY"
+        assert yt_calls == 1
+
+    monkeypatch.setenv("TMDB_API_KEY", "fake-tmdb-key")
+
+    async def fake_tmdb(_tmdb_id, _api_key):
+        return {
+            "backdrop_url": "https://image.tmdb.org/t/p/w1280/sample.jpg",
+            "image_urls": [
+                "https://image.tmdb.org/t/p/w1280/sample.jpg",
+                "https://image.tmdb.org/t/p/w1280/sample2.jpg",
+            ],
+            "trailer_key": "abc123XYZ",
+            "watch_link": "https://www.themoviedb.org/movie/123/watch?locale=AR",
+            "tmdb_providers": ["Netflix", "MUBI"],
+        }
+
+    monkeypatch.setattr(media_mod, "fetch_tmdb_media", fake_tmdb)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_with_key:
+        resp = client_with_key.get("/films/tt0060959")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["backdrop_url"] == "https://image.tmdb.org/t/p/w1280/sample.jpg"
+        assert len(data["image_urls"]) == 2
+        assert data["trailer_key"] == "abc123XYZ"
+        assert data["watch_link"] == "https://www.themoviedb.org/movie/123/watch?locale=AR"
+        names = [p["name"] for p in data["providers"]]
+        assert "Netflix" in names and "MUBI" in names

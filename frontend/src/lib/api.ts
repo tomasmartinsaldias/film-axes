@@ -3,7 +3,9 @@ import type {
   BayesState,
   ColdStartAnswer,
   ColdStartStepResponse,
+  CopilotChatResponse,
   FilmDetail,
+  FilterOptions,
   Filters,
   ImportLetterboxdResponse,
   Lanes,
@@ -61,14 +63,23 @@ export function getAxesMeta(): Promise<AxisMeta[]> {
   return requestJson<AxisMeta[]>("/meta/axes");
 }
 
+export function getFilterOptions(): Promise<FilterOptions> {
+  return requestJson<FilterOptions>("/meta/filters");
+}
+
 export function coldStartStep(
   state: BayesState | null,
   answer: ColdStartAnswer | null,
+  maxDuels?: number,
 ): Promise<ColdStartStepResponse> {
+  const payload: Record<string, unknown> = { state, answer };
+  if (maxDuels !== undefined) {
+    payload.max_duels = maxDuels;
+  }
   return requestJson<ColdStartStepResponse>("/cold-start/step", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ state, answer }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -116,4 +127,16 @@ export function getSurprise(
 
 export function getFilmDetail(tconst: string): Promise<FilmDetail> {
   return requestJson<FilmDetail>(`/films/${encodeURIComponent(tconst)}`);
+}
+
+export function copilotChat(
+  user: UserVector,
+  message: string,
+  filters: Filters | null = null,
+): Promise<CopilotChatResponse> {
+  return requestJson<CopilotChatResponse>("/copilot/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user, message, filters }),
+  });
 }

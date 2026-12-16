@@ -3,8 +3,8 @@ name = "film-axes"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi", "numpy", "onnxruntime", "polars", "pydantic>=2", "python-multipart", "pyyaml", "scipy", "tokenizers<1",
-    "uvicorn",
+    "fastapi", "httpx", "numpy", "onnxruntime", "polars", "pydantic>=2", "python-multipart", "pyyaml", "scipy",
+    "tokenizers<1", "uvicorn",
 ]
 
 [project.optional-dependencies]

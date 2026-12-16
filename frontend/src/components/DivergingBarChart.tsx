@@ -7,6 +7,7 @@ interface DivergingBarChartProps {
   vector: Vec7;
   compareVector?: Vec7 | null;
   compareLabel?: string | null;
+  confidenceBands?: Array<[number, number]> | null;
 }
 
 function clampAxis(value: number): number {
@@ -24,6 +25,7 @@ export function DivergingBarChart({
   vector,
   compareVector = null,
   compareLabel = null,
+  confidenceBands = null,
 }: DivergingBarChartProps) {
   return (
     <div className="space-y-4">
@@ -63,6 +65,13 @@ export function DivergingBarChart({
           const isPositive = val >= 0;
           const compareVal = compareVector ? clampAxis(compareVector[idx] ?? 0) : null;
           const compareLeftPct = compareVal !== null ? ((compareVal + 1) / 2) * 100 : null;
+          const band = confidenceBands?.[idx] ?? null;
+          const bandLow = band ? clampAxis(band[0]) : null;
+          const bandHigh = band ? clampAxis(band[1]) : null;
+          const bandLeftPct = bandLow !== null ? ((bandLow + 1) / 2) * 100 : null;
+          const bandWidthPct =
+            bandLow !== null && bandHigh !== null ? Math.max(0, ((bandHigh - bandLow) / 2) * 100) : null;
+          const crossesZero = bandLow !== null && bandHigh !== null && bandLow < 0 && bandHigh > 0;
 
           return (
             <li key={axis.key} className="space-y-1.5">
@@ -76,10 +85,23 @@ export function DivergingBarChart({
                   {axis.neg_label}
                 </span>
                 <span
-                  className="shrink-0 text-xs font-semibold tabular-nums"
+                  className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold tabular-nums"
                   style={{ color: "var(--color-text)" }}
                 >
                   {formatAxisScore(val)}
+                  {crossesZero && (
+                    <span
+                      className="border px-1.5 py-0 text-[10px] font-normal"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text-muted)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      abierto
+                    </span>
+                  )}
                 </span>
                 <span
                   className="text-right font-medium"
@@ -99,6 +121,21 @@ export function DivergingBarChart({
                   borderRadius: "var(--radius-sm)",
                 }}
               >
+                {/* Optional 90% confidence band from BayesState.sigma */}
+                {bandLeftPct !== null && bandWidthPct !== null && (
+                  <div
+                    data-testid={`confidence-band-${axis.key}`}
+                    className="absolute top-0 bottom-0"
+                    style={{
+                      left: `${bandLeftPct}%`,
+                      width: `${bandWidthPct}%`,
+                      backgroundColor: "var(--color-text-muted)",
+                      opacity: 0.22,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+
                 {/* Center 0 baseline */}
                 <div
                   className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2"

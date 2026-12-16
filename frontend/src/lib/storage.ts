@@ -1,11 +1,16 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
-import type { BayesState, DuelPair, ProfileView } from "./types";
+import type { FeedbackEntry } from "./feedback";
+import type { BayesState, DuelPair, FilmCard, ImportStatsSummary, ProfileView } from "./types";
 
 const KEYS = {
   theme: "film-axes:theme",
   bayes: "film-axes:bayes",
+  lastBayes: "film-axes:last-bayes",
   profile: "film-axes:profile",
   unmatchedWatchlist: "film-axes:unmatched-watchlist",
+  importStats: "film-axes:import-stats",
+  feedbackHistory: "film-axes:feedback-history",
+  wishlistFilms: "film-axes:wishlist-films",
 } as const;
 
 export interface StoredColdStart {
@@ -80,4 +85,54 @@ export function loadUnmatchedWatchlist(): string[] {
 
 export function saveUnmatchedWatchlist(items: string[] | null): void {
   writeJson(KEYS.unmatchedWatchlist, items);
+}
+
+export function loadLastBayesState(): BayesState | null {
+  return readJson<BayesState>(KEYS.lastBayes);
+}
+
+export function saveLastBayesState(state: BayesState | null): void {
+  writeJson(KEYS.lastBayes, state);
+}
+
+export function loadImportStats(): ImportStatsSummary | null {
+  return readJson<ImportStatsSummary>(KEYS.importStats);
+}
+
+export function saveImportStats(stats: ImportStatsSummary | null): void {
+  writeJson(KEYS.importStats, stats);
+}
+
+export function loadFeedbackHistory(): FeedbackEntry[] {
+  return readJson<FeedbackEntry[]>(KEYS.feedbackHistory) ?? [];
+}
+
+export function saveFeedbackHistory(items: FeedbackEntry[] | null): void {
+  writeJson(KEYS.feedbackHistory, items);
+}
+
+export function upsertFeedbackEntry(
+  entries: FeedbackEntry[],
+  entry: FeedbackEntry,
+): FeedbackEntry[] {
+  return [entry, ...entries.filter((item) => item.tconst !== entry.tconst)].slice(0, 100);
+}
+
+export function loadWishlistFilms(): FilmCard[] {
+  return readJson<FilmCard[]>(KEYS.wishlistFilms) ?? [];
+}
+
+export function saveWishlistFilms(items: FilmCard[] | null): void {
+  writeJson(KEYS.wishlistFilms, items);
+}
+
+export function toggleWishlistEntry(
+  items: FilmCard[],
+  film: FilmCard,
+): { next: FilmCard[]; added: boolean } {
+  const exists = items.some((item) => item.tconst === film.tconst);
+  if (exists) {
+    return { next: items.filter((item) => item.tconst !== film.tconst), added: false };
+  }
+  return { next: [film, ...items], added: true };
 }

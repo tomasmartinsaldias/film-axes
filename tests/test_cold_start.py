@@ -88,6 +88,11 @@ def test_stops_early_only_after_the_minimum(cat):
     assert cold_start_next(state, cat) is not None
     state.asked = [f"x{i}" for i in range(MAX_DUELS)]
     assert cold_start_next(state, cat) is None
+    # Explicit refinement past MAX_DUELS ignores early trace stop and continues up to max_duels=20
+    state.sigma = (np.eye(7) * 1e-3).tolist()
+    assert cold_start_next(state, cat, max_duels=20) is not None
+    state.asked = [f"x{i}" for i in range(20)]
+    assert cold_start_next(state, cat, max_duels=20) is None
 
 
 def test_ends_when_no_pairs_are_left(cat):

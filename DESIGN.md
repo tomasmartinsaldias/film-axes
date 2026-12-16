@@ -1,13 +1,13 @@
 ---
-status: seed
+status: active
 theming: white-label
 ---
 
 # film-axes — sistema de diseño
 
-Este archivo fija **lo que no cambia entre clientes**: las reglas del producto y qué tokens puede personalizar cada empresa. **No define una estética**: colores, tipografías y dirección visual salen del tema de cada cliente. Para la demo hay una propuesta en [`design/tema-demo-sugerido.md`](design/tema-demo-sugerido.md), que es **solo una sugerencia** y todavía no se eligió.
+Este archivo documenta **lo que no cambia entre clientes** (las reglas del producto, los tokens fijos y el comportamiento de los componentes) junto con la configuración implementada en `frontend/src/themes/`.
 
-El contexto de producto está en [`PRODUCT.md`](PRODUCT.md). Cuando exista el frontend, se regenera con `/impeccable document` (AGENTS.md §5).
+El contexto de producto está en [`PRODUCT.md`](PRODUCT.md).
 
 ## White-label: qué cambia y qué no
 
@@ -16,7 +16,14 @@ El contexto de producto está en [`PRODUCT.md`](PRODUCT.md). Cuando exista el fr
 | **Producto** | Barras divergentes, carriles, explicaciones, flujo de duelos, jerarquía, accesibilidad | **No.** Es lo que vendemos |
 | **Marca** | Acento, logo, tipografía de títulos, modo claro u oscuro | **Sí**, por tema |
 
-**Implementación:** todos los valores visuales son variables CSS (`--color-accent`, `--font-display`…) cargadas desde un archivo de tema por cliente (`frontend/src/themes/<cliente>.css` o equivalente). Ningún componente usa colores ni fuentes hardcodeados. La demo trae al menos dos temas de marcas ficticias para poder cambiarlos en vivo.
+**Implementación:** todos los valores visuales son variables CSS cargadas desde `frontend/src/themes/` y seleccionables en vivo desde `AppHeader` (`ThemeProvider` + `localStorage` con script pre-render en `layout.tsx`). Ningún componente usa colores ni fuentes hardcodeados.
+
+### Temas implementados para la demo
+
+1. **Sala Sur (`frontend/src/themes/sala-sur.css`, por defecto):** modo oscuro editorial de cinemateca (`#111113` / `#1A1A1D` / `#232327`), acento crema neutro (`#E8E4D8`), display `Fraunces Variable`, cuerpo `IBM Plex Sans`.
+2. **Cinedoc (`frontend/src/themes/cinedoc.css`):** modo claro editorial (`#F7F5F0` / `#FFFFFF` / `#EFECE4`), acento terracota (`#8C2D19`), display `Plus Jakarta Sans Variable`, cuerpo `IBM Plex Sans`.
+
+Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/plus-jakarta-sans`, `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`) se empaquetan localmente en `frontend/src/app/layout.tsx` sin depender de Google Fonts en build/runtime.
 
 ## Tokens que define cada tema
 
@@ -25,35 +32,45 @@ El contexto de producto está en [`PRODUCT.md`](PRODUCT.md). Cuando exista el fr
 | `--color-background`, `--color-surface`, `--color-surface-raised`, `--color-border` | Fondos y separadores | Neutros. Los pósters mandan |
 | `--color-text`, `--color-text-muted` | Texto | ≥ 4.5:1 sobre todos los fondos (WCAG AA) |
 | `--color-accent`, `--color-accent-contrast` | CTA principal, foco, selección | El único color de marca |
-| `--font-display` | Títulos de películas, arquetipo, encabezados de carril | Puede ser la tipografía del cliente |
+| `--font-display` | Títulos de películas, arquetipo, encabezados de carril | Definida por tema |
 | `--font-body` | UI, explicaciones, chat | Legible en tamaños chicos y en proyector |
-| `--radius-*` | Bordes | Escala chica (2–3 valores) |
 
-## Tokens fijos del producto (no los cambia el cliente)
+## Tokens fijos del producto (`frontend/src/themes/tokens.css`)
 
-| Token | Regla |
+| Token | Valor / Regla |
 | --- | --- |
-| `--color-pole-positive`, `--color-pole-negative` | Par apto para daltonismo, con ≥ 4.5:1 sobre fondo claro y oscuro. Ninguno de los dos se lee como "bien" o "mal" (nada de rojo contra verde). Se usan **solo** en las barras divergentes y en los porcentajes por eje. **Valores a definir por el equipo.** |
-| `--font-mono` | Números (porcentajes, scores, años), con cifras tabulares |
-| Espaciado | Base de 4 px |
+| `--color-pole-positive`, `--color-pole-negative` | Oscuro: `#E0A040` (ámbar) vs. `#5B9BE0` (azul cobalto). Claro: `#9A5B00` vs. `#1D5FA7`. Par apto para daltonismo con ≥ 4.5:1 sobre ambos fondos, usado **solo** en las barras divergentes y en las barras de contribución por eje |
+| `--color-media-scrim`, `--color-media-scrim-mid`, `--color-media-text`, `--color-media-text-muted`, `--color-media-pill-bg`, `--color-media-pill-border` | Contraste oscuro translúcido + texto marfil fijo para botones, metadatos y badges superpuestos sobre imágenes/pósters en cards streaming, Hero y modal Sorprendeme, garantizando legibilidad AA tanto en **Sala Sur** como en **Cinedoc** |
+| `--font-mono` | `IBM Plex Mono` con `tabular-nums` para puntajes, porcentajes, años y duración |
+| `--radius-sm` / `--radius-md` / `--radius-lg` | `4px` / `8px` / `12px` |
 
 ## Reglas del producto
 
-- **Explicación siempre visible:** ninguna recomendación aparece sin sus ejes principales y sus películas ancla.
-- **Barras divergentes:** nacen de un `0` central marcado, con etiquetas de ambos polos siempre visibles (salen de `GET /meta/axes`). Nada de gráficos radar ni de torta (doc 6).
-- **Pósters en 2:3**, como protagonistas. Carriles horizontales con scroll.
-- **La tarjeta de identidad** se puede capturar en formato vertical para compartir.
-- **Accesibilidad:** contraste AA como mínimo, foco visible y `prefers-reduced-motion`.
+- **Explicación siempre visible:** ninguna recomendación aparece sin sus ejes principales y sus películas ancla (o procedencia de equipo en *Estrenos para vos*).
+- **Barras divergentes:** nacen de un `0` central marcado, con etiquetas de ambos polos siempre visibles (desde `GET /meta/axes`). Nada de gráficos radar ni de torta.
+- **Pósters en 2:3**, como protagonistas (`FilmPoster`), integrados visualmente con gradientes de token hacia la información (`RecommendationCard`, `StreamingHero`, `FilmDetailModal`).
+- **Sin barras de scroll ni íconos decorativos de IA:** scrollbars ocultos vía CSS (`tokens.css`) y notas editoriales con texto tabular (`IMDb X.X`) sin emojis ni íconos de estrella o destellos.
+- **Navegación con rutas reales:** `/`, `/onboarding`, `/importar`, `/explorar`, `/descubrite` y `/perfil` sincronizadas con `history` para soportar Atrás/Adelante del navegador.
+- **Tarjeta de identidad compartible:** toggle de formato vertical (`max-w-md`) en `IdentityCard`.
+- **Accesibilidad:** contraste AA como mínimo, `:focus-visible` con `--color-accent`, cierre con `Escape` en modales/drawers y `prefers-reduced-motion`.
 - **Idioma:** castellano rioplatense, con voseo.
 
-## Componentes
+## Componentes implementados
 
 | Componente | Comportamiento |
 | --- | --- |
-| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). Dos pósters grandes enfrentados; respuestas secundarias "Las dos", "Ninguna" y "Saltar"; un "Ya la vi" opcional por póster. Progreso visible (máximo 10). Elegir tiene que sentirse instantáneo (doc 4 §4.2). |
-| `DivergingBarChart` | Ver *Reglas del producto*. El valor va en `--font-mono`. Puede superponer un segundo marcador (usuario frente a una película o un crítico). |
-| `RecommendationRail` | Título del carril y una línea que explica por qué existe. Al hover o al tocar un póster aparecen sus 2 ejes principales. |
-| `RecommendationCard` / explicación | Porcentajes por eje en orden, películas ancla como miniaturas y la marca de "desvío del consenso" cuando corresponde. |
-| `ZipDropzone` | Instrucciones de cómo exportar desde Letterboxd, estado de carga (1.5–3 s) y el resultado `matched / unmatched` dicho con honestidad. |
-| `CopilotDrawer` | Muestra qué entendió el copiloto (filtros, tema, películas de referencia) como chips editables antes de los resultados. Si cae al fallback, lo dice. |
-| Botón "Sorprendeme" | Secundario pero siempre a mano. Ofrece *Algo para mí* y *Sacame de mi zona*. Revela una sola película grande, con su explicación. |
+| `AppHeader` | Barra de navegación sticky única (`max-w-[1600px]`): marca + navegación horizontal subrayada en desktop (`Explorar`, `Descubrite`, `Tu Perfil`), accesos rápidos (`Filtros` acoplado debajo del header, `Mi lista` con contador, `Sorprendeme`, `Copiloto`, arquetipo) y selector en vivo entre **Sala Sur** y **Cinedoc**. |
+| `LandingView` | Portada en una sola pantalla sin scroll: titular, dos acciones (*Test rápido* / *Importar Letterboxd*) y vista previa animada de los 7 ejes. |
+| `BinaryDuelCard` | Duelos binarios usados tanto en `/onboarding` (¿Con cuál te quedás?) como en `/descubrite` (misma funcionalidad bayesiana y estética, sin límite de 10; al terminar los duelos muestra el cierre **¡Terminaste!** con acceso directo a `/explorar`). Incluye botón no invasivo **Conocer** (desktop y mobile) con sinopsis, estilo por ejes y opción *No la conozco* para saltar sin ruido. En desktop, altura bloqueada al viewport (`100dvh`, sin scroll); en mobile (`<= 767px`), tarjeta única a pantalla completa estilo Tinder. |
+| `MobileBottomNav` | Barra de navegación inferior fija en mobile estilo red social (`Explorar`, `Descubrite`, `Copiloto`, `Sorpresa`, `Perfil` en el recomendador; `Inicio`, `Descubrir`, `Importar`, `Tema` en el onboarding). |
+| `StreamingHero` | Billboard minimalista `100vw` sin bordes al estilo HBO/Prime con artwork edge-to-edge fundido al fondo, info esencial superpuesta (título, sinopsis corta, hasta 2 proveedores y 1 motivo principal) y barra de acciones limpia (*Ver ficha* + íconos *Quiero ver*, *Me gustó* y *No me interesa*). |
+| `TrailerFeed` | Componente reel opcional con tráiler embebido/backdrop TMDB y acciones Tinder (*Me gusta* / *No me interesa* / *Ya la vi*). |
+| `DivergingBarChart` | Barras horizontales divergentes desde `0` en `--font-mono`, superposición opcional de marcador en diamante (crítico o película) y franjas de confianza del 90% (`BayesState.sigma`) con etiqueta «abierto» si cruza `0`. |
+| `IdentityCard` | Arquetipo, `DivergingBarChart`, **Tu voz en reseñas**, resumen del import, **Películas vistas y feedback** (*Me gustó* / *No* para ajustar el algoritmo en vivo), **Críticos de referencia** interactivos, **Seguir afinando** y toggle de formato vertical. |
+| `ZipDropzone` | Guía en 3 pasos para exportar desde Letterboxd, validación cliente (`.zip`, ≤ 20 MB), estado de carga y CTA al test rápido ante `422 not_enough_signal`. |
+| `RecommendationRail` / `RecommendationCard` | 5 carriles estables (no se reordenan en vivo al marcar *Me gustó* / *No me interesa* / *Quiero ver* en `/explorar`, evitando saltos mientras explorás) con cards `aspect-[4/5]`, botón ícono *Quiero ver* flotando arriba a la derecha, superficie clickeable para abrir la ficha y barra inferior limpia con *Me gustó* (*ya la vi y me gustó*) y *No me interesa* (solo íconos en mobile, con etiqueta en desktop hover) más chevron de info en mobile. |
+| `FilmDetailModal` | Ficha completa (pantalla completa edge-to-edge en mobile, modal en desktop) con imagen/backdrop inicial y tráiler YouTube grande bajo demanda (`h-[38dvh]` en mobile con barra de controles arriba y link directo a YouTube, solo al pulsar *Ver tráiler*), **Películas ancla de tu historial** clickeables y acciones *Quiero ver*, *Ya la vi (ocultar)*, *Me gustó* y *No me interesa*. |
+| `WishlistDrawer` | Panel lateral **Mi lista** accesible desde el navbar con las películas guardadas vía *Quiero ver*, con acciones rápidas *Ver ficha*, *Me gustó*, *Ya la vi* y *Quitar*. |
+| `CopilotDrawer` | Panel lateral "Copiloto" con chips editables/eliminables antes de aplicar resultados (referencias, ajustes de ejes y filtros), banner honesto en fallback determinista y síntesis narrativa con grounding. |
+| `SurpriseModal` | Modal "Sorprendeme" tipo streaming con sinopsis, proveedores, póster/título clickeables, botón *Ver ficha*, *Otra sorpresa*, *Ya la vi*, *Me gustó* y *No me interesa*, modos *Algo para mí* y *Sacame de mi zona*, exclusión de ya mostradas y manejo de `404 no_candidates`. |
+| `PilotPanel` | Panel oculto activado solo con `?pilot=1` para registrar métricas del piloto (§7.4) y descargar `pilot.csv` y `pilot_vectors.csv` sin PII. |

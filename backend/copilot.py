@@ -1,0 +1,533 @@
+"""Bounded conversational copilot over deterministic engine ranking (doc 5 §5.2)."""
+
+import asyncio
+import json
+import logging
+import os
+import time
+from collections import OrderedDict, deque
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+import numpy as np
+from fastapi.concurrency import run_in_threadpool
+
+from backend.config import ROOT_DIR
+from backend.models import AxisMeta, CopilotChatResponse
+from contracts.schemas import AXES, CopilotDelta, FilmCard, Filters, Lanes, UserVector
+from ml.engine.catalog import Catalog
+from ml.engine.copilot_session import resolve_titles, session_vector
+from ml.engine.reranker_explainer import rank_candidates
+
+logger = logging.getLogger(__name__)
+
+COPILOT_MODEL = os.getenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
+COPILOT_TIMEOUT_S = float(os.getenv("COPILOT_TIMEOUT_S", "12.0"))
+_DELTA_CACHE_LIMIT = 128
+_NARRATIVE_CACHE_LIMIT = 128
+_MAX_TRACKED_IPS = 2048
+
+
+def _read_env_value(key: str, default: str = "", env_file: Path | None = None) -> str:
+    """Read a variable from process env or ROOT_DIR/.env."""
+    if env_val := os.environ.get(key, "").strip():
+        return env_val
+    candidates = [env_file] if env_file is not None else []
+    candidates.append(ROOT_DIR / ".env")
+    for path in candidates:
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                name, _, value = stripped.partition("=")
+                if name.strip() == key and value.strip():
+                    return value.strip().strip("\"'")
+    return default
+
+
+def _env_int(key: str, default: int, minimum: int = 1) -> int:
+    raw = _read_env_value(key, "")
+    if not raw:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
+
+
+class CopilotRateLimiter:
+    """Per-IP sliding-window rate limiter (per minute + per hour)."""
+
+    def __init__(self, per_minute: int = 6, per_hour: int = 30) -> None:
+        self.per_minute = max(1, per_minute)
+        self.per_hour = max(self.per_minute, per_hour)
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+
+    @classmethod
+    def from_env(cls) -> "CopilotRateLimiter":
+        return cls(
+            per_minute=_env_int("COPILOT_RATE_LIMIT_PER_MIN", 6),
+            per_hour=_env_int("COPILOT_RATE_LIMIT_PER_HOUR", 30),
+        )
+
+    def check(self, client_key: str, now: float | None = None) -> tuple[bool, int]:
+        ts = time.monotonic() if now is None else now
+        bucket = self._hits.get(client_key)
+        if bucket is None:
+            bucket = deque()
+            self._hits[client_key] = bucket
+        else:
+            self._hits.move_to_end(client_key)
+
+        hour_cutoff = ts - 3600.0
+        while bucket and bucket[0] <= hour_cutoff:
+            bucket.popleft()
+
+        if len(bucket) >= self.per_hour:
+            retry_s = max(1, int(3600.0 - (ts - bucket[0])) + 1)
+            return False, retry_s
+
+        min_cutoff = ts - 60.0
+        recent_min = [t for t in bucket if t > min_cutoff]
+        if len(recent_min) >= self.per_minute:
+            retry_s = max(1, int(60.0 - (ts - recent_min[0])) + 1)
+            return False, retry_s
+
+        bucket.append(ts)
+        while len(self._hits) > _MAX_TRACKED_IPS:
+            self._hits.popitem(last=False)
+        return True, 0
+
+
+class CopilotDailyBudget:
+    """Global UTC-daily cap on outbound Gemini calls across all users."""
+
+    def __init__(self, daily_limit: int = 300) -> None:
+        self.daily_limit = max(0, daily_limit)
+        self._day = datetime.now(timezone.utc).date()
+        self._used = 0
+
+    @classmethod
+    def from_env(cls) -> "CopilotDailyBudget":
+        return cls(daily_limit=_env_int("COPILOT_DAILY_LLM_LIMIT", 300, minimum=0))
+
+    def _roll_if_needed(self) -> None:
+        today = datetime.now(timezone.utc).date()
+        if today != self._day:
+            self._day = today
+            self._used = 0
+
+    def consume(self, calls: int = 1) -> bool:
+        self._roll_if_needed()
+        if self._used + calls > self.daily_limit:
+            return False
+        self._used += calls
+        return True
+
+    @property
+    def remaining(self) -> int:
+        self._roll_if_needed()
+        return max(0, self.daily_limit - self._used)
+
+_DELTA_RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "delta": {
+            "type": "ARRAY",
+            "items": {"type": "NUMBER"},
+        },
+        "filters": {
+            "type": "OBJECT",
+            "properties": {
+                "runtime_min": {"type": "INTEGER", "nullable": True},
+                "runtime_max": {"type": "INTEGER", "nullable": True},
+                "year_min": {"type": "INTEGER", "nullable": True},
+                "year_max": {"type": "INTEGER", "nullable": True},
+                "genres_include": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "genres_exclude": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "providers": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "theme": {"type": "STRING", "nullable": True},
+            },
+            "required": ["genres_include", "genres_exclude", "providers"],
+        },
+        "reference_titles": {
+            "type": "ARRAY",
+            "items": {"type": "STRING"},
+        },
+    },
+    "required": ["delta", "filters", "reference_titles"],
+}
+
+
+def load_gemini_api_key(env_file: Path | None = None) -> str | None:
+    """Read GEMINI_API_KEY from environment or ROOT_DIR/.env, returning None when absent."""
+    val = _read_env_value("GEMINI_API_KEY", "", env_file=env_file)
+    return val or None
+
+
+def catalog_filter_options(cat: Catalog) -> tuple[list[str], list[str]]:
+    """Return sorted unique genres and streaming providers present in the catalog."""
+    genres: set[str] = set()
+    if "genres" in cat.df.columns:
+        for row in cat.df["genres"].to_list():
+            genres.update(g.strip() for g in (row or []) if g and g.strip())
+
+    providers: set[str] = set()
+    if "providers" in cat.df.columns:
+        for row in cat.df["providers"].to_list():
+            providers.update(p.strip() for p in (row or []) if p and p.strip())
+
+    return sorted(genres), sorted(providers)
+
+
+def sanitize_filters(
+    filters: Filters | None,
+    valid_genres: list[str],
+    valid_providers: list[str],
+) -> Filters:
+    """Normalize genre/provider names against catalog vocabulary and drop unknown values."""
+    if filters is None:
+        return Filters()
+    genre_map = {g.lower(): g for g in valid_genres}
+    provider_map = {p.lower(): p for p in valid_providers}
+
+    genres_include = list(dict.fromkeys(
+        genre_map[g.strip().lower()] for g in filters.genres_include if g.strip().lower() in genre_map
+    ))
+    genres_exclude = list(dict.fromkeys(
+        genre_map[g.strip().lower()] for g in filters.genres_exclude if g.strip().lower() in genre_map
+    ))
+    providers = list(dict.fromkeys(
+        provider_map[p.strip().lower()] for p in filters.providers if p.strip().lower() in provider_map
+    ))
+    theme = filters.theme.strip() if isinstance(filters.theme, str) and filters.theme.strip() else None
+
+    return Filters(
+        runtime_min=filters.runtime_min,
+        runtime_max=filters.runtime_max,
+        year_min=filters.year_min,
+        year_max=filters.year_max,
+        genres_include=genres_include,
+        genres_exclude=genres_exclude,
+        providers=providers,
+        theme=theme,
+    )
+
+
+def merge_filters(
+    base: Filters | None,
+    incoming: Filters | None,
+    valid_genres: list[str],
+    valid_providers: list[str],
+) -> Filters:
+    """Merge existing UI filters with copilot-extracted filters, validating vocabulary."""
+    b = sanitize_filters(base, valid_genres, valid_providers)
+    inc = sanitize_filters(incoming, valid_genres, valid_providers)
+    return Filters(
+        runtime_min=inc.runtime_min if inc.runtime_min is not None else b.runtime_min,
+        runtime_max=inc.runtime_max if inc.runtime_max is not None else b.runtime_max,
+        year_min=inc.year_min if inc.year_min is not None else b.year_min,
+        year_max=inc.year_max if inc.year_max is not None else b.year_max,
+        genres_include=list(dict.fromkeys(b.genres_include + inc.genres_include)),
+        genres_exclude=list(dict.fromkeys(b.genres_exclude + inc.genres_exclude)),
+        providers=list(dict.fromkeys(b.providers + inc.providers)),
+        theme=inc.theme if inc.theme is not None else b.theme,
+    )
+
+
+def _build_delta_prompt(
+    message: str,
+    axes_meta: list[AxisMeta],
+    valid_genres: list[str],
+    valid_providers: list[str],
+) -> str:
+    axes_lines = "\n".join(
+        f"- [{i}] {m.key}: +1 = {m.pos_label} | -1 = {m.neg_label}"
+        for i, m in enumerate(axes_meta)
+    )
+    return (
+        "You translate a user's film request into structured parameters for a deterministic recommender.\n"
+        "NEVER recommend film titles or invent IMDb IDs (tconst).\n"
+        "Return JSON matching the schema with:\n"
+        "1) `delta`: 7 floats in [-1, 1] in the exact axis order below (0.0 when neutral/unspecified).\n"
+        f"{axes_lines}\n"
+        "2) `filters`:\n"
+        f"- `genres_include`: IMDb English genre names (ALL required), ONLY from: {valid_genres}\n"
+        f"- `genres_exclude`: IMDb English genre names to exclude, ONLY from: {valid_genres}\n"
+        f"- `providers`: streaming providers (ANY match), ONLY from: {valid_providers}\n"
+        "- `runtime_min`, `runtime_max`, `year_min`, `year_max`: integer bounds or null.\n"
+        "- `theme`: free-text plot, setting or motif (e.g. 'un robo planeado', 'soledad en la ciudad') or null.\n"
+        "3) `reference_titles`: exact film titles named by the user as references (e.g. 'Drive (2011)'), verbatim.\n\n"
+        f"USER REQUEST:\n{message.strip()}"
+    )
+
+
+def _parse_copilot_delta(raw_json: dict) -> CopilotDelta:
+    raw_delta = raw_json.get("delta") or [0.0] * 7
+    if len(raw_delta) != len(AXES):
+        raise ValueError(f"Expected 7 delta values, got {len(raw_delta)}")
+    clamped_delta = [float(np.clip(float(x), -1.0, 1.0)) for x in raw_delta]
+    raw_filters = raw_json.get("filters") or {}
+    filters = Filters.model_validate(raw_filters)
+    refs = [str(t).strip() for t in (raw_json.get("reference_titles") or []) if str(t).strip()]
+    return CopilotDelta(delta=clamped_delta, filters=filters, reference_titles=refs)
+
+
+async def _gemini_generate_json(prompt: str, api_key: str, model: str, timeout_s: float) -> dict:
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.1,
+            "maxOutputTokens": 280,
+            "responseMimeType": "application/json",
+            "responseSchema": _DELTA_RESPONSE_SCHEMA,
+        },
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    async with httpx.AsyncClient(timeout=timeout_s) as client:
+        resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
+        resp.raise_for_status()
+        payload = resp.json()
+    text = payload["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(text)
+
+
+async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s: float) -> str:
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 200},
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    async with httpx.AsyncClient(timeout=timeout_s) as client:
+        resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
+        resp.raise_for_status()
+        payload = resp.json()
+    return str(payload["candidates"][0]["content"]["parts"][0]["text"]).strip()
+
+
+def _pick_grounded_cards(lanes: Lanes, limit: int = 4) -> list:
+    cards = list(lanes.optimal[:limit])
+    if len(cards) < limit:
+        seen_ids = {c.film.tconst for c in cards}
+        for extra in [*lanes.off_radar, *(lanes.new_releases or []), *lanes.stretch]:
+            if extra.film.tconst not in seen_ids:
+                cards.append(extra)
+                seen_ids.add(extra.film.tconst)
+                if len(cards) >= limit:
+                    break
+    return cards
+
+
+def _deterministic_narrative(
+    lanes: Lanes,
+    references: list[FilmCard],
+    filters: Filters,
+    axes_meta: list[AxisMeta],
+    fallback: bool,
+) -> str:
+    cards = _pick_grounded_cards(lanes, limit=3)
+    if not cards:
+        if fallback:
+            return (
+                "No pudimos consultar el modelo de lenguaje ahora, y con los filtros actuales no quedaron "
+                "películas disponibles. Probá aflojando algún filtro."
+            )
+        return "No encontramos películas que cumplan todos esos filtros juntos. Probá sacando algún chip arriba."
+
+    labels = {m.key: m for m in axes_meta}
+    titles = ", ".join(f"{c.film.title} ({c.film.year})" for c in cards)
+    top_axes = sorted(cards[0].explanation.contributions.items(), key=lambda kv: -kv[1])[:2]
+    axis_hints = []
+    for key, pct in top_axes:
+        if pct > 5 and key in labels:
+            idx = AXES.index(key)
+            pole = labels[key].pos_label if cards[0].film.m[idx] >= 0 else labels[key].neg_label
+            axis_hints.append(pole.lower())
+
+    if fallback:
+        prefix = "Modo determinista (el copiloto no está disponible ahora): "
+    elif references:
+        ref_names = ", ".join(r.title for r in references)
+        prefix = f"Tomando como base {ref_names}: "
+    elif filters.theme:
+        prefix = f"Buscando alrededor de «{filters.theme}»: "
+    else:
+        prefix = "Según tu perfil y el ajuste de la sesión: "
+
+    reason = f" Conectan por su tono de {' y '.join(axis_hints)}." if axis_hints else ""
+    return f"{prefix}te proponemos {titles}.{reason}"
+
+
+def _build_narrative_prompt(
+    message: str,
+    lanes: Lanes,
+    references: list[FilmCard],
+    cat: Catalog,
+    axes_meta: list[AxisMeta],
+) -> str:
+    cards = _pick_grounded_cards(lanes, limit=4)
+    labels = {m.key: m for m in axes_meta}
+    items = []
+    for card in cards:
+        row_idx = cat.idx.get(card.film.tconst)
+        overview = ""
+        if row_idx is not None and "overview" in cat.df.columns:
+            overview = str(cat.df["overview"][row_idx] or "")[:220]
+        top_axes = [
+            f"{labels[k].pos_label if card.film.m[AXES.index(k)] >= 0 else labels[k].neg_label} ({pct:.0f}%)"
+            for k, pct in sorted(card.explanation.contributions.items(), key=lambda kv: -kv[1])[:3]
+            if pct > 0 and k in labels
+        ]
+        anchors = [a.title for a in card.explanation.anchors]
+        items.append({
+            "title": card.film.title,
+            "year": card.film.year,
+            "directors": card.film.director_names,
+            "genres": card.film.genres,
+            "overview": overview,
+            "top_axes": top_axes,
+            "anchors": anchors,
+        })
+    ref_titles = [f"{r.title} ({r.year})" for r in references]
+    return (
+        "Escribí una respuesta breve (2 o 3 oraciones) en castellano rioplatense (voseo) presentando las "
+        "películas recomendadas.\n"
+        "REGLAS ESTRICTAS:\n"
+        "- Mencioná ÚNICAMENTE títulos presentes en `FILMS` (nunca inventes películas ni datos).\n"
+        "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`) y anclas (`anchors`) provistos.\n"
+        "- Tono directo, editorial y claro, sin emojis.\n\n"
+        f"PEDIDO DEL USUARIO: {message.strip()}\n"
+        f"REFERENCIAS RESUELTAS: {json.dumps(ref_titles, ensure_ascii=False)}\n"
+        f"FILMS: {json.dumps(items, ensure_ascii=False)}"
+    )
+
+
+async def run_copilot_chat(
+    user: UserVector,
+    message: str,
+    base_filters: Filters | None,
+    cat: Catalog,
+    axes_meta: list[AxisMeta],
+    valid_genres: list[str],
+    valid_providers: list[str],
+    delta_cache: OrderedDict[tuple[str, str], CopilotDelta] | None = None,
+    narrative_cache: OrderedDict[tuple[str, tuple[str, ...], str], str] | None = None,
+    daily_budget: CopilotDailyBudget | None = None,
+    semaphore: asyncio.Semaphore | None = None,
+) -> CopilotChatResponse:
+    """Execute bounded single-turn copilot with strict deterministic fallback and token guards."""
+    model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-3.5-flash-lite"
+    timeout_s = float(_read_env_value("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
+    api_key = load_gemini_api_key()
+    cache_key = (message.strip().lower(), model)
+
+    copilot_delta: CopilotDelta | None = None
+    if delta_cache is not None and cache_key in delta_cache:
+        copilot_delta = delta_cache[cache_key]
+        delta_cache.move_to_end(cache_key)
+    elif api_key:
+        if daily_budget is not None and not daily_budget.consume(1):
+            logger.warning("Copilot daily LLM budget reached, falling back to deterministic lanes")
+            copilot_delta = None
+        else:
+            prompt = _build_delta_prompt(message, axes_meta, valid_genres, valid_providers)
+            try:
+                if semaphore is not None:
+                    async with semaphore:
+                        raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
+                else:
+                    raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
+                copilot_delta = _parse_copilot_delta(raw_json)
+                if delta_cache is not None:
+                    delta_cache[cache_key] = copilot_delta
+                    while len(delta_cache) > _DELTA_CACHE_LIMIT:
+                        delta_cache.popitem(last=False)
+            except Exception as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", "")
+                logger.warning(
+                    "Copilot Step 1 failed (%s %s), falling back to deterministic lanes",
+                    type(exc).__name__,
+                    status,
+                )
+                copilot_delta = None
+
+    if copilot_delta is None:
+        clean_base = sanitize_filters(base_filters, valid_genres, valid_providers)
+        fallback_delta = CopilotDelta(delta=[0.0] * 7, filters=clean_base, reference_titles=[])
+        lanes = await run_in_threadpool(rank_candidates, user, cat, clean_base, 10)
+        narrative = _deterministic_narrative(lanes, [], clean_base, axes_meta, fallback=True)
+        return CopilotChatResponse(
+            copilot=fallback_delta,
+            references=[],
+            u_session=list(user.u),
+            lanes=lanes,
+            narrative=narrative,
+            fallback=True,
+        )
+
+    sanitized_copilot = CopilotDelta(
+        delta=copilot_delta.delta,
+        filters=sanitize_filters(copilot_delta.filters, valid_genres, valid_providers),
+        reference_titles=copilot_delta.reference_titles,
+    )
+    merged_filters = merge_filters(base_filters, sanitized_copilot.filters, valid_genres, valid_providers)
+
+    ref_tconsts = resolve_titles(sanitized_copilot.reference_titles, cat)
+    references = [cat.card(t) for t in ref_tconsts]
+    u_session = session_vector(user, sanitized_copilot.delta, ref_tconsts, cat)
+    session_user = user.model_copy(
+        update={
+            "u": u_session,
+            "seen": list(dict.fromkeys(list(user.seen) + ref_tconsts)),
+        }
+    )
+    lanes = await run_in_threadpool(rank_candidates, session_user, cat, merged_filters, 10)
+
+    narrative: str | None = None
+    grounded_cards = _pick_grounded_cards(lanes, limit=4)
+    narrative_key = (message.strip().lower(), tuple(c.film.tconst for c in grounded_cards), model)
+    if narrative_cache is not None and narrative_key in narrative_cache:
+        narrative = narrative_cache[narrative_key]
+        narrative_cache.move_to_end(narrative_key)
+    elif api_key and grounded_cards:
+        if daily_budget is not None and not daily_budget.consume(1):
+            logger.warning("Copilot daily LLM budget reached on Step 2, using deterministic summary")
+        else:
+            try:
+                narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
+                if semaphore is not None:
+                    async with semaphore:
+                        text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
+                else:
+                    text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
+                if text:
+                    narrative = text
+                    if narrative_cache is not None:
+                        narrative_cache[narrative_key] = narrative
+                        while len(narrative_cache) > _NARRATIVE_CACHE_LIMIT:
+                            narrative_cache.popitem(last=False)
+            except Exception as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", "")
+                logger.warning(
+                    "Copilot narrative generation failed (%s %s), using deterministic summary",
+                    type(exc).__name__,
+                    status,
+                )
+
+    if not narrative:
+        narrative = _deterministic_narrative(lanes, references, merged_filters, axes_meta, fallback=False)
+
+    return CopilotChatResponse(
+        copilot=CopilotDelta(
+            delta=sanitized_copilot.delta,
+            filters=merged_filters,
+            reference_titles=sanitized_copilot.reference_titles,
+        ),
+        references=references,
+        u_session=u_session,
+        lanes=lanes,
+        narrative=narrative,
+        fallback=False,
+    )

@@ -1,27 +1,48 @@
 "use client";
 
-import { Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FilmCard } from "@/lib/types";
 
 interface FilmPosterProps {
   film: FilmCard;
   compact?: boolean;
+  resolution?: "w500" | "w780";
+  fitHeight?: boolean;
+  className?: string;
 }
 
-export function FilmPoster({ film, compact = false }: FilmPosterProps) {
+function resolvePosterUrl(url: string | null, resolution: "w500" | "w780"): string | null {
+  if (!url) return null;
+  if (resolution === "w780" && url.includes("/t/p/w500/")) {
+    return url.replace("/t/p/w500/", "/t/p/w780/");
+  }
+  return url;
+}
+
+export function FilmPoster({
+  film,
+  compact = false,
+  resolution = "w500",
+  fitHeight = false,
+  className = "",
+}: FilmPosterProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  const imageUrl = resolvePosterUrl(film.poster_url, resolution);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [film.tconst, film.poster_url]);
+    setLoaded(false);
+  }, [film.tconst, imageUrl]);
 
-  const showImage = Boolean(film.poster_url) && !imgFailed;
+  const showImage = Boolean(imageUrl) && !imgFailed;
+  const sizeClass = fitHeight ? "aspect-[2/3] h-full max-w-full" : "aspect-[2/3] w-full";
 
-  if (showImage && film.poster_url) {
+  if (showImage && imageUrl) {
     return (
       <div
-        className="relative aspect-[2/3] w-full overflow-hidden border"
+        className={`relative ${sizeClass} overflow-hidden border ${className}`}
         style={{
           backgroundColor: "var(--color-surface-raised)",
           borderColor: "var(--color-border)",
@@ -30,9 +51,14 @@ export function FilmPoster({ film, compact = false }: FilmPosterProps) {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={film.poster_url}
+          src={imageUrl}
           alt={`Póster de ${film.title} (${film.year})`}
-          className="h-full w-full object-cover"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className={`h-full w-full object-cover transition-all duration-300 motion-safe:group-hover:scale-[1.03] ${
+            loaded ? "opacity-100" : "opacity-80"
+          }`}
+          onLoad={() => setLoaded(true)}
           onError={() => setImgFailed(true)}
         />
       </div>
@@ -41,7 +67,7 @@ export function FilmPoster({ film, compact = false }: FilmPosterProps) {
 
   return (
     <div
-      className="flex aspect-[2/3] w-full flex-col justify-between border p-4 text-left sm:p-5"
+      className={`flex ${sizeClass} flex-col justify-between border p-4 text-left sm:p-5 ${className}`}
       style={{
         backgroundColor: "var(--color-surface-raised)",
         borderColor: "var(--color-border)",
@@ -53,17 +79,20 @@ export function FilmPoster({ film, compact = false }: FilmPosterProps) {
           {film.year}
         </span>
         <span
-          className="inline-flex items-center gap-1 tabular-nums"
+          className="tabular-nums font-medium"
           style={{ color: "var(--color-text)" }}
         >
-          <Star className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-          {film.average_rating.toFixed(1)}
+          IMDb {film.average_rating.toFixed(1)}
         </span>
       </div>
 
       <div className="space-y-2">
         <p
-          className={compact ? "text-base leading-snug font-semibold" : "text-xl leading-snug font-semibold sm:text-2xl"}
+          className={
+            compact
+              ? "text-base leading-snug font-semibold"
+              : "text-xl leading-snug font-semibold sm:text-2xl"
+          }
           style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
         >
           {film.title}

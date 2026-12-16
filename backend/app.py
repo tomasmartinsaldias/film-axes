@@ -1,6 +1,8 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
+import asyncio
 import logging
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,12 +13,23 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
+from backend.copilot import (
+    CopilotDailyBudget,
+    CopilotRateLimiter,
+    _env_int,
+    catalog_filter_options,
+    run_copilot_chat,
+)
 from backend.errors import APIError, register_exception_handlers
+from backend.media import enrich_film_media
 from backend.models import (
     AxisMeta,
     ColdStartStepRequest,
     ColdStartStepResponse,
+    CopilotChatRequest,
+    CopilotChatResponse,
     FilmDetail,
+    FilterOptionsResponse,
     ImportLetterboxdResponse,
     ProfileViewRequest,
     RecommendRequest,
@@ -26,7 +39,6 @@ from contracts.schemas import AXES, DuelPair, Lanes, ProfileView, Recommendation
 from ml.engine.archetypes import profile_view
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.cold_start_bayes import (
-    MAX_DUELS,
     cold_start_init,
     cold_start_next,
     cold_start_result,
@@ -63,9 +75,20 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        application.state.catalog = load_catalog(resolved_data_dir)
+        cat = load_catalog(resolved_data_dir)
+        application.state.catalog = cat
         application.state.axes_meta = _load_axes_meta(resolved_anchors_path)
         application.state.review_background = load_background(resolved_data_dir)
+        genres, providers = catalog_filter_options(cat)
+        application.state.filter_options = FilterOptionsResponse(genres=genres, providers=providers)
+        application.state.copilot_cache = OrderedDict()
+        application.state.copilot_narrative_cache = OrderedDict()
+        application.state.copilot_limiter = CopilotRateLimiter.from_env()
+        application.state.copilot_budget = CopilotDailyBudget.from_env()
+        application.state.copilot_semaphore = asyncio.Semaphore(
+            _env_int("COPILOT_MAX_CONCURRENT", 3)
+        )
+        application.state.media_cache = OrderedDict()
         yield
 
     application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
@@ -86,6 +109,10 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     def get_axes_meta(request: Request) -> list[AxisMeta]:
         return request.app.state.axes_meta
 
+    @application.get("/meta/filters", response_model=FilterOptionsResponse)
+    def get_filter_options(request: Request) -> FilterOptionsResponse:
+        return request.app.state.filter_options
+
     @application.post("/cold-start/step", response_model=ColdStartStepResponse)
     def cold_start_step(req: ColdStartStepRequest, request: Request) -> ColdStartStepResponse:
         cat = _catalog(request)
@@ -101,7 +128,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         else:
             state = req.state
 
-        next_pair_id = cold_start_next(state, cat)
+        next_pair_id = cold_start_next(state, cat, max_duels=req.max_duels)
         if next_pair_id is None:
             result = profile_view(cold_start_result(state), cat)
             return ColdStartStepResponse(state=state, duel=None, result=result)
@@ -113,7 +140,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             a=cat.card(row["tconst_a"]),
             b=cat.card(row["tconst_b"]),
             step=len(state.asked) + 1,
-            total=MAX_DUELS,
+            total=req.max_duels,
         )
         return ColdStartStepResponse(state=state, duel=duel, result=None)
 
@@ -166,6 +193,32 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     def recommend(req: RecommendRequest, request: Request) -> Lanes:
         return rank_candidates(req.user, _catalog(request), req.filters, k=req.k)
 
+    @application.post("/copilot/chat", response_model=CopilotChatResponse)
+    async def post_copilot_chat(req: CopilotChatRequest, request: Request) -> CopilotChatResponse:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        client_ip = forwarded or (request.client.host if request.client else "unknown")
+        allowed, retry_after = request.app.state.copilot_limiter.check(client_ip)
+        if not allowed:
+            raise APIError(
+                429,
+                "rate_limited",
+                f"Hiciste demasiadas consultas al copiloto. Esperá {retry_after} segundos y probá de nuevo.",
+            )
+        opts: FilterOptionsResponse = request.app.state.filter_options
+        return await run_copilot_chat(
+            user=req.user,
+            message=req.message,
+            base_filters=req.filters,
+            cat=_catalog(request),
+            axes_meta=request.app.state.axes_meta,
+            valid_genres=opts.genres,
+            valid_providers=opts.providers,
+            delta_cache=request.app.state.copilot_cache,
+            narrative_cache=request.app.state.copilot_narrative_cache,
+            daily_budget=request.app.state.copilot_budget,
+            semaphore=request.app.state.copilot_semaphore,
+        )
+
     @application.post("/surprise", response_model=RecommendationCard)
     def post_surprise(req: SurpriseRequest, request: Request) -> RecommendationCard:
         card = surprise(req.user, _catalog(request), req.filters, seed=req.seed, mode=req.mode)
@@ -174,14 +227,13 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         return card
 
     @application.get("/films/{tconst}", response_model=FilmDetail)
-    def get_film(tconst: str, request: Request) -> FilmDetail:
+    async def get_film(tconst: str, request: Request) -> FilmDetail:
         cat = _catalog(request)
         if tconst not in cat.idx:
             raise APIError(404, "film_not_found", f"Película {tconst} no encontrada.")
-        row_idx = cat.idx[tconst]
         card = cat.card(tconst)
-        overview = cat.df["overview"][row_idx] if "overview" in cat.df.columns else None
-        return FilmDetail(**card.model_dump(), overview=overview)
+        media = await enrich_film_media(tconst, cat, request.app.state.media_cache)
+        return FilmDetail(**card.model_dump(), **media)
 
     return application
 

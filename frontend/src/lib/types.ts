@@ -33,8 +33,19 @@ export interface FilmCard {
   m: Vec7;
 }
 
+export interface WatchProviderLink {
+  name: string;
+  url: string;
+}
+
 export interface FilmDetail extends FilmCard {
   overview: string | null;
+  backdrop_url?: string | null;
+  image_urls?: string[];
+  trailer_key?: string | null;
+  trailer_search_url?: string | null;
+  watch_link?: string | null;
+  providers?: WatchProviderLink[];
 }
 
 export interface Filters {
@@ -59,6 +70,7 @@ export interface UserVector {
   anchors_pool: string[];
   seen: string[];
   watchlist: WatchlistItem[];
+  ratings?: Record<string, number>;
 }
 
 export interface BayesState {
@@ -94,10 +106,29 @@ export interface CriticMatch {
   u: Vec7;
 }
 
+export interface ReviewQuote {
+  tconst: string;
+  text: string;
+  words: string[];
+}
+
+export interface ReviewVoice {
+  words: string[];
+  quotes: ReviewQuote[];
+}
+
 export interface ProfileView {
   user: UserVector;
   archetype: ArchetypeMatch;
   critics: CriticMatch[];
+  review_voice?: ReviewVoice | null;
+}
+
+export interface ReleaseNote {
+  year: number;
+  role?: string | null;
+  person?: string | null;
+  via?: FilmCard | null;
 }
 
 export interface Explanation {
@@ -105,6 +136,7 @@ export interface Explanation {
   anchors: FilmCard[];
   consensus_deviation: boolean;
   contrasts: AxisKey[];
+  release?: ReleaseNote | null;
 }
 
 export interface RecommendationCard {
@@ -118,6 +150,33 @@ export interface Lanes {
   off_radar: RecommendationCard[];
   stretch: RecommendationCard[];
   watchlist: RecommendationCard[];
+  new_releases?: RecommendationCard[];
+}
+
+export interface CopilotDelta {
+  delta: Vec7;
+  filters: Filters;
+  reference_titles: string[];
+}
+
+export interface CopilotChatResponse {
+  copilot: CopilotDelta;
+  references: FilmCard[];
+  u_session: Vec7;
+  lanes: Lanes;
+  narrative: string;
+  fallback: boolean;
+}
+
+export interface FilterOptions {
+  genres: string[];
+  providers: string[];
+}
+
+export interface ImportStatsSummary {
+  matched: number;
+  unmatched: number;
+  unmatched_sample: string[];
 }
 
 export type DuelChoice = "a" | "b" | "both" | "neither" | "skip";
