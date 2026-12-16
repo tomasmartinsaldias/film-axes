@@ -13,6 +13,7 @@ from contracts.schemas import UserVector
 from ml.engine.catalog import CREW_ROLES, Catalog
 
 WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-122, D-135, D-138, D-144
+COLDSTART_WEIGHTS = {"w1": 0.95, "w2": 0.15, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-167
 MIN_VOTES = 5000  # recommendable floor (D-72), also used to normalize the collaborative signal
 ALIGNED = 0.25  # u·m/7 above this is real alignment: polarization bonus and consensus deviation
 FAMILIARITY_TAU = 2.0  # shrinkage of crew familiarity, in films (D-135)
@@ -95,7 +96,10 @@ def score(
     signal: np.ndarray | None = _UNSET,  # type: ignore[assignment]
 ) -> np.ndarray:
     """(N,) scores; rows outside the hard-filter mask get -inf."""
-    w = WEIGHTS if weights is None else weights
+    if weights is None:
+        w = COLDSTART_WEIGHTS if (user.source == "coldstart" and not user.ratings) else WEIGHTS
+    else:
+        w = weights
     affinity = axis_affinity(user, cat) if affinity is None else np.asarray(affinity, dtype=np.float64)
     if signal is _UNSET:
         signal = collaborative(user, cat)

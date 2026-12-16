@@ -15,9 +15,18 @@ import polars as pl
 from contracts.schemas import AXES
 
 MIN_VOTES = 100_000
+MIN_VOTES_PREFERRED = 300_000  # D-167
+MIN_VOTES_FALLBACK = (200_000, 100_000)
+MIN_RATING = 6.8
+MIN_RATING_FALLBACK = 6.5
 MAX_RATING_GAP = 0.5  # D-66
 MIN_SEPARATION = 1.2
 PAIRS_PER_AXIS = 8  # contract asks for at least 4; the rest replace skipped duels
+TIERS = (
+    (MIN_VOTES_PREFERRED, MIN_RATING),
+    (MIN_VOTES_FALLBACK[0], MIN_RATING_FALLBACK),
+    (MIN_VOTES_FALLBACK[1], 0.0),
+)
 
 
 def build_bank(catalog: pl.DataFrame, pairs_per_axis: int = PAIRS_PER_AXIS) -> pl.DataFrame:
@@ -26,38 +35,54 @@ def build_bank(catalog: pl.DataFrame, pairs_per_axis: int = PAIRS_PER_AXIS) -> p
     ).sort("num_votes", "tconst", descending=[True, False])
     m = films.select([f"ax_{a}" for a in AXES]).to_numpy().astype(np.float64)
     rating = films["average_rating"].to_numpy()
+    votes = films["num_votes"].to_numpy().astype(np.float64)
     tconsts, directors = films["tconst"].to_list(), films["director_ids"].to_list()
 
-    candidates = []  # per axis, (off-axis distance, -separation, row of the high film, row of the low film)
+    candidates = []  # per axis, (off-axis distance, separation, row of the high film, row of the low film)
     similar = np.abs(rating[:, None] - rating[None, :]) <= MAX_RATING_GAP + 1e-6
     total = np.abs(m[:, None, :] - m[None, :, :]).sum(2)
     for k in range(len(AXES)):
         gap = m[:, k][:, None] - m[:, k][None, :]
         high, low = np.nonzero((gap > MIN_SEPARATION) & similar)
         off = total[high, low] - gap[high, low]
-        order = np.lexsort((low, high, -gap[high, low], off))
+        score_pair = off - 0.15 * np.log10(np.minimum(votes[high], votes[low]) / 100_000.0)
+        order = np.lexsort((low, high, -gap[high, low], score_pair))
         candidates.append([(float(off[i]), float(gap[high[i], low[i]]), int(high[i]), int(low[i])) for i in order])
 
     used_films: set[int] = set()
     used_directors: set[str] = set()
     rows: list[dict] = []
-    cursor = [0] * len(AXES)
-    # one pair per axis in turn, so no axis takes all the good films first
-    for n in range(pairs_per_axis):
-        for k, axis in enumerate(AXES):
-            while cursor[k] < len(candidates[k]):
-                off, separation, a, b = candidates[k][cursor[k]]
-                cursor[k] += 1
-                people = set(directors[a]) | set(directors[b])
-                if {a, b} & used_films or people & used_directors or set(directors[a]) & set(directors[b]):
+    axis_count = [0] * len(AXES)
+    # Fill from the highest recognizability tier first; only fall back per axis when needed.
+    for min_votes, min_rating in TIERS:
+        elig = (votes >= min_votes) & (rating >= min_rating)
+        cursor = [0] * len(AXES)
+        for _ in range(pairs_per_axis):
+            for k, axis in enumerate(AXES):
+                if axis_count[k] >= pairs_per_axis:
                     continue
-                used_films.update((a, b))
-                used_directors.update(people)
-                if n % 2:  # the high pole must not always be on the same side
-                    a, b = b, a
-                rows.append({"pair_id": f"{axis}-{n + 1:02d}", "target_axis": axis, "tconst_a": tconsts[a],
-                             "tconst_b": tconsts[b], "separation": separation, "off_axis_dist": off})
-                break
+                while cursor[k] < len(candidates[k]):
+                    off, separation, a, b = candidates[k][cursor[k]]
+                    cursor[k] += 1
+                    if not (elig[a] and elig[b]):
+                        continue
+                    people = set(directors[a]) | set(directors[b])
+                    if {a, b} & used_films or people & used_directors or set(directors[a]) & set(directors[b]):
+                        continue
+                    used_films.update((a, b))
+                    used_directors.update(people)
+                    n = axis_count[k]
+                    axis_count[k] += 1
+                    hi, lo = (b, a) if n % 2 else (a, b)
+                    rows.append({
+                        "pair_id": f"{axis}-{n + 1:02d}",
+                        "target_axis": axis,
+                        "tconst_a": tconsts[hi],
+                        "tconst_b": tconsts[lo],
+                        "separation": separation,
+                        "off_axis_dist": off,
+                    })
+                    break
     return pl.DataFrame(rows, schema={"pair_id": pl.String, "target_axis": pl.String, "tconst_a": pl.String,
                                       "tconst_b": pl.String, "separation": pl.Float32, "off_axis_dist": pl.Float32})
 

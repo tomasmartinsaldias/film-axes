@@ -241,3 +241,25 @@ def test_build_subs_svd_exports_missing_artifact_without_force(tmp_path: Path):
         assert data["vectors"].dtype == np.float16
         np.testing.assert_allclose(np.linalg.norm(data["vectors"][0].astype(np.float32)), 1.0, atol=1e-3)
         assert np.all(data["vectors"][1] == 0.0)
+
+
+def test_coldstart_off_radar_enforces_20k_floor_with_small_catalog_fallback():
+    from ml.engine.reranker_explainer import COLDSTART_OFF_RADAR_MIN_VOTES
+
+    cat = _make_catalog(80)
+    user = UserVector(u=[0.6, 0.2, -0.3, 0.1, 0.4, -0.2, 0.0], source="coldstart", anchors_pool=[], seen=[])
+    mask = np.ones(cat.df.height, dtype=bool)
+    candidates, _ = _off_radar(user, cat, mask)
+    assert candidates.any()
+    votes = cat.df["num_votes"].to_numpy()
+    assert np.all(votes[candidates] >= COLDSTART_OFF_RADAR_MIN_VOTES)
+
+    # Fallback when no films meet COLDSTART_OFF_RADAR_MIN_VOTES
+    small = _make_catalog(20)
+    small.df = small.df.with_columns(pl.lit(8_000, dtype=pl.Int64).alias("num_votes"))
+    small.df = small.df.with_columns(
+        pl.Series("num_votes", [6_000 + 500 * i for i in range(20)])
+    )
+    fb_cands, _ = _off_radar(user, small, np.ones(20, dtype=bool))
+    assert fb_cands.any()
+    assert np.all(small.df["num_votes"].to_numpy()[fb_cands] < COLDSTART_OFF_RADAR_MIN_VOTES)

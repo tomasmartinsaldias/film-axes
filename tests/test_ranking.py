@@ -131,6 +131,48 @@ def test_without_collaborative_signal_w2_goes_to_the_axes():
     assert score(user([0.1] * 7), cat)[0] == pytest.approx((W1 + W2) * 0.1 + 0.12 * 0.5, abs=1e-6)
 
 
+def test_coldstart_weights_apply_only_without_ratings():
+    cat = make_catalog([[1.0] * 7, [1.0] * 7], movie_id=[1, 2])
+    cat.svd[0, 0] = 1.0
+    cat.svd[1, 0] = 1.0
+    cw1, cw2 = hybrid_scorer.COLDSTART_WEIGHTS["w1"], hybrid_scorer.COLDSTART_WEIGHTS["w2"]
+    assert (cw1, cw2) == (0.95, 0.15)
+
+    # coldstart without ratings -> COLDSTART_WEIGHTS
+    cs_user = UserVector(u=[0.5] * 7, source="coldstart", anchors_pool=["t1"], seen=["t1"], ratings={})
+    assert score(cs_user, cat)[0] == pytest.approx(cw1 * 0.5 + cw2 * 1.0 + 0.12 * 0.5, abs=1e-6)
+
+    # coldstart with ratings -> WEIGHTS
+    cs_rated = UserVector(u=[0.5] * 7, source="coldstart", anchors_pool=["t1"], seen=["t1"], ratings={"t1": 4.0})
+    assert score(cs_rated, cat)[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * 0.5, abs=1e-6)
+
+    # import without ratings -> WEIGHTS
+    imp_user = UserVector(u=[0.5] * 7, source="import", anchors_pool=["t1"], seen=["t1"], ratings={})
+    assert score(imp_user, cat)[0] == pytest.approx(W1 * 0.5 + W2 * 1.0 + 0.12 * 0.5, abs=1e-6)
+
+    # explicit weights override always wins
+    custom = {"w1": 0.1, "w2": 0.2, "w3": 0.0, "w4": 0.0, "w5": 0.0}
+    assert score(cs_user, cat, weights=custom)[0] == pytest.approx(0.1 * 0.5 + 0.2 * 1.0, abs=1e-6)
+
+
+def test_mmr_penalizes_unseen_non_english_language_repetition():
+    cat = make_catalog(
+        [[0.5] * 7] * 4,
+        original_language=["te", "te", "en", "hi"],
+        year=[2000, 2001, 2002, 2003],
+    )
+    ranked = np.array([0, 1, 2, 3])
+    key = np.array([1.0, 0.99, 0.985, 0.0])
+    # Without seen languages, second 'te' is penalized so 'en' comes before it
+    picked = reranker_explainer._mmr(cat, ranked, key, k=3, seen_languages=set())
+    assert picked[0] == 0
+    assert picked[1] == 2  # 'en' beats second 'te' despite slightly lower key
+
+    # With 'te' in seen_languages, no language penalty applies
+    picked_seen = reranker_explainer._mmr(cat, ranked, key, k=3, seen_languages={"te"})
+    assert picked_seen[:2] == [0, 1]
+
+
 def test_only_voted_films_are_discovered_but_the_watchlist_is_not_filtered():
     cat = make_catalog(np.full((6, 7), 0.5), num_votes=[100, 6000, 7000, 4999, 8000, 9000])
     lanes = rank_candidates(user([0.5] * 7, watchlist=["t0"]), cat)
@@ -154,11 +196,14 @@ def test_off_radar_is_relative_to_what_the_person_watches():
     # below the person's median (26k) and above the quality floor
     assert np.flatnonzero(candidates).tolist() == list(range(5, 20))
 
-    # fewer than 10 recognized films: median of the recommendable ones
+    # fewer than 10 recognized films: D-167 targets [20k, max(q75, 40k))
     few = user(vec(1), seen=seen[:9])
     candidates, _ = reranker_explainer._off_radar(few, cat, reranker_explainer._mask(few, cat, Filters()))
-    threshold = np.median(cat.df["num_votes"].to_numpy())
-    assert candidates.any() and (cat.df["num_votes"].to_numpy()[candidates] < threshold).all()
+    votes = cat.df["num_votes"].to_numpy()
+    threshold_upper = max(float(np.quantile(votes, 0.75)), reranker_explainer.COLDSTART_OFF_RADAR_MIN_VOTES * 2)
+    assert candidates.any()
+    assert (votes[candidates] >= reranker_explainer.COLDSTART_OFF_RADAR_MIN_VOTES).all()
+    assert (votes[candidates] < threshold_upper).all()
 
 
 def test_off_radar_does_not_empty_for_a_niche_history():

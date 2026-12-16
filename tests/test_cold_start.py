@@ -99,3 +99,58 @@ def test_ends_when_no_pairs_are_left(cat):
     state = cold_start_init(cat)
     state.skipped = cat.bank["pair_id"].to_list()
     assert cold_start_next(state, cat) is None
+
+
+def test_first_seven_duels_cover_all_seven_axes(cat):
+    state = cold_start_init(cat)
+    axis_of = dict(cat.bank.select("pair_id", "target_axis").iter_rows())
+    seen_axes = []
+    for _ in range(7):
+        pair_id = cold_start_next(state, cat)
+        assert pair_id is not None
+        seen_axes.append(axis_of[pair_id])
+        state = cold_start_update(state, pair_id, "a", [], cat)
+    assert len(set(seen_axes)) == 7
+
+
+def test_build_bank_prefers_high_votes_and_falls_back_on_small_catalogs():
+    from contracts.schemas import AXES
+    from ml.offline.build_cold_start_bank import MIN_RATING, MIN_VOTES_PREFERRED, build_bank
+
+    # Build a synthetic catalog with both preferred (>=300k, >=6.8) and fallback (150k, 6.2) pairs.
+    rows = []
+    idx = 0
+    for k, axis in enumerate(AXES):
+        # Preferred pair on this axis
+        for sign, rating in ((0.9, 7.5), (-0.9, 7.5)):
+            m = [0.0] * 7
+            m[k] = sign
+            rows.append({
+                "tconst": f"tt_pref_{idx}",
+                "poster_path": "/p.jpg",
+                "num_votes": MIN_VOTES_PREFERRED + 50_000,
+                "average_rating": MIN_RATING + 0.5,
+                "director_ids": [f"nm_pref_{idx}"],
+                **{f"ax_{a}": m[i] for i, a in enumerate(AXES)},
+            })
+            idx += 1
+        # Fallback pair only (150k votes, 6.2 rating) on this axis
+        for sign in (0.9, -0.9):
+            m = [0.0] * 7
+            m[k] = sign
+            rows.append({
+                "tconst": f"tt_fb_{idx}",
+                "poster_path": "/p.jpg",
+                "num_votes": 150_000,
+                "average_rating": 6.2,
+                "director_ids": [f"nm_fb_{idx}"],
+                **{f"ax_{a}": m[i] for i, a in enumerate(AXES)},
+            })
+            idx += 1
+    df = pl.DataFrame(rows)
+    bank_one = build_bank(df, pairs_per_axis=1)
+    assert bank_one.height == 7
+    assert all(t.startswith("tt_pref_") for t in bank_one["tconst_a"].to_list() + bank_one["tconst_b"].to_list())
+
+    bank_two = build_bank(df, pairs_per_axis=2)
+    assert bank_two.height == 14  # falls back cleanly to fill the second pair per axis
