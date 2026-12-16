@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="es">
+<!-- Built with Bang Motion skill v1.19.0 — Replicating Lette (Gemini_Generated_Image_3880b8b8fe5babc1.jpeg) · Calm 26s pacing · Treadmill path -->
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lette — Motion Graphic (31s)</title>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+  @font-face {
+    font-family: "Bricolage Grotesque";
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  }
+  :root {
+    --base: #12171B;
+    --base-deep: #0B0E11;
+    --orange: #FF8000;
+    --green: #00E054;
+    --blue: #40BCF4;
+    --ink: #F4F7FA;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #07090B;
+    color: var(--ink);
+    font-family: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #filters { position: fixed; width: 0; height: 0; opacity: 0; pointer-events: none; }
+
+  #stage {
+    position: fixed; left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    transform: translate(-50%, -50%) scale(1);
+    overflow: hidden;
+    background: radial-gradient(65% 65% at 50% 46%, #171E24 0%, var(--base) 58%, var(--base-deep) 100%);
+  }
+  .bg-glow {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(48% 42% at 32% 78%, rgba(255, 128, 0, 0.05), transparent 70%),
+      radial-gradient(46% 42% at 68% 24%, rgba(64, 188, 244, 0.05), transparent 70%);
+  }
+  #world {
+    position: absolute; inset: 0;
+    width: 1920px; height: 1080px;
+    transform-origin: 50% 50%;
+    will-change: transform;
+  }
+  svg#scene {
+    position: absolute; inset: 0;
+    width: 1920px; height: 1080px;
+    display: block;
+    overflow: visible;
+  }
+  .grain {
+    position: absolute; inset: -60px; pointer-events: none;
+    filter: url(#film-grain);
+    opacity: 0.12;
+    mix-blend-mode: overlay;
+    z-index: 20;
+  }
+  .vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 30;
+    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 48%, rgba(5, 7, 9, 0.72) 100%);
+  }
+
+  /* Subtle dark pocket at bottom for crisp subtitle legibility */
+  .sub-pocket {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 220px;
+    pointer-events: none; z-index: 22;
+    background: linear-gradient(180deg, transparent 0%, rgba(7, 9, 11, 0.65) 55%, rgba(7, 9, 11, 0.85) 100%);
+  }
+
+  /* Centered cartel + bottom subtitles (modern, thin, legible) */
+  #cartel {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 1120px; text-align: center;
+    font-size: 62px; font-weight: 300; line-height: 1.25; letter-spacing: -0.015em;
+    color: var(--ink);
+    opacity: 0; pointer-events: none; z-index: 25;
+  }
+  #subtitles {
+    position: absolute; left: 50%; bottom: 56px;
+    transform: translateX(-50%);
+    width: 1280px; text-align: center;
+    pointer-events: none; z-index: 26;
+  }
+  .sub-line {
+    position: absolute; left: 50%; bottom: 0;
+    transform: translateX(-50%);
+    width: 100%; max-width: 1140px;
+    font-size: 38px; font-weight: 300; line-height: 1.35; letter-spacing: 0.005em;
+    color: rgba(244, 247, 250, 0.92);
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+    opacity: 0;
+  }
+
+  #ui {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    display: none; align-items: center; gap: 14px;
+    padding: 10px 18px; border-radius: 16px;
+    background: rgba(15, 20, 25, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 13px; color: #A6B3C0; z-index: 50;
+  }
+  #ui.on { display: flex; }
+  #ui button {
+    background: #222B34; color: var(--ink); border: 1px solid #323F4C;
+    padding: 7px 15px; border-radius: 9px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  #ui button:hover { background: #2B3642; }
+  #scrub { width: 340px; accent-color: var(--blue); cursor: pointer; }
+  #clock { font-variant-numeric: tabular-nums; min-width: 5.2ch; text-align: right; }
+</style>
+</head>
+<body>
+
+<svg id="filters">
+  <defs>
+    <filter id="film-grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+  </defs>
+</svg>
+
+<div id="stage">
+  <div class="bg-glow"></div>
+
+  <div id="world">
+    <svg id="scene" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="card-shadow" x="-30%" y="-30%" width="160%" height="170%">
+          <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#05080B" flood-opacity="0.6" />
+        </filter>
+
+        <!-- White lens intersections matching Gemini_Generated_Image_3880b8b8fe5babc1.jpeg -->
+        <clipPath id="clip-c1">
+          <circle cx="-68" cy="0" r="46" />
+        </clipPath>
+        <clipPath id="clip-c2">
+          <circle cx="0" cy="0" r="46" />
+        </clipPath>
+
+        <!-- Soft fade mask for treadmill path edges -->
+        <linearGradient id="path-fade" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#12171B" stop-opacity="0" />
+          <stop offset="18%" stop-color="#FFFFFF" stop-opacity="1" />
+          <stop offset="82%" stop-color="#FFFFFF" stop-opacity="1" />
+          <stop offset="100%" stop-color="#12171B" stop-opacity="0" />
+        </linearGradient>
+        <mask id="path-mask">
+          <rect x="120" y="530" width="1680" height="140" fill="url(#path-fade)" />
+        </mask>
+
+        <!-- Reusable identical Lette rig (used for all 4 peers in Act 3) -->
+        <g id="lette-rig">
+          <!-- 6 thick rounded boot-like feet matching Gemini_Generated_Image_3880b8b8fe5babc1.jpeg -->
+          <g class="lette-legs">
+            <!-- Orange feet -->
+            <path class="leg-a" d="M-88,36 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#FF8000" />
+            <path class="leg-b" d="M-54,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#FF8000" />
+            <!-- Green feet -->
+            <path class="leg-a" d="M-20,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#00E054" />
+            <path class="leg-b" d="M14,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#00E054" />
+            <!-- Blue feet -->
+            <path class="leg-a" d="M48,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#40BCF4" />
+            <path class="leg-b" d="M82,36 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#40BCF4" />
+          </g>
+
+          <!-- Low curly blue tail (matching new JPEG) -->
+          <path d="M108,18 C120,22 128,12 123,4 C118,-2 111,6 118,12 C125,18 135,14 137,8"
+                fill="none" stroke="#40BCF4" stroke-width="5.2" stroke-linecap="round" />
+
+          <!-- 3 overlapping flat circles -->
+          <circle cx="-68" cy="0" r="46" fill="#FF8000" />
+          <circle cx="0" cy="0" r="46" fill="#00E054" />
+          <circle cx="68" cy="0" r="46" fill="#40BCF4" />
+
+          <!-- Crisp white lens intersections -->
+          <circle cx="0" cy="0" r="46" fill="#FFFFFF" clip-path="url(#clip-c1)" />
+          <circle cx="68" cy="0" r="46" fill="#FFFFFF" clip-path="url(#clip-c2)" />
+
+          <!-- Thick curved antennae with larger round tips -->
+          <path d="M-81,-42 C-86,-56 -93,-63 -99,-64" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+          <circle cx="-101" cy="-65" r="7.5" fill="#FF8000" />
+          <path d="M-56,-43 C-52,-56 -47,-63 -42,-65" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+          <circle cx="-41" cy="-66" r="7.5" fill="#FF8000" />
+
+          <!-- Pure minimalist face looking left (NO blush, NO eye highlights) -->
+          <ellipse cx="-95" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+          <ellipse cx="-60" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+          <path d="M-85,4 Q-78,12 -71,4" fill="none" stroke="#12171B" stroke-width="4.2" stroke-linecap="round" />
+        </g>
+      </defs>
+
+      <!-- Subtle geometric background rings -->
+      <g id="bg-rings" transform="translate(960, 540)" opacity="0.12">
+        <circle r="340" fill="none" stroke="#2D3B47" stroke-width="1.5" stroke-dasharray="18 26" />
+        <circle r="540" fill="none" stroke="#26333E" stroke-width="1.5" stroke-dasharray="6 22" />
+        <circle r="760" fill="none" stroke="#1E2932" stroke-width="2" stroke-dasharray="40 35" />
+      </g>
+
+      <!-- Wordmark: Letterboxd (fades out all together) -->
+      <g id="wordmark" transform="translate(960, 665)" text-anchor="middle">
+        <text id="wm-text" font-size="88" font-weight="800" letter-spacing="-2.2" fill="#F4F7FA" font-family="Bricolage Grotesque, system-ui, sans-serif">Letterboxd</text>
+      </g>
+
+      <!-- Act 2: Scrolling Ground Path (moves backward/rightward beneath Lette's feet) -->
+      <g id="ground-path" mask="url(#path-mask)" opacity="0">
+        <line x1="160" y1="572" x2="1760" y2="572" stroke="#26333E" stroke-width="3" stroke-linecap="round" />
+        <g id="path-ticks" stroke="#344554" stroke-width="3.5" stroke-linecap="round"></g>
+      </g>
+
+      <!-- Identical Peer Lettes (Act 3) -->
+      <g id="lette-peers">
+        <g id="peer-1" transform="translate(460, 460) scale(1.05)" opacity="0"><use href="#lette-rig" /></g>
+        <g id="peer-2" transform="translate(1420, 420) scale(1.05)" opacity="0"><use href="#lette-rig" /></g>
+        <g id="peer-3" transform="translate(1320, 740) scale(1.05)" opacity="0"><use href="#lette-rig" /></g>
+      </g>
+
+      <!-- Hero Lette (stays in place while walking in Act 2 as path & cards glide toward it) -->
+      <g id="hero-lette" transform="translate(960, 470) scale(1.38)">
+        <g id="hero-legs" opacity="0">
+          <path class="leg-a" d="M-88,36 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#FF8000" />
+          <path class="leg-b" d="M-54,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#FF8000" />
+          <path class="leg-a" d="M-20,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#00E054" />
+          <path class="leg-b" d="M14,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#00E054" />
+          <path class="leg-a" d="M48,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#40BCF4" />
+          <path class="leg-b" d="M82,36 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#40BCF4" />
+        </g>
+
+        <path id="hero-tail" d="M108,18 C120,22 128,12 123,4 C118,-2 111,6 118,12 C125,18 135,14 137,8"
+              fill="none" stroke="#40BCF4" stroke-width="5.2" stroke-linecap="round" opacity="0" />
+
+        <circle id="seg-orange" cx="-68" cy="0" r="46" fill="#FF8000" />
+        <circle id="seg-green" cx="0" cy="0" r="46" fill="#00E054" />
+        <circle id="seg-blue" cx="68" cy="0" r="46" fill="#40BCF4" />
+
+        <circle cx="0" cy="0" r="46" fill="#FFFFFF" clip-path="url(#clip-c1)" />
+        <circle cx="68" cy="0" r="46" fill="#FFFFFF" clip-path="url(#clip-c2)" />
+
+        <g id="hero-ant" opacity="0">
+          <path d="M-81,-42 C-86,-56 -93,-63 -99,-64" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+          <circle cx="-101" cy="-65" r="7.5" fill="#FF8000" />
+          <path d="M-56,-43 C-52,-56 -47,-63 -42,-65" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+          <circle cx="-41" cy="-66" r="7.5" fill="#FF8000" />
+        </g>
+
+        <g id="hero-face" opacity="0">
+          <ellipse cx="-95" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+          <ellipse cx="-60" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+          <path id="hero-smile" d="M-85,4 Q-78,12 -71,4" fill="none" stroke="#12171B" stroke-width="4.2" stroke-linecap="round" />
+          <ellipse id="hero-mouth-open" cx="-78" cy="9" rx="10" ry="12" fill="#12171B" opacity="0" />
+          <ellipse id="hero-tongue" cx="-78" cy="15" rx="6" ry="4" fill="#FF6B7A" opacity="0" />
+        </g>
+      </g>
+
+      <!-- Act 2: 3 UI Signal Cards (traveling along the path from left toward Lette) -->
+      <g id="signal-cards">
+        <g id="card-rating" transform="translate(300, 485)" opacity="0" filter="url(#card-shadow)">
+          <rect x="-150" y="-92" width="300" height="184" rx="22" fill="#182027" stroke="#2D3A47" stroke-width="2" />
+          <rect x="-126" y="-68" width="78" height="136" rx="11" fill="#222D37" />
+          <circle cx="-87" cy="-26" r="18" fill="#FF8000" opacity="0.92" />
+          <path d="M-120,34 Q-87,-4 -54,34 L-54,62 L-120,62 Z" fill="#40BCF4" opacity="0.58" />
+          <g transform="translate(-22, -24)">
+            <polygon points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
+            <polygon transform="translate(30,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
+            <polygon transform="translate(60,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
+            <polygon transform="translate(90,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
+            <polygon transform="translate(120,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#2E3B47" />
+          </g>
+          <path d="M-22,22 C-22,14 -32,12 -35,19 C-38,12 -48,14 -48,22 C-48,32 -35,40 -35,40 C-35,40 -22,32 -22,22 Z" transform="translate(26, 2)" fill="#FF8000" />
+          <rect x="18" y="20" width="90" height="10" rx="5" fill="#2C3946" />
+        </g>
+
+        <g id="card-duel" transform="translate(300, 485)" opacity="0" filter="url(#card-shadow)">
+          <rect x="-156" y="-92" width="312" height="184" rx="22" fill="#182027" stroke="#2D3A47" stroke-width="2" />
+          <rect x="-130" y="-66" width="84" height="132" rx="12" fill="#212B35" opacity="0.55" />
+          <circle cx="-88" cy="-16" r="18" fill="#FF8000" opacity="0.45" />
+          <text x="0" y="8" text-anchor="middle" font-size="22" font-weight="700" fill="#7D8C9B">vs</text>
+          <rect x="46" y="-66" width="84" height="132" rx="12" fill="#24323F" stroke="#40BCF4" stroke-width="3" />
+          <path d="M62,38 Q88,-10 114,38 Z" fill="#40BCF4" opacity="0.7" />
+          <circle cx="118" cy="-54" r="16" fill="#00E054" />
+          <path d="M111,-54 L116,-49 L126,-59" fill="none" stroke="#12171B" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+
+        <g id="card-review" transform="translate(300, 485)" opacity="0" filter="url(#card-shadow)">
+          <rect x="-156" y="-92" width="312" height="184" rx="22" fill="#182027" stroke="#2D3A47" stroke-width="2" />
+          <rect x="-128" y="-64" width="68" height="128" rx="10" fill="#222D37" />
+          <circle cx="-94" cy="-12" r="17" fill="#00E054" opacity="0.78" />
+          <text x="-38" y="-30" font-size="48" font-weight="800" fill="#40BCF4">“</text>
+          <rect x="-36" y="-12" width="156" height="11" rx="5.5" fill="#E6EDF3" opacity="0.85" />
+          <rect x="-36" y="14" width="134" height="11" rx="5.5" fill="#8C9BA9" opacity="0.65" />
+          <rect x="-36" y="40" width="96" height="11" rx="5.5" fill="#8C9BA9" opacity="0.45" />
+        </g>
+      </g>
+
+      <!-- Gentle eat ripple -->
+      <circle id="eat-burst" cx="1120" cy="495" r="24" fill="none" stroke="#00E054" stroke-width="5" opacity="0" />
+
+      <!-- Acts 3-4: Polygonal Silk Chrysalises & Voronoi Butterflies -->
+      <g id="chrysalises"></g>
+      <g id="butterflies"></g>
+
+      <!-- Act 5: User + Phone + Copilot Chat & Recommendation Card -->
+      <g id="act5-copilot">
+        <g id="user-phone" transform="translate(560, 600)" opacity="0">
+          <circle cx="-54" cy="-90" r="34" fill="#2A3642" />
+          <path d="M-118,40 C-118,-26 -86,-48 -54,-48 C-22,-48 10,-26 10,40 L10,110 L-118,110 Z" fill="#232E39" />
+          <rect x="6" y="-44" width="66" height="114" rx="14" fill="#182027" stroke="#5E8EA8" stroke-width="3" />
+          <rect x="15" y="-30" width="48" height="82" rx="6" fill="#12171B" />
+          <circle cx="39" cy="60" r="4" fill="#5E8EA8" />
+        </g>
+
+        <g id="chat-bubble" transform="translate(690, 495)" opacity="0" filter="url(#card-shadow)">
+          <rect x="0" y="-26" width="142" height="52" rx="22" fill="#24313D" stroke="#5E8EA8" stroke-width="2" />
+          <circle cx="44" cy="0" r="5" fill="#DCE4EC" />
+          <circle cx="71" cy="0" r="5" fill="#DCE4EC" />
+          <circle cx="98" cy="0" r="5" fill="#DCE4EC" />
+        </g>
+
+        <g id="rec-card" transform="translate(1385, 540)" opacity="0" filter="url(#card-shadow)">
+          <rect x="-195" y="-84" width="390" height="168" rx="24" fill="#182027" stroke="#E85348" stroke-width="2.5" />
+          <rect x="-172" y="-60" width="84" height="120" rx="12" fill="#212B35" />
+          <!-- All-red user silhouette inside card -->
+          <circle cx="-130" cy="-20" r="18" fill="#E85348" />
+          <path d="M-160,34 Q-130,-4 -100,34 L-100,52 L-160,52 Z" fill="#E85348" opacity="0.88" />
+          <!-- Clean red text only (no placeholder lines below) -->
+          <text x="-64" y="-6" font-size="25" font-weight="500" fill="#F2685E" font-family="Bricolage Grotesque, system-ui, sans-serif">
+            <tspan x="-64" dy="0">“Mirate El Padrino,</tspan>
+            <tspan x="-64" dy="34">o sino una de Nolan”</tspan>
+          </text>
+        </g>
+
+        <g id="rec-card-2" transform="translate(1385, -240)" opacity="0" filter="url(#card-shadow)">
+          <rect x="-210" y="-88" width="420" height="176" rx="24" fill="#182027" stroke="#00E054" stroke-width="2.5" />
+          <rect x="-186" y="-62" width="84" height="124" rx="12" fill="#212B35" />
+          <!-- Personalized green user silhouette inside card -->
+          <circle cx="-144" cy="-22" r="18" fill="#00E054" />
+          <path d="M-174,34 Q-144,-4 -114,34 L-114,52 L-174,52 Z" fill="#00E054" opacity="0.88" />
+          <text x="-82" y="-22" font-size="23" font-weight="500" fill="#F4F7FA" font-family="Bricolage Grotesque, system-ui, sans-serif">
+            <tspan x="-82" dy="0">“A vos que te gustan</tspan>
+            <tspan x="-82" dy="31">los <tspan font-style="italic" fill="#7CE8F5">Personajes Duales</tspan></tspan>
+            <tspan x="-82" dy="31"><tspan font-style="italic" fill="#7CE8F5">y el Noir</tspan>...”</tspan>
+          </text>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="grain" id="grain"></div>
+  <div class="sub-pocket"></div>
+  <div id="cartel">Un recomendador hecho a medida para vos</div>
+  <div id="subtitles">
+    <p class="sub-line" id="sub-2">Se retroalimenta de tus ratings, de tus decisiones y de tus reseñas</p>
+    <p class="sub-line" id="sub-3">Para cada usuario tenemos recomendaciones 100% personalizadas</p>
+    <p class="sub-line" id="sub-4">Un agente conversacional donde podés conversar, debatir<br>y buscar las películas que más se adapten a vos</p>
+  </div>
+  <div class="vignette"></div>
+</div>
+
+<div id="ui">
+  <button id="btn-play">Pause</button>
+  <button id="btn-restart">Restart</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0" />
+  <span id="clock">0.00s</span>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const Q = new URLSearchParams(location.search);
+  const DURATION = 31.2;
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  const defs = $("#scene defs");
+  const chrysLayer = $("#chrysalises");
+  const bfLayer = $("#butterflies");
+  const pathTicks = $("#path-ticks");
+
+  const el = (tag, attrs = {}, parent = null) => {
+    const n = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+
+  /* Build deterministic stepping-stone ticks for the backward-scrolling path */
+  for (let x = 0; x <= 1920; x += 64) {
+    el("line", { x1: x, y1: 586, x2: x + 22, y2: 586 }, pathTicks);
+  }
+
+  /* Deterministic PRNG + Voronoi cell builder */
+  const mulberry32 = a => () => {
+    let t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+
+  function clipHalfPlane(poly, mx, my, nx, ny) {
+    if (!poly.length) return [];
+    const out = [];
+    const dist = p => (p[0] - mx) * nx + (p[1] - my) * ny;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const da = dist(a), db = dist(b);
+      if (da <= 0) {
+        out.push(a);
+        if (db > 0) {
+          const t = da / (da - db);
+          out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+        }
+      } else if (db <= 0) {
+        const t = da / (da - db);
+        out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+      }
+    }
+    return out;
+  }
+
+  function buildVoronoiCells(seeds, bbox) {
+    const [x0, y0, x1, y1] = bbox;
+    return seeds.map((s, i) => {
+      let poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      for (let j = 0; j < seeds.length; j++) {
+        if (i === j) continue;
+        const o = seeds[j];
+        poly = clipHalfPlane(poly, (s[0] + o[0]) / 2, (s[1] + o[1]) / 2, o[0] - s[0], o[1] - s[1]);
+        if (!poly.length) break;
+      }
+      return poly;
+    });
+  }
+
+  const slots = [
+    {
+      x: 860, y: 550, scale: 2.05, seed: 101,
+      tonal: ["#D93D4A", "#F26344", "#F59B38", "#F7C443", "#C22E3E"],
+      dot: "#F7D358"
+    },
+    {
+      x: 460, y: 460, scale: 1.72, seed: 202,
+      tonal: ["#1FA65A", "#3EC96B", "#A3D941", "#68C74C", "#178246"],
+      dot: "#D9EB52"
+    },
+    {
+      x: 1420, y: 420, scale: 1.72, seed: 303,
+      tonal: ["#2672C4", "#389CE0", "#3DC9D9", "#6ED4E6", "#1E589E"],
+      dot: "#7CE8F5"
+    },
+    {
+      x: 1320, y: 740, scale: 1.80, seed: 404,
+      tonal: ["#8B4BBF", "#B066D6", "#E876BA", "#A67FE3", "#6D379E"],
+      dot: "#F2AEE0"
+    }
+  ];
+
+  const chrysFacets = [
+    { pts: "0,-38 -20,-18 0,-12", fill: "#283540" },
+    { pts: "0,-38 20,-18 0,-12", fill: "#1F2A33" },
+    { pts: "-20,-18 -26,8 0,-12", fill: "#2E3D4A" },
+    { pts: "20,-18 26,8 0,-12", fill: "#222E38" },
+    { pts: "0,-12 -26,8 0,14", fill: "#344554" },
+    { pts: "0,-12 26,8 0,14", fill: "#273440" },
+    { pts: "-26,8 -15,34 0,14", fill: "#222E38" },
+    { pts: "26,8 15,34 0,14", fill: "#1A242C" },
+    { pts: "0,14 -15,34 0,44", fill: "#2A3844" },
+    { pts: "0,14 15,34 0,44", fill: "#1E2932" }
+  ];
+
+  slots.forEach((u, idx) => {
+    const cg = el("g", { id: `chrys-${idx}`, transform: `translate(${u.x}, ${u.y}) scale(${u.scale})`, opacity: "0" }, chrysLayer);
+    el("line", { x1: 0, y1: -62, x2: 0, y2: -38, stroke: "#4B5B69", "stroke-width": "1.2", opacity: "0.7" }, cg);
+    chrysFacets.forEach(f => el("polygon", { points: f.pts, fill: f.fill, stroke: "#4A5A68", "stroke-width": "0.9", "stroke-linejoin": "round" }, cg));
+
+    // 2. Refined, less cartoonish butterfly: tapered Lette body (big orange -> mid green -> small blue)
+    //    + sleeker sculpted wings with sharper faceted Voronoi mosaic (no cartoon dots)
+    const bg = el("g", { id: `bf-${idx}`, transform: `translate(${u.x}, ${u.y}) scale(${u.scale})`, opacity: "0" }, bfLayer);
+    const wingsWrap = el("g", { class: "bf-wings" }, bg);
+    const rng = mulberry32(u.seed);
+
+    const clipId = `wing-clip-${idx}`;
+    const cp = el("clipPath", { id: clipId }, defs);
+    el("path", { d: "M4,-8 C24,-46 80,-50 75,-15 C70,6 32,11 4,5 Z" }, cp);
+    el("path", { d: "M4,4 C28,8 58,21 43,46 C30,61 12,39 4,16 Z" }, cp);
+
+    const seeds = [];
+    for (let k = 0; k < 28; k++) seeds.push([5 + rng() * 68, -44 + rng() * 98]);
+    const cells = buildVoronoiCells(seeds, [0, -50, 80, 62]);
+
+    const rightWing = el("g", { "clip-path": `url(#${clipId})` }, wingsWrap);
+    const leftWing = el("g", { transform: "scale(-1, 1)", "clip-path": `url(#${clipId})` }, wingsWrap);
+
+    cells.forEach((poly) => {
+      if (poly.length < 3) return;
+      const pts = poly.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+      const color = u.tonal[Math.floor(rng() * u.tonal.length)];
+      el("polygon", { points: pts, fill: color, stroke: "#12171B", "stroke-width": "0.75", "stroke-opacity": "0.55", "stroke-linejoin": "round" }, rightWing);
+      el("polygon", { points: pts, fill: color, stroke: "#12171B", "stroke-width": "0.75", "stroke-opacity": "0.55", "stroke-linejoin": "round" }, leftWing);
+    });
+
+    // Tapered Lette body (triangle pointing down: large orange head -> medium green -> small blue)
+    el("circle", { cx: 0, cy: 19, r: 7.8, fill: "#40BCF4" }, bg);
+    el("circle", { cx: 0, cy: 3, r: 11.0, fill: "#00E054" }, bg);
+    el("circle", { cx: 0, cy: -16, r: 14.2, fill: "#FF8000" }, bg);
+
+    // Faithful Lette antennae & face proportions on larger orange head
+    el("path", { d: "M-5.5,-28.5 C-8.5,-36 -12,-39.5 -15,-40.5", fill: "none", stroke: "#FF8000", "stroke-width": "2.2", "stroke-linecap": "round" }, bg);
+    el("circle", { cx: -16, cy: -41, r: 2.8, fill: "#FF8000" }, bg);
+    el("path", { d: "M5.5,-28.5 C8.5,-36 12,-39.5 15,-40.5", fill: "none", stroke: "#FF8000", "stroke-width": "2.2", "stroke-linecap": "round" }, bg);
+    el("circle", { cx: 16, cy: -41, r: 2.8, fill: "#FF8000" }, bg);
+
+    el("ellipse", { cx: -5.4, cy: -17.5, rx: 1.5, ry: 2.0, fill: "#12171B" }, bg);
+    el("ellipse", { cx: 5.4, cy: -17.5, rx: 1.5, ry: 2.0, fill: "#12171B" }, bg);
+    el("path", { d: "M-3.4,-13.2 Q0,-9.8 3.4,-13.2", fill: "none", stroke: "#12171B", "stroke-width": "1.6", "stroke-linecap": "round" }, bg);
+  });
+
+  const stage = $("#stage"), rig = $("#world"), grainEl = $("#grain"), bgRings = $("#bg-rings"), heroLette = $("#hero-lette");
+  const bfs = slots.map((_, i) => $(`#bf-${i}`));
+
+  const fit = () => {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  };
+  addEventListener("resize", fit);
+  fit();
+
+  const S = { walkAmp: 0, wingAmp: 0, pathOffset: 0 };
+  const tl = gsap.timeline({ paused: true });
+
+  /* ACT 1 (0.0 - 3.4s): Calm birth of Lette, then BOTH Letterboxd AND Lette fade out */
+  tl.set(rig, { x: 0, y: -18, scale: 1.08, transformOrigin: "50% 50%" }, 0);
+  tl.to(rig, { y: 0, scale: 1.0, duration: 3.0, ease: "sine.inOut" }, 0);
+
+  tl.fromTo("#hero-face", { opacity: 0, scale: 0.85, transformOrigin: "-78px 0px" },
+    { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 0.75);
+  tl.fromTo("#hero-ant", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out" }, 0.95);
+  tl.fromTo("#hero-tail", { opacity: 0, scale: 0.7, transformOrigin: "108px 18px" },
+    { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 1.05);
+  tl.fromTo("#hero-legs", { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: 0.65, ease: "power2.out" }, 1.15);
+
+  tl.to(["#wordmark", "#hero-lette"], { opacity: 0, duration: 0.8, ease: "power2.inOut" }, 2.45);
+
+  /* CARTEL (3.3 - 6.2s): "Un recomendador hecho a medida para vos" */
+  tl.fromTo("#cartel", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.85, ease: "power2.out", immediateRender: false }, 3.35);
+  tl.to("#cartel", { opacity: 0, y: -10, duration: 0.7, ease: "power2.inOut" }, 5.45);
+
+  /* ACT 2 (6.2 - 14.4s): Lette walks IN PLACE on treadmill path eating Rating, Duel, Review + subtitle */
+  tl.set("#hero-lette", { x: 1220, y: 465, scale: 1.18 }, 6.0);
+  tl.to("#hero-lette", { opacity: 1, duration: 0.7, ease: "power2.out" }, 6.1);
+  tl.set("#ground-path", { y: -35 }, 6.0);
+  tl.to("#ground-path", { opacity: 1, duration: 0.7, ease: "power2.out" }, 6.2);
+  tl.to(S, { walkAmp: 1, duration: 0.5, ease: "sine.inOut" }, 6.2);
+  tl.to(S, { pathOffset: 1120, duration: 7.8, ease: "none" }, 6.3);
+
+  tl.fromTo("#sub-2", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out", immediateRender: false }, 6.4);
+  tl.to("#sub-2", { opacity: 0, y: -6, duration: 0.6, ease: "power2.inOut" }, 13.7);
+
+  const glideAndEat = (cardSel, startAt, reachAt, burstColor) => {
+    tl.fromTo(cardSel, { opacity: 0, x: 240, y: 460, scale: 0.88 },
+      { opacity: 1, x: 420, y: 460, scale: 0.96, duration: 0.7, ease: "power2.out", immediateRender: false }, startAt);
+    tl.to(cardSel, { x: 1060, duration: reachAt - (startAt + 0.5), ease: "none" }, startAt + 0.5);
+
+    tl.to("#hero-smile", { opacity: 0, duration: 0.14 }, reachAt - 0.14);
+    tl.to(["#hero-mouth-open", "#hero-tongue"], { opacity: 1, duration: 0.16 }, reachAt - 0.12);
+    tl.to("#hero-lette", { rotation: 3.5, scaleX: 1.21, scaleY: 1.14, duration: 0.34, ease: "power2.inOut" }, reachAt);
+    tl.to(cardSel, { x: 1120, y: 470, scale: 0.12, opacity: 0, duration: 0.36, ease: "power2.in" }, reachAt);
+
+    tl.to(["#hero-mouth-open", "#hero-tongue"], { opacity: 0, duration: 0.16 }, reachAt + 0.34);
+    tl.to("#hero-smile", { opacity: 1, duration: 0.18 }, reachAt + 0.36);
+    tl.set("#eat-burst", { attr: { cx: 1120, cy: 465, r: 22, stroke: burstColor }, opacity: 0.5 }, reachAt + 0.3);
+    tl.to("#eat-burst", { attr: { r: 90 }, opacity: 0, duration: 0.65, ease: "power2.out" }, reachAt + 0.3);
+    tl.to("#hero-lette", { rotation: 0, scaleX: 1.18, scaleY: 1.18, duration: 0.45, ease: "power2.out" }, reachAt + 0.36);
+  };
+
+  glideAndEat("#card-rating", 6.5, 8.5, "#FF8000");
+  glideAndEat("#card-duel", 9.0, 11.0, "#00E054");
+  glideAndEat("#card-review", 11.5, 13.5, "#40BCF4");
+
+  tl.to(S, { walkAmp: 0, duration: 0.45, ease: "sine.inOut" }, 13.9);
+  tl.to("#ground-path", { opacity: 0, duration: 0.55, ease: "power2.out" }, 13.9);
+
+  /* ACT 3 & 4 (14.4 - 23.0s): Scaled down slightly (0.80, y:-48) so subtitle has clean room below */
+  tl.to(rig, { scale: 0.80, x: 0, y: -48, duration: 1.7, ease: "power2.inOut" }, 14.4);
+  tl.to("#hero-lette", { x: 860, y: 550, scale: 1.05, duration: 1.3, ease: "power2.inOut" }, 14.4);
+  tl.to(["#peer-1", "#peer-2", "#peer-3"], { opacity: 1, duration: 1.0, stagger: 0.18, ease: "power2.out" }, 14.8);
+
+  tl.fromTo("#sub-3", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out", immediateRender: false }, 15.0);
+  tl.to("#sub-3", { opacity: 0, y: -6, duration: 0.65, ease: "power2.inOut" }, 22.3);
+
+  tl.to("#hero-lette", { scale: 0.35, opacity: 0, duration: 0.75, ease: "power2.in" }, 16.2);
+  tl.to(["#peer-1", "#peer-2", "#peer-3"], { scale: 0.35, opacity: 0, duration: 0.7, stagger: 0.12, ease: "power2.in" }, 16.3);
+  tl.fromTo(["#chrys-0", "#chrys-1", "#chrys-2", "#chrys-3"],
+    { opacity: 0, scale: 0.5 },
+    { opacity: 1, scale: (i) => slots[i].scale, duration: 0.85, stagger: 0.14, ease: "power2.out", immediateRender: false }, 16.7);
+  tl.to(["#chrys-0", "#chrys-1", "#chrys-2", "#chrys-3"],
+    { y: "-=6", duration: 0.95, yoyo: true, repeat: 1, ease: "sine.inOut" }, 17.5);
+
+  /* ACT 4: Calm emergence of the 4 distinct butterflies */
+  tl.to(rig, { scale: 0.88, y: -55, duration: 1.7, ease: "power2.inOut" }, 18.7);
+  tl.to(S, { wingAmp: 1, duration: 0.6 }, 18.9);
+
+  [[0, 18.9], [1, 19.2], [2, 19.5], [3, 19.8]].forEach(([i, at]) => {
+    tl.to(`#chrys-${i}`, { scale: slots[i].scale * 1.1, opacity: 0, duration: 0.6, ease: "power2.out" }, at);
+    tl.fromTo(`#bf-${i}`, { opacity: 0, scale: slots[i].scale * 0.35 },
+      { opacity: 1, scale: slots[i].scale, duration: 0.9, ease: "power2.out", immediateRender: false }, at + 0.15);
+  });
+
+  tl.to("#bf-0", { y: 520, duration: 2.4, ease: "sine.inOut" }, 20.0);
+  tl.to("#bf-1", { y: 440, x: 475, duration: 2.4, ease: "sine.inOut" }, 20.1);
+  tl.to("#bf-2", { y: 400, x: 1400, duration: 2.4, ease: "sine.inOut" }, 20.2);
+  tl.to("#bf-3", { y: 700, x: 1300, duration: 2.4, ease: "sine.inOut" }, 20.3);
+
+  /* ACT 5 (23.0 - 31.2s): User + Phone + Copilot + Conversational Agent subtitle */
+  tl.to(["#bf-1", "#bf-2", "#bf-3"], { opacity: 0, scale: 1.15, duration: 0.9, ease: "power2.inOut" }, 22.7);
+  tl.to(rig, { scale: 0.98, x: -20, y: -62, duration: 1.5, ease: "power2.inOut" }, 22.8);
+  tl.to("#bf-0", { x: 960, y: 390, scale: 1.95, duration: 1.3, ease: "power2.inOut" }, 22.9);
+
+  tl.fromTo("#user-phone", { opacity: 0, x: 560, y: 635 },
+    { opacity: 1, x: 560, y: 585, duration: 0.95, ease: "power2.out", immediateRender: false }, 23.2);
+  tl.fromTo("#chat-bubble", { opacity: 0, scale: 0.7, x: 650, y: 500 },
+    { opacity: 1, scale: 1, x: 690, y: 485, duration: 0.75, ease: "power2.out", immediateRender: false }, 24.0);
+
+  tl.to("#bf-0", { x: 990, y: 375, duration: 0.8, ease: "sine.inOut" }, 24.6);
+  tl.fromTo("#rec-card", { opacity: 0, scale: 0.75, x: 1220, y: 500, rotation: 0 },
+    { opacity: 1, scale: 1, x: 1385, y: 540, rotation: 0, duration: 0.85, ease: "power2.out", immediateRender: false }, 24.8);
+
+  // Personalized card drops from the sky, collides with #rec-card and knocks it off-screen
+  tl.fromTo("#rec-card-2", { opacity: 0, x: 1385, y: -240, rotation: -4, scaleX: 1, scaleY: 1 },
+    { opacity: 1, x: 1385, y: 540, rotation: 0, duration: 0.44, ease: "power3.in", immediateRender: false }, 26.85);
+  tl.to("#rec-card", { x: 1455, y: 1340, rotation: 24, opacity: 0, duration: 0.65, ease: "power2.in" }, 27.22);
+  tl.to("#rec-card-2", { y: 554, scaleX: 1.03, scaleY: 0.96, duration: 0.08, ease: "power2.out" }, 27.29);
+  tl.to("#rec-card-2", { y: 540, scaleX: 1, scaleY: 1, duration: 0.35, ease: "back.out(2.2)" }, 27.37);
+
+  tl.fromTo("#sub-4", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: "power2.out", immediateRender: false }, 23.3);
+  tl.to(["#user-phone", "#chat-bubble", "#rec-card-2", "#bf-0", "#sub-4"],
+    { opacity: 0, duration: 0.85, ease: "power2.inOut" }, 30.2);
+  tl.to({}, { duration: 0.01 }, DURATION);
+
+  /* ================= DETERMINISTIC RENDER LOOP ================= */
+  function render(t) {
+    const k = Math.floor(t * 10);
+    grainEl.style.transform = `translate(${(k * 37) % 60 - 30}px, ${(k * 61) % 60 - 30}px)`;
+    bgRings.setAttribute("transform", `translate(960, 540) rotate(${(t * 2.8).toFixed(2)})`);
+
+    // Treadmill path scrolling rightward (backward relative to Lette facing left)
+    if (S.pathOffset > 0) {
+      const shift = (S.pathOffset % 64).toFixed(2);
+      pathTicks.setAttribute("transform", `translate(${shift}, 0)`);
+    }
+
+    // Calm, steady walking feet cycle
+    if (S.walkAmp > 0.01) {
+      const w = Math.sin(t * 7.5) * 4.5 * S.walkAmp;
+      const liftA = Math.max(0, Math.cos(t * 7.5)) * -3.5 * S.walkAmp;
+      const liftB = Math.max(0, -Math.cos(t * 7.5)) * -3.5 * S.walkAmp;
+      heroLette.querySelectorAll(".leg-a").forEach(n => n.setAttribute("transform", `translate(${w.toFixed(2)}, ${liftA.toFixed(2)})`));
+      heroLette.querySelectorAll(".leg-b").forEach(n => n.setAttribute("transform", `translate(${(-w).toFixed(2)}, ${liftB.toFixed(2)})`));
+    } else {
+      heroLette.querySelectorAll(".leg-a, .leg-b").forEach(n => n.setAttribute("transform", "translate(0, 0)"));
+    }
+
+    // Gentle, meditative butterfly wingbeat
+    if (S.wingAmp > 0.01) {
+      bfs.forEach((bf, i) => {
+        const flap = 0.82 + 0.18 * Math.abs(Math.sin(t * 4.5 + i * 1.1));
+        const wings = bf.querySelector(".bf-wings");
+        if (wings) wings.setAttribute("transform", `scale(${flap.toFixed(3)}, 1)`);
+      });
+    }
+  }
+
+  const clock = $("#clock"), scrub = $("#scrub"), btn = $("#btn-play");
+  let scrubbing = false;
+
+  (function frame() {
+    const t = tl.time();
+    render(t);
+    clock.textContent = t.toFixed(2) + "s";
+    if (!scrubbing) scrub.value = String((t / DURATION) * 1000);
+    requestAnimationFrame(frame);
+  })();
+
+  const toggle = () => {
+    if (tl.paused() || tl.progress() >= 1) {
+      if (tl.progress() >= 1) tl.progress(0);
+      tl.play(); btn.textContent = "Pause";
+    } else {
+      tl.pause(); btn.textContent = "Play";
+    }
+  };
+  btn.onclick = toggle;
+  $("#btn-restart").onclick = () => { tl.pause(0); tl.play(); btn.textContent = "Pause"; };
+  scrub.addEventListener("pointerdown", () => { scrubbing = true; tl.pause(); btn.textContent = "Play"; });
+  addEventListener("pointerup", () => { scrubbing = false; });
+  scrub.addEventListener("input", () => { tl.pause(); tl.time((scrub.value / 1000) * DURATION); });
+  addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); toggle(); }
+    if (/^[rR]$/.test(e.key)) { tl.pause(0); tl.play(); }
+    if (/^[hH]$/.test(e.key)) $("#ui").classList.toggle("on");
+  });
+
+  if (Q.has("debug")) $("#ui").classList.add("on");
+  tl.eventCallback("onComplete", () => { tl.play(0); });
+
+  const seek = t => {
+    tl.pause();
+    tl.time(t, false);
+    if (gsap.ticker.tick) gsap.ticker.tick();
+    render(t);
+  };
+  window.OPENER = { W: 1920, H: 1080, tl, DURATION, seek, ready: false };
+
+  document.fonts.ready.then(() => {
+    window.OPENER.ready = true;
+    if (!Q.has("clean")) tl.play(0);
+  });
+})();
+</script>
+</body>
+</html>
