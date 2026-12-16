@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eye, Film, Heart, ThumbsDown } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, Eye, Film, Heart, ThumbsDown } from "lucide-react";
 import { useState } from "react";
 import { buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
@@ -20,6 +20,9 @@ interface RecommendationCardProps {
   onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  inWishlist?: boolean;
+  onToggleWishlist?: (film: FilmCard) => void;
+  feedbackStatus?: "seen" | "like" | "dislike";
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -50,6 +53,9 @@ export function RecommendationCard({
   onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
+  inWishlist = false,
+  onToggleWishlist,
+  feedbackStatus,
 }: RecommendationCardProps) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const { film, explanation } = card;
@@ -80,12 +86,18 @@ export function RecommendationCard({
     ? film.poster_url.replace("/t/p/w342/", "/t/p/w500/")
     : null;
 
+  const isLiked = feedbackStatus === "like";
+  const isDisliked = feedbackStatus === "dislike";
+  const isSeen = feedbackStatus === "seen" || isLiked || isDisliked;
+
   return (
     <article
-      className="group relative aspect-[4/5] w-[260px] shrink-0 snap-start overflow-hidden border transition-transform duration-300 sm:w-[288px] sm:hover:z-10 sm:hover:scale-[1.02]"
+      className={`group relative aspect-[4/5] w-[260px] shrink-0 snap-start overflow-hidden border transition-all duration-300 sm:w-[288px] sm:hover:z-10 sm:hover:scale-[1.02] ${
+        isDisliked ? "opacity-60 hover:opacity-100" : ""
+      }`}
       style={{
         backgroundColor: "var(--color-surface)",
-        borderColor: "var(--color-border)",
+        borderColor: isLiked ? "var(--color-accent)" : "var(--color-border)",
         borderRadius: "var(--radius-lg)",
       }}
     >
@@ -346,11 +358,12 @@ export function RecommendationCard({
           {onMarkSeen && (
             <button
               type="button"
+              aria-pressed={isSeen}
               onClick={() => onMarkSeen(film.tconst)}
               className="inline-flex items-center justify-center gap-1 border px-2 py-1.5 text-[11px] font-medium backdrop-blur-xs transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--color-media-pill-bg)",
-                borderColor: "var(--color-media-pill-border)",
+                borderColor: isSeen ? "var(--color-accent)" : "var(--color-media-pill-border)",
                 color: "var(--color-media-text)",
                 borderRadius: "var(--radius-sm)",
               }}
@@ -360,17 +373,41 @@ export function RecommendationCard({
             </button>
           )}
 
+          {onToggleWishlist && (
+            <button
+              type="button"
+              onClick={() => onToggleWishlist(film)}
+              aria-label={
+                inWishlist
+                  ? `Quitar de Mi lista: ${film.title}`
+                  : `Quiero ver ${film.title}`
+              }
+              aria-pressed={inWishlist}
+              title={inWishlist ? "En Mi lista (quitar)" : "Quiero ver (guardar en Mi lista)"}
+              className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-bg)",
+                borderColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-border)",
+                color: inWishlist ? "var(--color-accent-contrast)" : "var(--color-media-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              {inWishlist ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+            </button>
+          )}
+
           {onLikeFilm && (
             <button
               type="button"
+              aria-pressed={isLiked}
               onClick={() => onLikeFilm(film)}
               aria-label={`Me gustó ${film.title}`}
               title="Ya la vi · Me gustó"
               className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
               style={{
-                backgroundColor: "var(--color-media-pill-bg)",
-                borderColor: "var(--color-media-pill-border)",
-                color: "var(--color-media-text)",
+                backgroundColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-bg)",
+                borderColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-border)",
+                color: isLiked ? "var(--color-accent-contrast)" : "var(--color-media-text)",
                 borderRadius: "var(--radius-sm)",
               }}
             >
@@ -381,13 +418,14 @@ export function RecommendationCard({
           {onDislikeFilm && (
             <button
               type="button"
+              aria-pressed={isDisliked}
               onClick={() => onDislikeFilm(film)}
               aria-label={`No me interesa ${film.title}`}
               title="No me interesa"
               className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--color-media-pill-bg)",
-                borderColor: "var(--color-media-pill-border)",
+                borderColor: isDisliked ? "var(--color-accent)" : "var(--color-media-pill-border)",
                 color: "var(--color-media-text)",
                 borderRadius: "var(--radius-sm)",
               }}

@@ -5,14 +5,14 @@ import {
   Filter,
   Heart,
   RefreshCw,
-  SlidersHorizontal,
   ThumbsDown,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
 import { CopilotDrawer, type CopilotAppliedSession } from "@/components/CopilotDrawer";
+import { DiscoveryCardDeck } from "@/components/DiscoveryCardDeck";
 import { FilmDetailModal } from "@/components/FilmDetailModal";
 import { IdentityCard } from "@/components/IdentityCard";
 import { LandingView } from "@/components/LandingView";
@@ -21,6 +21,7 @@ import { PilotPanel } from "@/components/PilotPanel";
 import { RecommendationRail } from "@/components/RecommendationRail";
 import { StreamingHero } from "@/components/StreamingHero";
 import { SurpriseModal } from "@/components/SurpriseModal";
+import { WishlistDrawer } from "@/components/WishlistDrawer";
 import { ZipDropzone } from "@/components/ZipDropzone";
 import {
   ApiClientError,
@@ -44,28 +45,33 @@ import {
   loadLastBayesState,
   loadProfileView,
   loadUnmatchedWatchlist,
+  loadWishlistFilms,
   saveColdStartSession,
   saveFeedbackHistory,
   saveImportStats,
   saveLastBayesState,
   saveProfileView,
   saveUnmatchedWatchlist,
+  saveWishlistFilms,
+  toggleWishlistEntry,
   upsertFeedbackEntry,
 } from "@/lib/storage";
-import type {
-  AxisMeta,
-  BayesState,
-  DuelChoice,
-  DuelPair,
-  FilmCard,
-  FilterOptions,
-  Filters,
-  ImportLetterboxdResponse,
-  ImportStatsSummary,
-  Lanes,
-  ProfileView,
-  RecommendationCard,
-  UserVector,
+import {
+  AXES,
+  type AxisMeta,
+  type BayesState,
+  type DuelChoice,
+  type DuelPair,
+  type FilmCard,
+  type FilterOptions,
+  type Filters,
+  type ImportLetterboxdResponse,
+  type ImportStatsSummary,
+  type Lanes,
+  type ProfileView,
+  type RecommendationCard,
+  type UserVector,
+  type Vec7,
 } from "@/lib/types";
 
 export type AppRoute =
@@ -143,10 +149,19 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [descubriteError, setDescubriteError] = useState<string | null>(null);
   const [descubriteMaxDuels, setDescubriteMaxDuels] = useState<number>(60);
   const [feedbackHistory, setFeedbackHistory] = useState<FeedbackEntry[]>([]);
+  const [wishlistOpen, setWishlistOpen] = useState(false);
+  const [wishlistFilms, setWishlistFilms] = useState<FilmCard[]>([]);
+  const [lanesDirty, setLanesDirty] = useState(false);
+  const [railsRefreshNonce, setRailsRefreshNonce] = useState(0);
+  const [discoveryQueue, setDiscoveryQueue] = useState<RecommendationCard[]>([]);
+  const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [feedbackPrompt, setFeedbackPrompt] = useState<{
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">;
     notice?: string;
   } | null>(null);
+  const profileRef = useRef<ProfileView | null>(profile);
+  profileRef.current = profile;
+  const discoverySeenRef = useRef<Set<string>>(new Set());
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
     setRoute(nextRoute);
@@ -205,6 +220,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setDescubriteDuel(null);
         setDescubriteDone(false);
         setDescubriteError(null);
+        setLanes(null);
+        setLanesDirty(false);
+        setDiscoveryQueue([]);
+        setRailsRefreshNonce((n) => n + 1);
         navigate("explore");
       } else {
         saveProfileView(null);
@@ -233,6 +252,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
     const savedProfile = loadProfileView();
     setFeedbackHistory(loadFeedbackHistory());
+    setWishlistFilms(loadWishlistFilms());
     if (savedProfile) {
       setProfile(savedProfile);
       setLastBayesState(loadLastBayesState());
@@ -284,16 +304,20 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   }, [duel]);
 
   const isAppRoute = route === "explore" || route === "descubrite" || route === "profile";
+  const hasProfile = Boolean(profile);
 
   useEffect(() => {
-    if (!isAppRoute || !profile) return;
+    if (!isAppRoute || !hasProfile || !profileRef.current) return;
     let cancelled = false;
     setRailsBusy(true);
     setRailsError(null);
     const activeFilters = hasActiveFilters(filters) ? filters : null;
-    getRecommendations(profile.user, activeFilters, 10)
+    getRecommendations(profileRef.current.user, activeFilters, 10)
       .then((res) => {
-        if (!cancelled) setLanes(res);
+        if (!cancelled) {
+          setLanes(res);
+          setLanesDirty(false);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -310,7 +334,17 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     return () => {
       cancelled = true;
     };
-  }, [isAppRoute, profile, filters]);
+  }, [isAppRoute, hasProfile, filters, railsRefreshNonce]);
+
+  const prevRouteRef = useRef<AppRoute>(route);
+  useEffect(() => {
+    const prevRoute = prevRouteRef.current;
+    prevRouteRef.current = route;
+    if (route === "explore" && prevRoute !== "explore" && lanesDirty) {
+      setLanesDirty(false);
+      setRailsRefreshNonce((n) => n + 1);
+    }
+  }, [route, lanesDirty]);
 
   const continueRefining = async () => {
     const baseState = lastBayesState ?? bayesState;
@@ -369,6 +403,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         setDescubriteDuel(null);
         setDescubriteDone(false);
         setDescubriteError(null);
+        setLanes(null);
+        setLanesDirty(false);
+        setDiscoveryQueue([]);
+        setRailsRefreshNonce((n) => n + 1);
         navigate("explore");
       } else {
         saveColdStartSession({ state: resp.state, duel: resp.duel });
@@ -405,6 +443,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     saveFeedbackHistory(null);
     setFeedbackHistory([]);
     setFeedbackPrompt(null);
+    setLanesDirty(false);
+    setDiscoveryQueue([]);
+    setRailsRefreshNonce((n) => n + 1);
     saveProfileView(response.result);
     saveImportStats(stats);
     saveUnmatchedWatchlist(response.unmatched_watchlist);
@@ -432,7 +473,13 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteDone(false);
     setDescubriteError(null);
     saveFeedbackHistory(null);
+    saveWishlistFilms(null);
     setFeedbackHistory([]);
+    setWishlistFilms([]);
+    setWishlistOpen(false);
+    setLanesDirty(false);
+    setDiscoveryQueue([]);
+    discoverySeenRef.current.clear();
     setFeedbackPrompt(null);
     navigate("landing");
     void startColdStart();
@@ -649,6 +696,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         const optimisticProfile: ProfileView = { ...profile, user: updatedUser };
         setProfile(optimisticProfile);
         saveProfileView(optimisticProfile);
+        setLanesDirty(true);
         try {
           const refreshed = await getProfileView(updatedUser);
           setProfile(refreshed);
@@ -721,9 +769,12 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const handleFilmFeedback = async (
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
     kind: FilmFeedbackKind,
+    options?: { markSeen?: boolean },
   ) => {
     if (!profile) return;
-    const updatedUser = applyFilmFeedback(profile.user, film, kind, { markSeen: true });
+    const updatedUser = applyFilmFeedback(profile.user, film, kind, {
+      markSeen: options?.markSeen ?? true,
+    });
     const nextHistory = upsertFeedbackEntry(feedbackHistory, {
       tconst: film.tconst,
       title: film.title,
@@ -734,9 +785,19 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setFeedbackHistory(nextHistory);
     saveFeedbackHistory(nextHistory);
 
+    // If marked as disliked or seen, remove from Mi lista cleanly.
+    if (kind === "dislike" || options?.markSeen !== false) {
+      const nextWishlist = wishlistFilms.filter((w) => w.tconst !== film.tconst);
+      if (nextWishlist.length !== wishlistFilms.length) {
+        setWishlistFilms(nextWishlist);
+        saveWishlistFilms(nextWishlist);
+      }
+    }
+
     const optimisticProfile: ProfileView = { ...profile, user: updatedUser };
     setProfile(optimisticProfile);
     saveProfileView(optimisticProfile);
+    setLanesDirty(true);
     setFeedbackPrompt({
       film,
       notice:
@@ -750,7 +811,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       setProfile(refreshed);
       saveProfileView(refreshed);
     } catch {
-      // Optimistic profile already applied and triggers updated recommendations.
+      // Optimistic profile already applied; rails stay stable while browsing.
     }
   };
 
@@ -762,10 +823,17 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         user: {
           ...profile.user,
           seen: [...profile.user.seen, tconst],
+          watchlist: profile.user.watchlist.filter((w) => w.tconst !== tconst),
         },
       };
       setProfile(updatedProfile);
       saveProfileView(updatedProfile);
+      setLanesDirty(true);
+    }
+    const nextWishlist = wishlistFilms.filter((w) => w.tconst !== tconst);
+    if (nextWishlist.length !== wishlistFilms.length) {
+      setWishlistFilms(nextWishlist);
+      saveWishlistFilms(nextWishlist);
     }
     const found = findFilmInCurrentViews(tconst);
     if (found) {
@@ -784,6 +852,108 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       setFeedbackPrompt({ film: found });
     }
   };
+
+  const handleToggleWishlist = (film: FilmCard) => {
+    if (!profile) return;
+    const { next, added } = toggleWishlistEntry(wishlistFilms, film);
+    setWishlistFilms(next);
+    saveWishlistFilms(next);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const nextWatchlist = added
+      ? profile.user.watchlist.some((w) => w.tconst === film.tconst)
+        ? profile.user.watchlist
+        : [{ tconst: film.tconst, added: today }, ...profile.user.watchlist]
+      : profile.user.watchlist.filter((w) => w.tconst !== film.tconst);
+
+    const updatedProfile: ProfileView = {
+      ...profile,
+      user: {
+        ...profile.user,
+        watchlist: nextWatchlist,
+      },
+    };
+    setProfile(updatedProfile);
+    saveProfileView(updatedProfile);
+    setLanesDirty(true);
+    setFeedbackPrompt({
+      film,
+      notice: added
+        ? `Guardada en Mi lista: «${film.title}»`
+        : `Quitada de Mi lista: «${film.title}»`,
+    });
+  };
+
+  const handleRemoveWishlist = (tconst: string) => {
+    const next = wishlistFilms.filter((w) => w.tconst !== tconst);
+    setWishlistFilms(next);
+    saveWishlistFilms(next);
+    if (profile) {
+      const updatedProfile: ProfileView = {
+        ...profile,
+        user: {
+          ...profile.user,
+          watchlist: profile.user.watchlist.filter((w) => w.tconst !== tconst),
+        },
+      };
+      setProfile(updatedProfile);
+      saveProfileView(updatedProfile);
+      setLanesDirty(true);
+    }
+  };
+
+  const loadMoreDiscovery = useCallback(async () => {
+    const currentProfile = profileRef.current;
+    if (!currentProfile || discoveryBusy) return;
+    setDiscoveryBusy(true);
+    try {
+      const extraSeen = Array.from(
+        new Set([
+          ...currentProfile.user.seen,
+          ...Array.from(discoverySeenRef.current),
+          ...discoveryQueue.map((c) => c.film.tconst),
+        ]),
+      );
+      const queryUser: UserVector = {
+        ...currentProfile.user,
+        seen: extraSeen,
+      };
+      const res = await getRecommendations(queryUser, null, 15);
+      const pooled = [
+        ...res.off_radar,
+        ...res.stretch,
+        ...(res.new_releases ?? []),
+        ...res.optimal,
+      ];
+      const existingIds = new Set(extraSeen);
+      const fresh: RecommendationCard[] = [];
+      for (const item of pooled) {
+        if (existingIds.has(item.film.tconst)) continue;
+        existingIds.add(item.film.tconst);
+        discoverySeenRef.current.add(item.film.tconst);
+        fresh.push(item);
+      }
+      if (fresh.length > 0) {
+        setDiscoveryQueue((prev) => [...prev, ...fresh]);
+      }
+    } catch {
+      // Optional continuous fetch
+    } finally {
+      setDiscoveryBusy(false);
+    }
+  }, [discoveryBusy, discoveryQueue]);
+
+  useEffect(() => {
+    if (
+      route === "descubrite" &&
+      descubriteDone &&
+      hasProfile &&
+      discoveryQueue.length === 0 &&
+      !discoveryBusy
+    ) {
+      void loadMoreDiscovery();
+    }
+  }, [route, descubriteDone, hasProfile, discoveryQueue.length, discoveryBusy, loadMoreDiscovery]);
 
   const resetFilters = () => {
     setFilters({});
@@ -808,6 +978,64 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     displayedLanes?.off_radar[0] ??
     null;
 
+  const combinedWishlist = useMemo(() => {
+    const ids = new Set(wishlistFilms.map((f) => f.tconst));
+    const extras = (lanes?.watchlist ?? [])
+      .map((c) => c.film)
+      .filter((f) => !ids.has(f.tconst));
+    return [...wishlistFilms, ...extras];
+  }, [wishlistFilms, lanes?.watchlist]);
+
+  const wishlistIds = useMemo(
+    () => new Set(combinedWishlist.map((f) => f.tconst)),
+    [combinedWishlist],
+  );
+
+  const feedbackMap = useMemo(
+    () => Object.fromEntries(feedbackHistory.map((e) => [e.tconst, e.status])) as Record<
+      string,
+      "seen" | "like" | "dislike"
+    >,
+    [feedbackHistory],
+  );
+
+  const openFilmModalFromFilm = (film: FilmCard) => {
+    const existing = [
+      ...(displayedLanes?.optimal ?? []),
+      ...(displayedLanes?.new_releases ?? []),
+      ...(displayedLanes?.off_radar ?? []),
+      ...(displayedLanes?.stretch ?? []),
+      ...(displayedLanes?.watchlist ?? []),
+      ...discoveryQueue,
+    ].find((c) => c.film.tconst === film.tconst);
+
+    if (existing) {
+      setSelectedCard(existing);
+      return;
+    }
+
+    const userVec: Vec7 = displayedVector ?? [0, 0, 0, 0, 0, 0, 0];
+    const raw = AXES.map((_axis, idx) =>
+      Math.max(0, (userVec[idx] ?? 0) * (film.m[idx] ?? 0)),
+    );
+    const total = raw.reduce((s, v) => s + v, 0);
+    const contributions: Record<string, number> = {};
+    AXES.forEach((key, idx) => {
+      contributions[key] = total > 0 ? Math.round((raw[idx] / total) * 100) : 0;
+    });
+    setSelectedCard({
+      film,
+      score: 0,
+      explanation: {
+        contributions,
+        anchors: [],
+        consensus_deviation: false,
+        contrasts: [],
+        release: null,
+      },
+    });
+  };
+
   return (
     <div className="min-h-screen w-full">
       <AppHeader
@@ -820,8 +1048,213 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         onToggleFilters={() => setFiltersOpen((o) => !o)}
         onOpenCopilot={() => setCopilotOpen(true)}
         onOpenSurprise={() => setSurpriseOpen(true)}
+        wishlistCount={combinedWishlist.length}
+        onOpenWishlist={() => setWishlistOpen(true)}
         hideOnMobile={route === "onboarding" || route === "descubrite"}
       />
+
+      {route === "explore" && profile && filtersOpen && (
+        <div
+          aria-label="Barra de filtros"
+          className="sticky top-16 z-20 w-full border-b shadow-md backdrop-blur-md"
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--color-surface) 96%, transparent)",
+            borderColor: "var(--color-border)",
+          }}
+        >
+          <div className="mx-auto w-full max-w-[1600px] space-y-3 px-4 py-4 sm:px-8 lg:px-10">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide"
+                style={{ color: "var(--color-text-muted)" }}
+              >
+                <Filter className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                Filtrar carriles
+              </span>
+              <div className="flex items-center gap-3">
+                {hasActiveFilters(filters) && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                    style={{ color: "var(--color-accent)" }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Limpiar filtros
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen(false)}
+                  aria-label="Cerrar filtros"
+                  className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-medium"
+                  style={{
+                    backgroundColor: "var(--color-surface-raised)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Cerrar
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <label className="space-y-1 text-xs">
+                <span style={{ color: "var(--color-text-muted)" }}>Tema o trama</span>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={themeDraft}
+                    onChange={(e) => setThemeDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        setFilters((prev) => ({
+                          ...prev,
+                          theme: themeDraft.trim() || null,
+                        }));
+                      }
+                    }}
+                    placeholder="Ej. robo, soledad..."
+                    className="w-full border px-2.5 py-1.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({ ...prev, theme: themeDraft.trim() || null }))
+                    }
+                    className="shrink-0 border px-2.5 py-1.5 text-xs font-medium"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Buscar
+                  </button>
+                </div>
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span style={{ color: "var(--color-text-muted)" }}>Género</span>
+                <select
+                  aria-label="Filtrar por género"
+                  value={filters.genres_include?.[0] ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilters((prev) => ({ ...prev, genres_include: val ? [val] : [] }));
+                  }}
+                  className="w-full border px-2.5 py-1.5 text-xs"
+                  style={{
+                    backgroundColor: "var(--color-background)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <option value="">Todos los géneros</option>
+                  {filterOptions.genres.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span style={{ color: "var(--color-text-muted)" }}>Plataforma</span>
+                <select
+                  aria-label="Filtrar por plataforma"
+                  value={filters.providers?.[0] ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilters((prev) => ({ ...prev, providers: val ? [val] : [] }));
+                  }}
+                  className="w-full border px-2.5 py-1.5 text-xs"
+                  style={{
+                    backgroundColor: "var(--color-background)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <option value="">Todas las plataformas</option>
+                  {filterOptions.providers.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span style={{ color: "var(--color-text-muted)" }}>Duración máxima</span>
+                <select
+                  aria-label="Duración máxima"
+                  value={filters.runtime_max ? String(filters.runtime_max) : ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilters((prev) => ({
+                      ...prev,
+                      runtime_max: val ? Number(val) : null,
+                    }));
+                  }}
+                  className="w-full border px-2.5 py-1.5 text-xs tabular-nums"
+                  style={{
+                    backgroundColor: "var(--color-background)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <option value="">Cualquier duración</option>
+                  <option value="100">Hasta 100 min</option>
+                  <option value="120">Hasta 120 min</option>
+                  <option value="150">Hasta 150 min</option>
+                </select>
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span style={{ color: "var(--color-text-muted)" }}>Desde el año</span>
+                <select
+                  aria-label="Año mínimo"
+                  value={filters.year_min ? String(filters.year_min) : ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFilters((prev) => ({
+                      ...prev,
+                      year_min: val ? Number(val) : null,
+                    }));
+                  }}
+                  className="w-full border px-2.5 py-1.5 text-xs tabular-nums"
+                  style={{
+                    backgroundColor: "var(--color-background)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <option value="">Cualquier época</option>
+                  <option value="2020">2020 en adelante</option>
+                  <option value="2010">2010 en adelante</option>
+                  <option value="2000">2000 en adelante</option>
+                  <option value="1990">1990 en adelante</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-8 lg:px-10">
@@ -910,51 +1343,22 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   hideMobileNav
                 />
               ) : descubriteDone ? (
-                <section
-                  className="mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-2xl flex-col items-center justify-center gap-4 border p-6 text-center"
-                  style={{
-                    backgroundColor: "var(--color-surface)",
-                    borderColor: "var(--color-border)",
-                    borderRadius: "var(--radius-lg)",
-                  }}
-                >
-                  <h2
-                    className="text-2xl font-semibold tracking-tight"
-                    style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
-                  >
-                    Completaste todos los duelos disponibles
-                  </h2>
-                  <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-                    Tus recomendaciones y tu perfil ya incorporaron todas tus elecciones.
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => navigate("explore")}
-                      className="px-4 py-2 text-sm font-semibold"
-                      style={{
-                        backgroundColor: "var(--color-accent)",
-                        color: "var(--color-accent-contrast)",
-                        borderRadius: "var(--radius-md)",
-                      }}
-                    >
-                      Ver recomendaciones
-                    </button>
-                    <button
-                      type="button"
-                      onClick={restartDescubriteDuels}
-                      className="border px-4 py-2 text-sm font-medium"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-md)",
-                      }}
-                    >
-                      Volver a empezar duelos
-                    </button>
-                  </div>
-                </section>
+                <DiscoveryCardDeck
+                  items={discoveryQueue}
+                  axesMeta={axesMeta}
+                  loading={discoveryBusy}
+                  isInWishlist={(id) => wishlistIds.has(id)}
+                  onLike={(film, watched) =>
+                    void handleFilmFeedback(film, "like", { markSeen: watched })
+                  }
+                  onDislike={(film) => void handleFilmFeedback(film, "dislike")}
+                  onToggleWishlist={handleToggleWishlist}
+                  onSkip={(tconst) => discoverySeenRef.current.add(tconst)}
+                  onOpenDetail={setSelectedCard}
+                  onNeedMore={() => void loadMoreDiscovery()}
+                  onRestartDuels={restartDescubriteDuels}
+                  onGoExplore={() => navigate("explore")}
+                />
               ) : descubriteError ? (
                 <section
                   className="mx-auto flex max-w-xl flex-col items-start gap-3 border p-5"
@@ -1001,215 +1405,12 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   onMarkSeen={handleMarkSeen}
                   onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                   onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                  inWishlist={wishlistIds.has(heroCard.film.tconst)}
+                  onToggleWishlist={handleToggleWishlist}
                 />
               )}
 
               <div className="mx-auto w-full max-w-[1600px] space-y-8 px-4 sm:px-8 lg:px-10">
-                {/* Mobile filter trigger */}
-                <div className="flex items-center justify-between md:hidden">
-                  <button
-                    type="button"
-                    aria-expanded={filtersOpen}
-                    onClick={() => setFiltersOpen((o) => !o)}
-                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium"
-                    style={{
-                      backgroundColor: "var(--color-surface)",
-                      borderColor: hasActiveFilters(filters)
-                        ? "var(--color-accent)"
-                        : "var(--color-border)",
-                      color: "var(--color-text)",
-                      borderRadius: "var(--radius-md)",
-                    }}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    Filtros
-                  </button>
-                </div>
-
-                {filtersOpen && (
-                <div
-                  className="space-y-3 border p-4"
-                  style={{
-                    backgroundColor: "var(--color-surface)",
-                    borderColor: "var(--color-border)",
-                    borderRadius: "var(--radius-lg)",
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide"
-                      style={{ color: "var(--color-text-muted)" }}
-                    >
-                      <Filter className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-                      Filtrar carriles
-                    </span>
-                    {hasActiveFilters(filters) && (
-                      <button
-                        type="button"
-                        onClick={resetFilters}
-                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
-                        style={{ color: "var(--color-accent)" }}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Limpiar filtros
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <label className="space-y-1 text-xs">
-                      <span style={{ color: "var(--color-text-muted)" }}>Tema o trama</span>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          value={themeDraft}
-                          onChange={(e) => setThemeDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              setFilters((prev) => ({
-                                ...prev,
-                                theme: themeDraft.trim() || null,
-                              }));
-                            }
-                          }}
-                          placeholder="Ej. robo, soledad..."
-                          className="w-full border px-2.5 py-1.5 text-xs"
-                          style={{
-                            backgroundColor: "var(--color-background)",
-                            borderColor: "var(--color-border)",
-                            color: "var(--color-text)",
-                            borderRadius: "var(--radius-sm)",
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFilters((prev) => ({ ...prev, theme: themeDraft.trim() || null }))
-                          }
-                          className="shrink-0 border px-2.5 py-1.5 text-xs font-medium"
-                          style={{
-                            backgroundColor: "var(--color-surface-raised)",
-                            borderColor: "var(--color-border)",
-                            color: "var(--color-text)",
-                            borderRadius: "var(--radius-sm)",
-                          }}
-                        >
-                          Buscar
-                        </button>
-                      </div>
-                    </label>
-
-                    <label className="space-y-1 text-xs">
-                      <span style={{ color: "var(--color-text-muted)" }}>Género</span>
-                      <select
-                        aria-label="Filtrar por género"
-                        value={filters.genres_include?.[0] ?? ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFilters((prev) => ({ ...prev, genres_include: val ? [val] : [] }));
-                        }}
-                        className="w-full border px-2.5 py-1.5 text-xs"
-                        style={{
-                          backgroundColor: "var(--color-background)",
-                          borderColor: "var(--color-border)",
-                          color: "var(--color-text)",
-                          borderRadius: "var(--radius-sm)",
-                        }}
-                      >
-                        <option value="">Todos los géneros</option>
-                        {filterOptions.genres.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="space-y-1 text-xs">
-                      <span style={{ color: "var(--color-text-muted)" }}>Plataforma</span>
-                      <select
-                        aria-label="Filtrar por plataforma"
-                        value={filters.providers?.[0] ?? ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFilters((prev) => ({ ...prev, providers: val ? [val] : [] }));
-                        }}
-                        className="w-full border px-2.5 py-1.5 text-xs"
-                        style={{
-                          backgroundColor: "var(--color-background)",
-                          borderColor: "var(--color-border)",
-                          color: "var(--color-text)",
-                          borderRadius: "var(--radius-sm)",
-                        }}
-                      >
-                        <option value="">Todas las plataformas</option>
-                        {filterOptions.providers.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="space-y-1 text-xs">
-                      <span style={{ color: "var(--color-text-muted)" }}>Duración máxima</span>
-                      <select
-                        aria-label="Duración máxima"
-                        value={filters.runtime_max ? String(filters.runtime_max) : ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFilters((prev) => ({
-                            ...prev,
-                            runtime_max: val ? Number(val) : null,
-                          }));
-                        }}
-                        className="w-full border px-2.5 py-1.5 text-xs tabular-nums"
-                        style={{
-                          backgroundColor: "var(--color-background)",
-                          borderColor: "var(--color-border)",
-                          color: "var(--color-text)",
-                          borderRadius: "var(--radius-sm)",
-                        }}
-                      >
-                        <option value="">Cualquier duración</option>
-                        <option value="100">Hasta 100 min</option>
-                        <option value="120">Hasta 120 min</option>
-                        <option value="150">Hasta 150 min</option>
-                      </select>
-                    </label>
-
-                    <label className="space-y-1 text-xs">
-                      <span style={{ color: "var(--color-text-muted)" }}>Desde el año</span>
-                      <select
-                        aria-label="Año mínimo"
-                        value={filters.year_min ? String(filters.year_min) : ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFilters((prev) => ({
-                            ...prev,
-                            year_min: val ? Number(val) : null,
-                          }));
-                        }}
-                        className="w-full border px-2.5 py-1.5 text-xs tabular-nums"
-                        style={{
-                          backgroundColor: "var(--color-background)",
-                          borderColor: "var(--color-border)",
-                          color: "var(--color-text)",
-                          borderRadius: "var(--radius-sm)",
-                        }}
-                      >
-                        <option value="">Cualquier época</option>
-                        <option value="2020">2020 en adelante</option>
-                        <option value="2010">2010 en adelante</option>
-                        <option value="2000">2000 en adelante</option>
-                        <option value="1990">1990 en adelante</option>
-                      </select>
-                    </label>
-                  </div>
-                </div>
-                )}
-
                 {copilotSession && (
                 <div
                   role="status"
@@ -1286,6 +1487,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onMarkSeen={handleMarkSeen}
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                    wishlistIds={wishlistIds}
+                    onToggleWishlist={handleToggleWishlist}
+                    feedbackMap={feedbackMap}
                     emptyMessage="Ninguna película de tu zona óptima cumple todos los filtros activos."
                   />
 
@@ -1300,6 +1504,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       onMarkSeen={handleMarkSeen}
                       onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                       onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                      wishlistIds={wishlistIds}
+                      onToggleWishlist={handleToggleWishlist}
+                      feedbackMap={feedbackMap}
                     />
                   )}
 
@@ -1313,6 +1520,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onMarkSeen={handleMarkSeen}
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                    wishlistIds={wishlistIds}
+                    onToggleWishlist={handleToggleWishlist}
+                    feedbackMap={feedbackMap}
                     emptyMessage="No quedaron joyas ocultas bajo los filtros actuales."
                   />
 
@@ -1326,6 +1536,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onMarkSeen={handleMarkSeen}
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                    wishlistIds={wishlistIds}
+                    onToggleWishlist={handleToggleWishlist}
+                    feedbackMap={feedbackMap}
                     emptyMessage="Ninguna película cumple la regla de contraste con tus filtros o con un perfil casi neutro: no rellenamos este carril con más de lo mismo."
                   />
 
@@ -1340,6 +1553,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       onMarkSeen={handleMarkSeen}
                       onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                       onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                      wishlistIds={wishlistIds}
+                      onToggleWishlist={handleToggleWishlist}
+                      feedbackMap={feedbackMap}
                       unmatchedTitles={unmatchedWatchlist}
                     />
                   )}
@@ -1395,6 +1611,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           onMarkSeen={handleMarkSeen}
           onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
           onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+          isInWishlist={(id) => wishlistIds.has(id)}
+          onToggleWishlist={handleToggleWishlist}
         />
       )}
 
@@ -1423,6 +1641,21 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             onOpenDetail={(card) => setSelectedCard(card)}
             onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
             onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+            isInWishlist={(id) => wishlistIds.has(id)}
+            onToggleWishlist={handleToggleWishlist}
+          />
+
+          <WishlistDrawer
+            open={wishlistOpen}
+            items={combinedWishlist}
+            onClose={() => setWishlistOpen(false)}
+            onOpenFilm={(film) => {
+              setWishlistOpen(false);
+              openFilmModalFromFilm(film);
+            }}
+            onRemove={handleRemoveWishlist}
+            onMarkSeen={handleMarkSeen}
+            onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
           />
         </>
       )}
@@ -1439,7 +1672,28 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           }}
         >
           {feedbackPrompt.notice ? (
-            <p className="text-xs font-medium sm:text-sm">{feedbackPrompt.notice}</p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="text-xs font-medium sm:text-sm">{feedbackPrompt.notice}</p>
+              {route === "explore" && lanesDirty && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLanesDirty(false);
+                    setRailsRefreshNonce((n) => n + 1);
+                    setFeedbackPrompt(null);
+                  }}
+                  className="border px-2.5 py-1 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--color-surface-raised)",
+                    borderColor: "var(--color-accent)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  Actualizar filas
+                </button>
+              )}
+            </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2.5">
               <p className="text-xs font-medium sm:text-sm">

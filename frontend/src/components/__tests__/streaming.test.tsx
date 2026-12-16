@@ -938,4 +938,148 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(screen.getAllByRole("button", { name: /copiloto/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByRole("button", { name: /sorprendeme/i }).length).toBeGreaterThanOrEqual(1);
   });
+
+  it("keeps rails stable during inline feedback, docks sticky filters, supports Mi lista drawer, and renders large mobile trailer", async () => {
+    window.localStorage.clear();
+    const heroRec = makeRec("tt8613070", "Portrait of a Lady on Fire", 25_000);
+    const railRec = makeRec("tt0110000", "La Ciénaga", 18_000);
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.6, 0.2, -0.3, 0.5, 0.1, -0.2, 0.0],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    const recSpy = vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [heroRec, railRec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...railRec.film,
+      overview: "Verano en Salta.",
+      trailer_key: "R-fQPTwma9o",
+      providers: [],
+    });
+    vi.spyOn(api, "getProfileView").mockImplementation(async (u) => ({
+      ...savedProfile,
+      user: u,
+    }));
+
+    render(<AppShell initialRoute="explore" />);
+
+    expect(await screen.findByText("La Ciénaga")).toBeInTheDocument();
+    expect(recSpy).toHaveBeenCalledTimes(1);
+
+    // Sticky filter bar docked directly below AppHeader
+    fireEvent.click(screen.getAllByRole("button", { name: /filtros/i })[0]);
+    const filterBar = screen.getByLabelText("Barra de filtros");
+    expect(filterBar.className).toContain("sticky");
+    expect(filterBar.className).toContain("top-16");
+
+    // Feedback ("Me gustó") updates profile silently WITHOUT calling getRecommendations again
+    fireEvent.click(screen.getByRole("button", { name: /^me gustó la ciénaga$/i }));
+    await waitFor(() => expect(loadProfileView()!.user.anchors_pool).toContain("tt0110000"));
+    expect(recSpy).toHaveBeenCalledTimes(1);
+
+    // Explicitly clicking "Actualizar filas" triggers recomputation on demand
+    fireEvent.click(screen.getByRole("button", { name: /actualizar filas/i }));
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
+
+    // Wishlist ("Quiero ver" -> Mi lista drawer)
+    fireEvent.click(screen.getByRole("button", { name: /quiero ver portrait of a lady on fire/i }));
+    expect(loadProfileView()!.user.watchlist.map((w) => w.tconst)).toContain("tt8613070");
+
+    fireEvent.click(screen.getByRole("button", { name: /^abrir mi lista$/i }));
+    expect(await screen.findByRole("heading", { name: /^mi lista$/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /cerrar mi lista/i }));
+
+    // Open FilmDetailModal for railRec (index 0 = Hero, 1 = heroRec card, 2 = La Ciénaga)
+    fireEvent.click(screen.getAllByRole("button", { name: /^ver ficha$/i })[2]);
+    expect(await screen.findByText("Verano en Salta.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^ver tráiler$/i }));
+    const iframe = screen.getByTitle("Tráiler de La Ciénaga");
+    expect(iframe.parentElement?.className).toContain("h-[38dvh]");
+    expect(screen.getByRole("link", { name: /youtube/i })).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/watch?v=R-fQPTwma9o",
+    );
+  });
+
+  it("transitions /descubrite seamlessly into continuous DiscoveryCardDeck when duels finish", async () => {
+    window.localStorage.clear();
+    const baseState: BayesState = {
+      mu: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+      sigma: Array.from({ length: 7 }, (_, i) => Array.from({ length: 7 }, (__, j) => (i === j ? 0.1 : 0))),
+      asked: ["cs_001"],
+      liked: [],
+      skipped: [],
+      seen: [],
+    };
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    const offRec = makeRec("tt1000099", "Zama", 28_000);
+    const stretchRec = makeRec("tt1000100", "El Aura", 35_000);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    vi.spyOn(api, "coldStartStep").mockResolvedValueOnce({ state: baseState, duel: null, result: null });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [],
+      off_radar: [offRec],
+      stretch: [stretchRec],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "getFilmDetail").mockRejectedValue(new Error("offline"));
+    vi.spyOn(api, "getProfileView").mockImplementation(async (u) => ({
+      ...savedProfile,
+      user: u,
+    }));
+
+    render(<AppShell initialRoute="descubrite" />);
+
+    expect(await screen.findByText(/descubrite · exploración continua/i)).toBeInTheDocument();
+    expect(screen.getByText("Zama")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /quiero ver/i }));
+    expect(loadProfileView()!.user.watchlist.map((w) => w.tconst)).toContain("tt1000099");
+
+    fireEvent.click(screen.getByRole("button", { name: /me gusta/i }));
+    expect(await screen.findByText("El Aura")).toBeInTheDocument();
+    await waitFor(() => expect(loadProfileView()!.user.anchors_pool).toContain("tt1000099"));
+  });
 });

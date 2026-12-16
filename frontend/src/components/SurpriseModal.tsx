@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, ExternalLink, Eye, Film, Heart, RefreshCw, Shuffle, ThumbsDown, Tv, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, Compass, ExternalLink, Eye, Film, Heart, RefreshCw, Shuffle, ThumbsDown, Tv, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiClientError, getFilmDetail, getSurprise } from "@/lib/api";
 import {
@@ -25,6 +25,8 @@ interface SurpriseModalProps {
   onOpenDetail: (card: RecommendationCard) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  isInWishlist?: (tconst: string) => boolean;
+  onToggleWishlist?: (film: FilmCard) => void;
 }
 
 export function SurpriseModal({
@@ -37,6 +39,8 @@ export function SurpriseModal({
   onOpenDetail,
   onLikeFilm,
   onDislikeFilm,
+  isInWishlist,
+  onToggleWishlist,
 }: SurpriseModalProps) {
   const [mode, setMode] = useState<"affine" | "stretch">("affine");
   const [card, setCard] = useState<RecommendationCard | null>(null);
@@ -460,6 +464,31 @@ export function SurpriseModal({
                       <RefreshCw className="h-3.5 w-3.5" />
                       Otra sorpresa
                     </button>
+
+                    {onToggleWishlist && (() => {
+                      const saved = isInWishlist ? isInWishlist(card.film.tconst) : false;
+                      return (
+                        <button
+                          type="button"
+                          aria-pressed={saved}
+                          onClick={() => onToggleWishlist(card.film)}
+                          className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90"
+                          style={{
+                            backgroundColor: saved ? "var(--color-accent)" : "var(--color-media-pill-bg)",
+                            borderColor: saved ? "var(--color-accent)" : "var(--color-media-pill-border)",
+                            color: saved ? "var(--color-accent-contrast)" : "var(--color-media-text)",
+                            borderRadius: "var(--radius-md)",
+                          }}
+                        >
+                          {saved ? (
+                            <BookmarkCheck className="h-3.5 w-3.5" />
+                          ) : (
+                            <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                          )}
+                          {saved ? "En Mi lista" : "Quiero ver"}
+                        </button>
+                      );
+                    })()}
 
                     <button
                       type="button"

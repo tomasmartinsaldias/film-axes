@@ -15,6 +15,9 @@ interface RecommendationRailProps {
   onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  wishlistIds?: Set<string>;
+  onToggleWishlist?: (film: FilmCard) => void;
+  feedbackMap?: Record<string, "seen" | "like" | "dislike">;
   emptyMessage?: string;
   unmatchedTitles?: string[];
 }
@@ -29,6 +32,9 @@ export function RecommendationRail({
   onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
+  wishlistIds,
+  onToggleWishlist,
+  feedbackMap,
   emptyMessage,
   unmatchedTitles = [],
 }: RecommendationRailProps) {
@@ -117,6 +123,9 @@ export function RecommendationRail({
               onMarkSeen={onMarkSeen}
               onLikeFilm={onLikeFilm}
               onDislikeFilm={onDislikeFilm}
+              inWishlist={wishlistIds ? wishlistIds.has(card.film.tconst) : false}
+              onToggleWishlist={onToggleWishlist}
+              feedbackStatus={feedbackMap?.[card.film.tconst]}
             />
           ))}
         </div>

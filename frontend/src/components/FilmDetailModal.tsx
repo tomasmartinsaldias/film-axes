@@ -1,6 +1,17 @@
 "use client";
 
-import { ArrowLeft, ExternalLink, Eye, Heart, Play, ThumbsDown, Tv, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Bookmark,
+  BookmarkCheck,
+  ExternalLink,
+  Eye,
+  Heart,
+  Play,
+  ThumbsDown,
+  Tv,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
@@ -25,6 +36,8 @@ interface FilmDetailModalProps {
   onMarkSeen: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  isInWishlist?: (tconst: string) => boolean;
+  onToggleWishlist?: (film: FilmCard) => void;
 }
 
 function buildAnchorCard(anchor: FilmCard, userVector: Vec7): RecommendationCard {
@@ -57,6 +70,8 @@ export function FilmDetailModal({
   onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
+  isInWishlist,
+  onToggleWishlist,
 }: FilmDetailModalProps) {
   const [activeCard, setActiveCard] = useState<RecommendationCard>(card);
   const [historyStack, setHistoryStack] = useState<RecommendationCard[]>([]);
@@ -144,10 +159,11 @@ export function FilmDetailModal({
   const reasonBadges = buildReasonBadges(activeCard).filter((b) => b.kind !== "discovery");
   const heroBackdrop = detail?.image_urls?.[1] || detail?.backdrop_url || film.poster_url;
   const isShowingTrailer = Boolean(showTrailer && detail?.trailer_key);
+  const savedInWishlist = isInWishlist ? isInWishlist(film.tconst) : false;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.78)" }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -158,15 +174,14 @@ export function FilmDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="film-detail-title"
-        className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto border"
+        className="h-[100dvh] max-h-[100dvh] w-full overflow-y-auto sm:h-auto sm:max-h-[92dvh] sm:max-w-4xl sm:border sm:rounded-[var(--radius-lg)]"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: "var(--color-border)",
-          borderRadius: "var(--radius-lg)",
           color: "var(--color-text)",
         }}
       >
-        {/* 1. Imagen (y tráiler solo cuando el usuario presiona "Ver tráiler") */}
+        {/* 1. Imagen (y tráiler grande edge-to-edge solo al pulsar "Ver tráiler") */}
         <div
           className="relative overflow-hidden border-b"
           style={{
@@ -174,7 +189,7 @@ export function FilmDetailModal({
             borderColor: "var(--color-border)",
           }}
         >
-          {historyStack.length > 0 && (
+          {!isShowingTrailer && historyStack.length > 0 && (
             <button
               type="button"
               onClick={handleBack}
@@ -191,30 +206,116 @@ export function FilmDetailModal({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar detalle"
-            className="absolute top-3 right-3 z-30 border p-2 transition-colors hover:opacity-80"
-            style={{
-              backgroundColor: "color-mix(in srgb, var(--color-background) 82%, transparent)",
-              borderColor: "var(--color-border)",
-              color: "var(--color-text)",
-              borderRadius: "var(--radius-sm)",
-            }}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {!isShowingTrailer && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar detalle"
+              className="absolute top-3 right-3 z-30 border p-2 transition-colors hover:opacity-80"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--color-background) 82%, transparent)",
+                borderColor: "var(--color-border)",
+                color: "var(--color-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
 
           {isShowingTrailer && detail?.trailer_key ? (
-            <div className="aspect-video w-full">
-              <iframe
-                title={`Tráiler de ${film.title}`}
-                src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="h-full w-full"
-              />
+            <div className="w-full">
+              <div
+                className="flex items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderColor: "var(--color-border)",
+                }}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {historyStack.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleBack}
+                      aria-label={`Volver a «${historyStack[historyStack.length - 1].film.title}»`}
+                      className="inline-flex shrink-0 items-center gap-1 border px-2 py-1 text-xs font-medium"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      Volver
+                    </button>
+                  )}
+                  <span
+                    className="truncate text-xs font-semibold sm:text-sm"
+                    style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+                  >
+                    {film.title}
+                  </span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowTrailer(false)}
+                    className="border px-2.5 py-1 text-xs font-medium"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Ocultar tráiler
+                  </button>
+                  <a
+                    href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-medium"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    YouTube
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Cerrar detalle"
+                    className="border p-1.5 transition-colors hover:opacity-80"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className="h-[38dvh] min-h-[250px] w-full sm:h-auto sm:aspect-video"
+                style={{ backgroundColor: "var(--color-background)" }}
+              >
+                <iframe
+                  title={`Tráiler de ${film.title}`}
+                  src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="h-full w-full"
+                />
+              </div>
             </div>
           ) : (
             <div className="relative flex min-h-[240px] items-end p-5 pt-14 sm:min-h-[290px] sm:p-7 sm:pt-14">
@@ -354,6 +455,28 @@ export function FilmDetailModal({
                 Buscar tráiler en YouTube
               </a>
             ) : null}
+
+            {onToggleWishlist && (
+              <button
+                type="button"
+                aria-pressed={savedInWishlist}
+                onClick={() => onToggleWishlist(film)}
+                className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: savedInWishlist ? "var(--color-accent)" : "var(--color-surface-raised)",
+                  borderColor: savedInWishlist ? "var(--color-accent)" : "var(--color-border)",
+                  color: savedInWishlist ? "var(--color-accent-contrast)" : "var(--color-text)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                {savedInWishlist ? (
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                )}
+                {savedInWishlist ? "En Mi lista" : "Quiero ver"}
+              </button>
+            )}
 
             <button
               type="button"

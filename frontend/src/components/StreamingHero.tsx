@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, ExternalLink, Eye, Film, Heart, ThumbsDown, Tv } from "lucide-react";
+import { Bookmark, BookmarkCheck, Compass, ExternalLink, Eye, Film, Heart, ThumbsDown, Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
@@ -21,6 +21,8 @@ interface StreamingHeroProps {
   onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  inWishlist?: boolean;
+  onToggleWishlist?: (film: FilmCard) => void;
 }
 
 export function StreamingHero({
@@ -31,6 +33,8 @@ export function StreamingHero({
   onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
+  inWishlist = false,
+  onToggleWishlist,
 }: StreamingHeroProps) {
   const [detail, setDetail] = useState<FilmDetail | null>(null);
   const { film, explanation } = card;
@@ -280,6 +284,28 @@ export function StreamingHero({
               <Compass className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
               Ir a Descubrite
             </button>
+
+            {onToggleWishlist && (
+              <button
+                type="button"
+                aria-pressed={inWishlist}
+                onClick={() => onToggleWishlist(film)}
+                className="inline-flex items-center gap-1.5 border px-3.5 py-2.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: inWishlist ? "var(--color-accent)" : pillBg,
+                  borderColor: inWishlist ? "var(--color-accent)" : pillBorder,
+                  color: inWishlist ? "var(--color-accent-contrast)" : textPrimary,
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                {inWishlist ? (
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                )}
+                {inWishlist ? "En Mi lista" : "Quiero ver"}
+              </button>
+            )}
 
             {onLikeFilm && (
               <button

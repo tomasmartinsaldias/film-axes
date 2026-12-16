@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bookmark,
   Compass,
   Film,
   Filter,
@@ -30,6 +31,8 @@ interface AppHeaderProps {
   onToggleFilters?: () => void;
   onOpenCopilot?: () => void;
   onOpenSurprise?: () => void;
+  wishlistCount?: number;
+  onOpenWishlist?: () => void;
   hideOnMobile?: boolean;
 }
 
@@ -43,6 +46,8 @@ export function AppHeader({
   onToggleFilters,
   onOpenCopilot,
   onOpenSurprise,
+  wishlistCount = 0,
+  onOpenWishlist,
   hideOnMobile = false,
 }: AppHeaderProps) {
   const { theme, setThemeId } = useTheme();
@@ -137,74 +142,146 @@ export function AppHeader({
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           {hasProfile && (
-            <div className="hidden items-center gap-2 md:flex">
-              {activeRoute === "explore" && onToggleFilters && (
-                <button
-                  type="button"
-                  aria-expanded={filtersOpen}
-                  onClick={onToggleFilters}
-                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
-                  style={{
-                    backgroundColor:
-                      filtersOpen || hasActiveFilters ? "var(--color-surface-raised)" : "transparent",
-                    borderColor: hasActiveFilters ? "var(--color-accent)" : "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <Filter className="h-3.5 w-3.5" />
-                  Filtros
-                </button>
-              )}
+            <>
+              <div className="flex items-center gap-1.5 md:hidden">
+                {activeRoute === "explore" && onToggleFilters && (
+                  <button
+                    type="button"
+                    aria-expanded={filtersOpen}
+                    aria-label="Filtros"
+                    onClick={onToggleFilters}
+                    className="inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium"
+                    style={{
+                      backgroundColor:
+                        filtersOpen || hasActiveFilters ? "var(--color-surface-raised)" : "transparent",
+                      borderColor: hasActiveFilters ? "var(--color-accent)" : "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <Filter className="h-3.5 w-3.5" />
+                    <span className="sr-only sm:not-sr-only">Filtros</span>
+                  </button>
+                )}
+                {onOpenWishlist && (
+                  <button
+                    type="button"
+                    onClick={onOpenWishlist}
+                    aria-label="Abrir Mi lista"
+                    className="inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium"
+                    style={{
+                      backgroundColor: "transparent",
+                      borderColor: wishlistCount > 0 ? "var(--color-accent)" : "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                    {wishlistCount > 0 && (
+                      <span className="tabular-nums text-[11px] font-semibold">{wishlistCount}</span>
+                    )}
+                  </button>
+                )}
+              </div>
 
-              {onOpenSurprise && (
-                <button
-                  type="button"
-                  onClick={onOpenSurprise}
-                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
-                  style={{
-                    backgroundColor: "transparent",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <Shuffle className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-                  Sorprendeme
-                </button>
-              )}
+              <div className="hidden items-center gap-2 md:flex">
+                {activeRoute === "explore" && onToggleFilters && (
+                  <button
+                    type="button"
+                    aria-expanded={filtersOpen}
+                    onClick={onToggleFilters}
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor:
+                        filtersOpen || hasActiveFilters ? "var(--color-surface-raised)" : "transparent",
+                      borderColor: hasActiveFilters ? "var(--color-accent)" : "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <Filter className="h-3.5 w-3.5" />
+                    Filtros
+                  </button>
+                )}
 
-              {onOpenCopilot && (
-                <button
-                  type="button"
-                  onClick={onOpenCopilot}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: "var(--color-accent)",
-                    color: "var(--color-accent-contrast)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  Copiloto
-                </button>
-              )}
+                {onOpenWishlist && (
+                  <button
+                    type="button"
+                    onClick={onOpenWishlist}
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: "transparent",
+                      borderColor: wishlistCount > 0 ? "var(--color-accent)" : "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                    Mi lista
+                    {wishlistCount > 0 && (
+                      <span
+                        className="px-1.5 py-0.25 text-[10px] font-semibold tabular-nums"
+                        style={{
+                          backgroundColor: "var(--color-accent)",
+                          color: "var(--color-accent-contrast)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
+                        {wishlistCount}
+                      </span>
+                    )}
+                  </button>
+                )}
 
-              {archetypeName && onNavigate && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate("profile")}
-                  title="Ver tu perfil estético"
-                  className="hidden border-l pl-3 text-xs font-medium transition-opacity hover:opacity-80 xl:inline-flex"
-                  style={{
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text-muted)",
-                  }}
-                >
-                  {archetypeName}
-                </button>
-              )}
-            </div>
+                {onOpenSurprise && (
+                  <button
+                    type="button"
+                    onClick={onOpenSurprise}
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: "transparent",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                    Sorprendeme
+                  </button>
+                )}
+
+                {onOpenCopilot && (
+                  <button
+                    type="button"
+                    onClick={onOpenCopilot}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--color-accent)",
+                      color: "var(--color-accent-contrast)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Copiloto
+                  </button>
+                )}
+
+                {archetypeName && onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("profile")}
+                    title="Ver tu perfil estético"
+                    className="hidden border-l pl-3 text-xs font-medium transition-opacity hover:opacity-80 xl:inline-flex"
+                    style={{
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
+                    {archetypeName}
+                  </button>
+                )}
+              </div>
+            </>
           )}
 
           <div

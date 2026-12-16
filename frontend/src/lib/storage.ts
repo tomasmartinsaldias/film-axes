@@ -1,6 +1,6 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
 import type { FeedbackEntry } from "./feedback";
-import type { BayesState, DuelPair, ImportStatsSummary, ProfileView } from "./types";
+import type { BayesState, DuelPair, FilmCard, ImportStatsSummary, ProfileView } from "./types";
 
 const KEYS = {
   theme: "film-axes:theme",
@@ -10,6 +10,7 @@ const KEYS = {
   unmatchedWatchlist: "film-axes:unmatched-watchlist",
   importStats: "film-axes:import-stats",
   feedbackHistory: "film-axes:feedback-history",
+  wishlistFilms: "film-axes:wishlist-films",
 } as const;
 
 export interface StoredColdStart {
@@ -115,4 +116,23 @@ export function upsertFeedbackEntry(
   entry: FeedbackEntry,
 ): FeedbackEntry[] {
   return [entry, ...entries.filter((item) => item.tconst !== entry.tconst)].slice(0, 100);
+}
+
+export function loadWishlistFilms(): FilmCard[] {
+  return readJson<FilmCard[]>(KEYS.wishlistFilms) ?? [];
+}
+
+export function saveWishlistFilms(items: FilmCard[] | null): void {
+  writeJson(KEYS.wishlistFilms, items);
+}
+
+export function toggleWishlistEntry(
+  items: FilmCard[],
+  film: FilmCard,
+): { next: FilmCard[]; added: boolean } {
+  const exists = items.some((item) => item.tconst === film.tconst);
+  if (exists) {
+    return { next: items.filter((item) => item.tconst !== film.tconst), added: false };
+  }
+  return { next: [film, ...items], added: true };
 }
