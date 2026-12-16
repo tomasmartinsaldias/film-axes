@@ -356,9 +356,9 @@ def export_v2_1(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export archetypes v2.1 model (.npz + .json) and packages.")
-    parser.add_argument("--data-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/artifacts"))
-    parser.add_argument("--eval-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/eval"))
-    parser.add_argument("--out-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/artifacts"))
+    parser.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
+    parser.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
+    parser.add_argument("--out-dir", type=Path, default=Path("data/artifacts"))
     parser.add_argument("--probe-dir", type=Path, default=Path("data/artifacts/probes/archetypes_v2_1"))
     parser.add_argument(
         "--trener-zip",

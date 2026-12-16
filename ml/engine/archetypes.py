@@ -253,7 +253,12 @@ def profile_from_user(user: UserVector, cat: Catalog) -> TasteProfile:
     from ml.engine.taste_profile import contrast_taste_profile
 
     anchors = set(user.anchors_pool)
-    seen_list = list(dict.fromkeys(user.seen if user.seen else user.anchors_pool))
+    # In cold-start, `user.seen` includes films lost or skipped in duels; `anchors_pool` holds the liked picks.
+    if user.source == "coldstart" and user.anchors_pool:
+        source_tconsts = user.anchors_pool
+    else:
+        source_tconsts = user.seen if user.seen else user.anchors_pool
+    seen_list = list(dict.fromkeys(source_tconsts))
     items: list[HistoryItem] = []
     for tconst in seen_list:
         rating = user.ratings.get(tconst)
@@ -286,6 +291,23 @@ def _load_v2_1_descriptions(yaml_path: str) -> dict[str, dict[str, str]]:
     return out
 
 
+def _critics_matches(u: np.ndarray, data: dict) -> list[CriticMatch]:
+    critics = []
+    for critic in data.get("critics", []):
+        other = np.array(critic["u"])
+        norm = np.linalg.norm(u) * np.linalg.norm(other)
+        critics.append(
+            CriticMatch(
+                slug=critic["slug"],
+                name=critic["name"],
+                similarity=float(u @ other / norm) if norm else 0.0,
+                divergent_axis=AXES[int(np.argmax(np.abs(u - other)))],
+                u=critic["u"],
+            )
+        )
+    return sorted(critics, key=lambda c: -c.similarity)
+
+
 def profile_view_v2_1(
     user: UserVector,
     cat: Catalog,
@@ -311,7 +333,7 @@ def profile_view_v2_1(
     texts = _load_v2_1_descriptions(str(yaml_file))
     meta = texts.get(best_id, {"name": best_id, "description": ""})
 
-    gmm_view = profile_view(user, cat)
+    data = cat.archetypes or {"archetypes": [_PLACEHOLDER], "critics": []}
     return ProfileView(
         user=user,
         archetype=ArchetypeMatch(
@@ -320,7 +342,7 @@ def profile_view_v2_1(
             description=meta["description"],
             membership=membership,
         ),
-        critics=gmm_view.critics,
+        critics=_critics_matches(np.array(user.u), data),
     )
 
 
@@ -333,17 +355,6 @@ def profile_view(user: UserVector, cat: Catalog) -> ProfileView:
         space = [a["coldstart"] for a in space]
     membership = _membership(u, space)
     best = data["archetypes"][int(np.argmax(membership))]
-    critics = []
-    for critic in data["critics"]:
-        other = np.array(critic["u"])
-        norm = np.linalg.norm(u) * np.linalg.norm(other)
-        critics.append(CriticMatch(
-            slug=critic["slug"],
-            name=critic["name"],
-            similarity=float(u @ other / norm) if norm else 0.0,
-            divergent_axis=AXES[int(np.argmax(np.abs(u - other)))],
-            u=critic["u"],
-        ))
     return ProfileView(
         user=user,
         archetype=ArchetypeMatch(
@@ -352,5 +363,5 @@ def profile_view(user: UserVector, cat: Catalog) -> ProfileView:
             description=best["description"],
             membership={a["id"]: float(m) for a, m in zip(data["archetypes"], membership)},
         ),
-        critics=sorted(critics, key=lambda c: -c.similarity),
+        critics=_critics_matches(u, data),
     )

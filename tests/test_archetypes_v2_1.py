@@ -176,6 +176,24 @@ def test_profile_view_v2_1_with_mocks_user_vector_and_fallback(synth_dir: Path) 
     assert abs(sum(validated.archetype.membership.values()) - 1.0) < 1e-6
     assert validated.critics == gmm_view.critics
 
+    # 3. Cold-start UserVector where `seen` includes lost duel films outside `anchors_pool`
+    cat_tconsts = cat.df["tconst"].to_list()
+    cs_user = UserVector(
+        u=[0.1] * 7,
+        source="coldstart",
+        anchors_pool=cat_tconsts[:3],
+        seen=cat_tconsts[:10],
+        ratings={},
+    )
+    cs_prof = profile_from_user(cs_user, cat)
+    cs_expected = contrast_taste_profile(
+        [HistoryItem(tconst=t, rating=None, liked=True, watched_date=None, review=None) for t in cat_tconsts[:3]],
+        cat,
+        genome=bank,
+        coldstart_fallback="pop_mean",
+    )
+    np.testing.assert_allclose(cs_prof.motifs, cs_expected.motifs, atol=1e-6)
+
 
 def test_v2_1_artifact_reproduces_paso1b_calibration() -> None:
     data_dir = Path(os.getenv("DATA_DIR") or "C:/dev/austral/film-axes/data/artifacts")

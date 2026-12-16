@@ -382,8 +382,8 @@ def _eval_coldstart_arm(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate v2.1 (B1+B2) ARI, UI T simulation, and cold-start.")
-    parser.add_argument("--data-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/artifacts"))
-    parser.add_argument("--eval-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/eval"))
+    parser.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
+    parser.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     parser.add_argument("--out-dir", type=Path, default=Path("data/artifacts/probes/archetypes_v2_1"))
     args = parser.parse_args()
 
