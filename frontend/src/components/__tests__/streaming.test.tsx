@@ -1049,8 +1049,8 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(iframe.parentElement?.className).toContain("w-screen");
     expect(iframe.parentElement?.className).toContain("relative");
     expect(iframe.className).toContain("absolute");
-    expect(iframe).toHaveAttribute("width", "100%");
-    expect(iframe).toHaveAttribute("height", "100%");
+    expect(iframe.style.width).toBe("100%");
+    expect(iframe.style.height).toBe("100%");
     expect(screen.getByRole("link", { name: /youtube/i })).toHaveAttribute(
       "href",
       "https://www.youtube.com/watch?v=R-fQPTwma9o",
@@ -1318,7 +1318,7 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       providers: [],
     }));
 
-    const { container } = render(
+    render(
       <DiscoveryCardDeck
         items={[rec1, rec2, rec3]}
         axesMeta={AXES_META}
@@ -1340,23 +1340,24 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     expect(detailSpy).not.toHaveBeenCalledWith("tt1000003");
 
     // Zero iframes mounted before user taps Play
-    expect(container.querySelector("iframe")).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
 
-    // Tap Play -> mounts exactly 1 YouTube iframe
+    // Tap Play -> mounts exactly 1 YouTube iframe via 100vw portal in document.body
     fireEvent.click(screen.getByRole("button", { name: /ver tráiler de primera película/i }));
     const iframe = await waitFor(() => {
-      const el = container.querySelector("iframe");
+      const el = document.querySelector("iframe");
       expect(el).not.toBeNull();
       return el!;
     });
     expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/abc123XYZ01");
     expect(iframe.parentElement?.className).toContain("w-screen");
     expect(iframe.parentElement?.className).toContain("aspect-video");
-    expect(container.querySelectorAll("iframe")).toHaveLength(1);
+    expect(iframe.style.width).toBe("100vw");
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
 
     // Close trailer -> unmounts iframe cleanly
     fireEvent.click(screen.getByRole("button", { name: /cerrar tráiler/i }));
-    expect(container.querySelector("iframe")).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   it("handles exact mobile gestures (left=Me interesa, right=No me interesa, up=Saltar) and Ya la vi prompt", async () => {
@@ -1535,6 +1536,45 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     expect(container.querySelector("iframe")).toBeNull();
   });
 
+  it("opens 100vw MobileTrailerModal from Conocer in mobile BinaryDuelCard and closes only trailer on Escape", async () => {
+    mockMobile();
+    const filmA = makeFilm("tt0060959", "Daisies", 65_000);
+    const filmB = makeFilm("tt0050976", "The Seventh Seal", 210_000);
+    const duel: DuelPair = {
+      pair_id: "pair_mobile_escape",
+      target_axis: "artifice",
+      a: filmA,
+      b: filmB,
+      step: 1,
+      total: 7,
+    };
+
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...filmA,
+      overview: "Sinopsis mobile.",
+      trailer_key: "daisiesMobile1",
+      providers: [],
+    });
+
+    render(<BinaryDuelCard duel={duel} onAnswer={vi.fn()} axesMeta={AXES_META} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^conocer daisies$/i }));
+    const trailerBtn = await screen.findByRole("button", { name: /ver tráiler/i });
+    fireEvent.click(trailerBtn);
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector("iframe");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(iframe.style.width).toBe("100vw");
+
+    // Pressing Escape closes the portal trailer while keeping Conocer sheet open
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(screen.getByRole("dialog", { name: /sobre daisies/i })).toBeInTheDocument();
+  });
+
   it("loads DiscoveryCardDeck trailer reliably even if nextItem resolves before active", async () => {
     mockMobile();
     const rec1 = makeRec("tt4000001", "Activa Lenta");
@@ -1557,7 +1597,7 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       });
     });
 
-    const { container } = render(
+    render(
       <DiscoveryCardDeck
         items={[rec1, rec2]}
         axesMeta={AXES_META}
@@ -1574,7 +1614,7 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     // Click Play while active detail is still pending (after nextItem already resolved)
     await waitFor(() => expect(api.getFilmDetail).toHaveBeenCalledWith("tt4000002"));
     fireEvent.click(screen.getByRole("button", { name: /ver tráiler de activa lenta/i }));
-    expect(container.querySelector("iframe")).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
 
     // Now active resolves -> trailer must open cleanly without being dropped by cleanup!
     resolveActive({
@@ -1584,11 +1624,12 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       providers: [],
     });
     const iframe = await waitFor(() => {
-      const el = container.querySelector("iframe");
+      const el = document.querySelector("iframe");
       expect(el).not.toBeNull();
       return el!;
     });
     expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/activeKey01");
+    expect(iframe.style.width).toBe("100vw");
   });
 
   it("renders Películas similares inside FilmDetailModal and navigates on click", async () => {

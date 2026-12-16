@@ -26,6 +26,7 @@ import {
 import { useIsMobile } from "@/lib/useIsMobile";
 import { FilmPoster } from "./FilmPoster";
 import { MobileBottomNav } from "./MobileBottomNav";
+import { MobileTrailerModal } from "./MobileTrailerModal";
 
 interface BinaryDuelCardProps {
   duel: DuelPair;
@@ -348,7 +349,7 @@ export function BinaryDuelCard({
             }}
           />
 
-          {onFinish && (
+          {onFinish ? (
             <button
               type="button"
               disabled={busy || !canFinish}
@@ -365,6 +366,21 @@ export function BinaryDuelCard({
                 ? "Ver mis recomendaciones"
                 : `Faltan ${remainingToFinish} · ${uncertaintyPct !== null ? `${uncertaintyPct}% inc.` : "perfil"}`}
             </button>
+          ) : (
+            mode === "onboarding" &&
+            duel.total > 0 && (
+              <span
+                className="tabular-nums absolute top-4 left-4 z-20 inline-flex items-center border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md"
+                style={{
+                  backgroundColor: "var(--color-media-pill-bg)",
+                  borderColor: "var(--color-media-pill-border)",
+                  color: "var(--color-media-text)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                Duelo {duel.step}/{duel.total}
+              </span>
+            )
           )}
 
           {/* Non-intrusive top-right "Conocer" trigger for unfamiliar films */}
@@ -508,52 +524,68 @@ export function BinaryDuelCard({
                 )}
 
                 {playingTrailerId === activeFilm.tconst && detail?.trailer_key ? (
-                  <div className="fixed inset-0 z-50 flex w-screen flex-col justify-center gap-3 bg-[var(--color-background)] sm:static sm:inset-auto sm:z-auto sm:block sm:w-auto sm:space-y-2 sm:bg-transparent">
-                    <div className="flex items-center justify-between gap-2 px-4 sm:px-0">
-                      <a
-                        href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium underline-offset-4 hover:underline"
-                        style={{ color: "var(--color-text-muted)" }}
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        Abrir en YouTube
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => setPlayingTrailerId(null)}
-                        className="inline-flex items-center gap-1 border px-2 py-1 text-xs font-medium"
+                  isMobile ? (
+                    <MobileTrailerModal
+                      trailerKey={detail.trailer_key}
+                      title={activeFilm.title}
+                      year={activeFilm.year}
+                      onClose={() => setPlayingTrailerId(null)}
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <a
+                          href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium underline-offset-4 hover:underline"
+                          style={{ color: "var(--color-text-muted)" }}
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Abrir en YouTube
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setPlayingTrailerId(null)}
+                          className="inline-flex items-center gap-1 border px-2 py-1 text-xs font-medium"
+                          style={{
+                            backgroundColor: "var(--color-surface)",
+                            borderColor: "var(--color-border)",
+                            color: "var(--color-text)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          <X className="h-3 w-3" />
+                          Ocultar tráiler
+                        </button>
+                      </div>
+                      <div
+                        className="relative -mx-5 h-[40dvh] min-h-[250px] w-[calc(100%+2.5rem)] shrink-0 overflow-hidden border-y"
                         style={{
-                          backgroundColor: "var(--color-surface)",
+                          backgroundColor: "var(--color-background)",
                           borderColor: "var(--color-border)",
-                          color: "var(--color-text)",
-                          borderRadius: "var(--radius-sm)",
                         }}
                       >
-                        <X className="h-3 w-3" />
-                        Ocultar tráiler
-                      </button>
+                        <iframe
+                          key={detail.trailer_key}
+                          title={`Tráiler de ${activeFilm.title}`}
+                          src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="absolute inset-0 block h-full w-full border-0"
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            left: 0,
+                            width: "100%",
+                            height: "100%",
+                            border: 0,
+                            display: "block",
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div
-                      className="relative aspect-video min-h-[260px] w-screen shrink-0 overflow-hidden border-y sm:-mx-5 sm:aspect-auto sm:h-[40dvh] sm:min-h-[250px] sm:w-[calc(100%+2.5rem)]"
-                      style={{
-                        backgroundColor: "var(--color-background)",
-                        borderColor: "var(--color-border)",
-                      }}
-                    >
-                      <iframe
-                        key={detail.trailer_key}
-                        title={`Tráiler de ${activeFilm.title}`}
-                        src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
-                        width="100%"
-                        height="100%"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                        className="absolute inset-0 block h-full w-full border-0"
-                      />
-                    </div>
-                  </div>
+                  )
                 ) : detail?.trailer_key ? (
                   <div>
                     <button

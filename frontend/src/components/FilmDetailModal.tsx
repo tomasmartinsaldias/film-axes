@@ -26,6 +26,7 @@ import {
   type RecommendationCard,
   type Vec7,
 } from "@/lib/types";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { DivergingBarChart } from "./DivergingBarChart";
 import { FilmPoster } from "./FilmPoster";
 import { formatReleaseNote } from "./RecommendationCard";
@@ -77,6 +78,7 @@ export function FilmDetailModal({
   onToggleWishlist,
   onPivotFromFilm,
 }: FilmDetailModalProps) {
+  const isMobile = useIsMobile();
   const [activeCard, setActiveCard] = useState<RecommendationCard>(card);
   const [historyStack, setHistoryStack] = useState<RecommendationCard[]>([]);
   const [showTrailer, setShowTrailer] = useState(false);
@@ -168,7 +170,7 @@ export function FilmDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center p-0 md:items-center md:p-4"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.78)" }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -179,11 +181,12 @@ export function FilmDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="film-detail-title"
-        className="h-[100dvh] max-h-[100dvh] w-screen max-w-none overflow-y-auto sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-4xl sm:border sm:rounded-[var(--radius-lg)]"
+        className="h-[100dvh] max-h-[100dvh] w-screen max-w-none overflow-y-auto md:h-auto md:max-h-[92dvh] md:w-full md:max-w-4xl md:border md:rounded-[var(--radius-lg)]"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: "var(--color-border)",
           color: "var(--color-text)",
+          ...(isMobile ? { width: "100vw", maxWidth: "100vw" } : {}),
         }}
       >
         {/* 1. Imagen (y tráiler grande edge-to-edge solo al pulsar "Ver tráiler") */}
@@ -310,17 +313,37 @@ export function FilmDetailModal({
               </div>
 
               <div
-                className="relative h-[38dvh] min-h-[260px] w-screen shrink-0 overflow-hidden sm:h-auto sm:w-full sm:aspect-video"
-                style={{ backgroundColor: "var(--color-background)" }}
+                className="relative h-[38dvh] min-h-[260px] w-screen shrink-0 overflow-hidden md:h-auto md:w-full md:aspect-video"
+                style={
+                  isMobile
+                    ? {
+                        position: "relative",
+                        width: "100vw",
+                        maxWidth: "100vw",
+                        height: "56.25vw",
+                        minHeight: "240px",
+                        maxHeight: "55dvh",
+                        backgroundColor: "var(--color-background)",
+                      }
+                    : { backgroundColor: "var(--color-background)" }
+                }
               >
                 <iframe
                   title={`Tráiler de ${film.title}`}
                   src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
-                  width="100%"
-                  height="100%"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                   className="absolute inset-0 block h-full w-full border-0"
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: isMobile ? "100vw" : "100%",
+                    maxWidth: isMobile ? "100vw" : "100%",
+                    height: "100%",
+                    border: 0,
+                    display: "block",
+                  }}
                 />
               </div>
             </div>

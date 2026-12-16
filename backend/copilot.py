@@ -419,7 +419,7 @@ def _resolve_exact_message_reference(message: str, cat: Catalog) -> list[str]:
     q_norm = normalize_title(clean)
     if len(q_norm) < 2:
         return []
-    matches = search_titles(clean, cat, limit=1)
+    matches = search_titles(clean, cat, limit=1, allow_fuzzy=False, allow_semantic=False)
     if not matches:
         return []
     tc, alias = matches[0]

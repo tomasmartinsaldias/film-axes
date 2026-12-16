@@ -239,10 +239,10 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         return card
 
     @application.get("/films/search", response_model=list[FilmSearchResult])
-    def search_films(request: Request, q: str = "", limit: int = 8) -> list[FilmSearchResult]:
+    async def search_films(request: Request, q: str = "", limit: int = 8) -> list[FilmSearchResult]:
         cat = _catalog(request)
         capped = max(1, min(20, limit))
-        matches = search_titles(q, cat, limit=capped)
+        matches = await run_in_threadpool(search_titles, q, cat, capped)
         return [FilmSearchResult(film=cat.card(tc), matched_alias=alias) for tc, alias in matches]
 
     @application.get("/films/{tconst}", response_model=FilmDetail)

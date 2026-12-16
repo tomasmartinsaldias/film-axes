@@ -821,6 +821,16 @@ export function MobileCopilotPill({
                     <Film className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
                     <span className="truncate font-medium">
                       {item.film.title} ({item.film.year})
+                      {item.matched_alias && (
+                        <span
+                          className="ml-1.5 text-[11px] font-normal"
+                          style={{ color: "var(--color-text-muted)" }}
+                        >
+                          {item.matched_alias === "Por similitud"
+                            ? "· Por similitud"
+                            : `· «${item.matched_alias}»`}
+                        </span>
+                      )}
                     </span>
                   </button>
                   {onFindSimilarFromSearch && (

@@ -325,7 +325,9 @@ export function AppHeader({
                                       className="ml-1.5 text-[11px]"
                                       style={{ color: "var(--color-text-muted)" }}
                                     >
-                                      · «{item.matched_alias}»
+                                      {item.matched_alias === "Por similitud"
+                                        ? "· Por similitud"
+                                        : `· «${item.matched_alias}»`}
                                     </span>
                                   )}
                                 </span>
