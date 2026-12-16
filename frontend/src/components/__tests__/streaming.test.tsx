@@ -188,14 +188,28 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
     expect(onDismiss).toHaveBeenCalledWith("tt0110000");
   });
 
-  it("renders FilmDetailModal trailer iframe and clickable providers in fixed order", async () => {
+  it("renders FilmDetailModal trailer only on demand and opens clickable anchor films with back navigation", async () => {
     const card = makeRec("tt8613070", "Portrait of a Lady on Fire");
-    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
-      ...card.film,
-      overview: "Descripción verificada.",
-      trailer_key: "R-fQPTwma9o",
-      providers: [{ name: "Apple TV", url: "https://tv.apple.com/search?term=Portrait" }],
-    });
+    const detailSpy = vi
+      .spyOn(api, "getFilmDetail")
+      .mockResolvedValueOnce({
+        ...card.film,
+        overview: "Descripción verificada.",
+        trailer_key: "R-fQPTwma9o",
+        providers: [{ name: "Apple TV", url: "https://tv.apple.com/search?term=Portrait" }],
+      })
+      .mockResolvedValueOnce({
+        ...card.explanation.anchors[0],
+        overview: "Sátira checoslovaca de 1966.",
+        trailer_key: "xyz987",
+        providers: [],
+      })
+      .mockResolvedValueOnce({
+        ...card.film,
+        overview: "Descripción verificada.",
+        trailer_key: "R-fQPTwma9o",
+        providers: [{ name: "Apple TV", url: "https://tv.apple.com/search?term=Portrait" }],
+      });
 
     render(
       <FilmDetailModal
@@ -207,12 +221,25 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
       />,
     );
 
-    expect(await screen.findByTitle("Tráiler de Portrait of a Lady on Fire")).toBeInTheDocument();
+    expect(await screen.findByText("Descripción verificada.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /apple tv/i })).toHaveAttribute(
       "href",
       "https://tv.apple.com/search?term=Portrait",
     );
-    expect(screen.getByText("Descripción verificada.")).toBeInTheDocument();
+    // Trailer is NOT rendered until the user clicks "Ver tráiler"
+    expect(screen.queryByTitle("Tráiler de Portrait of a Lady on Fire")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^ver tráiler$/i }));
+    expect(screen.getByTitle("Tráiler de Portrait of a Lady on Fire")).toBeInTheDocument();
+
+    // Clicking an anchor film opens it cleanly and provides Back navigation
+    fireEvent.click(screen.getByRole("button", { name: /abrir ficha de daisies/i }));
+    expect(await screen.findByText("Sátira checoslovaca de 1966.")).toBeInTheDocument();
+    expect(detailSpy).toHaveBeenCalledWith("tt0060959");
+    expect(screen.queryByTitle("Tráiler de Daisies")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /volver a «portrait of a lady on fire»/i }));
+    expect(await screen.findByText("Descripción verificada.")).toBeInTheDocument();
   });
 
   it("locks desktop BinaryDuelCard height to viewport with zero scroll", () => {
@@ -531,7 +558,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
       "https://mubi.com/es/search/films?query=Portrait",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /ver ficha y tráiler/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^ver ficha$/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onOpenDetail).toHaveBeenCalledWith(rec);
   });
@@ -556,7 +583,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(container.textContent).not.toContain("★");
     expect(screen.getByText("IMDb 8.1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /ver tráiler/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^ver ficha$/i }));
     expect(onSelect).toHaveBeenCalledWith(rec);
 
     fireEvent.click(screen.getByRole("button", { name: /ya la vi/i }));

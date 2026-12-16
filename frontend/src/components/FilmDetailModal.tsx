@@ -1,7 +1,7 @@
 "use client";
 
-import { ExternalLink, Eye, Heart, Play, ThumbsDown, Tv, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, ExternalLink, Eye, Heart, Play, ThumbsDown, Tv, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
@@ -27,6 +27,28 @@ interface FilmDetailModalProps {
   onDislikeFilm?: (film: FilmCard) => void;
 }
 
+function buildAnchorCard(anchor: FilmCard, userVector: Vec7): RecommendationCard {
+  const raw = AXES.map((_axis, idx) =>
+    Math.max(0, (userVector[idx] ?? 0) * (anchor.m[idx] ?? 0)),
+  );
+  const total = raw.reduce((sum, val) => sum + val, 0);
+  const contributions: Record<string, number> = {};
+  AXES.forEach((key, idx) => {
+    contributions[key] = total > 0 ? Math.round((raw[idx] / total) * 100) : 0;
+  });
+  return {
+    film: anchor,
+    score: 0,
+    explanation: {
+      contributions,
+      anchors: [],
+      consensus_deviation: false,
+      contrasts: [],
+      release: null,
+    },
+  };
+}
+
 export function FilmDetailModal({
   card,
   userVector,
@@ -36,10 +58,20 @@ export function FilmDetailModal({
   onLikeFilm,
   onDislikeFilm,
 }: FilmDetailModalProps) {
+  const [activeCard, setActiveCard] = useState<RecommendationCard>(card);
+  const [historyStack, setHistoryStack] = useState<RecommendationCard[]>([]);
+  const [showTrailer, setShowTrailer] = useState(false);
   const [detail, setDetail] = useState<FilmDetail | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(true);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  const { film, explanation } = card;
+  useEffect(() => {
+    setActiveCard(card);
+    setHistoryStack([]);
+    setShowTrailer(false);
+  }, [card]);
+
+  const { film, explanation } = activeCard;
   const metaMap = Object.fromEntries(axesMeta.map((a) => [a.key, a])) as Record<
     AxisKey,
     AxisMeta | undefined
@@ -49,6 +81,7 @@ export function FilmDetailModal({
     let cancelled = false;
     setLoadingOverview(true);
     setDetail(null);
+    setShowTrailer(false);
     getFilmDetail(film.tconst)
       .then((res) => {
         if (!cancelled) setDetail(res);
@@ -63,6 +96,32 @@ export function FilmDetailModal({
       cancelled = true;
     };
   }, [film.tconst]);
+
+  const scrollDialogTop = () => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === "function") {
+      el.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      el.scrollTop = 0;
+    }
+  };
+
+  const openAnchorFilm = (anchor: FilmCard) => {
+    setHistoryStack((prev) => [...prev, activeCard]);
+    setActiveCard(buildAnchorCard(anchor, userVector));
+    setShowTrailer(false);
+    scrollDialogTop();
+  };
+
+  const handleBack = () => {
+    if (historyStack.length === 0) return;
+    const previousCard = historyStack[historyStack.length - 1];
+    setHistoryStack((prev) => prev.slice(0, -1));
+    setActiveCard(previousCard);
+    setShowTrailer(false);
+    scrollDialogTop();
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -82,8 +141,9 @@ export function FilmDetailModal({
 
   const providers = detail?.providers ?? [];
   const lesserKnown = isLesserKnown(film);
-  const reasonBadges = buildReasonBadges(card).filter((b) => b.kind !== "discovery");
+  const reasonBadges = buildReasonBadges(activeCard).filter((b) => b.kind !== "discovery");
   const heroBackdrop = detail?.image_urls?.[1] || detail?.backdrop_url || film.poster_url;
+  const isShowingTrailer = Boolean(showTrailer && detail?.trailer_key);
 
   return (
     <div
@@ -94,6 +154,7 @@ export function FilmDetailModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="film-detail-title"
@@ -105,7 +166,7 @@ export function FilmDetailModal({
           color: "var(--color-text)",
         }}
       >
-        {/* 1. Imagen o tráiler con Título integrado al estilo plataforma */}
+        {/* 1. Imagen (y tráiler solo cuando el usuario presiona "Ver tráiler") */}
         <div
           className="relative overflow-hidden border-b"
           style={{
@@ -113,6 +174,23 @@ export function FilmDetailModal({
             borderColor: "var(--color-border)",
           }}
         >
+          {historyStack.length > 0 && (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-85"
+              style={{
+                backgroundColor: "var(--color-media-pill-bg)",
+                borderColor: "var(--color-media-pill-border)",
+                color: "var(--color-media-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Volver a «{historyStack[historyStack.length - 1].film.title}»
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onClose}
@@ -128,18 +206,18 @@ export function FilmDetailModal({
             <X className="h-4 w-4" />
           </button>
 
-          {detail?.trailer_key ? (
+          {isShowingTrailer && detail?.trailer_key ? (
             <div className="aspect-video w-full">
               <iframe
                 title={`Tráiler de ${film.title}`}
-                src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?rel=0&modestbranding=1&playsinline=1`}
+                src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
                 className="h-full w-full"
               />
             </div>
           ) : (
-            <div className="relative flex min-h-[240px] items-end p-5 sm:min-h-[290px] sm:p-7">
+            <div className="relative flex min-h-[240px] items-end p-5 pt-14 sm:min-h-[290px] sm:p-7 sm:pt-14">
               {heroBackdrop && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -210,8 +288,8 @@ export function FilmDetailModal({
         </div>
 
         <div className="space-y-5 p-5 sm:p-7">
-          {/* 2. Título & acciones (cuando hay tráiler embebido arriba) */}
-          {detail?.trailer_key && (
+          {/* 2. Título & acciones (cuando el tráiler está abierto arriba) */}
+          {isShowingTrailer && detail?.trailer_key && (
             <div className="space-y-2 border-b pb-4" style={{ borderColor: "var(--color-border)" }}>
               <div className="flex flex-wrap items-center gap-2">
                 <h2
@@ -245,7 +323,22 @@ export function FilmDetailModal({
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            {detail?.trailer_search_url && !detail?.trailer_key && (
+            {detail?.trailer_key ? (
+              <button
+                type="button"
+                aria-pressed={showTrailer}
+                onClick={() => setShowTrailer((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--color-accent)",
+                  color: "var(--color-accent-contrast)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                <Play className="h-3.5 w-3.5" />
+                {showTrailer ? "Ocultar tráiler" : "Ver tráiler"}
+              </button>
+            ) : detail?.trailer_search_url ? (
               <a
                 href={detail.trailer_search_url}
                 target="_blank"
@@ -260,7 +353,7 @@ export function FilmDetailModal({
                 <Play className="h-3.5 w-3.5" />
                 Buscar tráiler en YouTube
               </a>
-            )}
+            ) : null}
 
             <button
               type="button"
@@ -473,20 +566,34 @@ export function FilmDetailModal({
 
             {explanation.anchors.length > 0 && (
               <div className="space-y-2.5 pt-1">
-                <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-                  Películas ancla de tu historial
-                </h4>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                    Películas ancla de tu historial
+                  </h4>
+                  <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                    Tocá una para abrir su ficha
+                  </span>
+                </div>
                 <div className="grid grid-cols-3 gap-3">
                   {explanation.anchors.slice(0, 3).map((anchor) => (
-                    <div key={anchor.tconst} className="space-y-1">
+                    <button
+                      key={anchor.tconst}
+                      type="button"
+                      onClick={() => openAnchorFilm(anchor)}
+                      aria-label={`Abrir ficha de ${anchor.title} (${anchor.year})`}
+                      className="group space-y-1 text-left transition-transform hover:scale-[1.02]"
+                    >
                       <FilmPoster film={anchor} compact />
-                      <p className="line-clamp-1 text-xs font-medium" style={{ color: "var(--color-text)" }}>
+                      <p
+                        className="line-clamp-1 text-xs font-medium group-hover:underline"
+                        style={{ color: "var(--color-text)" }}
+                      >
                         {anchor.title}
                       </p>
                       <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                        {anchor.year}
+                        {anchor.year} · Ver ficha
                       </p>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>

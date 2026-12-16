@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eye, Heart, Play, ThumbsDown } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Film, Heart, ThumbsDown } from "lucide-react";
 import { useState } from "react";
 import { buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
@@ -339,8 +339,8 @@ export function RecommendationCard({
               borderRadius: "var(--radius-sm)",
             }}
           >
-            <Play className="h-3 w-3" />
-            Ver tráiler
+            <Film className="h-3 w-3" />
+            Ver ficha
           </button>
 
           {onMarkSeen && (

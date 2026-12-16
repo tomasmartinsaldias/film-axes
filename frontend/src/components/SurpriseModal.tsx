@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, ExternalLink, Eye, Heart, Play, RefreshCw, Shuffle, ThumbsDown, Tv, X } from "lucide-react";
+import { Compass, ExternalLink, Eye, Film, Heart, RefreshCw, Shuffle, ThumbsDown, Tv, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiClientError, getFilmDetail, getSurprise } from "@/lib/api";
 import {
@@ -442,8 +442,8 @@ export function SurpriseModal({
                         borderRadius: "var(--radius-md)",
                       }}
                     >
-                      <Play className="h-3.5 w-3.5" />
-                      Ver ficha y tráiler
+                      <Film className="h-3.5 w-3.5" />
+                      Ver ficha
                     </button>
 
                     <button

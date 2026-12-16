@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, ExternalLink, Eye, Heart, Play, ThumbsDown, Tv } from "lucide-react";
+import { Compass, ExternalLink, Eye, Film, Heart, ThumbsDown, Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
@@ -262,8 +262,8 @@ export function StreamingHero({
                 borderRadius: "var(--radius-md)",
               }}
             >
-              <Play className="h-4 w-4" />
-              Ver tráiler y ficha
+              <Film className="h-4 w-4" />
+              Ver ficha
             </button>
 
             <button
