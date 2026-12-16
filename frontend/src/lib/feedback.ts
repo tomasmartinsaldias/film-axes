@@ -1,4 +1,4 @@
-import type { FilmCard, UserVector, Vec7 } from "./types";
+import type { BayesState, FilmCard, UserVector, Vec7 } from "./types";
 
 export type FilmFeedbackKind = "like" | "dislike";
 
@@ -12,6 +12,47 @@ export interface FeedbackEntry {
 
 function clampAxis(value: number): number {
   return Math.max(-1, Math.min(1, Number(value.toFixed(4))));
+}
+
+/**
+ * Sync BayesState with the user's current profile and cap posterior variance
+ * so Descubrite acts as smooth refinement rather than high-variance cold start.
+ */
+export function calibrateBayesForDescubrite(
+  state: BayesState,
+  user: UserVector,
+): BayesState {
+  const trace = state.sigma.reduce(
+    (sum, row, idx) => sum + Math.max(0, row?.[idx] ?? 0),
+    0,
+  );
+  const scale = trace > 1.0 ? 1.0 / trace : 1.0;
+  const calibratedSigma = state.sigma.map((row) =>
+    row.map((val) => Number((val * scale).toFixed(6))),
+  );
+  return {
+    ...state,
+    mu: [...user.u],
+    sigma: calibratedSigma,
+    seen: Array.from(new Set([...state.seen, ...user.seen])),
+  };
+}
+
+/**
+ * Move each axis toward nextRawMu while capping per-duel delta to maxDelta
+ * and preserving strict [-1, 1] bounds.
+ */
+export function capAxisStep(
+  prevU: Vec7,
+  nextRawMu: number[],
+  maxDelta = 0.25,
+): Vec7 {
+  return prevU.map((prev, idx) => {
+    const rawTarget = nextRawMu[idx] ?? prev;
+    const clampedTarget = Math.max(-1, Math.min(1, rawTarget));
+    const delta = Math.max(-maxDelta, Math.min(maxDelta, clampedTarget - prev));
+    return clampAxis(prev + delta);
+  }) as Vec7;
 }
 
 /**

@@ -36,6 +36,8 @@ import {
 } from "@/lib/api";
 import {
   applyFilmFeedback,
+  calibrateBayesForDescubrite,
+  capAxisStep,
   type FeedbackEntry,
   type FilmFeedbackKind,
 } from "@/lib/feedback";
@@ -67,7 +69,7 @@ import type {
   Lanes,
   ProfileView,
   RecommendationCard,
-  Vec7,
+  UserVector,
 } from "@/lib/types";
 
 export type AppRoute =
@@ -470,19 +472,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setErrorMsg(null);
     try {
       const existing = descubriteState ?? lastBayesState;
-      const resp = await stepDescubrite(existing ?? null, null, descubriteMaxDuels);
-      const seededState: BayesState = existing
-        ? {
-            ...resp.state,
-            mu: resp.state.asked.length === 0 ? [...profile.user.u] : resp.state.mu,
-            seen: Array.from(new Set([...resp.state.seen, ...profile.user.seen])),
-          }
-        : {
-            ...resp.state,
-            mu: [...profile.user.u],
-            seen: Array.from(new Set([...resp.state.seen, ...profile.user.seen])),
-          };
-      setDescubriteState(seededState);
+      const syncedInput = existing ? calibrateBayesForDescubrite(existing, profile.user) : null;
+      const resp = await stepDescubrite(syncedInput, null, descubriteMaxDuels);
+      const calibrated = calibrateBayesForDescubrite(resp.state, profile.user);
+      setDescubriteState(calibrated);
       setDescubriteDuel(resp.duel);
       setDescubriteDone(!resp.duel);
     } catch (err) {
@@ -520,39 +513,152 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
   const handleDescubriteAnswer = async (choice: DuelChoice, seen: string[]) => {
     if (!profile || !descubriteState || !descubriteDuel) return;
+    const currentDuel = descubriteDuel;
     setDescubriteBusy(true);
     setDescubriteError(null);
     setErrorMsg(null);
     try {
+      const syncedInput = calibrateBayesForDescubrite(descubriteState, profile.user);
+      // Avoid cold_start_bayes zeroing established preferences when user skips/both/neither on mobile Tinder.
+      const apiChoice: DuelChoice =
+        choice === "both" || choice === "neither" ? "skip" : choice;
       const resp = await stepDescubrite(
-        descubriteState,
-        { pair_id: descubriteDuel.pair_id, choice, seen },
+        syncedInput,
+        { pair_id: currentDuel.pair_id, choice: apiChoice, seen },
         descubriteMaxDuels,
       );
-      setDescubriteState(resp.state);
+
       setDescubriteDuel(resp.duel);
       setDescubriteDone(!resp.duel);
-      saveLastBayesState(resp.state);
-      setLastBayesState(resp.state);
 
-      if (choice !== "skip" || seen.length > 0) {
-        const nextU = resp.state.mu.map((v) => Math.max(-1, Math.min(1, v))) as Vec7;
-        const updatedUser = {
+      let updatedUser: UserVector = profile.user;
+      let nextHistory = feedbackHistory;
+
+      if (choice === "skip") {
+        if (seen.length > 0) {
+          updatedUser = {
+            ...profile.user,
+            seen: Array.from(new Set([...profile.user.seen, ...resp.state.seen, ...seen])),
+          };
+        }
+      } else if (choice === "both") {
+        const markASeen = seen.includes(currentDuel.a.tconst);
+        const markBSeen = seen.includes(currentDuel.b.tconst);
+        let uNext = applyFilmFeedback(profile.user, currentDuel.a, "like", {
+          markSeen: markASeen,
+        });
+        uNext = applyFilmFeedback(uNext, currentDuel.b, "like", { markSeen: markBSeen });
+        updatedUser = {
+          ...uNext,
+          seen: Array.from(new Set([...uNext.seen, ...seen])),
+        };
+        nextHistory = upsertFeedbackEntry(nextHistory, {
+          tconst: currentDuel.a.tconst,
+          title: currentDuel.a.title,
+          year: currentDuel.a.year,
+          m: currentDuel.a.m,
+          status: "like",
+        });
+        nextHistory = upsertFeedbackEntry(nextHistory, {
+          tconst: currentDuel.b.tconst,
+          title: currentDuel.b.title,
+          year: currentDuel.b.year,
+          m: currentDuel.b.m,
+          status: "like",
+        });
+      } else if (choice === "neither") {
+        let uNext = applyFilmFeedback(profile.user, currentDuel.a, "dislike", {
+          markSeen: true,
+        });
+        uNext = applyFilmFeedback(uNext, currentDuel.b, "dislike", { markSeen: true });
+        updatedUser = {
+          ...uNext,
+          seen: Array.from(new Set([...uNext.seen, ...seen])),
+        };
+        nextHistory = upsertFeedbackEntry(nextHistory, {
+          tconst: currentDuel.a.tconst,
+          title: currentDuel.a.title,
+          year: currentDuel.a.year,
+          m: currentDuel.a.m,
+          status: "dislike",
+        });
+        nextHistory = upsertFeedbackEntry(nextHistory, {
+          tconst: currentDuel.b.tconst,
+          title: currentDuel.b.title,
+          year: currentDuel.b.year,
+          m: currentDuel.b.m,
+          status: "dislike",
+        });
+      } else {
+        const winner = choice === "a" ? currentDuel.a : currentDuel.b;
+        const loser = choice === "a" ? currentDuel.b : currentDuel.a;
+        const nextU = capAxisStep(profile.user.u, resp.state.mu, 0.25);
+        const nextRatings = { ...(profile.user.ratings ?? {}) };
+        if (Object.keys(nextRatings).length === 0 && profile.user.anchors_pool.length > 0) {
+          for (const anchorId of profile.user.anchors_pool) {
+            nextRatings[anchorId] = 4.5;
+          }
+        }
+        nextRatings[winner.tconst] = 5.0;
+        nextRatings[loser.tconst] = 0.5;
+
+        const nextAnchors = Array.from(
+          new Set([
+            ...profile.user.anchors_pool.filter((id) => id !== loser.tconst),
+            winner.tconst,
+          ]),
+        );
+        const nextSeen = Array.from(
+          new Set([...profile.user.seen, ...resp.state.seen, ...seen, loser.tconst]),
+        );
+        const nextWatchlist = profile.user.watchlist.filter(
+          (w) => w.tconst !== loser.tconst && (!seen.includes(winner.tconst) || w.tconst !== winner.tconst),
+        );
+
+        updatedUser = {
           ...profile.user,
           u: nextU,
-          seen: Array.from(new Set([...profile.user.seen, ...resp.state.seen, ...seen])),
-          anchors_pool: Array.from(
-            new Set([...profile.user.anchors_pool, ...resp.state.liked]),
-          ),
+          anchors_pool: nextAnchors,
+          seen: nextSeen,
+          watchlist: nextWatchlist,
+          ratings: nextRatings,
         };
+        nextHistory = upsertFeedbackEntry(nextHistory, {
+          tconst: loser.tconst,
+          title: loser.title,
+          year: loser.year,
+          m: loser.m,
+          status: "dislike",
+        });
+        nextHistory = upsertFeedbackEntry(nextHistory, {
+          tconst: winner.tconst,
+          title: winner.title,
+          year: winner.year,
+          m: winner.m,
+          status: "like",
+        });
+      }
+
+      const nextBayesState = calibrateBayesForDescubrite(resp.state, updatedUser);
+      setDescubriteState(nextBayesState);
+      saveLastBayesState(nextBayesState);
+      setLastBayesState(nextBayesState);
+
+      if (nextHistory !== feedbackHistory) {
+        setFeedbackHistory(nextHistory);
+        saveFeedbackHistory(nextHistory);
+      }
+
+      if (choice !== "skip" || seen.length > 0) {
+        const optimisticProfile: ProfileView = { ...profile, user: updatedUser };
+        setProfile(optimisticProfile);
+        saveProfileView(optimisticProfile);
         try {
           const refreshed = await getProfileView(updatedUser);
           setProfile(refreshed);
           saveProfileView(refreshed);
         } catch {
-          const fallbackProfile: ProfileView = { ...profile, user: updatedUser };
-          setProfile(fallbackProfile);
-          saveProfileView(fallbackProfile);
+          // Optimistic profile already saved and triggers updated recommendations.
         }
       }
     } catch (err) {

@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
-import { applyFilmFeedback, type FeedbackEntry } from "@/lib/feedback";
+import {
+  applyFilmFeedback,
+  calibrateBayesForDescubrite,
+  capAxisStep,
+  type FeedbackEntry,
+} from "@/lib/feedback";
 import { buildReasonBadges } from "@/lib/reasonBadges";
 import type {
   AxisMeta,
@@ -731,5 +736,126 @@ describe("Mobile Tinder BinaryDuelCard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^no me interesa daisies$/i }));
     expect(onFeedback).toHaveBeenCalledWith(history[0], "dislike");
+  });
+
+  it("calibrateBayesForDescubrite and capAxisStep keep Descubrite smooth and prevent draw collapse on mobile", async () => {
+    const rawState: BayesState = {
+      mu: [0, 0, 0, 0, 0, 0, 0],
+      sigma: Array.from({ length: 7 }, (_, i) => Array.from({ length: 7 }, (__, j) => (i === j ? 0.5 : 0))),
+      asked: ["cs_001"],
+      liked: [],
+      skipped: [],
+      seen: [],
+    };
+    const strongUser: UserVector = {
+      u: [-0.85, -0.5, -0.7, -0.6, 0.2, -0.1, -0.4],
+      source: "coldstart",
+      anchors_pool: ["tt0060959"],
+      seen: ["tt0060959"],
+      watchlist: [],
+    };
+
+    const calibrated = calibrateBayesForDescubrite(rawState, strongUser);
+    const trace = calibrated.sigma.reduce((acc, row, idx) => acc + row[idx], 0);
+    expect(trace).toBeCloseTo(1.0, 2);
+    expect(calibrated.mu).toEqual(strongUser.u);
+    expect(calibrated.seen).toContain("tt0060959");
+
+    const capped = capAxisStep([-0.85, 0, 0, 0, 0, 0, 0], [0.9, -0.9, 1.5, 0, 0, 0, 0], 0.25);
+    expect(capped[0]).toBeCloseTo(-0.6, 3);
+    expect(capped[1]).toBeCloseTo(-0.25, 3);
+    expect(capped[2]).toBeCloseTo(0.25, 3);
+
+    // Integration: submitting "neither" (mobile No + No) and "both" sends "skip" to backend and preserves u[0]
+    window.localStorage.clear();
+    mockMobileViewport();
+    saveProfileView({
+      user: strongUser,
+      archetype: { id: "arch_1", name: "Realista", description: "Crudo.", membership: { arch_1: 1 } },
+      critics: [],
+      review_voice: null,
+    });
+
+    const duel1: DuelPair = {
+      pair_id: "cs_011",
+      target_axis: "artifice",
+      a: { ...makeFilm("tt1000010", "Film A"), m: [-0.8, 0, 0, 0, 0, 0, 0] },
+      b: { ...makeFilm("tt1000011", "Film B"), m: [0.8, 0, 0, 0, 0, 0, 0] },
+      step: 2,
+      total: 60,
+    };
+    const duel2: DuelPair = {
+      pair_id: "cs_012",
+      target_axis: "artifice",
+      a: { ...makeFilm("tt1000012", "Film C"), m: [-0.7, 0, 0, 0, 0, 0, 0] },
+      b: { ...makeFilm("tt1000013", "Film D"), m: [0.7, 0, 0, 0, 0, 0, 0] },
+      step: 3,
+      total: 60,
+    };
+    const duel3: DuelPair = {
+      pair_id: "cs_013",
+      target_axis: "myth",
+      a: makeFilm("tt1000014", "Film E"),
+      b: makeFilm("tt1000015", "Film F"),
+      step: 4,
+      total: 60,
+    };
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "getFilmDetail").mockRejectedValue(new Error("offline"));
+    const csSpy = vi
+      .spyOn(api, "coldStartStep")
+      .mockResolvedValueOnce({ state: rawState, duel: duel1, result: null })
+      .mockResolvedValueOnce({ state: { ...rawState, skipped: ["cs_011"] }, duel: duel2, result: null })
+      .mockResolvedValueOnce({ state: { ...rawState, skipped: ["cs_011", "cs_012"] }, duel: duel3, result: null });
+    const profSpy = vi.spyOn(api, "getProfileView").mockImplementation(async (u) => ({
+      user: u,
+      archetype: { id: "arch_1", name: "Realista", description: "Crudo.", membership: { arch_1: 1 } },
+      critics: [],
+      review_voice: null,
+    }));
+
+    render(<AppShell initialRoute="descubrite" />);
+    // Mobile (No, No) -> "neither"
+    fireEvent.click(await screen.findByRole("button", { name: /^no me gusta film a$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^no me gusta film b$/i }));
+
+    expect(await screen.findByText("Film C")).toBeInTheDocument();
+    expect(csSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Object),
+      { pair_id: "cs_011", choice: "skip", seen: [] },
+      60,
+    );
+    await waitFor(() => expect(profSpy).toHaveBeenCalledTimes(1));
+    const afterNeither = loadProfileView()!.user;
+    expect(Math.abs(afterNeither.u[0])).toBeGreaterThan(0.75);
+    expect(afterNeither.seen).toEqual(expect.arrayContaining(["tt1000010", "tt1000011"]));
+    expect(afterNeither.ratings?.tt1000010).toBe(0.5);
+
+    // Mobile (Me gusta, Me gusta) -> "both"
+    fireEvent.click(screen.getByRole("button", { name: /^me gusta film c$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^me gusta film d$/i }));
+
+    expect(await screen.findByText("Film E")).toBeInTheDocument();
+    expect(csSpy).toHaveBeenNthCalledWith(
+      3,
+      expect.any(Object),
+      { pair_id: "cs_012", choice: "skip", seen: [] },
+      60,
+    );
+    await waitFor(() => expect(profSpy).toHaveBeenCalledTimes(2));
+    const afterBoth = loadProfileView()!.user;
+    expect(afterBoth.anchors_pool).toEqual(expect.arrayContaining(["tt1000012", "tt1000013"]));
+    expect(afterBoth.ratings?.tt1000012).toBe(5.0);
+    expect(afterBoth.ratings?.tt1000013).toBe(5.0);
   });
 });
