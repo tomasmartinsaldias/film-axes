@@ -299,3 +299,15 @@ def test_review_voice_quotes_need_two_words_and_lose_headers(monkeypatch):
 def test_quote_never_exceeds_max_chars_on_unbreakable_text():
     text, present = quote("esperanza" + "!" * 300, ["esperanza"])
     assert len(text) <= 240 and present == ["esperanza"]
+
+
+def test_fold_joins_inflections_but_not_different_words():
+    from ml.engine.review_words import fold
+
+    assert fold("spiritually", "en") == fold("spiritual", "en")
+    assert fold("captivating", "en") == fold("captivated", "en")
+    assert fold("films", "en") == fold("film", "en") and fold("class", "en") == "class"
+    assert fold("peliculas", "es") == fold("pelicula", "es")
+    assert fold("ciudades", "es") == fold("ciudad", "es")
+    assert fold("perfectamente", "es") == "perfecta"
+    assert fold("casa", "es") != fold("caso", "es")  # no gender folding
