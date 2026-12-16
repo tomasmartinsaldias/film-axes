@@ -399,6 +399,74 @@ def test_copilot_chat_mocked_and_fallback(monkeypatch, tmp_path):
         assert err_resp.json()["references"] == []
 
 
+def test_copilot_rate_limit_daily_budget_and_caches(monkeypatch):
+    from backend import copilot as copilot_mod
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_RATE_LIMIT_PER_MIN", "2")
+    monkeypatch.setenv("COPILOT_RATE_LIMIT_PER_HOUR", "10")
+    monkeypatch.setenv("COPILOT_DAILY_LLM_LIMIT", "2")
+
+    calls = {"json": 0, "text": 0}
+
+    async def fake_json(_prompt, _key, _model, _timeout):
+        calls["json"] += 1
+        return {
+            "delta": [0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            "filters": {"genres_include": [], "genres_exclude": [], "providers": [], "theme": None},
+            "reference_titles": [],
+        }
+
+    async def fake_text(_prompt, _key, _model, _timeout):
+        calls["text"] += 1
+        return "Resumen cacheable."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    user = _sample_user(seen=[])
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as local_client:
+        # 1st call consumes 2 daily LLM calls (Step 1 + Step 2)
+        r1 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "cine contemplativo"},
+            headers={"x-forwarded-for": "10.0.0.1"},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["fallback"] is False
+        assert calls == {"json": 1, "text": 1}
+
+        # 2nd identical call hits both caches -> 0 extra Gemini calls
+        r2 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "cine contemplativo"},
+            headers={"x-forwarded-for": "10.0.0.1"},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["narrative"] == "Resumen cacheable."
+        assert calls == {"json": 1, "text": 1}
+
+        # 3rd call from same IP within 1 minute -> 429 rate_limited
+        r3 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "otra consulta"},
+            headers={"x-forwarded-for": "10.0.0.1"},
+        )
+        assert r3.status_code == 429
+        assert r3.json()["error"] == "rate_limited"
+        assert calls == {"json": 1, "text": 1}
+
+        # Different IP with new prompt hits global daily budget (limit=2 already spent) -> deterministic fallback
+        r4 = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "algo completamente distinto"},
+            headers={"x-forwarded-for": "10.0.0.2"},
+        )
+        assert r4.status_code == 200
+        assert r4.json()["fallback"] is True
+        assert calls == {"json": 1, "text": 1}
+
+
 def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
     from backend import media as media_mod
 

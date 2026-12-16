@@ -1,5 +1,6 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
+import asyncio
 import logging
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -12,7 +13,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
-from backend.copilot import catalog_filter_options, run_copilot_chat
+from backend.copilot import (
+    CopilotDailyBudget,
+    CopilotRateLimiter,
+    _env_int,
+    catalog_filter_options,
+    run_copilot_chat,
+)
 from backend.errors import APIError, register_exception_handlers
 from backend.media import enrich_film_media
 from backend.models import (
@@ -75,6 +82,12 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         genres, providers = catalog_filter_options(cat)
         application.state.filter_options = FilterOptionsResponse(genres=genres, providers=providers)
         application.state.copilot_cache = OrderedDict()
+        application.state.copilot_narrative_cache = OrderedDict()
+        application.state.copilot_limiter = CopilotRateLimiter.from_env()
+        application.state.copilot_budget = CopilotDailyBudget.from_env()
+        application.state.copilot_semaphore = asyncio.Semaphore(
+            _env_int("COPILOT_MAX_CONCURRENT", 3)
+        )
         application.state.media_cache = OrderedDict()
         yield
 
@@ -182,6 +195,15 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
 
     @application.post("/copilot/chat", response_model=CopilotChatResponse)
     async def post_copilot_chat(req: CopilotChatRequest, request: Request) -> CopilotChatResponse:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        client_ip = forwarded or (request.client.host if request.client else "unknown")
+        allowed, retry_after = request.app.state.copilot_limiter.check(client_ip)
+        if not allowed:
+            raise APIError(
+                429,
+                "rate_limited",
+                f"Hiciste demasiadas consultas al copiloto. Esperá {retry_after} segundos y probá de nuevo.",
+            )
         opts: FilterOptionsResponse = request.app.state.filter_options
         return await run_copilot_chat(
             user=req.user,
@@ -192,6 +214,9 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             valid_genres=opts.genres,
             valid_providers=opts.providers,
             delta_cache=request.app.state.copilot_cache,
+            narrative_cache=request.app.state.copilot_narrative_cache,
+            daily_budget=request.app.state.copilot_budget,
+            semaphore=request.app.state.copilot_semaphore,
         )
 
     @application.post("/surprise", response_model=RecommendationCard)

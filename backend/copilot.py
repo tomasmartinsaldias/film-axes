@@ -1,9 +1,12 @@
 """Bounded conversational copilot over deterministic engine ranking (doc 5 §5.2)."""
 
+import asyncio
 import json
 import logging
 import os
-from collections import OrderedDict
+import time
+from collections import OrderedDict, deque
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -19,9 +22,114 @@ from ml.engine.reranker_explainer import rank_candidates
 
 logger = logging.getLogger(__name__)
 
-COPILOT_MODEL = os.getenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
+COPILOT_MODEL = os.getenv("COPILOT_MODEL", "gemini-2.5-flash-lite")
 COPILOT_TIMEOUT_S = float(os.getenv("COPILOT_TIMEOUT_S", "12.0"))
 _DELTA_CACHE_LIMIT = 128
+_NARRATIVE_CACHE_LIMIT = 128
+_MAX_TRACKED_IPS = 2048
+
+
+def _read_env_value(key: str, default: str = "", env_file: Path | None = None) -> str:
+    """Read a variable from process env or ROOT_DIR/.env."""
+    if env_val := os.environ.get(key, "").strip():
+        return env_val
+    candidates = [env_file] if env_file is not None else []
+    candidates.append(ROOT_DIR / ".env")
+    for path in candidates:
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                name, _, value = stripped.partition("=")
+                if name.strip() == key and value.strip():
+                    return value.strip().strip("\"'")
+    return default
+
+
+def _env_int(key: str, default: int, minimum: int = 1) -> int:
+    raw = _read_env_value(key, "")
+    if not raw:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
+
+
+class CopilotRateLimiter:
+    """Per-IP sliding-window rate limiter (per minute + per hour)."""
+
+    def __init__(self, per_minute: int = 6, per_hour: int = 30) -> None:
+        self.per_minute = max(1, per_minute)
+        self.per_hour = max(self.per_minute, per_hour)
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+
+    @classmethod
+    def from_env(cls) -> "CopilotRateLimiter":
+        return cls(
+            per_minute=_env_int("COPILOT_RATE_LIMIT_PER_MIN", 6),
+            per_hour=_env_int("COPILOT_RATE_LIMIT_PER_HOUR", 30),
+        )
+
+    def check(self, client_key: str, now: float | None = None) -> tuple[bool, int]:
+        ts = time.monotonic() if now is None else now
+        bucket = self._hits.get(client_key)
+        if bucket is None:
+            bucket = deque()
+            self._hits[client_key] = bucket
+        else:
+            self._hits.move_to_end(client_key)
+
+        hour_cutoff = ts - 3600.0
+        while bucket and bucket[0] <= hour_cutoff:
+            bucket.popleft()
+
+        if len(bucket) >= self.per_hour:
+            retry_s = max(1, int(3600.0 - (ts - bucket[0])) + 1)
+            return False, retry_s
+
+        min_cutoff = ts - 60.0
+        recent_min = [t for t in bucket if t > min_cutoff]
+        if len(recent_min) >= self.per_minute:
+            retry_s = max(1, int(60.0 - (ts - recent_min[0])) + 1)
+            return False, retry_s
+
+        bucket.append(ts)
+        while len(self._hits) > _MAX_TRACKED_IPS:
+            self._hits.popitem(last=False)
+        return True, 0
+
+
+class CopilotDailyBudget:
+    """Global UTC-daily cap on outbound Gemini calls across all users."""
+
+    def __init__(self, daily_limit: int = 300) -> None:
+        self.daily_limit = max(0, daily_limit)
+        self._day = datetime.now(timezone.utc).date()
+        self._used = 0
+
+    @classmethod
+    def from_env(cls) -> "CopilotDailyBudget":
+        return cls(daily_limit=_env_int("COPILOT_DAILY_LLM_LIMIT", 300, minimum=0))
+
+    def _roll_if_needed(self) -> None:
+        today = datetime.now(timezone.utc).date()
+        if today != self._day:
+            self._day = today
+            self._used = 0
+
+    def consume(self, calls: int = 1) -> bool:
+        self._roll_if_needed()
+        if self._used + calls > self.daily_limit:
+            return False
+        self._used += calls
+        return True
+
+    @property
+    def remaining(self) -> int:
+        self._roll_if_needed()
+        return max(0, self.daily_limit - self._used)
 
 _DELTA_RESPONSE_SCHEMA = {
     "type": "OBJECT",
@@ -55,17 +163,8 @@ _DELTA_RESPONSE_SCHEMA = {
 
 def load_gemini_api_key(env_file: Path | None = None) -> str | None:
     """Read GEMINI_API_KEY from environment or ROOT_DIR/.env, returning None when absent."""
-    if env_key := os.environ.get("GEMINI_API_KEY", "").strip():
-        return env_key
-    candidates = [env_file] if env_file is not None else []
-    candidates.append(ROOT_DIR / ".env")
-    for path in candidates:
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8-sig").splitlines():
-                name, _, value = line.partition("=")
-                if name.strip() == "GEMINI_API_KEY" and value.strip():
-                    return value.strip().strip("\"'")
-    return None
+    val = _read_env_value("GEMINI_API_KEY", "", env_file=env_file)
+    return val or None
 
 
 def catalog_filter_options(cat: Catalog) -> tuple[list[str], list[str]]:
@@ -181,6 +280,7 @@ async def _gemini_generate_json(prompt: str, api_key: str, model: str, timeout_s
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": 0.1,
+            "maxOutputTokens": 280,
             "responseMimeType": "application/json",
             "responseSchema": _DELTA_RESPONSE_SCHEMA,
         },
@@ -197,7 +297,7 @@ async def _gemini_generate_json(prompt: str, api_key: str, model: str, timeout_s
 async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s: float) -> str:
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 240},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 200},
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     async with httpx.AsyncClient(timeout=timeout_s) as client:
@@ -274,7 +374,7 @@ def _build_narrative_prompt(
         row_idx = cat.idx.get(card.film.tconst)
         overview = ""
         if row_idx is not None and "overview" in cat.df.columns:
-            overview = str(cat.df["overview"][row_idx] or "")
+            overview = str(cat.df["overview"][row_idx] or "")[:220]
         top_axes = [
             f"{labels[k].pos_label if card.film.m[AXES.index(k)] >= 0 else labels[k].neg_label} ({pct:.0f}%)"
             for k, pct in sorted(card.explanation.contributions.items(), key=lambda kv: -kv[1])[:3]
@@ -313,10 +413,13 @@ async def run_copilot_chat(
     valid_genres: list[str],
     valid_providers: list[str],
     delta_cache: OrderedDict[tuple[str, str], CopilotDelta] | None = None,
+    narrative_cache: OrderedDict[tuple[str, tuple[str, ...], str], str] | None = None,
+    daily_budget: CopilotDailyBudget | None = None,
+    semaphore: asyncio.Semaphore | None = None,
 ) -> CopilotChatResponse:
-    """Execute bounded single-turn copilot with strict deterministic fallback."""
-    model = os.getenv("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-3.5-flash-lite"
-    timeout_s = float(os.getenv("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
+    """Execute bounded single-turn copilot with strict deterministic fallback and token guards."""
+    model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-2.5-flash-lite"
+    timeout_s = float(_read_env_value("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
     api_key = load_gemini_api_key()
     cache_key = (message.strip().lower(), model)
 
@@ -325,17 +428,25 @@ async def run_copilot_chat(
         copilot_delta = delta_cache[cache_key]
         delta_cache.move_to_end(cache_key)
     elif api_key:
-        prompt = _build_delta_prompt(message, axes_meta, valid_genres, valid_providers)
-        try:
-            raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
-            copilot_delta = _parse_copilot_delta(raw_json)
-            if delta_cache is not None:
-                delta_cache[cache_key] = copilot_delta
-                while len(delta_cache) > _DELTA_CACHE_LIMIT:
-                    delta_cache.popitem(last=False)
-        except Exception as exc:
-            logger.warning("Copilot Step 1 failed (%s), falling back to deterministic lanes", type(exc).__name__)
+        if daily_budget is not None and not daily_budget.consume(1):
+            logger.warning("Copilot daily LLM budget reached, falling back to deterministic lanes")
             copilot_delta = None
+        else:
+            prompt = _build_delta_prompt(message, axes_meta, valid_genres, valid_providers)
+            try:
+                if semaphore is not None:
+                    async with semaphore:
+                        raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
+                else:
+                    raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
+                copilot_delta = _parse_copilot_delta(raw_json)
+                if delta_cache is not None:
+                    delta_cache[cache_key] = copilot_delta
+                    while len(delta_cache) > _DELTA_CACHE_LIMIT:
+                        delta_cache.popitem(last=False)
+            except Exception as exc:
+                logger.warning("Copilot Step 1 failed (%s), falling back to deterministic lanes", type(exc).__name__)
+                copilot_delta = None
 
     if copilot_delta is None:
         clean_base = sanitize_filters(base_filters, valid_genres, valid_providers)
@@ -370,14 +481,30 @@ async def run_copilot_chat(
     lanes = await run_in_threadpool(rank_candidates, session_user, cat, merged_filters, 10)
 
     narrative: str | None = None
-    if api_key and _pick_grounded_cards(lanes, limit=1):
-        try:
-            narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
-            text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
-            if text:
-                narrative = text
-        except Exception as exc:
-            logger.warning("Copilot narrative generation failed (%s), using deterministic summary", type(exc).__name__)
+    grounded_cards = _pick_grounded_cards(lanes, limit=4)
+    narrative_key = (message.strip().lower(), tuple(c.film.tconst for c in grounded_cards), model)
+    if narrative_cache is not None and narrative_key in narrative_cache:
+        narrative = narrative_cache[narrative_key]
+        narrative_cache.move_to_end(narrative_key)
+    elif api_key and grounded_cards:
+        if daily_budget is not None and not daily_budget.consume(1):
+            logger.warning("Copilot daily LLM budget reached on Step 2, using deterministic summary")
+        else:
+            try:
+                narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
+                if semaphore is not None:
+                    async with semaphore:
+                        text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
+                else:
+                    text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
+                if text:
+                    narrative = text
+                    if narrative_cache is not None:
+                        narrative_cache[narrative_key] = narrative
+                        while len(narrative_cache) > _NARRATIVE_CACHE_LIMIT:
+                            narrative_cache.popitem(last=False)
+            except Exception as exc:
+                logger.warning("Copilot narrative generation failed (%s), using deterministic summary", type(exc).__name__)
 
     if not narrative:
         narrative = _deterministic_narrative(lanes, references, merged_filters, axes_meta, fallback=False)
