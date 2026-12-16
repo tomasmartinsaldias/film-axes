@@ -1,11 +1,13 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
-import type { BayesState, DuelPair, ProfileView } from "./types";
+import type { BayesState, DuelPair, ImportStatsSummary, ProfileView } from "./types";
 
 const KEYS = {
   theme: "film-axes:theme",
   bayes: "film-axes:bayes",
+  lastBayes: "film-axes:last-bayes",
   profile: "film-axes:profile",
   unmatchedWatchlist: "film-axes:unmatched-watchlist",
+  importStats: "film-axes:import-stats",
 } as const;
 
 export interface StoredColdStart {
@@ -80,4 +82,20 @@ export function loadUnmatchedWatchlist(): string[] {
 
 export function saveUnmatchedWatchlist(items: string[] | null): void {
   writeJson(KEYS.unmatchedWatchlist, items);
+}
+
+export function loadLastBayesState(): BayesState | null {
+  return readJson<BayesState>(KEYS.lastBayes);
+}
+
+export function saveLastBayesState(state: BayesState | null): void {
+  writeJson(KEYS.lastBayes, state);
+}
+
+export function loadImportStats(): ImportStatsSummary | null {
+  return readJson<ImportStatsSummary>(KEYS.importStats);
+}
+
+export function saveImportStats(stats: ImportStatsSummary | null): void {
+  writeJson(KEYS.importStats, stats);
 }

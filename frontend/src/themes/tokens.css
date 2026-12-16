@@ -4,7 +4,11 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-fraunces: "Fraunces Variable", "Fraunces", Georgia, serif;
+  --font-plus-jakarta: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-ibm-plex-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-ibm-plex-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: var(--font-ibm-plex-mono);
 }
 
 /* Colorblind-safe polarity pair (amber vs. cobalt blue, >= 4.5:1 WCAG AA). */
