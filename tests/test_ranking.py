@@ -131,7 +131,7 @@ def test_without_collaborative_signal_w2_goes_to_the_axes():
     assert score(user([0.1] * 7), cat)[0] == pytest.approx((W1 + W2) * 0.1 + 0.12 * 0.5, abs=1e-6)
 
 
-def test_coldstart_weights_apply_only_without_ratings():
+def test_coldstart_weights_interpolate_with_positive_ratings():
     cat = make_catalog([[1.0] * 7] * 12, movie_id=list(range(1, 13)))
     cat.svd[:, 0] = 1.0
     cw1, cw2 = hybrid_scorer.COLDSTART_WEIGHTS["w1"], hybrid_scorer.COLDSTART_WEIGHTS["w2"]

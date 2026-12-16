@@ -111,8 +111,9 @@ export function applyFilmFeedback(
 
 /**
  * Merge optional cold-start favorite films into UserVector without altering the
- * 7-axis posterior u. Assigning 5.0 ratings turns on collaborative SVD64 signal
- * and places favorites first in anchors_pool and seen.
+ * 7-axis posterior u. The 5.0 ratings count as positive likes, so they partially
+ * interpolate COLDSTART_WEIGHTS -> WEIGHTS (D-176) and feed SVD64; favorites go
+ * first in anchors_pool and seen.
  */
 export function applyColdStartFavorites(
   user: UserVector,
