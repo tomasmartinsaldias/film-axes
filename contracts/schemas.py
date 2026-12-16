@@ -54,6 +54,9 @@ class Filters(BaseModel):
     genres_include: list[str] = []  # AND, IMDb names in English
     genres_exclude: list[str] = []  # none of them
     providers: list[str] = []  # OR
+    languages: list[str] = []  # ISO 639-1 lowercase, OR over original_language
+    countries: list[str] = []  # ISO 3166-1 alpha-2 uppercase or macro-regions, OR over countries
+    directors: list[str] = []  # director names, OR by normalized tokens over director_names
     theme: str | None = None  # free-text plot or theme
 
 

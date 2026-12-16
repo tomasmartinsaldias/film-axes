@@ -10,7 +10,8 @@ import polars as pl
 from scipy.stats import rankdata
 
 from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, ReleaseNote, UserVector
-from ml.engine.catalog import CREW_ROLES, Catalog
+from ml.engine.catalog import CREW_ROLES, Catalog, expand_countries
+from ml.engine.copilot_session import normalize_title
 from ml.engine.hybrid_scorer import (
     ALIGNED,
     COLDSTART_WEIGHTS,
@@ -24,8 +25,13 @@ from ml.engine.hybrid_scorer import (
 )
 from ml.engine.text_encoder_onnx import encode_texts
 
-THEME_FILMS = 300  # closest films to the theme: optimal and stretch
-THEME_FILMS_OFF_RADAR = 1000
+THEME_FILMS = 150  # closest films to the theme: optimal and stretch
+THEME_FILMS_OFF_RADAR = 500
+THEME_MIN_POOL = 25
+THEME_MIN_POOL_OFF_RADAR = 80
+THEME_LEX_MIN = 0.05
+THEME_BLEND_OPTIMAL = 0.65
+THEME_BLEND_SECONDARY = 0.55
 
 EXPLAIN_MIN_STARS = 3.5  # rated films below this never explain a recommendation
 MAX_SHARED_MOTIFS = 3
@@ -101,24 +107,124 @@ def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
         expr &= ~pl.col("genres").list.contains(genre)
     if filters.providers:
         expr &= pl.col("providers").list.eval(pl.element().is_in(filters.providers)).list.any()
-    return cat.df.select(expr.fill_null(False)).to_series().to_numpy()
+    if filters.languages and "original_language" in cat.df.columns:
+        langs = [lang.strip().lower() for lang in filters.languages if isinstance(lang, str) and lang.strip()]
+        if langs:
+            expr &= pl.col("original_language").str.to_lowercase().is_in(langs)
+    if filters.countries and "countries" in cat.df.columns:
+        codes = expand_countries(filters.countries)
+        if codes:
+            expr &= pl.col("countries").list.eval(pl.element().is_in(codes)).list.any()
+
+    out = cat.df.select(expr.fill_null(False)).to_series().to_numpy()
+
+    if filters.directors and "director_names" in cat.df.columns:
+        queries = [
+            set(toks)
+            for q in filters.directors
+            if isinstance(q, str) and (toks := normalize_title(q).split())
+        ]
+        if queries:
+            dir_mask = np.array(
+                [
+                    any(
+                        q_toks <= set(normalize_title(d).split())
+                        for d in (names or [])
+                        if isinstance(d, str)
+                        for q_toks in queries
+                    )
+                    for names in cat.df["director_names"].to_list()
+                ],
+                dtype=bool,
+            )
+            out &= dir_mask
+    return out
+
+
+def _select_theme_pool(
+    rows: np.ndarray,
+    rel: np.ndarray,
+    floor: float,
+    min_pool: int,
+    max_pool: int,
+) -> np.ndarray:
+    keep = rows[rel[rows] >= floor]
+    target_min = min(min_pool, max_pool, len(rows))
+    if len(keep) < target_min:
+        return rows[np.argsort(-rel[rows], kind="stable")[:target_min]]
+    if len(keep) > max_pool:
+        return keep[np.argsort(-rel[keep], kind="stable")[:max_pool]]
+    return keep
+
+
+def _theme_retrieval(
+    cat: Catalog,
+    filters: Filters,
+    mask: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """Narrow `mask` to films matching `filters.theme` via hybrid dense + TF-IDF relevance."""
+    theme = (filters.theme or "").strip()
+    if not theme:
+        return mask, mask, None
+    rows = np.flatnonzero(mask)
+    if not len(rows):
+        return mask, mask, None
+
+    has_dense = bool(cat.D.any())
+    sd = (
+        np.clip(cat.D.astype(np.float32) @ encode_texts([theme])[0], 0.0, None)
+        if has_dense
+        else np.zeros(cat.df.height, dtype=np.float32)
+    )
+    sl = cat.theme_lexical_similarity(theme)
+
+    d_max = float(sd[rows].max()) if has_dense else 0.0
+    l_max = float(sl[rows].max())
+    if d_max <= 0.0 and l_max <= THEME_LEX_MIN:
+        return mask, mask, None
+
+    if d_max > 0.0 and l_max > THEME_LEX_MIN:
+        rel = 0.55 * (sd / d_max) + 0.45 * (sl / l_max)
+    elif d_max > 0.0:
+        rel = sd / d_max
+    else:
+        rel = sl / l_max
+
+    top_rel = float(rel[rows].max())
+    narrow_rows = _select_theme_pool(rows, rel, max(0.35, 0.55 * top_rel), THEME_MIN_POOL, THEME_FILMS)
+    wide_rows = _select_theme_pool(
+        rows, rel, max(0.25, 0.40 * top_rel), THEME_MIN_POOL_OFF_RADAR, THEME_FILMS_OFF_RADAR
+    )
+    narrow, wide = np.zeros_like(mask), np.zeros_like(mask)
+    narrow[narrow_rows] = True
+    wide[wide_rows] = True
+    return narrow, wide, rel
 
 
 def _theme_masks(cat: Catalog, filters: Filters, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Narrow `mask` to the films closest to the theme: (for optimal and stretch, for off_radar).
-
-    Without doc_minilm.npy (D all zeros) there is nothing to compare against, so the theme is ignored.
-    """
-    theme = (filters.theme or "").strip()
-    if not theme or not cat.D.any():
-        return mask, mask
-    similarity = cat.D.astype(np.float32) @ encode_texts([theme])[0]
-    rows = np.flatnonzero(mask)
-    rows = rows[np.argsort(-similarity[rows], kind="stable")]
-    narrow, wide = np.zeros_like(mask), np.zeros_like(mask)
-    narrow[rows[:THEME_FILMS]] = True
-    wide[rows[:THEME_FILMS_OFF_RADAR]] = True
+    """Narrow `mask` to the films closest to the theme: (for optimal and stretch, for off_radar)."""
+    narrow, wide, _ = _theme_retrieval(cat, filters, mask)
     return narrow, wide
+
+
+def _blend_theme_scores(
+    base: np.ndarray,
+    theme_rel: np.ndarray,
+    cand_mask: np.ndarray,
+    alpha: float,
+) -> np.ndarray:
+    """Blend min-max normalized `theme_rel` and `base` over `cand_mask`."""
+    out = np.full(len(base), -np.inf, dtype=np.float64)
+    if not cand_mask.any():
+        return out
+    r = theme_rel[cand_mask].astype(np.float64)
+    r_span = float(r.max() - r.min())
+    r_norm = (r - r.min()) / r_span if r_span > 0 else np.ones(len(r), dtype=np.float64)
+    b = base[cand_mask].astype(np.float64)
+    b_span = float(b.max() - b.min())
+    b_norm = (b - b.min()) / b_span if b_span > 0 else np.ones(len(b), dtype=np.float64)
+    out[cand_mask] = alpha * r_norm + (1.0 - alpha) * b_norm
+    return out
 
 
 def _recommendable(cat: Catalog) -> np.ndarray:
@@ -736,7 +842,7 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     mask = _mask(user, cat, filters)
     scores = score(user, cat)
     recommendable = _recommendable(cat)
-    themed, themed_wide = _theme_masks(cat, filters, mask & recommendable)
+    themed, themed_wide, theme_rel = _theme_retrieval(cat, filters, mask & recommendable)
 
     # sequential exclusion: watchlist, optimal, new_releases, off_radar, stretch; no film shows up twice
     free = np.ones(len(cat.idx), dtype=bool)
@@ -758,23 +864,30 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
 
     # D-145: optimal drops pre-2023 films without MovieLens
     optimal_eligible = cat.df["movie_id"].is_not_null().to_numpy() | (cat.df["year"].to_numpy() >= NEW_RELEASES_MIN_YEAR)
-    bins = _popularity_bins(cat)
-    target = _target_mix(user, cat, bins)
-    if target is not None:
-        optimal = _calibrated(cat, scores, themed & optimal_eligible & free, target, bins, k)
+    if theme_rel is not None:
+        opt_mask = themed & optimal_eligible & free
+        opt_key = _blend_theme_scores(scores, theme_rel, opt_mask, THEME_BLEND_OPTIMAL)
+        optimal = _mmr(cat, _ranked(opt_key, opt_mask), opt_key, k, seen_languages=seen_languages)
     else:
-        optimal = _mmr(cat, _ranked(scores, themed & optimal_eligible & free), scores, k, seen_languages=seen_languages)
+        bins = _popularity_bins(cat)
+        target = _target_mix(user, cat, bins)
+        if target is not None:
+            optimal = _calibrated(cat, scores, themed & optimal_eligible & free, target, bins, k)
+        else:
+            optimal = _mmr(cat, _ranked(scores, themed & optimal_eligible & free), scores, k, seen_languages=seen_languages)
     free[optimal] = False
 
     new_releases, release_scores = _new_releases(user, cat, mask & free, k)
     free[new_releases] = False
 
     candidates, key = _off_radar(user, cat, themed_wide)
-    off_radar = _mmr(cat, _ranked(key, candidates & free), key, k, seen_languages=seen_languages)
+    off_key = _blend_theme_scores(key, theme_rel, candidates & free, THEME_BLEND_SECONDARY) if theme_rel is not None else key
+    off_radar = _mmr(cat, _ranked(off_key, candidates & free), off_key, k, seen_languages=seen_languages)
     free[off_radar] = False
 
     candidates, key = _one_step_out(user, cat, themed & free, scores)
-    stretch = _mmr(cat, _ranked(key, candidates), key, k, seen_languages=seen_languages)
+    stretch_key = _blend_theme_scores(key, theme_rel, candidates, THEME_BLEND_SECONDARY) if theme_rel is not None else key
+    stretch = _mmr(cat, _ranked(stretch_key, candidates), stretch_key, k, seen_languages=seen_languages)
 
     return Lanes(
         optimal=[_card(user, cat, i, scores) for i in optimal],

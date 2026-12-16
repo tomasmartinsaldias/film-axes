@@ -107,11 +107,16 @@ function pathToRoute(pathname: string): AppRoute {
 
 function hasActiveFilters(filters: Filters): boolean {
   return Boolean(
-    filters.runtime_max ||
+    filters.runtime_min ||
+      filters.runtime_max ||
       filters.year_min ||
+      filters.year_max ||
       (filters.genres_include && filters.genres_include.length > 0) ||
       (filters.genres_exclude && filters.genres_exclude.length > 0) ||
       (filters.providers && filters.providers.length > 0) ||
+      (filters.languages && filters.languages.length > 0) ||
+      (filters.countries && filters.countries.length > 0) ||
+      (filters.directors && filters.directors.length > 0) ||
       (filters.theme && filters.theme.trim()),
   );
 }
