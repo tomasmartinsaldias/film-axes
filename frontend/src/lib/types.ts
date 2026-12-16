@@ -56,6 +56,9 @@ export interface Filters {
   genres_include?: string[];
   genres_exclude?: string[];
   providers?: string[];
+  languages?: string[];
+  countries?: string[];
+  directors?: string[];
   theme?: string | null;
 }
 

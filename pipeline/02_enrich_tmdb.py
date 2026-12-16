@@ -117,9 +117,23 @@ def extract_tmdb_fields(
                 seen_providers.add(name)
                 providers.append(name.strip())
 
+    raw_countries = list(payload.get("origin_country") or []) + [
+        c["iso_3166_1"]
+        for c in (payload.get("production_countries") or [])
+        if isinstance(c, dict) and isinstance(c.get("iso_3166_1"), str)
+    ]
+    countries = list(
+        dict.fromkeys(
+            c.strip().upper()
+            for c in raw_countries
+            if isinstance(c, str) and c.strip()
+        )
+    )
+
     return {
         "tmdb_id": int(payload["id"]) if payload.get("id") is not None else None,
         "original_language": original_language,
+        "countries": countries,
         "budget_usd_adj": budget_adj,
         "cast_size": cast_size,
         "overview": overview,
@@ -320,6 +334,7 @@ def apply_cache_to_catalog(
     target_cols = [
         "tmdb_id",
         "original_language",
+        "countries",
         "budget_usd_adj",
         "cast_size",
         "overview",
@@ -341,6 +356,7 @@ def apply_cache_to_catalog(
                     "tconst": tc,
                     "tmdb_id": fields["tmdb_id"] if fields["tmdb_id"] is not None else row.get("tmdb_id"),
                     "original_language": fields["original_language"],
+                    "countries": fields["countries"],
                     "budget_usd_adj": fields["budget_usd_adj"],
                     "cast_size": fields["cast_size"],
                     "overview": fields["overview"],
@@ -355,6 +371,7 @@ def apply_cache_to_catalog(
                     "tconst": tc,
                     "tmdb_id": row.get("tmdb_id"),
                     "original_language": row.get("original_language"),
+                    "countries": row.get("countries") or [],
                     "budget_usd_adj": row.get("budget_usd_adj"),
                     "cast_size": row.get("cast_size"),
                     "overview": row.get("overview"),
@@ -370,6 +387,7 @@ def apply_cache_to_catalog(
             "tconst": pl.String,
             "tmdb_id": pl.Int32,
             "original_language": pl.String,
+            "countries": pl.List(pl.String),
             "budget_usd_adj": pl.Float32,
             "cast_size": pl.Int16,
             "overview": pl.String,

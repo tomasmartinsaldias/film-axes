@@ -36,7 +36,52 @@ def resolve_titles(titles: list[str], cat: Catalog) -> list[str]:
     return resolved
 
 
+COPILOT_DELTA_OVERRIDE = 0.25
+
+
 def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> Vec7:
     rows = [cat.idx[t] for t in ref_tconsts if t in cat.idx]
     base = cat.M[rows].mean(axis=0) if rows else np.array(user.u)
     return np.clip(base + np.array(delta), -1, 1).tolist()
+
+
+def copilot_session_user(
+    user: UserVector,
+    delta: Vec7,
+    ref_tconsts: list[str],
+    cat: Catalog,
+) -> UserVector:
+    """Build the transient UserVector for a copilot turn without leaking old SVD/history when overridden."""
+    u_session = session_vector(user, delta, ref_tconsts, cat)
+    seen = list(dict.fromkeys(list(user.seen) + ref_tconsts))
+    strong_delta = max((abs(float(x)) for x in delta), default=0.0) >= COPILOT_DELTA_OVERRIDE
+
+    if ref_tconsts and strong_delta:
+        return user.model_copy(
+            update={
+                "u": u_session,
+                "source": "coldstart",
+                "ratings": {},
+                "anchors_pool": list(ref_tconsts),
+                "seen": seen,
+            }
+        )
+    if ref_tconsts:
+        return user.model_copy(
+            update={
+                "u": u_session,
+                "ratings": {t: 5.0 for t in ref_tconsts},
+                "anchors_pool": list(ref_tconsts),
+                "seen": seen,
+            }
+        )
+    if strong_delta:
+        return user.model_copy(
+            update={
+                "u": u_session,
+                "source": "coldstart",
+                "ratings": {},
+                "seen": seen,
+            }
+        )
+    return user.model_copy(update={"u": u_session, "seen": seen})
