@@ -1,12 +1,10 @@
 "use client";
 
-import { Bookmark, BookmarkCheck, Compass, ExternalLink, Eye, Film, Heart, ThumbsDown, Tv } from "lucide-react";
+import { Bookmark, BookmarkCheck, ExternalLink, Film, Heart, ThumbsDown, Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
-  AXES,
-  type AxisKey,
   type AxisMeta,
   type FilmCard,
   type FilmDetail,
@@ -17,7 +15,7 @@ interface StreamingHeroProps {
   card: RecommendationCard;
   axesMeta: AxisMeta[];
   onOpenDetail: (card: RecommendationCard) => void;
-  onOpenTrailerFeed: () => void;
+  onOpenTrailerFeed?: () => void;
   onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
@@ -27,21 +25,14 @@ interface StreamingHeroProps {
 
 export function StreamingHero({
   card,
-  axesMeta,
   onOpenDetail,
-  onOpenTrailerFeed,
-  onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
   inWishlist = false,
   onToggleWishlist,
 }: StreamingHeroProps) {
   const [detail, setDetail] = useState<FilmDetail | null>(null);
-  const { film, explanation } = card;
-  const metaMap = Object.fromEntries(axesMeta.map((a) => [a.key, a])) as Record<
-    AxisKey,
-    AxisMeta | undefined
-  >;
+  const { film } = card;
 
   useEffect(() => {
     let cancelled = false;
@@ -57,15 +48,6 @@ export function StreamingHero({
       cancelled = true;
     };
   }, [film.tconst]);
-
-  const topAxes = AXES.map((key, idx) => ({
-    key,
-    pct: explanation.contributions[key] ?? 0,
-    filmVal: film.m[idx] ?? 0,
-  }))
-    .filter((item) => item.pct >= 1)
-    .sort((a, b) => b.pct - a.pct)
-    .slice(0, 2);
 
   const upgradedPoster = film.poster_url
     ? film.poster_url.replace("/t/p/w500/", "/t/p/w1280/").replace("/t/p/w342/", "/t/p/w1280/")
@@ -165,10 +147,10 @@ export function StreamingHero({
             {detail?.overview || `${film.title} (${film.year}) — ${film.genres.join(", ")}.`}
           </p>
 
-          {/* Compact watch providers + short reason cues */}
+          {/* Compact watch providers + 1 primary reason cue */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {providers.length > 0 ? (
-              providers.slice(0, 3).map((provider) => (
+              providers.slice(0, 2).map((provider) => (
                 <a
                   key={provider.name}
                   href={provider.url}
@@ -206,7 +188,7 @@ export function StreamingHero({
               </a>
             )}
 
-            {reasonBadges.slice(0, 2).map((badge) => (
+            {reasonBadges.slice(0, 1).map((badge) => (
               <span
                 key={badge.id}
                 className="border px-2.5 py-1 font-medium backdrop-blur-md"
@@ -220,39 +202,6 @@ export function StreamingHero({
                 {badge.label}
               </span>
             ))}
-
-            {topAxes.map((item) => {
-              const meta = metaMap[item.key];
-              const label = meta
-                ? item.filmVal >= 0
-                  ? meta.pos_label
-                  : meta.neg_label
-                : item.key;
-              const dotColor =
-                item.filmVal >= 0 ? "var(--color-pole-positive)" : "var(--color-pole-negative)";
-              return (
-                <span
-                  key={item.key}
-                  className="inline-flex items-center gap-1.5 border px-2.5 py-1 font-medium backdrop-blur-md"
-                  style={{
-                    backgroundColor: pillBg,
-                    borderColor: pillBorder,
-                    color: textPrimary,
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  <span
-                    className="inline-block h-2 w-2 rounded-full"
-                    style={{ backgroundColor: dotColor }}
-                    aria-hidden="true"
-                  />
-                  {label}
-                  <span className="tabular-nums" style={{ color: textSecondary }}>
-                    {Math.round(item.pct)}%
-                  </span>
-                </span>
-              );
-            })}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -270,27 +219,14 @@ export function StreamingHero({
               Ver ficha
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenTrailerFeed}
-              className="inline-flex items-center gap-2 border px-4 py-2.5 text-sm font-medium backdrop-blur-md transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: pillBg,
-                borderColor: pillBorder,
-                color: textPrimary,
-                borderRadius: "var(--radius-md)",
-              }}
-            >
-              <Compass className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
-              Ir a Descubrite
-            </button>
-
             {onToggleWishlist && (
               <button
                 type="button"
                 aria-pressed={inWishlist}
+                aria-label={inWishlist ? `Quitar de Mi lista: ${film.title}` : `Quiero ver ${film.title}`}
+                title={inWishlist ? "En Mi lista (quitar)" : "Quiero ver (guardar en Mi lista)"}
                 onClick={() => onToggleWishlist(film)}
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-90"
+                className="inline-flex h-10 w-10 items-center justify-center border backdrop-blur-md transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: inWishlist ? "var(--color-accent)" : pillBg,
                   borderColor: inWishlist ? "var(--color-accent)" : pillBorder,
@@ -299,11 +235,10 @@ export function StreamingHero({
                 }}
               >
                 {inWishlist ? (
-                  <BookmarkCheck className="h-3.5 w-3.5" />
+                  <BookmarkCheck className="h-4 w-4" />
                 ) : (
-                  <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                  <Bookmark className="h-4 w-4" />
                 )}
-                {inWishlist ? "En Mi lista" : "Quiero ver"}
               </button>
             )}
 
@@ -312,8 +247,8 @@ export function StreamingHero({
                 type="button"
                 onClick={() => onLikeFilm(film)}
                 aria-label={`Me gustó ${film.title}`}
-                title="Ya la vi · Me gustó"
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-90"
+                title="Ya la vi y me gustó"
+                className="inline-flex h-10 w-10 items-center justify-center border backdrop-blur-md transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: pillBg,
                   borderColor: pillBorder,
@@ -321,25 +256,7 @@ export function StreamingHero({
                   borderRadius: "var(--radius-md)",
                 }}
               >
-                <Heart className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-                Me gustó
-              </button>
-            )}
-
-            {onMarkSeen && (
-              <button
-                type="button"
-                onClick={() => onMarkSeen(film.tconst)}
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-90"
-                style={{
-                  backgroundColor: pillBg,
-                  borderColor: pillBorder,
-                  color: textSecondary,
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <Eye className="h-3.5 w-3.5" />
-                Ya la vi
+                <Heart className="h-4 w-4" />
               </button>
             )}
 
@@ -348,7 +265,8 @@ export function StreamingHero({
                 type="button"
                 onClick={() => onDislikeFilm(film)}
                 aria-label={`No me interesa ${film.title}`}
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-90"
+                title="No me interesa"
+                className="inline-flex h-10 w-10 items-center justify-center border backdrop-blur-md transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: pillBg,
                   borderColor: pillBorder,
@@ -356,8 +274,7 @@ export function StreamingHero({
                   borderRadius: "var(--radius-md)",
                 }}
               >
-                <ThumbsDown className="h-3.5 w-3.5" />
-                No me interesa
+                <ThumbsDown className="h-4 w-4" />
               </button>
             )}
           </div>

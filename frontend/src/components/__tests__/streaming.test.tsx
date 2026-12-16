@@ -90,9 +90,10 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
     expect(badgesOpt).toContain("Conocida en tu zona");
   });
 
-  it("renders StreamingHero in fixed order with real poster, overview, clickable providers, and Ya la vi", async () => {
+  it("renders StreamingHero in fixed order with real poster, overview, clickable providers, and compact actions", async () => {
     const card = makeRec("tt8613070", "Portrait of a Lady on Fire", 25_000);
-    const onMarkSeen = vi.fn();
+    const onOpenDetail = vi.fn();
+    const onLikeFilm = vi.fn();
     vi.spyOn(api, "getFilmDetail").mockResolvedValue({
       ...card.film,
       overview: "Bretaña, 1770: una pintora retrata en secreto a una joven comprometida.",
@@ -110,9 +111,8 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
       <StreamingHero
         card={card}
         axesMeta={AXES_META}
-        onOpenDetail={vi.fn()}
-        onOpenTrailerFeed={vi.fn()}
-        onMarkSeen={onMarkSeen}
+        onOpenDetail={onOpenDetail}
+        onLikeFilm={onLikeFilm}
       />,
     );
 
@@ -122,8 +122,11 @@ describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
     expect(screen.getByText("Quizás no la conozcas")).toBeInTheDocument();
     expect(screen.getByText("Porque te gustó Daisies")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /ya la vi/i }));
-    expect(onMarkSeen).toHaveBeenCalledWith("tt8613070");
+    fireEvent.click(screen.getByRole("button", { name: /^ver ficha$/i }));
+    expect(onOpenDetail).toHaveBeenCalledWith(card);
+
+    fireEvent.click(screen.getByRole("button", { name: /me gustó portrait of a lady on fire/i }));
+    expect(onLikeFilm).toHaveBeenCalledWith(card.film);
   });
 
   it("renders TrailerFeed with YouTube trailer, fallback, and Tinder swipe like/dislike", async () => {
@@ -563,10 +566,12 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(onOpenDetail).toHaveBeenCalledWith(rec);
   });
 
-  it("renders balanced streaming overlay RecommendationCard with over-image buttons and no stars", () => {
+  it("renders balanced streaming overlay RecommendationCard with top-right bookmark, icon-only mobile actions, and no redundant buttons", () => {
     const rec = makeRec("tt8613070", "Portrait of a Lady on Fire");
     const onSelect = vi.fn();
-    const onMarkSeen = vi.fn();
+    const onLikeFilm = vi.fn();
+    const onDislikeFilm = vi.fn();
+    const onToggleWishlist = vi.fn();
 
     const { container } = render(
       <RecommendationCard
@@ -574,7 +579,9 @@ describe("Mobile Tinder BinaryDuelCard", () => {
         axesMeta={AXES_META}
         onSelect={onSelect}
         laneKey="optimal"
-        onMarkSeen={onMarkSeen}
+        onLikeFilm={onLikeFilm}
+        onDislikeFilm={onDislikeFilm}
+        onToggleWishlist={onToggleWishlist}
       />,
     );
 
@@ -583,11 +590,35 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(container.textContent).not.toContain("★");
     expect(screen.getByText("IMDb 8.1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^ver ficha$/i }));
+    // Redundant buttons are omitted from cards
+    expect(screen.queryByRole("button", { name: /^ver ficha$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^ya la vi$/i })).not.toBeInTheDocument();
+
+    // Top-right bookmark button
+    const wishlistBtn = screen.getByRole("button", {
+      name: /quiero ver portrait of a lady on fire/i,
+    });
+    expect(wishlistBtn.className).toContain("top-3");
+    expect(wishlistBtn.className).toContain("right-3");
+    fireEvent.click(wishlistBtn);
+    expect(onToggleWishlist).toHaveBeenCalledWith(rec.film);
+
+    // Card surface opens FilmDetailModal
+    fireEvent.click(
+      screen.getByRole("button", { name: /ver explicación de portrait of a lady on fire/i }),
+    );
     expect(onSelect).toHaveBeenCalledWith(rec);
 
-    fireEvent.click(screen.getByRole("button", { name: /ya la vi/i }));
-    expect(onMarkSeen).toHaveBeenCalledWith("tt8613070");
+    // Bottom buttons: icon-only on mobile (text hidden below sm)
+    const likeBtn = screen.getByRole("button", { name: /me gustó portrait of a lady on fire/i });
+    const dislikeBtn = screen.getByRole("button", { name: /no me interesa portrait of a lady on fire/i });
+    expect(likeBtn.querySelector("span")?.className).toContain("hidden sm:inline");
+    expect(dislikeBtn.querySelector("span")?.className).toContain("hidden sm:inline");
+
+    fireEvent.click(likeBtn);
+    expect(onLikeFilm).toHaveBeenCalledWith(rec.film);
+    fireEvent.click(dislikeBtn);
+    expect(onDislikeFilm).toHaveBeenCalledWith(rec.film);
   });
 
   it("syncs AppShell route changes to URL pathname and responds to browser Back (popstate)", async () => {
@@ -720,7 +751,6 @@ describe("Mobile Tinder BinaryDuelCard", () => {
         axesMeta={AXES_META}
         onSelect={vi.fn()}
         laneKey="optimal"
-        onMarkSeen={vi.fn()}
         onLikeFilm={onLike}
         onDislikeFilm={onDislike}
       />,
@@ -1003,15 +1033,15 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
 
     // Wishlist ("Quiero ver" -> Mi lista drawer)
-    fireEvent.click(screen.getByRole("button", { name: /quiero ver portrait of a lady on fire/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /quiero ver portrait of a lady on fire/i })[0]);
     expect(loadProfileView()!.user.watchlist.map((w) => w.tconst)).toContain("tt8613070");
 
     fireEvent.click(screen.getByRole("button", { name: /^abrir mi lista$/i }));
     expect(await screen.findByRole("heading", { name: /^mi lista$/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /cerrar mi lista/i }));
 
-    // Open FilmDetailModal for railRec (index 0 = Hero, 1 = heroRec card, 2 = La Ciénaga)
-    fireEvent.click(screen.getAllByRole("button", { name: /^ver ficha$/i })[2]);
+    // Open FilmDetailModal for railRec by tapping its card surface
+    fireEvent.click(screen.getByRole("button", { name: /ver explicación de la ciénaga/i }));
     expect(await screen.findByText("Verano en Salta.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^ver tráiler$/i }));
     const iframe = screen.getByTitle("Tráiler de La Ciénaga");
@@ -1072,14 +1102,11 @@ describe("Mobile Tinder BinaryDuelCard", () => {
 
     render(<AppShell initialRoute="descubrite" />);
 
-    expect(await screen.findByText(/descubrite · exploración continua/i)).toBeInTheDocument();
-    expect(screen.getByText("Zama")).toBeInTheDocument();
+    expect(await screen.findByText("¡Terminaste!")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ir a explorar/i })).toBeInTheDocument();
+    expect(screen.queryByText(/ajustamos tu algoritmo/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /quiero ver/i }));
-    expect(loadProfileView()!.user.watchlist.map((w) => w.tconst)).toContain("tt1000099");
-
-    fireEvent.click(screen.getByRole("button", { name: /me gusta/i }));
-    expect(await screen.findByText("El Aura")).toBeInTheDocument();
-    await waitFor(() => expect(loadProfileView()!.user.anchors_pool).toContain("tt1000099"));
+    fireEvent.click(screen.getByRole("button", { name: /ir a explorar/i }));
+    expect(window.location.pathname).toBe("/explorar");
   });
 });

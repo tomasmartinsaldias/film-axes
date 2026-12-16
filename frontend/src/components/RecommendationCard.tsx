@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, Eye, Film, Heart, ThumbsDown } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, Heart, ThumbsDown } from "lucide-react";
 import { useState } from "react";
 import { buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
@@ -17,7 +17,6 @@ interface RecommendationCardProps {
   axesMeta: AxisMeta[];
   onSelect: (card: RecommendationCardData) => void;
   laneKey?: string;
-  onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
   inWishlist?: boolean;
@@ -50,7 +49,6 @@ export function RecommendationCard({
   axesMeta,
   onSelect,
   laneKey,
-  onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
   inWishlist = false,
@@ -88,7 +86,6 @@ export function RecommendationCard({
 
   const isLiked = feedbackStatus === "like";
   const isDisliked = feedbackStatus === "dislike";
-  const isSeen = feedbackStatus === "seen" || isLiked || isDisliked;
 
   return (
     <article
@@ -163,8 +160,8 @@ export function RecommendationCard({
         className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
       />
 
-      {/* Top badges over image */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2">
+      {/* Top badges over image + top-right Guardar icon */}
+      <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 pr-11">
         <span
           className="border px-2 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-xs"
           style={{
@@ -190,6 +187,29 @@ export function RecommendationCard({
           </span>
         )}
       </div>
+
+      {onToggleWishlist && (
+        <button
+          type="button"
+          onClick={() => onToggleWishlist(film)}
+          aria-label={
+            inWishlist
+              ? `Quitar de Mi lista: ${film.title}`
+              : `Quiero ver ${film.title}`
+          }
+          aria-pressed={inWishlist}
+          title={inWishlist ? "En Mi lista (quitar)" : "Quiero ver (guardar en Mi lista)"}
+          className="pointer-events-auto absolute top-3 right-3 z-30 inline-flex h-8 w-8 items-center justify-center border backdrop-blur-xs transition-all hover:opacity-95"
+          style={{
+            backgroundColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-bg)",
+            borderColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-border)",
+            color: inWishlist ? "var(--color-accent-contrast)" : "var(--color-media-text)",
+            borderRadius: "var(--radius-sm)",
+          }}
+        >
+          {inWishlist ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+        </button>
+      )}
 
       {/* Overlay typography + hover/mobile details + action buttons */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end p-3.5">
@@ -333,7 +353,7 @@ export function RecommendationCard({
           </div>
         </div>
 
-        {/* Action buttons placed cleanly over the image */}
+        {/* Compact feedback actions: icon-only on mobile, concise pills on desktop hover */}
         <div
           className={`pointer-events-auto relative z-30 mt-2.5 flex items-center gap-1.5 transition-opacity duration-200 ${
             mobileExpanded
@@ -341,69 +361,14 @@ export function RecommendationCard({
               : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
           }`}
         >
-          <button
-            type="button"
-            onClick={() => onSelect(card)}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: "var(--color-accent)",
-              color: "var(--color-accent-contrast)",
-              borderRadius: "var(--radius-sm)",
-            }}
-          >
-            <Film className="h-3 w-3" />
-            Ver ficha
-          </button>
-
-          {onMarkSeen && (
-            <button
-              type="button"
-              aria-pressed={isSeen}
-              onClick={() => onMarkSeen(film.tconst)}
-              className="inline-flex items-center justify-center gap-1 border px-2 py-1.5 text-[11px] font-medium backdrop-blur-xs transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: "var(--color-media-pill-bg)",
-                borderColor: isSeen ? "var(--color-accent)" : "var(--color-media-pill-border)",
-                color: "var(--color-media-text)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              <Eye className="h-3 w-3" />
-              Ya la vi
-            </button>
-          )}
-
-          {onToggleWishlist && (
-            <button
-              type="button"
-              onClick={() => onToggleWishlist(film)}
-              aria-label={
-                inWishlist
-                  ? `Quitar de Mi lista: ${film.title}`
-                  : `Quiero ver ${film.title}`
-              }
-              aria-pressed={inWishlist}
-              title={inWishlist ? "En Mi lista (quitar)" : "Quiero ver (guardar en Mi lista)"}
-              className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-bg)",
-                borderColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-border)",
-                color: inWishlist ? "var(--color-accent-contrast)" : "var(--color-media-text)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              {inWishlist ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-            </button>
-          )}
-
           {onLikeFilm && (
             <button
               type="button"
               aria-pressed={isLiked}
               onClick={() => onLikeFilm(film)}
               aria-label={`Me gustó ${film.title}`}
-              title="Ya la vi · Me gustó"
-              className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
+              title="Ya la vi y me gustó"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-semibold backdrop-blur-xs transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               style={{
                 backgroundColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-bg)",
                 borderColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-border)",
@@ -411,7 +376,8 @@ export function RecommendationCard({
                 borderRadius: "var(--radius-sm)",
               }}
             >
-              <Heart className="h-3.5 w-3.5" />
+              <Heart className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Me gustó</span>
             </button>
           )}
 
@@ -422,7 +388,7 @@ export function RecommendationCard({
               onClick={() => onDislikeFilm(film)}
               aria-label={`No me interesa ${film.title}`}
               title="No me interesa"
-              className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-medium backdrop-blur-xs transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               style={{
                 backgroundColor: "var(--color-media-pill-bg)",
                 borderColor: isDisliked ? "var(--color-accent)" : "var(--color-media-pill-border)",
@@ -430,7 +396,8 @@ export function RecommendationCard({
                 borderRadius: "var(--radius-sm)",
               }}
             >
-              <ThumbsDown className="h-3.5 w-3.5" />
+              <ThumbsDown className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">No me interesa</span>
             </button>
           )}
 
@@ -439,7 +406,7 @@ export function RecommendationCard({
             aria-expanded={mobileExpanded}
             aria-label={mobileExpanded ? `Ocultar detalle de ${film.title}` : `Más info de ${film.title}`}
             onClick={() => setMobileExpanded((prev) => !prev)}
-            className="inline-flex items-center justify-center border px-2 py-1.5 text-[11px] font-medium backdrop-blur-xs sm:hidden"
+            className="ml-auto inline-flex h-8 w-8 items-center justify-center border backdrop-blur-xs sm:hidden"
             style={{
               backgroundColor: "var(--color-media-pill-bg)",
               borderColor: "var(--color-media-pill-border)",

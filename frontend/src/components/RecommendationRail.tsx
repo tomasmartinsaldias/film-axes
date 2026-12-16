@@ -12,7 +12,6 @@ interface RecommendationRailProps {
   axesMeta: AxisMeta[];
   onSelectCard: (card: RecommendationCardData) => void;
   laneKey?: string;
-  onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
   wishlistIds?: Set<string>;
@@ -29,7 +28,6 @@ export function RecommendationRail({
   axesMeta,
   onSelectCard,
   laneKey,
-  onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
   wishlistIds,
@@ -120,7 +118,6 @@ export function RecommendationRail({
               axesMeta={axesMeta}
               onSelect={onSelectCard}
               laneKey={laneKey}
-              onMarkSeen={onMarkSeen}
               onLikeFilm={onLikeFilm}
               onDislikeFilm={onDislikeFilm}
               inWishlist={wishlistIds ? wishlistIds.has(card.film.tconst) : false}

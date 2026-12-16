@@ -2,6 +2,7 @@
 
 import {
   AlertCircle,
+  Compass,
   Filter,
   Heart,
   RefreshCw,
@@ -12,7 +13,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
 import { CopilotDrawer, type CopilotAppliedSession } from "@/components/CopilotDrawer";
-import { DiscoveryCardDeck } from "@/components/DiscoveryCardDeck";
 import { FilmDetailModal } from "@/components/FilmDetailModal";
 import { IdentityCard } from "@/components/IdentityCard";
 import { LandingView } from "@/components/LandingView";
@@ -165,6 +165,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
     setRoute(nextRoute);
+    if (nextRoute === "descubrite") {
+      setFeedbackPrompt(null);
+    }
     if (typeof window === "undefined" || !window.history) return;
     const targetPath = ROUTE_PATHS[nextRoute];
     const search = window.location.search || "";
@@ -769,7 +772,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const handleFilmFeedback = async (
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
     kind: FilmFeedbackKind,
-    options?: { markSeen?: boolean },
+    options?: { markSeen?: boolean; silent?: boolean },
   ) => {
     if (!profile) return;
     const updatedUser = applyFilmFeedback(profile.user, film, kind, {
@@ -798,13 +801,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setProfile(optimisticProfile);
     saveProfileView(optimisticProfile);
     setLanesDirty(true);
-    setFeedbackPrompt({
-      film,
-      notice:
-        kind === "like"
-          ? `Ajustamos tu algoritmo: más como «${film.title}»`
-          : `Ajustamos tu algoritmo: menos como «${film.title}»`,
-    });
+    if (!options?.silent && route !== "descubrite") {
+      setFeedbackPrompt({
+        film,
+        notice:
+          kind === "like"
+            ? `Ajustamos tu algoritmo: más como «${film.title}»`
+            : `Ajustamos tu algoritmo: menos como «${film.title}»`,
+      });
+    }
 
     try {
       const refreshed = await getProfileView(updatedUser);
@@ -876,12 +881,14 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setProfile(updatedProfile);
     saveProfileView(updatedProfile);
     setLanesDirty(true);
-    setFeedbackPrompt({
-      film,
-      notice: added
-        ? `Guardada en Mi lista: «${film.title}»`
-        : `Quitada de Mi lista: «${film.title}»`,
-    });
+    if (route !== "descubrite") {
+      setFeedbackPrompt({
+        film,
+        notice: added
+          ? `Guardada en Mi lista: «${film.title}»`
+          : `Quitada de Mi lista: «${film.title}»`,
+      });
+    }
   };
 
   const handleRemoveWishlist = (tconst: string) => {
@@ -1343,22 +1350,53 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   hideMobileNav
                 />
               ) : descubriteDone ? (
-                <DiscoveryCardDeck
-                  items={discoveryQueue}
-                  axesMeta={axesMeta}
-                  loading={discoveryBusy}
-                  isInWishlist={(id) => wishlistIds.has(id)}
-                  onLike={(film, watched) =>
-                    void handleFilmFeedback(film, "like", { markSeen: watched })
-                  }
-                  onDislike={(film) => void handleFilmFeedback(film, "dislike")}
-                  onToggleWishlist={handleToggleWishlist}
-                  onSkip={(tconst) => discoverySeenRef.current.add(tconst)}
-                  onOpenDetail={setSelectedCard}
-                  onNeedMore={() => void loadMoreDiscovery()}
-                  onRestartDuels={restartDescubriteDuels}
-                  onGoExplore={() => navigate("explore")}
-                />
+                <section
+                  aria-label="Descubrite terminado"
+                  className="mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-2xl flex-col items-center justify-center gap-4 border p-6 text-center"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "var(--radius-lg)",
+                  }}
+                >
+                  <Compass className="h-8 w-8" style={{ color: "var(--color-accent)" }} />
+                  <h2
+                    className="text-2xl font-semibold tracking-tight"
+                    style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+                  >
+                    ¡Terminaste!
+                  </h2>
+                  <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+                    Ya calibramos tu perfil con estos duelos. Andá a Explorar para ver tus recomendaciones actualizadas.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => navigate("explore")}
+                      className="px-5 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: "var(--color-accent)",
+                        color: "var(--color-accent-contrast)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      Ir a Explorar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={restartDescubriteDuels}
+                      className="border px-4 py-2 text-sm font-medium"
+                      style={{
+                        backgroundColor: "transparent",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text-muted)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      Reiniciar duelos
+                    </button>
+                  </div>
+                </section>
               ) : descubriteError ? (
                 <section
                   className="mx-auto flex max-w-xl flex-col items-start gap-3 border p-5"
@@ -1484,7 +1522,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     axesMeta={axesMeta}
                     onSelectCard={setSelectedCard}
                     laneKey="optimal"
-                    onMarkSeen={handleMarkSeen}
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     wishlistIds={wishlistIds}
@@ -1501,7 +1538,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       axesMeta={axesMeta}
                       onSelectCard={setSelectedCard}
                       laneKey="new_releases"
-                      onMarkSeen={handleMarkSeen}
                       onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                       onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                       wishlistIds={wishlistIds}
@@ -1517,7 +1553,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     axesMeta={axesMeta}
                     onSelectCard={setSelectedCard}
                     laneKey="off_radar"
-                    onMarkSeen={handleMarkSeen}
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     wishlistIds={wishlistIds}
@@ -1533,7 +1568,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     axesMeta={axesMeta}
                     onSelectCard={setSelectedCard}
                     laneKey="stretch"
-                    onMarkSeen={handleMarkSeen}
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     wishlistIds={wishlistIds}
@@ -1550,7 +1584,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       axesMeta={axesMeta}
                       onSelectCard={setSelectedCard}
                       laneKey="watchlist"
-                      onMarkSeen={handleMarkSeen}
                       onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                       onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                       wishlistIds={wishlistIds}
@@ -1660,7 +1693,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         </>
       )}
 
-      {feedbackPrompt && profile && (
+      {feedbackPrompt && profile && route !== "descubrite" && (
         <div
           role="status"
           className="fixed right-4 bottom-20 left-4 z-40 mx-auto flex max-w-lg flex-wrap items-center justify-between gap-3 border p-3.5 shadow-lg md:bottom-5"

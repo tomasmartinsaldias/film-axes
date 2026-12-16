@@ -170,33 +170,19 @@ export function DiscoveryCardDeck({
           className="text-2xl font-semibold tracking-tight"
           style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
         >
-          {loading ? "Buscando más películas para vos..." : "Ya exploraste este lote completo"}
+          {loading ? "Buscando más películas para vos..." : "¡Terminaste!"}
         </h2>
         <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-          Tus votos siguen ajustando tu perfil. Podés cargar otro lote del catálogo o volver a los duelos.
+          Ya vimos todas las películas de este lote. Andá a Explorar para ver tus recomendaciones actualizadas.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
-            disabled={loading}
-            onClick={onNeedMore}
-            className="px-4 py-2 text-sm font-semibold disabled:opacity-50"
+            onClick={onGoExplore}
+            className="px-5 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90"
             style={{
               backgroundColor: "var(--color-accent)",
               color: "var(--color-accent-contrast)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
-            Cargar más películas
-          </button>
-          <button
-            type="button"
-            onClick={onGoExplore}
-            className="border px-4 py-2 text-sm font-medium"
-            style={{
-              backgroundColor: "var(--color-surface-raised)",
-              borderColor: "var(--color-border)",
-              color: "var(--color-text)",
               borderRadius: "var(--radius-md)",
             }}
           >
@@ -204,16 +190,17 @@ export function DiscoveryCardDeck({
           </button>
           <button
             type="button"
-            onClick={onRestartDuels}
-            className="border px-4 py-2 text-sm font-medium"
+            disabled={loading}
+            onClick={onNeedMore}
+            className="border px-4 py-2 text-sm font-medium disabled:opacity-50"
             style={{
-              backgroundColor: "transparent",
+              backgroundColor: "var(--color-surface-raised)",
               borderColor: "var(--color-border)",
-              color: "var(--color-text-muted)",
+              color: "var(--color-text)",
               borderRadius: "var(--radius-md)",
             }}
           >
-            Reiniciar duelos
+            Cargar más
           </button>
         </div>
       </section>
