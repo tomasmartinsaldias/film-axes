@@ -12,6 +12,7 @@ const KEYS = {
   feedbackHistory: "film-axes:feedback-history",
   wishlistFilms: "film-axes:wishlist-films",
   descubriteSeen: "film-axes:descubrite-seen",
+  coldStartFavorites: "film-axes:coldstart-favorites",
 } as const;
 
 export interface StoredColdStart {
@@ -154,4 +155,12 @@ export function appendDescubriteSeen(
 ): string[] {
   const next = [tconst, ...existing.filter((id) => id !== tconst)];
   return next.slice(0, maxItems);
+}
+
+export function loadColdStartFavorites(): FilmCard[] {
+  return readJson<FilmCard[]>(KEYS.coldStartFavorites) ?? [];
+}
+
+export function saveColdStartFavorites(items: FilmCard[] | null): void {
+  writeJson(KEYS.coldStartFavorites, items);
 }

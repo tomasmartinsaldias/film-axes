@@ -176,6 +176,9 @@ describe("HomePage Cold Start integration", () => {
     const startBtn = await screen.findByRole("button", { name: /test rápido de 30 segundos/i });
     fireEvent.click(startBtn);
 
+    const skipBtn = await screen.findByRole("button", { name: /omitir y pasar a los duelos/i });
+    fireEvent.click(skipBtn);
+
     const pickA = await screen.findByRole("button", { name: /elegir daisies/i });
     fireEvent.click(pickA);
 

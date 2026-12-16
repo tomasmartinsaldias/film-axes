@@ -114,3 +114,34 @@ export function applyFilmFeedback(
     ratings: existingRatings,
   };
 }
+
+/**
+ * Merge optional cold-start favorite films into UserVector without altering the
+ * 7-axis posterior u. Assigning 5.0 ratings turns on collaborative SVD64 signal
+ * and places favorites first in anchors_pool and seen.
+ */
+export function applyColdStartFavorites(
+  user: UserVector,
+  favorites: Pick<FilmCard, "tconst">[],
+  previous?: Pick<UserVector, "ratings" | "anchors_pool" | "seen"> | null,
+): UserVector {
+  const favIds = Array.from(new Set(favorites.map((f) => f.tconst).filter(Boolean)));
+  const mergedRatings: Record<string, number> = {
+    ...(previous?.ratings ?? {}),
+    ...(user.ratings ?? {}),
+  };
+  for (const id of favIds) {
+    mergedRatings[id] = 5.0;
+  }
+  const hasRatings = Object.keys(mergedRatings).length > 0;
+  return {
+    ...user,
+    ratings: hasRatings ? mergedRatings : (user.ratings ?? {}),
+    anchors_pool: Array.from(
+      new Set([...favIds, ...(previous?.anchors_pool ?? []), ...user.anchors_pool]),
+    ),
+    seen: Array.from(
+      new Set([...user.seen, ...(previous?.seen ?? []), ...favIds]),
+    ),
+  };
+}
