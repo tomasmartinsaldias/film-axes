@@ -143,12 +143,23 @@ class Catalog:
     crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
     svd: np.ndarray | None = None  # (N, 64) float32, df row order
     subs: np.ndarray | None = None  # (N, 64) float32 L2-normalized, df row order
+    genome_tags: tuple[str, ...] = ()
+    genome_z: np.ndarray | None = None  # (N, K) float16, separately z-scored real vs imputed
 
     def __post_init__(self) -> None:
         if self.svd is None:
             self.svd = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
         if self.subs is None:
             self.subs = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
+
+    @cached_property
+    def genome_tag_embeddings(self) -> np.ndarray:
+        """(K, 384) float32 L2-normalized MiniLM embeddings for `genome_tags`."""
+        if not self.genome_tags:
+            return np.zeros((0, 384), dtype=np.float32)
+        from ml.engine.text_encoder_onnx import encode_texts
+
+        return encode_texts(list(self.genome_tags))
 
     @cached_property
     def has_sub(self) -> np.ndarray:
@@ -401,6 +412,62 @@ def _load_subs(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
     return out
 
 
+def _load_genome_theme(
+    data_dir: Path,
+    idx: dict[str, int],
+) -> tuple[tuple[str, ...], np.ndarray | None]:
+    """Load curated Genome tags and separately standardized (real vs imputed) float16 matrix."""
+    genome_path = data_dir / "genome_full.npz"
+    if not genome_path.exists():
+        return (), None
+
+    curated_path = Path(__file__).resolve().parents[2] / "data" / "curated" / "genome_theme_tags.json"
+    curated_set: set[str] | None = None
+    if curated_path.exists():
+        curated_set = set(json.loads(curated_path.read_text("utf-8"))["tags"])
+
+    with np.load(genome_path, allow_pickle=False) as g:
+        raw_tags = [str(t) for t in g["tags"].tolist()]
+        keep_idx = [i for i, t in enumerate(raw_tags) if curated_set is None or t in curated_set]
+        if not keep_idx:
+            return (), None
+        vals_raw = g["values"][:, keep_idx].astype(np.float32)
+        g_tconsts = [str(t) for t in g["tconst"].tolist()]
+        has_real_raw = np.asarray(g["has_real"], dtype=bool)
+
+    n = len(idx)
+    vals = np.zeros((n, len(keep_idx)), dtype=np.float32)
+    has_real = np.zeros(n, dtype=bool)
+    loaded = np.zeros(n, dtype=bool)
+    if len(g_tconsts) == n and all(idx.get(t) == i for i, t in enumerate(g_tconsts)):
+        vals[:] = vals_raw
+        has_real[:] = has_real_raw
+        loaded[:] = True
+    else:
+        pairs = [(i, idx[t]) for i, t in enumerate(g_tconsts) if t in idx]
+        if not pairs:
+            return (), None
+        src_rows, dst_rows = zip(*pairs)
+        dst_list = list(dst_rows)
+        vals[dst_list] = vals_raw[list(src_rows)]
+        has_real[dst_list] = has_real_raw[list(src_rows)]
+        loaded[dst_list] = True
+
+    z = np.zeros_like(vals, dtype=np.float32)
+    real_grp = loaded & has_real
+    imp_grp = loaded & ~has_real
+    groups = (real_grp, imp_grp) if real_grp.sum() >= 2 and imp_grp.sum() >= 2 else (loaded,)
+    for grp in groups:
+        if not grp.any():
+            continue
+        sub = vals[grp]
+        mean = sub.mean(axis=0, keepdims=True)
+        std = np.maximum(sub.std(axis=0, keepdims=True), 1e-6)
+        z[grp] = np.clip((sub - mean) / std, -8.0, 8.0)
+
+    return tuple(raw_tags[i] for i in keep_idx), z.astype(np.float16)
+
+
 def load_catalog(data_dir: Path) -> Catalog:
     """Only catalog_7axes.parquet is required; other artifacts fall back to empty values."""
     data_dir = Path(data_dir)
@@ -430,4 +497,5 @@ def load_catalog(data_dir: Path) -> Catalog:
         cat.archetypes = json.loads(path.read_text("utf-8"))
     if (path := data_dir / "crew_roles.parquet").exists():
         cat.crew_roles = pl.read_parquet(path)
+    cat.genome_tags, cat.genome_z = _load_genome_theme(data_dir, idx)
     return cat
