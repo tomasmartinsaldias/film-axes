@@ -12,7 +12,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
-import { CopilotCommandBar } from "@/components/CopilotCommandBar";
+import {
+  CopilotSessionPanel,
+  MobileCopilotPill,
+} from "@/components/CopilotCommandBar";
 import { CopilotDrawer } from "@/components/CopilotDrawer";
 import {
   buildFilmPivotPayload,
@@ -34,6 +37,7 @@ import { ZipDropzone } from "@/components/ZipDropzone";
 import {
   ApiClientError,
   coldStartStep,
+  copilotChat,
   getAxesMeta,
   getFilterOptions,
   getProfileView,
@@ -146,6 +150,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [surpriseOpen, setSurpriseOpen] = useState(false);
   const [copilotSession, setCopilotSession] = useState<CopilotAppliedSession | null>(null);
+  const [copilotQuery, setCopilotQuery] = useState("");
+  const [copilotBarBusy, setCopilotBarBusy] = useState(false);
+  const [copilotBarError, setCopilotBarError] = useState<string | null>(null);
   const [pilotEnabled, setPilotEnabled] = useState(false);
 
   const [busy, setBusy] = useState(false);
@@ -1098,6 +1105,54 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     [feedbackHistory],
   );
 
+  const handleCopilotBarSubmit = useCallback(
+    async (promptText: string) => {
+      const currentProfile = profileRef.current;
+      const clean = promptText.trim();
+      if (!currentProfile || !clean || copilotBarBusy) return;
+      setCopilotBarBusy(true);
+      setCopilotBarError(null);
+      try {
+        const resp = await copilotChat(currentProfile.user, clean, filters);
+        setCopilotSession({
+          uSession: resp.u_session,
+          delta: resp.copilot.delta,
+          filters: resp.copilot.filters,
+          references: resp.references,
+          lanes: resp.lanes,
+          narrative: resp.narrative,
+          fallback: resp.fallback,
+          prompt: clean,
+        });
+        setCopilotQuery(clean);
+        navigate("explore");
+        if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+          try {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          } catch {
+            // jsdom does not implement scrollTo
+          }
+        }
+      } catch (err) {
+        setCopilotBarError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos consultar al Copiloto. Intentá de nuevo.",
+        );
+        navigate("explore");
+      } finally {
+        setCopilotBarBusy(false);
+      }
+    },
+    [copilotBarBusy, filters, navigate],
+  );
+
+  const handleCopilotClear = useCallback(() => {
+    setCopilotQuery("");
+    setCopilotBarError(null);
+    setCopilotSession(null);
+  }, []);
+
   const handlePivotFromFilm = useCallback(
     async (film: FilmCard, preset: FilmPivotPreset) => {
       const currentProfile = profileRef.current;
@@ -1193,6 +1248,12 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         wishlistCount={combinedWishlist.length}
         onOpenWishlist={() => setWishlistOpen(true)}
         hideOnMobile={route === "onboarding" || route === "descubrite"}
+        copilotQuery={copilotQuery}
+        copilotBusy={copilotBarBusy}
+        copilotActive={Boolean(copilotSession)}
+        onCopilotQueryChange={setCopilotQuery}
+        onCopilotSubmit={(prompt) => void handleCopilotBarSubmit(prompt)}
+        onCopilotClear={handleCopilotClear}
       />
 
       {route === "explore" && profile && filtersOpen && (
@@ -1568,15 +1629,16 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
           {route === "explore" && (
             <section className="w-full space-y-6" aria-label="Recomendaciones">
-              <CopilotCommandBar
-                user={profile.user}
-                baseFilters={filters}
-                axesMeta={axesMeta}
-                session={copilotSession}
-                onSessionChange={setCopilotSession}
+              <MobileCopilotPill
+                query={copilotQuery}
+                busy={copilotBarBusy}
+                active={Boolean(copilotSession)}
+                onQueryChange={setCopilotQuery}
+                onSubmit={(prompt) => void handleCopilotBarSubmit(prompt)}
+                onClear={handleCopilotClear}
               />
 
-              {/* Full-bleed 100vw streaming hero flush beneath Copilot bar */}
+              {/* Full-bleed 100vw streaming hero flush beneath header */}
               {heroCard && (
                 <StreamingHero
                   card={heroCard}
@@ -1592,6 +1654,18 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
               )}
 
               <div className="mx-auto w-full max-w-[1600px] space-y-8 px-4 sm:px-8 lg:px-10">
+                <CopilotSessionPanel
+                  user={profile.user}
+                  axesMeta={axesMeta}
+                  session={copilotSession}
+                  onSessionChange={setCopilotSession}
+                  onSelectCard={setSelectedCard}
+                  onClearQuery={() => {
+                    setCopilotQuery("");
+                    setCopilotBarError(null);
+                  }}
+                  errorMsg={copilotBarError}
+                />
 
               {railsBusy && !lanes && (
                 <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
@@ -1743,21 +1817,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         </div>
       )}
 
-      {selectedCard && profile && displayedVector && (
-        <FilmDetailModal
-          card={selectedCard}
-          userVector={displayedVector}
-          axesMeta={axesMeta}
-          onClose={() => setSelectedCard(null)}
-          onMarkSeen={handleMarkSeen}
-          onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
-          onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
-          isInWishlist={(id) => wishlistIds.has(id)}
-          onToggleWishlist={handleToggleWishlist}
-          onPivotFromFilm={(film, preset) => void handlePivotFromFilm(film, preset)}
-        />
-      )}
-
       {profile && (
         <>
           <CopilotDrawer
@@ -1800,6 +1859,21 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
           />
         </>
+      )}
+
+      {selectedCard && profile && displayedVector && (
+        <FilmDetailModal
+          card={selectedCard}
+          userVector={displayedVector}
+          axesMeta={axesMeta}
+          onClose={() => setSelectedCard(null)}
+          onMarkSeen={handleMarkSeen}
+          onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+          onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+          isInWishlist={(id) => wishlistIds.has(id)}
+          onToggleWishlist={handleToggleWishlist}
+          onPivotFromFilm={(film, preset) => void handlePivotFromFilm(film, preset)}
+        />
       )}
 
       {feedbackPrompt && profile && route !== "descubrite" && (

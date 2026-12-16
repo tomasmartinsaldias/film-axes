@@ -1154,11 +1154,11 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(onAnswerMobile).toHaveBeenCalledWith("skip", []);
   });
 
-  it("puts CopilotCommandBar at center of /explorar with 0-token presets, live 7-axis diff, editable chips, and FilmDetailModal pivots", async () => {
+  it("integrates AI Copilot bar in AppHeader without blocking Hero, opens FilmDetailModal over Copilot, and supports live chips + pivots", async () => {
     window.localStorage.clear();
     const heroRec = makeRec("tt8613070", "Portrait of a Lady on Fire", 180_000);
     const pivotFilmRec = makeRec("tt6751668", "Parasite", 900_000);
-    const presetLanes: Lanes = {
+    const recomputedLanes: Lanes = {
       optimal: [pivotFilmRec],
       off_radar: [],
       stretch: [],
@@ -1166,7 +1166,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
       new_releases: [],
     };
     const chatLanes: Lanes = {
-      optimal: [heroRec],
+      optimal: [heroRec, pivotFilmRec],
       off_radar: [],
       stretch: [],
       watchlist: [],
@@ -1201,8 +1201,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
         watchlist: [],
         new_releases: [],
       })
-      .mockResolvedValueOnce(presetLanes)
-      .mockResolvedValueOnce(presetLanes);
+      .mockResolvedValueOnce(recomputedLanes);
     const chatSpy = vi.spyOn(api, "copilotChat").mockResolvedValue({
       copilot: {
         delta: [0, 0, -0.5, 0.4, 0, 0, 0],
@@ -1222,32 +1221,47 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     });
 
     render(<AppShell initialRoute="explore" />);
-    expect(await screen.findByLabelText("Pedir al Copiloto")).toBeInTheDocument();
 
-    // 1. Zero-token quick preset uses getRecommendations without calling copilotChat
-    fireEvent.click(screen.getByRole("button", { name: /^menos de 100 min$/i }));
-    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
-    expect(chatSpy).not.toHaveBeenCalled();
-    expect(screen.getByText(/hasta 100 min/i)).toBeInTheDocument();
+    // Top navbar has the AI Copilot input while Hero stays unobstructed
+    const navInput = (await screen.findByLabelText("Pedir al Copiloto")) as HTMLInputElement;
+    expect(navInput.closest("header")).not.toBeNull();
+    expect(screen.queryByRole("status", { name: /sesión del copiloto activa/i })).not.toBeInTheDocument();
+
+    // 1. Submitting in top navbar calls AI copilotChat and mounts SessionPanel below Hero
+    fireEvent.change(navInput, { target: { value: "un robo planeado" } });
+    fireEvent.click(screen.getByRole("button", { name: /^enviar pedido al copiloto$/i }));
+    expect(await screen.findByText(/sesión armada alrededor de un robo planeado/i)).toBeInTheDocument();
+    expect(chatSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/tema: «robo planeado»/i)).toBeInTheDocument();
 
     // Toggle 7-axis diff chart
     fireEvent.click(screen.getByRole("button", { name: /ver impacto en tus 7 ejes/i }));
     expect(screen.getByText("Sesión actual")).toBeInTheDocument();
 
-    // Remove editable filter chip deterministically (0 LLM calls)
-    fireEvent.click(screen.getByRole("button", { name: /hasta 100 min/i }));
-    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(3));
-    expect(chatSpy).not.toHaveBeenCalled();
-
-    // 2. Submit natural-language request via CopilotCommandBar
-    const input = screen.getByLabelText("Pedir al Copiloto") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "un robo planeado" } });
-    fireEvent.click(screen.getByRole("button", { name: /^pedir al copiloto$/i }));
-    expect(await screen.findByText(/sesión armada alrededor de un robo planeado/i)).toBeInTheDocument();
+    // Remove editable chip deterministically without calling copilotChat again
+    fireEvent.click(screen.getByRole("button", { name: /tema: «robo planeado»/i }));
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
     expect(chatSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/tema: «robo planeado»/i)).toBeInTheDocument();
 
-    // 3. FilmDetailModal contextual 0-token pivot
+    // 2. Clicking a recommended film in the Copilot strip opens FilmDetailModal with z-[60]
+    fireEvent.click(screen.getByRole("button", { name: /abrir película recomendada: parasite/i }));
+    const modal = await screen.findByRole("dialog", { name: /parasite/i });
+    expect(modal.parentElement?.className).toContain("z-[60]");
+    expect((await screen.findAllByText("Tensión social y humor negro.")).length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: /^cerrar detalle$/i }));
+
+    // 3. Opening CopilotDrawer and clicking a recommended film opens FilmDetailModal cleanly on top (z-[60] > z-50)
+    fireEvent.click(screen.getByRole("button", { name: /abrir panel del copiloto/i }));
+    const drawerInput = screen.getByPlaceholderText(/ej: hoy quiero algo corto/i);
+    fireEvent.change(drawerInput, { target: { value: "un robo planeado" } });
+    fireEvent.click(screen.getByRole("button", { name: /buscar en el catálogo/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /ver ficha de parasite \(2019\)/i }));
+    const overDrawerModal = await screen.findByRole("dialog", { name: /parasite/i });
+    expect(overDrawerModal.parentElement?.className).toContain("z-[60]");
+    fireEvent.click(screen.getByRole("button", { name: /^cerrar detalle$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /cerrar copiloto/i }));
+
+    // 4. FilmDetailModal contextual pivot works cleanly
     const onPivot = vi.fn();
     render(
       <FilmDetailModal

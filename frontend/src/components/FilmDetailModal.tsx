@@ -167,7 +167,7 @@ export function FilmDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.78)" }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

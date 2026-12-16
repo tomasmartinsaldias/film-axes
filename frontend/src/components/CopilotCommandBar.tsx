@@ -1,15 +1,12 @@
 "use client";
 
-import { BarChart2, MessageSquare, RotateCcw, Send, X } from "lucide-react";
+import { BarChart2, Film, MessageSquare, RotateCcw, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ApiClientError, copilotChat, getRecommendations } from "@/lib/api";
+import { ApiClientError, getRecommendations } from "@/lib/api";
 import {
-  buildPresetPayload,
   buildSessionUser,
   computeSessionVector,
-  HOME_COPILOT_PRESETS,
   type CopilotAppliedSession,
-  type HomeCopilotPresetId,
 } from "@/lib/copilotSession";
 import {
   AXES,
@@ -17,6 +14,7 @@ import {
   type AxisMeta,
   type FilmCard,
   type Filters,
+  type RecommendationCard,
   type UserVector,
   type Vec7,
 } from "@/lib/types";
@@ -24,29 +22,31 @@ import { DivergingBarChart } from "./DivergingBarChart";
 
 interface CopilotCommandBarProps {
   user: UserVector;
-  baseFilters: Filters;
   axesMeta: AxisMeta[];
   session: CopilotAppliedSession | null;
   onSessionChange: (session: CopilotAppliedSession | null) => void;
+  onSelectCard: (card: RecommendationCard) => void;
+  onClearQuery?: () => void;
+  errorMsg?: string | null;
 }
 
-export function CopilotCommandBar({
+export function CopilotSessionPanel({
   user,
-  baseFilters,
   axesMeta,
   session,
   onSessionChange,
+  onSelectCard,
+  onClearQuery,
+  errorMsg = null,
 }: CopilotCommandBarProps) {
-  const [query, setQuery] = useState(session?.prompt ?? "");
   const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [showAxisDiff, setShowAxisDiff] = useState(false);
 
   useEffect(() => {
-    if (session?.prompt !== undefined) {
-      setQuery(session.prompt);
-    } else if (!session) {
+    if (!session) {
       setShowAxisDiff(false);
+      setLocalError(null);
     }
   }, [session]);
 
@@ -55,65 +55,6 @@ export function CopilotCommandBar({
     AxisMeta | undefined
   >;
 
-  const submitFreeText = async (text: string) => {
-    const clean = text.trim();
-    if (!clean || busy) return;
-    setBusy(true);
-    setErrorMsg(null);
-    try {
-      const resp = await copilotChat(user, clean, baseFilters);
-      onSessionChange({
-        uSession: resp.u_session,
-        delta: resp.copilot.delta,
-        filters: resp.copilot.filters,
-        references: resp.references,
-        lanes: resp.lanes,
-        narrative: resp.narrative,
-        fallback: resp.fallback,
-        prompt: clean,
-      });
-    } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos consultar al Copiloto. Intentá de nuevo.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const applyPreset = async (presetId: HomeCopilotPresetId) => {
-    if (busy) return;
-    const payload = buildPresetPayload(presetId, baseFilters);
-    const nextU = computeSessionVector(user.u, payload.delta, payload.references);
-    const sessionUser = buildSessionUser(user, nextU, payload.references);
-    setBusy(true);
-    setErrorMsg(null);
-    try {
-      const lanes = await getRecommendations(sessionUser, payload.filters, 10);
-      setQuery(payload.label);
-      onSessionChange({
-        uSession: nextU,
-        delta: payload.delta,
-        filters: payload.filters,
-        references: payload.references,
-        lanes,
-        narrative: payload.narrative,
-        fallback: false,
-        prompt: payload.label,
-      });
-    } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos ajustar los carriles para ese modo.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const recomputeDeterministic = async (
     nextDelta: Vec7,
     nextFilters: Filters,
@@ -121,7 +62,7 @@ export function CopilotCommandBar({
   ) => {
     if (!session || busy) return;
     setBusy(true);
-    setErrorMsg(null);
+    setLocalError(null);
     const nextU = computeSessionVector(user.u, nextDelta, nextRefs);
     const sessionUser = buildSessionUser(user, nextU, nextRefs);
     try {
@@ -135,7 +76,7 @@ export function CopilotCommandBar({
         lanes: updatedLanes,
       });
     } catch (err) {
-      setErrorMsg(
+      setLocalError(
         err instanceof ApiClientError
           ? err.message
           : "No se pudieron recalcular los carriles con esos cambios.",
@@ -144,6 +85,9 @@ export function CopilotCommandBar({
       setBusy(false);
     }
   };
+
+  const shownError = errorMsg || localError;
+  if (!session && !shownError) return null;
 
   const activeFilters = session?.filters ?? {};
   const axisShiftChips = session
@@ -168,478 +112,500 @@ export function CopilotCommandBar({
         Boolean(activeFilters.providers?.length)),
   );
 
+  const quickPickCards: RecommendationCard[] = session
+    ? [
+        ...session.lanes.optimal,
+        ...(session.lanes.new_releases ?? []),
+        ...session.lanes.off_radar,
+        ...session.lanes.stretch,
+      ]
+        .filter((card, idx, arr) => arr.findIndex((c) => c.film.tconst === card.film.tconst) === idx)
+        .slice(0, 5)
+    : [];
+
   return (
-    <section
-      aria-label="Copiloto en vivo"
-      className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-8 lg:px-10"
-    >
-      <div
-        className="space-y-3 border p-3.5 sm:p-4"
-        style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: session ? "var(--color-accent)" : "var(--color-border)",
-          borderRadius: "var(--radius-lg)",
-        }}
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitFreeText(query);
+    <div className="space-y-3">
+      {shownError && (
+        <div
+          role="alert"
+          className="border p-3 text-xs"
+          style={{
+            backgroundColor: "var(--color-surface)",
+            borderColor: "var(--color-accent)",
+            color: "var(--color-text)",
+            borderRadius: "var(--radius-md)",
           }}
-          className="flex flex-col gap-2 sm:flex-row sm:items-center"
         >
-          <div className="relative flex flex-1 items-center">
-            <MessageSquare
-              className="pointer-events-none absolute left-3 h-4 w-4 shrink-0"
-              style={{ color: "var(--color-accent)" }}
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Pedir al Copiloto"
-              placeholder="¿Qué tenés ganas de ver hoy? Ej: «algo como Drive pero más contemplativo» o «un robo planeado»..."
-              className="w-full border py-2.5 pr-9 pl-9 text-sm"
+          {shownError}
+        </div>
+      )}
+
+      {session && (
+        <div
+          role="status"
+          aria-label="Sesión del Copiloto activa"
+          className="space-y-3 border p-4"
+          style={{
+            backgroundColor: "var(--color-surface)",
+            borderColor: "var(--color-accent)",
+            borderRadius: "var(--radius-lg)",
+          }}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="max-w-4xl space-y-1">
+              <p
+                className="text-[11px] font-semibold uppercase tracking-wide"
+                style={{ color: "var(--color-accent)" }}
+              >
+                Sesión del Copiloto activa{" "}
+                {session.fallback ? "(modo determinista)" : ""}
+              </p>
+              <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
+                {session.narrative}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={showAxisDiff}
+                onClick={() => setShowAxisDiff((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: showAxisDiff
+                    ? "var(--color-surface-raised)"
+                    : "var(--color-background)",
+                  borderColor: showAxisDiff ? "var(--color-accent)" : "var(--color-border)",
+                  color: "var(--color-text)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                <BarChart2 className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                Ver impacto en tus 7 ejes
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClearQuery?.();
+                  onSessionChange(null);
+                }}
+                className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--color-surface-raised)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Volver a mi perfil habitual
+              </button>
+            </div>
+          </div>
+
+          {quickPickCards.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium" style={{ color: "var(--color-text-muted)" }}>
+                Recomendadas por el Copiloto (tocá para abrir ficha):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {quickPickCards.map((card) => (
+                  <button
+                    key={card.film.tconst}
+                    type="button"
+                    onClick={() => onSelectCard(card)}
+                    aria-label={`Abrir película recomendada: ${card.film.title} (${card.film.year})`}
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <Film className="h-3 w-3 shrink-0" style={{ color: "var(--color-accent)" }} />
+                    <span>{card.film.title}</span>
+                    <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                      ({card.film.year})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {hasAnyChip && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium" style={{ color: "var(--color-text-muted)" }}>
+                Qué entendió el Copiloto (tocá para quitar sin gastar consultas):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {session.references.map((ref) => (
+                  <button
+                    key={ref.tconst}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        activeFilters,
+                        session.references.filter((r) => r.tconst !== ref.tconst),
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-accent)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Ref: {ref.title} ({ref.year})
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+
+                {axisShiftChips.map((item) => {
+                  const meta = metaMap[item.key];
+                  const poleLabel = meta
+                    ? item.val >= 0
+                      ? meta.pos_label
+                      : meta.neg_label
+                    : item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const nextDelta = [...session.delta] as Vec7;
+                        nextDelta[item.idx] = 0;
+                        void recomputeDeterministic(
+                          nextDelta,
+                          activeFilters,
+                          session.references,
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      Más {poleLabel} (
+                      <span className="tabular-nums">
+                        {item.val >= 0 ? `+${item.val.toFixed(2)}` : item.val.toFixed(2)}
+                      </span>
+                      )
+                      <X className="h-3 w-3" />
+                    </button>
+                  );
+                })}
+
+                {activeFilters.theme && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        { ...activeFilters, theme: null },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Tema: «{activeFilters.theme}»
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+
+                {activeFilters.runtime_max && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        { ...activeFilters, runtime_max: null },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Hasta {activeFilters.runtime_max} min
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+
+                {activeFilters.runtime_min && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        { ...activeFilters, runtime_min: null },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Desde {activeFilters.runtime_min} min
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+
+                {activeFilters.year_min && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        { ...activeFilters, year_min: null },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Desde {activeFilters.year_min}
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+
+                {activeFilters.year_max && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        { ...activeFilters, year_max: null },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Hasta {activeFilters.year_max}
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+
+                {activeFilters.genres_include?.map((genre) => (
+                  <button
+                    key={`inc-${genre}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          genres_include: (activeFilters.genres_include ?? []).filter(
+                            (g) => g !== genre,
+                          ),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Género: {genre}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+
+                {activeFilters.genres_exclude?.map((genre) => (
+                  <button
+                    key={`exc-${genre}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          genres_exclude: (activeFilters.genres_exclude ?? []).filter(
+                            (g) => g !== genre,
+                          ),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Sin {genre}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+
+                {activeFilters.providers?.map((prov) => (
+                  <button
+                    key={`prov-${prov}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          providers: (activeFilters.providers ?? []).filter((p) => p !== prov),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    En {prov}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {showAxisDiff && axesMeta.length > 0 && (
+            <div
+              className="border p-3.5 sm:p-4"
               style={{
                 backgroundColor: "var(--color-background)",
                 borderColor: "var(--color-border)",
-                color: "var(--color-text)",
                 borderRadius: "var(--radius-md)",
               }}
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Limpiar pedido del Copiloto"
-                onClick={() => setQuery("")}
-                className="absolute right-2.5 p-1 transition-opacity hover:opacity-80"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+            >
+              <DivergingBarChart
+                axesMeta={axesMeta}
+                vector={user.u}
+                compareVector={session.uSession}
+                compareLabel="Sesión actual"
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
+interface MobileCopilotPillProps {
+  query: string;
+  busy: boolean;
+  active: boolean;
+  onQueryChange: (value: string) => void;
+  onSubmit: (prompt: string) => void;
+  onClear: () => void;
+}
+
+export function MobileCopilotPill({
+  query,
+  busy,
+  active,
+  onQueryChange,
+  onSubmit,
+  onClear,
+}: MobileCopilotPillProps) {
+  return (
+    <div className="px-4 pt-3 md:hidden">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!query.trim() || busy) return;
+          onSubmit(query);
+        }}
+        className="flex h-10 items-center gap-1.5 border px-3"
+        style={{
+          backgroundColor: "var(--color-surface)",
+          borderColor: active ? "var(--color-accent)" : "var(--color-border)",
+          borderRadius: "var(--radius-md)",
+        }}
+      >
+        <MessageSquare className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          aria-label="Pedir al Copiloto en mobile"
+          placeholder="Pedile al Copiloto qué querés ver..."
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+          style={{ color: "var(--color-text)" }}
+        />
+        {(query || active) && (
           <button
-            type="submit"
-            disabled={busy || !query.trim()}
-            className="inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--color-accent)",
-              color: "var(--color-accent-contrast)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
-            <Send className="h-3.5 w-3.5" />
-            {busy ? "Buscando..." : "Pedir al Copiloto"}
-          </button>
-        </form>
-
-        {/* Zero-token quick mood shortcuts */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className="mr-1 text-[11px] font-medium"
+            type="button"
+            aria-label="Limpiar Copiloto mobile"
+            onClick={onClear}
+            className="p-0.5"
             style={{ color: "var(--color-text-muted)" }}
           >
-            Atajos rápidos:
-          </span>
-          {HOME_COPILOT_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              disabled={busy}
-              onClick={() => void applyPreset(preset.id)}
-              className="border px-2.5 py-1 text-xs font-medium transition-colors hover:opacity-90 disabled:opacity-50"
-              style={{
-                backgroundColor: "var(--color-surface-raised)",
-                borderColor: "var(--color-border)",
-                color: "var(--color-text)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="border p-2.5 text-xs"
-            style={{
-              backgroundColor: "var(--color-surface-raised)",
-              borderColor: "var(--color-accent)",
-              color: "var(--color-text)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
-            {errorMsg}
-          </div>
+            <X className="h-3.5 w-3.5" />
+          </button>
         )}
-
-        {session && (
-          <div
-            role="status"
-            className="space-y-3 border-t pt-3"
-            style={{ borderColor: "var(--color-border)" }}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="max-w-4xl space-y-1">
-                <p
-                  className="text-[11px] font-semibold uppercase tracking-wide"
-                  style={{ color: "var(--color-accent)" }}
-                >
-                  Sesión del Copiloto activa{" "}
-                  {session.fallback ? "(modo determinista)" : ""}
-                </p>
-                <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
-                  {session.narrative}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  aria-expanded={showAxisDiff}
-                  onClick={() => setShowAxisDiff((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
-                  style={{
-                    backgroundColor: showAxisDiff
-                      ? "var(--color-surface-raised)"
-                      : "var(--color-background)",
-                    borderColor: showAxisDiff ? "var(--color-accent)" : "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  <BarChart2 className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-                  Ver impacto en tus 7 ejes
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    onSessionChange(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Volver a mi perfil habitual
-                </button>
-              </div>
-            </div>
-
-            {hasAnyChip && (
-              <div className="space-y-1.5">
-                <p
-                  className="text-[11px] font-medium"
-                  style={{ color: "var(--color-text-muted)" }}
-                >
-                  Qué entendió el Copiloto (tocá para quitar sin gastar consultas):
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {session.references.map((ref) => (
-                    <button
-                      key={ref.tconst}
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          activeFilters,
-                          session.references.filter((r) => r.tconst !== ref.tconst),
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-accent)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Ref: {ref.title} ({ref.year})
-                      <X className="h-3 w-3" />
-                    </button>
-                  ))}
-
-                  {axisShiftChips.map((item) => {
-                    const meta = metaMap[item.key];
-                    const poleLabel = meta
-                      ? item.val >= 0
-                        ? meta.pos_label
-                        : meta.neg_label
-                      : item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const nextDelta = [...session.delta] as Vec7;
-                          nextDelta[item.idx] = 0;
-                          void recomputeDeterministic(
-                            nextDelta,
-                            activeFilters,
-                            session.references,
-                          );
-                        }}
-                        className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
-                        style={{
-                          backgroundColor: "var(--color-surface-raised)",
-                          borderColor: "var(--color-border)",
-                          color: "var(--color-text)",
-                          borderRadius: "var(--radius-sm)",
-                        }}
-                      >
-                        Más {poleLabel} (
-                        <span className="tabular-nums">
-                          {item.val >= 0 ? `+${item.val.toFixed(2)}` : item.val.toFixed(2)}
-                        </span>
-                        )
-                        <X className="h-3 w-3" />
-                      </button>
-                    );
-                  })}
-
-                  {activeFilters.theme && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          { ...activeFilters, theme: null },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Tema: «{activeFilters.theme}»
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-
-                  {activeFilters.runtime_max && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          { ...activeFilters, runtime_max: null },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Hasta {activeFilters.runtime_max} min
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-
-                  {activeFilters.runtime_min && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          { ...activeFilters, runtime_min: null },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Desde {activeFilters.runtime_min} min
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-
-                  {activeFilters.year_min && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          { ...activeFilters, year_min: null },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Desde {activeFilters.year_min}
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-
-                  {activeFilters.year_max && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          { ...activeFilters, year_max: null },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs tabular-nums"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Hasta {activeFilters.year_max}
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-
-                  {activeFilters.genres_include?.map((genre) => (
-                    <button
-                      key={`inc-${genre}`}
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          {
-                            ...activeFilters,
-                            genres_include: (activeFilters.genres_include ?? []).filter(
-                              (g) => g !== genre,
-                            ),
-                          },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Género: {genre}
-                      <X className="h-3 w-3" />
-                    </button>
-                  ))}
-
-                  {activeFilters.genres_exclude?.map((genre) => (
-                    <button
-                      key={`exc-${genre}`}
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          {
-                            ...activeFilters,
-                            genres_exclude: (activeFilters.genres_exclude ?? []).filter(
-                              (g) => g !== genre,
-                            ),
-                          },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Sin {genre}
-                      <X className="h-3 w-3" />
-                    </button>
-                  ))}
-
-                  {activeFilters.providers?.map((prov) => (
-                    <button
-                      key={`prov-${prov}`}
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void recomputeDeterministic(
-                          session.delta,
-                          {
-                            ...activeFilters,
-                            providers: (activeFilters.providers ?? []).filter((p) => p !== prov),
-                          },
-                          session.references,
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-border)",
-                        color: "var(--color-text)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      En {prov}
-                      <X className="h-3 w-3" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {showAxisDiff && axesMeta.length > 0 && (
-              <div
-                className="border p-3.5 sm:p-4"
-                style={{
-                  backgroundColor: "var(--color-background)",
-                  borderColor: "var(--color-border)",
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <DivergingBarChart
-                  axesMeta={axesMeta}
-                  vector={user.u}
-                  compareVector={session.uSession}
-                  compareLabel="Sesión actual"
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
+        <button
+          type="submit"
+          disabled={busy || !query.trim()}
+          aria-label="Enviar al Copiloto mobile"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center disabled:opacity-40"
+          style={{
+            backgroundColor: "var(--color-accent)",
+            color: "var(--color-accent-contrast)",
+            borderRadius: "var(--radius-sm)",
+          }}
+        >
+          <Send className="h-3 w-3" />
+        </button>
+      </form>
+    </div>
   );
 }

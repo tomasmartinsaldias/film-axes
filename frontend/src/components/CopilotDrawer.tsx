@@ -152,7 +152,7 @@ export function CopilotDrawer({
   };
 
   const previewCards = lanes
-    ? [...lanes.optimal, ...lanes.off_radar, ...(lanes.new_releases ?? [])].slice(0, 4)
+    ? [...lanes.optimal, ...lanes.off_radar, ...(lanes.new_releases ?? []), ...lanes.stretch].slice(0, 6)
     : [];
 
   const axisShiftChips = AXES.map((key, idx) => ({
@@ -570,7 +570,8 @@ export function CopilotDrawer({
                       key={card.film.tconst}
                       type="button"
                       onClick={() => onSelectCard(card)}
-                      className="space-y-1.5 border p-2.5 text-left transition-colors hover:opacity-90"
+                      aria-label={`Ver ficha de ${card.film.title} (${card.film.year})`}
+                      className="group space-y-1.5 border p-2.5 text-left transition-colors hover:opacity-90"
                       style={{
                         backgroundColor: "var(--color-background)",
                         borderColor: "var(--color-border)",
@@ -578,12 +579,13 @@ export function CopilotDrawer({
                       }}
                     >
                       <FilmPoster film={card.film} compact />
-                      <p className="line-clamp-1 text-xs font-semibold" style={{ color: "var(--color-text)" }}>
+                      <p className="line-clamp-1 text-xs font-semibold group-hover:underline" style={{ color: "var(--color-text)" }}>
                         {card.film.title}
                       </p>
-                      <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                        {card.film.year} · IMDb {card.film.average_rating.toFixed(1)}
-                      </p>
+                      <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                        <span>{card.film.year} · IMDb {card.film.average_rating.toFixed(1)}</span>
+                        <span className="font-medium" style={{ color: "var(--color-accent)" }}>Ver ficha</span>
+                      </div>
                     </button>
                   ))}
                 </div>
