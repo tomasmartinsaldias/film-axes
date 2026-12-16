@@ -518,17 +518,24 @@ export function DiscoveryCardDeck({
             }`}
           >
             {isTrailerOpen && detail?.trailer_key ? (
-              <div className="flex w-full shrink-0 flex-col gap-2">
-                <div className="flex items-center justify-between gap-2 px-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Tráiler de ${film.title}`}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="fixed inset-0 z-50 flex w-screen flex-col justify-center gap-3"
+                style={{ backgroundColor: "var(--color-background)" }}
+              >
+                <div className="flex w-full items-center justify-between gap-2 px-4">
                   <a
                     href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-medium backdrop-blur-md"
+                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-medium"
                     style={{
-                      backgroundColor: "var(--color-media-pill-bg)",
-                      borderColor: "var(--color-media-pill-border)",
-                      color: "var(--color-media-text)",
+                      backgroundColor: "var(--color-surface)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
                       borderRadius: "var(--radius-sm)",
                     }}
                   >
@@ -540,11 +547,11 @@ export function DiscoveryCardDeck({
                     type="button"
                     aria-label="Cerrar tráiler"
                     onClick={() => setShowTrailer(false)}
-                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-semibold backdrop-blur-md"
+                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-semibold"
                     style={{
-                      backgroundColor: "var(--color-media-pill-bg)",
-                      borderColor: "var(--color-media-pill-border)",
-                      color: "var(--color-media-text)",
+                      backgroundColor: "var(--color-surface)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
                       borderRadius: "var(--radius-sm)",
                     }}
                   >
@@ -554,10 +561,10 @@ export function DiscoveryCardDeck({
                 </div>
 
                 <div
-                  className="relative h-[44dvh] min-h-[260px] w-full shrink-0 overflow-hidden border-y"
+                  className="relative aspect-video min-h-[260px] max-h-[75dvh] w-screen shrink-0 overflow-hidden border-y"
                   style={{
                     backgroundColor: "var(--color-background)",
-                    borderColor: "var(--color-media-pill-border)",
+                    borderColor: "var(--color-border)",
                   }}
                 >
                   <iframe
@@ -571,6 +578,10 @@ export function DiscoveryCardDeck({
                     className="absolute inset-0 block h-full w-full border-0"
                   />
                 </div>
+
+                <p className="px-4 text-xs font-medium" style={{ color: "var(--color-text-muted)" }}>
+                  {film.title} ({film.year})
+                </p>
               </div>
             ) : detail && !detail.trailer_key && detail.trailer_search_url ? (
               <a

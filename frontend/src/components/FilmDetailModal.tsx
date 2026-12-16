@@ -179,7 +179,7 @@ export function FilmDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="film-detail-title"
-        className="h-[100dvh] max-h-[100dvh] w-full overflow-y-auto sm:h-auto sm:max-h-[92dvh] sm:max-w-4xl sm:border sm:rounded-[var(--radius-lg)]"
+        className="h-[100dvh] max-h-[100dvh] w-screen max-w-none overflow-y-auto sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-4xl sm:border sm:rounded-[var(--radius-lg)]"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: "var(--color-border)",
@@ -310,7 +310,7 @@ export function FilmDetailModal({
               </div>
 
               <div
-                className="relative h-[38dvh] min-h-[260px] w-full shrink-0 overflow-hidden sm:h-auto sm:aspect-video"
+                className="relative h-[38dvh] min-h-[260px] w-screen shrink-0 overflow-hidden sm:h-auto sm:w-full sm:aspect-video"
                 style={{ backgroundColor: "var(--color-background)" }}
               >
                 <iframe

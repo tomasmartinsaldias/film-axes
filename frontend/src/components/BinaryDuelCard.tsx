@@ -508,8 +508,8 @@ export function BinaryDuelCard({
                 )}
 
                 {playingTrailerId === activeFilm.tconst && detail?.trailer_key ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="fixed inset-0 z-50 flex w-screen flex-col justify-center gap-3 bg-[var(--color-background)] sm:static sm:inset-auto sm:z-auto sm:block sm:w-auto sm:space-y-2 sm:bg-transparent">
+                    <div className="flex items-center justify-between gap-2 px-4 sm:px-0">
                       <a
                         href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
                         target="_blank"
@@ -536,7 +536,7 @@ export function BinaryDuelCard({
                       </button>
                     </div>
                     <div
-                      className="relative -mx-5 h-[40dvh] min-h-[250px] w-[calc(100%+2.5rem)] shrink-0 overflow-hidden border-y"
+                      className="relative aspect-video min-h-[260px] w-screen shrink-0 overflow-hidden border-y sm:-mx-5 sm:aspect-auto sm:h-[40dvh] sm:min-h-[250px] sm:w-[calc(100%+2.5rem)]"
                       style={{
                         backgroundColor: "var(--color-background)",
                         borderColor: "var(--color-border)",
