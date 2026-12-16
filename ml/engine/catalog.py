@@ -78,6 +78,9 @@ _THEME_STOPWORDS = frozenset({
     "one", "two", "out", "off", "all", "any", "each", "more", "most", "other",
     "some", "such", "only", "own", "same", "too", "very", "just", "also", "even",
     "film", "movie", "story",
+    # Spanish stopwords & common false friends ("solo" != Han/Goodbye Solo) when theme skips Step 1
+    "solo", "como", "para", "una", "con", "sin", "mas", "que", "del", "las", "los",
+    "por", "sobre", "entre", "sino", "pelicula", "cine",
 })
 
 

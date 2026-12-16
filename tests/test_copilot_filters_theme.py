@@ -169,6 +169,10 @@ def test_theme_hybrid_and_pure_tfidf_fallback(monkeypatch) -> None:
     lanes_hyb = rank_candidates(u, cat, Filters(theme="time travel vehicle car machine past"), k=5)
     assert [c.film.tconst for c in lanes_hyb.optimal[:2]] == ["t0", "t1"]
 
+    # 3. Spanish stopwords / false friends (e.g. "solo" in "no solo te cambia") produce no false match
+    es_cat = _make_catalog(4, title=["Goodbye Solo", "Cine Noir", "Otra Historia", "Solo Viaje"])
+    assert np.all(es_cat.theme_lexical_similarity("solo como para una pelicula con cine") == 0)
+
 
 def test_sanitize_merge_filters_and_delta_prompt() -> None:
     assert expand_countries(["latam", "uk", "ar", "LATAM"])[:2] == ["AR", "BO"]
@@ -207,7 +211,8 @@ def test_sanitize_merge_filters_and_delta_prompt() -> None:
 
     axes_meta = [AxisMeta(key=ax, pos_label=f"{ax}+", neg_label=f"{ax}-") for ax in AXES]
     prompt = _build_delta_prompt("viajes en el tiempo", axes_meta, ["Sci-Fi"], ["Netflix"])
-    assert "time travel vehicle car machine past" in prompt
+    assert "doppelganger double identity" in prompt
+    assert "road movie journey" in prompt
     assert "`languages`" in prompt
     assert "`countries`" in prompt
     assert "`directors`" in prompt
