@@ -1045,6 +1045,7 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /^ver tráiler$/i }));
     const iframe = screen.getByTitle("Tráiler de La Ciénaga");
     expect(iframe.parentElement?.className).toContain("h-[38dvh]");
+    expect(iframe.parentElement?.className).toContain("w-screen");
     expect(iframe.parentElement?.className).toContain("relative");
     expect(iframe.className).toContain("absolute");
     expect(iframe).toHaveAttribute("width", "100%");
@@ -1348,6 +1349,8 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       return el!;
     });
     expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/abc123XYZ01");
+    expect(iframe.parentElement?.className).toContain("w-screen");
+    expect(iframe.parentElement?.className).toContain("aspect-video");
     expect(container.querySelectorAll("iframe")).toHaveLength(1);
 
     // Close trailer -> unmounts iframe cleanly
