@@ -409,6 +409,10 @@ def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
     async def fake_tmdb(_tmdb_id, _api_key):
         return {
             "backdrop_url": "https://image.tmdb.org/t/p/w1280/sample.jpg",
+            "image_urls": [
+                "https://image.tmdb.org/t/p/w1280/sample.jpg",
+                "https://image.tmdb.org/t/p/w1280/sample2.jpg",
+            ],
             "trailer_key": "abc123XYZ",
             "watch_link": "https://www.themoviedb.org/movie/123/watch?locale=AR",
             "tmdb_providers": ["Netflix", "MUBI"],
@@ -420,6 +424,7 @@ def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
         assert resp.status_code == 200
         data = resp.json()
         assert data["backdrop_url"] == "https://image.tmdb.org/t/p/w1280/sample.jpg"
+        assert len(data["image_urls"]) == 2
         assert data["trailer_key"] == "abc123XYZ"
         assert data["watch_link"] == "https://www.themoviedb.org/movie/123/watch?locale=AR"
         names = [p["name"] for p in data["providers"]]

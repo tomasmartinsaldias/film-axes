@@ -76,9 +76,9 @@ export function IdentityCard({
   const reviewVoice = profile.review_voice;
 
   return (
-    <section className={verticalMode ? "mx-auto max-w-md space-y-6" : "mx-auto max-w-4xl space-y-6"}>
+    <section className={verticalMode ? "mx-auto max-w-md space-y-4" : "mx-auto max-w-6xl space-y-4"}>
       <div
-        className="space-y-6 border p-6 sm:p-8"
+        className="space-y-5 border p-5 sm:p-6"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: "var(--color-border)",
@@ -86,24 +86,24 @@ export function IdentityCard({
         }}
       >
         <div
-          className="flex flex-wrap items-start justify-between gap-4 border-b pb-5"
+          className="flex flex-wrap items-start justify-between gap-4 border-b pb-4"
           style={{ borderColor: "var(--color-border)" }}
         >
-          <div className="max-w-2xl space-y-2">
+          <div className="max-w-2xl space-y-1.5">
             <h1
-              className="text-3xl font-semibold tracking-tight sm:text-4xl"
+              className="text-2xl font-semibold tracking-tight sm:text-3xl"
               style={{ fontFamily: "var(--font-display)" }}
             >
               {profile.archetype.name}
             </h1>
-            <p className="text-sm leading-relaxed sm:text-base" style={{ color: "var(--color-text-muted)" }}>
+            <p className="text-xs leading-relaxed sm:text-sm" style={{ color: "var(--color-text-muted)" }}>
               {profile.archetype.description}
             </p>
             {importStats && (
               <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
                 Historial importado: <strong style={{ color: "var(--color-text)" }}>{importStats.matched}</strong>{" "}
                 películas reconocidas
-                {importStats.unmatched > 0 ? ` · ${importStats.unmatched} sin match en el catálogo` : ""}
+                {importStats.unmatched > 0 ? ` · ${importStats.unmatched} sin match` : ""}
               </p>
             )}
           </div>
@@ -113,7 +113,7 @@ export function IdentityCard({
               type="button"
               onClick={() => setVerticalMode((v) => !v)}
               aria-pressed={verticalMode}
-              className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors"
               style={{
                 backgroundColor: verticalMode ? "var(--color-accent)" : "var(--color-surface-raised)",
                 borderColor: verticalMode ? "var(--color-accent)" : "var(--color-border)",
@@ -130,7 +130,7 @@ export function IdentityCard({
                 type="button"
                 disabled={busy}
                 onClick={onRefine}
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--color-accent)",
                   borderColor: "var(--color-accent)",
@@ -148,7 +148,7 @@ export function IdentityCard({
                 type="button"
                 disabled={busy}
                 onClick={onImportNew}
-                className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--color-surface-raised)",
                   borderColor: "var(--color-border)",
@@ -165,7 +165,7 @@ export function IdentityCard({
               type="button"
               disabled={busy}
               onClick={onRestart}
-              className="inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-medium transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
               style={{
                 backgroundColor: "var(--color-surface-raised)",
                 borderColor: "var(--color-border)",
@@ -179,119 +179,124 @@ export function IdentityCard({
           </div>
         </div>
 
-        <DivergingBarChart
-          axesMeta={axesMeta}
-          vector={profile.user.u}
-          compareVector={selectedCritic?.u ?? null}
-          compareLabel={selectedCritic?.name ?? null}
-          confidenceBands={confidenceBands}
-        />
+        <div className={verticalMode ? "space-y-5" : "grid gap-6 lg:grid-cols-[1.1fr_0.9fr]"}>
+          <div className="space-y-3">
+            <DivergingBarChart
+              axesMeta={axesMeta}
+              vector={profile.user.u}
+              compareVector={selectedCritic?.u ?? null}
+              compareLabel={selectedCritic?.name ?? null}
+              confidenceBands={confidenceBands}
+            />
 
-        {confidenceBands && (
-          <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-            La franja sombreada muestra tu intervalo de confianza del 90% tras {bayesState?.asked.length ?? 0} duelos.
-            Los ejes marcados «abierto» todavía admiten más definición.
-          </p>
-        )}
+            {confidenceBands && (
+              <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                Franja sombreada: confianza del 90% tras {bayesState?.asked.length ?? 0} duelos («abierto» indica ejes por definir).
+              </p>
+            )}
+          </div>
 
-        {reviewVoice && reviewVoice.words.length > 0 && (
-          <div className="space-y-3 border-t pt-5" style={{ borderColor: "var(--color-border)" }}>
-            <h2
-              className="inline-flex items-center gap-2 text-base font-semibold"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              <MessageSquareQuote className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
-              Tu voz en reseñas
-            </h2>
-            <div className="flex flex-wrap gap-1.5">
-              {reviewVoice.words.map((word) => (
-                <span
-                  key={word}
-                  className="border px-2.5 py-1 text-xs font-medium"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  {word}
-                </span>
-              ))}
-            </div>
-            {reviewVoice.quotes.length > 0 && (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {reviewVoice.quotes.map((quote) => (
-                  <blockquote
-                    key={`${quote.tconst}-${quote.text.slice(0, 16)}`}
-                    className="border p-3 text-xs leading-relaxed"
-                    style={{
-                      backgroundColor: "var(--color-background)",
-                      borderColor: "var(--color-border)",
-                      color: "var(--color-text-muted)",
-                      borderRadius: "var(--radius-md)",
-                    }}
+          <div className="space-y-4">
+            {profile.critics.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2
+                    className="inline-flex items-center gap-2 text-sm font-semibold"
+                    style={{ fontFamily: "var(--font-display)" }}
                   >
-                    «{highlightReviewWords(quote.text, quote.words)}»
-                  </blockquote>
-                ))}
+                    <Users className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
+                    Críticos de referencia
+                  </h2>
+                  <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                    Tocá uno para comparar
+                  </span>
+                </div>
+
+                <div className={verticalMode ? "grid gap-2" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-1"}>
+                  {profile.critics.map((critic) => {
+                    const active = critic.slug === selectedSlug;
+                    const simPct = Math.round(critic.similarity * 100);
+                    return (
+                      <button
+                        key={critic.slug}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedSlug(active ? null : critic.slug)}
+                        className="flex items-start justify-between gap-3 border p-2.5 text-left transition-colors"
+                        style={{
+                          borderRadius: "var(--radius-md)",
+                          borderColor: active ? "var(--color-accent)" : "var(--color-border)",
+                          backgroundColor: active ? "var(--color-surface-raised)" : "transparent",
+                        }}
+                      >
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-semibold sm:text-sm" style={{ color: "var(--color-text)" }}>
+                            {critic.name}
+                          </p>
+                          <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                            Mayor contraste: {axisLabels[critic.divergent_axis] ?? critic.divergent_axis}
+                          </p>
+                        </div>
+                        <span
+                          className="shrink-0 text-xs font-semibold tabular-nums"
+                          style={{ color: "var(--color-text)" }}
+                        >
+                          {simPct}% afinidad
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {reviewVoice && reviewVoice.words.length > 0 && (
+              <div className="space-y-2.5 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                <h2
+                  className="inline-flex items-center gap-2 text-sm font-semibold"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  <MessageSquareQuote className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
+                  Tu voz en reseñas
+                </h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {reviewVoice.words.map((word) => (
+                    <span
+                      key={word}
+                      className="border px-2 py-0.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      {word}
+                    </span>
+                  ))}
+                </div>
+                {reviewVoice.quotes.length > 0 && (
+                  <div className="space-y-2">
+                    {reviewVoice.quotes.map((quote) => (
+                      <blockquote
+                        key={`${quote.tconst}-${quote.text.slice(0, 16)}`}
+                        className="border p-2.5 text-xs leading-relaxed"
+                        style={{
+                          backgroundColor: "var(--color-background)",
+                          borderColor: "var(--color-border)",
+                          color: "var(--color-text-muted)",
+                          borderRadius: "var(--radius-md)",
+                        }}
+                      >
+                        «{highlightReviewWords(quote.text, quote.words)}»
+                      </blockquote>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
-        )}
-
-        {profile.critics.length > 0 && (
-          <div className="space-y-3 border-t pt-5" style={{ borderColor: "var(--color-border)" }}>
-            <div className="flex items-center justify-between gap-2">
-              <h2
-                className="inline-flex items-center gap-2 text-base font-semibold"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                <Users className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
-                Críticos de referencia
-              </h2>
-              <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                Tocá uno para comparar sobre tus barras
-              </span>
-            </div>
-
-            <div className={verticalMode ? "grid gap-2.5" : "grid gap-2.5 sm:grid-cols-2"}>
-              {profile.critics.map((critic) => {
-                const active = critic.slug === selectedSlug;
-                const simPct = Math.round(critic.similarity * 100);
-                return (
-                  <button
-                    key={critic.slug}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedSlug(active ? null : critic.slug)}
-                    className="flex items-start justify-between gap-3 border p-3 text-left transition-colors"
-                    style={{
-                      borderRadius: "var(--radius-md)",
-                      borderColor: active ? "var(--color-accent)" : "var(--color-border)",
-                      backgroundColor: active ? "var(--color-surface-raised)" : "transparent",
-                    }}
-                  >
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-semibold" style={{ color: "var(--color-text)" }}>
-                        {critic.name}
-                      </p>
-                      <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                        Mayor contraste: {axisLabels[critic.divergent_axis] ?? critic.divergent_axis}
-                      </p>
-                    </div>
-                    <span
-                      className="shrink-0 text-xs font-semibold tabular-nums"
-                      style={{ color: "var(--color-text)" }}
-                    >
-                      {simPct}% afinidad
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     </section>
   );

@@ -32,6 +32,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Hide scrollbars visually across browsers while keeping scroll gestures working */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 ::selection {
   background-color: var(--color-accent);
   color: var(--color-accent-contrast);

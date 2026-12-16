@@ -97,9 +97,9 @@ async def fetch_tmdb_media(
     region: str = TMDB_REGION,
     timeout_s: float = 6.0,
 ) -> dict:
-    """Fetch backdrop, YouTube trailer key, and regional watch providers in one TMDB call."""
+    """Fetch backdrop, extra landscape images, YouTube trailer key, and regional watch providers in one TMDB call."""
     url = f"https://api.themoviedb.org/3/movie/{tmdb_id}"
-    params = {"api_key": api_key, "append_to_response": "videos,watch/providers"}
+    params = {"api_key": api_key, "append_to_response": "videos,watch/providers,images"}
     async with httpx.AsyncClient(timeout=timeout_s) as client:
         resp = await client.get(url, params=params)
         resp.raise_for_status()
@@ -107,6 +107,23 @@ async def fetch_tmdb_media(
 
     backdrop_path = payload.get("backdrop_path")
     backdrop_url = f"{TMDB_BACKDROP_BASE}{backdrop_path}" if backdrop_path else None
+
+    image_urls: list[str] = []
+    seen_paths: set[str] = set()
+    if backdrop_path:
+        seen_paths.add(str(backdrop_path))
+        image_urls.append(f"{TMDB_BACKDROP_BASE}{backdrop_path}")
+    for img in (payload.get("images") or {}).get("backdrops") or []:
+        path = img.get("file_path")
+        if not path or str(path) in seen_paths:
+            continue
+        if (img.get("width") or 0) < (img.get("height") or 0):
+            continue
+        seen_paths.add(str(path))
+        image_urls.append(f"{TMDB_BACKDROP_BASE}{path}")
+        if len(image_urls) >= 3:
+            break
+
     trailer_key = _pick_best_trailer_key((payload.get("videos") or {}).get("results") or [])
 
     wp_results = (payload.get("watch/providers") or {}).get("results") or {}
@@ -123,6 +140,7 @@ async def fetch_tmdb_media(
 
     return {
         "backdrop_url": backdrop_url,
+        "image_urls": image_urls,
         "trailer_key": trailer_key,
         "watch_link": watch_link,
         "tmdb_providers": tmdb_providers,
@@ -176,6 +194,7 @@ async def enrich_film_media(
     return {
         "overview": overview,
         "backdrop_url": tmdb_data.get("backdrop_url"),
+        "image_urls": tmdb_data.get("image_urls") or [],
         "trailer_key": tmdb_data.get("trailer_key"),
         "trailer_search_url": build_trailer_search_url(title, year),
         "watch_link": tmdb_data.get("watch_link"),

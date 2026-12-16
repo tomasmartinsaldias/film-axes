@@ -9,6 +9,7 @@ import {
   Heart,
   Info,
   Play,
+  Sliders,
   ThumbsDown,
   Tv,
   Volume2,
@@ -40,6 +41,7 @@ interface TrailerFeedProps {
   onDismissFilm: (tconst: string) => void;
   onMarkSeen: (tconst: string) => void;
   onOpenDetail: (card: RecommendationCard) => void;
+  onRefineProfile?: () => void;
 }
 
 const SWIPE_THRESHOLD_PX = 65;
@@ -65,6 +67,11 @@ function buildFeedItems(lanes: Lanes): FeedItem[] {
   return out;
 }
 
+function upgradePoster(url: string | null): string | null {
+  if (!url) return null;
+  return url.includes("/t/p/w500/") ? url.replace("/t/p/w500/", "/t/p/w780/") : url;
+}
+
 export function TrailerFeed({
   lanes,
   axesMeta,
@@ -72,6 +79,7 @@ export function TrailerFeed({
   onDismissFilm,
   onMarkSeen,
   onOpenDetail,
+  onRefineProfile,
 }: TrailerFeedProps) {
   const items = useMemo(() => buildFeedItems(lanes), [lanes]);
   const [index, setIndex] = useState(0);
@@ -116,7 +124,7 @@ export function TrailerFeed({
           setDetailMap((prev) => ({ ...prev, [tconst]: res }));
         })
         .catch(() => {
-          // Ignore individual media lookup failure
+          // Ignore individual lookup failures
         });
     }
   }, [current, nextItem, detailMap]);
@@ -151,7 +159,7 @@ export function TrailerFeed({
           borderRadius: "var(--radius-lg)",
         }}
       >
-        No hay películas disponibles para el feed con los filtros actuales.
+        No hay películas disponibles para Descubrite con los filtros actuales.
       </div>
     );
   }
@@ -162,6 +170,8 @@ export function TrailerFeed({
   const providers = detail?.providers ?? [];
   const lesserKnown = isLesserKnown(film, laneKey);
   const reasonBadges = buildReasonBadges(card, laneKey).filter((b) => b.kind !== "discovery");
+  const isMarkedSeen = Boolean(markedSeen[film.tconst]);
+  const backdropUrl = detail?.image_urls?.[0] || detail?.backdrop_url || upgradePoster(film.poster_url);
 
   const topAxes = AXES.map((key, idx) => ({
     key,
@@ -174,7 +184,7 @@ export function TrailerFeed({
 
   const triggerLike = () => {
     onLikeFilm(film.tconst);
-    setFeedbackBanner(`Guardada en tu lista: ${film.title}`);
+    setFeedbackBanner(`Guardada en tu perfil: ${film.title}`);
     goNext();
   };
 
@@ -187,10 +197,8 @@ export function TrailerFeed({
   const triggerSeen = () => {
     onMarkSeen(film.tconst);
     setMarkedSeen((prev) => ({ ...prev, [film.tconst]: true }));
-    setFeedbackBanner(`Marcada como vista: ${film.title}. Ahora elegí si te gustó o no.`);
+    setFeedbackBanner(`Marcada como vista: ${film.title}. Elegí si te gustó o no.`);
   };
-
-  const isMarkedSeen = Boolean(markedSeen[film.tconst]);
 
   const swipeIntent: "like" | "dislike" | null =
     dragOffsetX >= SWIPE_THRESHOLD_PX
@@ -201,9 +209,9 @@ export function TrailerFeed({
 
   return (
     <section
-      aria-label="Feed de Tráilers"
+      aria-label="Descubrite"
       data-testid="trailer-feed-stage"
-      className="mx-auto max-w-3xl space-y-4"
+      className="mx-auto flex h-[calc(100dvh-10.5rem)] max-h-[calc(100dvh-10.5rem)] max-w-5xl flex-col gap-2.5 overflow-hidden"
       onTouchStart={(e) => {
         const t = e.touches[0];
         if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
@@ -238,10 +246,10 @@ export function TrailerFeed({
         }
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className="border px-2.5 py-1 font-semibold"
+            className="border px-2.5 py-0.5 font-semibold"
             style={{
               backgroundColor: "var(--color-surface)",
               borderColor: "var(--color-border)",
@@ -252,11 +260,33 @@ export function TrailerFeed({
             {laneLabel}
           </span>
           <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-            {index + 1} / {items.length} · Deslizá derecha («Me gusta») o izquierda («No»)
+            {index + 1} / {items.length}
           </span>
+          {feedbackBanner && (
+            <span className="hidden font-medium sm:inline" style={{ color: "var(--color-accent)" }}>
+              · {feedbackBanner}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
+          {onRefineProfile && (
+            <button
+              type="button"
+              onClick={onRefineProfile}
+              className="inline-flex items-center gap-1 border px-2.5 py-1 font-medium"
+              style={{
+                backgroundColor: "var(--color-surface)",
+                borderColor: "var(--color-border)",
+                color: "var(--color-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <Sliders className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+              Afinar algoritmo
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setAutoplay((v) => !v)}
@@ -295,7 +325,7 @@ export function TrailerFeed({
       {swipeIntent && (
         <div
           role="status"
-          className="border px-3 py-1.5 text-center text-xs font-semibold"
+          className="shrink-0 border px-3 py-1 text-center text-xs font-semibold"
           style={{
             backgroundColor: "var(--color-surface-raised)",
             borderColor: "var(--color-accent)",
@@ -307,15 +337,9 @@ export function TrailerFeed({
         </div>
       )}
 
-      {feedbackBanner && (
-        <p className="text-xs font-medium" style={{ color: "var(--color-accent)" }}>
-          {feedbackBanner}
-        </p>
-      )}
-
-      {/* Fixed vertical card order: 1. Imagen/Tráiler -> 2. Título -> 3. Descripción -> 4. Dónde verla -> 5. Por qué te la recomendamos */}
+      {/* Blended single-screen reel card: 1. Imagen/Tráiler -> 2. Título -> 3. Descripción -> 4. Dónde verla -> 5. Por qué te la recomendamos */}
       <article
-        className="overflow-hidden border transition-transform duration-150"
+        className="relative grid min-h-0 flex-1 overflow-hidden border transition-transform duration-150 md:grid-cols-[1.1fr_0.9fr]"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: swipeIntent ? "var(--color-accent)" : "var(--color-border)",
@@ -323,9 +347,29 @@ export function TrailerFeed({
           transform: dragOffsetX ? `translateX(${Math.round(dragOffsetX * 0.28)}px)` : undefined,
         }}
       >
+        {/* Full-bleed atmospheric backdrop on desktop */}
+        {backdropUrl && !detail?.trailer_key && (
+          <div className="pointer-events-none absolute inset-0 hidden overflow-hidden md:block" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={backdropUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="h-full w-full scale-105 object-cover opacity-25"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(90deg, transparent 10%, color-mix(in srgb, var(--color-surface) 92%, transparent) 55%, var(--color-surface) 100%)",
+              }}
+            />
+          </div>
+        )}
+
         {/* 1. Imagen o tráiler */}
         <div
-          className="relative flex min-h-[280px] items-center justify-center border-b sm:min-h-[360px]"
+          className="relative z-10 flex min-h-0 items-center justify-center overflow-hidden border-b md:border-r md:border-b-0"
           style={{
             backgroundColor: "var(--color-background)",
             borderColor: "var(--color-border)",
@@ -340,28 +384,28 @@ export function TrailerFeed({
               }&mute=${muted ? 1 : 0}&playsinline=1&rel=0&modestbranding=1`}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
-              className="aspect-video w-full"
+              className="h-full w-full"
             />
           ) : (
-            <div className="relative flex w-full flex-col items-center justify-center p-6">
-              {detail?.backdrop_url && (
+            <div className="relative flex h-full w-full flex-col items-center justify-center p-4">
+              {backdropUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={detail.backdrop_url}
+                  src={backdropUrl}
                   alt=""
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 h-full w-full object-cover opacity-30"
                 />
               )}
-              <div className="relative z-10 w-44 sm:w-52">
-                <FilmPoster film={film} resolution="w780" />
+              <div className="relative z-10 flex min-h-0 flex-1 w-full items-center justify-center">
+                <FilmPoster film={film} resolution="w780" fitHeight />
               </div>
               {detail?.trailer_search_url && (
                 <a
                   href={detail.trailer_search_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="relative z-10 mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                  className="relative z-10 mt-2.5 inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
                   style={{
                     backgroundColor: "var(--color-accent)",
                     color: "var(--color-accent-contrast)",
@@ -376,62 +420,81 @@ export function TrailerFeed({
           )}
         </div>
 
-        <div className="space-y-4 p-5 sm:p-6">
-          {/* 2. Título */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2
-                className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl"
-                style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
-              >
-                {film.title}
-              </h2>
-              {lesserKnown && (
-                <span
-                  className="border px-2 py-0.5 text-[11px] font-semibold"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-accent)",
-                    color: "var(--color-accent)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
+        {/* Info + actions panel cleanly fitting viewport without scroll */}
+        <div className="relative z-10 flex min-h-0 flex-col justify-between gap-2.5 overflow-y-auto p-4 sm:p-5">
+          <div className="space-y-2.5">
+            {/* 2. Título */}
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl"
+                  style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
                 >
-                  Quizás no la conozcas
-                </span>
-              )}
+                  {film.title}
+                </h2>
+                {lesserKnown && (
+                  <span
+                    className="border px-2 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-accent)",
+                      color: "var(--color-accent)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Quizás no la conozcas
+                  </span>
+                )}
+              </div>
+              <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                {film.year}
+                {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
+                {` · IMDb ${film.average_rating.toFixed(1)}`}
+                {film.genres.length > 0 ? ` · ${film.genres.slice(0, 2).join(", ")}` : ""}
+                {film.director_names[0] ? ` · ${film.director_names[0]}` : ""}
+              </p>
             </div>
-            <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-              {film.year}
-              {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
-              {` · ★ ${film.average_rating.toFixed(1)}`}
-              {film.genres.length > 0 ? ` · ${film.genres.slice(0, 3).join(", ")}` : ""}
-              {film.director_names.length > 0 ? ` · Dir. ${film.director_names.join(", ")}` : ""}
-            </p>
-          </div>
 
-          {/* 3. Descripción */}
-          <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
-            {detail?.overview || `${film.title} (${film.year}) — ${film.genres.join(", ")}.`}
-          </p>
-
-          {/* 4. Dónde verla */}
-          <div className="space-y-1.5 text-xs">
-            <p
-              className="inline-flex items-center gap-1.5 font-semibold"
-              style={{ color: "var(--color-text-muted)" }}
-            >
-              <Tv className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-              Dónde verla
+            {/* 3. Descripción */}
+            <p className="line-clamp-3 text-xs leading-relaxed sm:text-sm" style={{ color: "var(--color-text)" }}>
+              {detail?.overview || `${film.title} (${film.year}) — ${film.genres.join(", ")}.`}
             </p>
-            <div className="flex flex-wrap gap-1.5">
-              {providers.length > 0 ? (
-                providers.slice(0, 5).map((provider) => (
+
+            {/* 4. Dónde verla */}
+            <div className="space-y-1 text-xs">
+              <p
+                className="inline-flex items-center gap-1.5 font-semibold"
+                style={{ color: "var(--color-text-muted)" }}
+              >
+                <Tv className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                Dónde verla
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {providers.length > 0 ? (
+                  providers.slice(0, 4).map((provider) => (
+                    <a
+                      key={provider.name}
+                      href={provider.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      {provider.name}
+                      <ExternalLink className="h-3 w-3" style={{ color: "var(--color-text-muted)" }} />
+                    </a>
+                  ))
+                ) : (
                   <a
-                    key={provider.name}
-                    href={provider.url}
+                    href={buildJustWatchUrl(film.title, film.year)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 border px-2.5 py-1 font-medium transition-opacity hover:opacity-85"
+                    className="inline-flex items-center gap-1 border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
                     style={{
                       backgroundColor: "var(--color-background)",
                       borderColor: "var(--color-border)",
@@ -439,98 +502,76 @@ export function TrailerFeed({
                       borderRadius: "var(--radius-sm)",
                     }}
                   >
-                    {provider.name}
+                    Buscar dónde verla en JustWatch
                     <ExternalLink className="h-3 w-3" style={{ color: "var(--color-text-muted)" }} />
                   </a>
-                ))
-              ) : (
-                <a
-                  href={buildJustWatchUrl(film.title, film.year)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 border px-2.5 py-1 font-medium transition-opacity hover:opacity-85"
-                  style={{
-                    backgroundColor: "var(--color-background)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  Buscar dónde verla en JustWatch
-                  <ExternalLink className="h-3 w-3" style={{ color: "var(--color-text-muted)" }} />
-                </a>
-              )}
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* 5. Por qué te la recomendamos */}
-          <div
-            className="space-y-2 border-t pt-3 text-xs"
-            style={{ borderColor: "var(--color-border)" }}
-          >
-            <p className="font-semibold" style={{ color: "var(--color-text-muted)" }}>
-              Por qué te la recomendamos
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {reasonBadges.map((badge) => (
-                <span
-                  key={badge.id}
-                  className="border px-2.5 py-1 font-medium"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  {badge.label}
-                </span>
-              ))}
-              {topAxes.map((item) => {
-                const meta = metaMap[item.key];
-                const label = meta
-                  ? item.filmVal >= 0
-                    ? meta.pos_label
-                    : meta.neg_label
-                  : item.key;
-                const dotColor =
-                  item.filmVal >= 0 ? "var(--color-pole-positive)" : "var(--color-pole-negative)";
-                return (
+            {/* 5. Por qué te la recomendamos */}
+            <div className="space-y-1.5 border-t pt-2.5 text-xs" style={{ borderColor: "var(--color-border)" }}>
+              <p className="font-semibold" style={{ color: "var(--color-text-muted)" }}>
+                Por qué te la recomendamos
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {reasonBadges.map((badge) => (
                   <span
-                    key={item.key}
-                    className="inline-flex items-center gap-1.5 border px-2 py-1 font-medium"
+                    key={badge.id}
+                    className="border px-2 py-0.5 font-medium"
                     style={{
-                      backgroundColor: "var(--color-background)",
+                      backgroundColor: "var(--color-surface-raised)",
                       borderColor: "var(--color-border)",
                       color: "var(--color-text)",
                       borderRadius: "var(--radius-sm)",
                     }}
                   >
-                    <span
-                      className="inline-block h-2 w-2 rounded-full"
-                      style={{ backgroundColor: dotColor }}
-                      aria-hidden="true"
-                    />
-                    {label}
-                    <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                      {Math.round(item.pct)}%
-                    </span>
+                    {badge.label}
                   </span>
-                );
-              })}
+                ))}
+                {topAxes.map((item) => {
+                  const meta = metaMap[item.key];
+                  const label = meta
+                    ? item.filmVal >= 0
+                      ? meta.pos_label
+                      : meta.neg_label
+                    : item.key;
+                  const dotColor =
+                    item.filmVal >= 0 ? "var(--color-pole-positive)" : "var(--color-pole-negative)";
+                  return (
+                    <span
+                      key={item.key}
+                      className="inline-flex items-center gap-1.5 border px-2 py-0.5 font-medium"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: dotColor }}
+                        aria-hidden="true"
+                      />
+                      {label}
+                      <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                        {Math.round(item.pct)}%
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Tinder actions + Ya la vi + Detail + Nav */}
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 border-t pt-4"
-            style={{ borderColor: "var(--color-border)" }}
-          >
+          {/* Tinder actions + Ya la vi + Nav */}
+          <div className="shrink-0 space-y-2 border-t pt-2.5" style={{ borderColor: "var(--color-border)" }}>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={triggerDismiss}
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 border px-3 py-2 text-xs font-semibold"
                 style={{
                   backgroundColor: "var(--color-surface-raised)",
                   borderColor: "var(--color-border)",
@@ -544,23 +585,9 @@ export function TrailerFeed({
 
               <button
                 type="button"
-                onClick={triggerLike}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
-                style={{
-                  backgroundColor: "var(--color-accent)",
-                  color: "var(--color-accent-contrast)",
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <Heart className="h-3.5 w-3.5" />
-                Me gusta
-              </button>
-
-              <button
-                type="button"
                 aria-pressed={isMarkedSeen}
                 onClick={triggerSeen}
-                className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium"
+                className="inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-xs font-medium"
                 style={{
                   backgroundColor: isMarkedSeen ? "var(--color-surface-raised)" : "transparent",
                   borderColor: isMarkedSeen ? "var(--color-accent)" : "var(--color-border)",
@@ -574,51 +601,62 @@ export function TrailerFeed({
 
               <button
                 type="button"
-                onClick={() => onOpenDetail(card)}
-                className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium"
+                onClick={triggerLike}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
                 style={{
-                  backgroundColor: "transparent",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text-muted)",
+                  backgroundColor: "var(--color-accent)",
+                  color: "var(--color-accent-contrast)",
                   borderRadius: "var(--radius-md)",
                 }}
               >
-                <Info className="h-3.5 w-3.5" />
-                Ficha completa
+                <Heart className="h-3.5 w-3.5" />
+                Me gusta
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                disabled={index === 0}
-                onClick={goPrev}
-                aria-label="Anterior"
-                className="inline-flex items-center gap-1 border px-2.5 py-2 text-xs font-medium disabled:opacity-40"
-                style={{
-                  backgroundColor: "transparent",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text)",
-                  borderRadius: "var(--radius-md)",
-                }}
+                onClick={() => onOpenDetail(card)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium underline-offset-4 hover:underline"
+                style={{ color: "var(--color-text-muted)" }}
               >
-                <ArrowUp className="h-3.5 w-3.5" />
+                <Info className="h-3.5 w-3.5" />
+                Ver ficha y 7 ejes
               </button>
-              <button
-                type="button"
-                disabled={index >= items.length - 1}
-                onClick={goNext}
-                aria-label="Siguiente"
-                className="inline-flex items-center gap-1 border px-2.5 py-2 text-xs font-medium disabled:opacity-40"
-                style={{
-                  backgroundColor: "transparent",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text)",
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <ArrowDown className="h-3.5 w-3.5" />
-              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={goPrev}
+                  aria-label="Anterior"
+                  className="inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium disabled:opacity-40"
+                  style={{
+                    backgroundColor: "transparent",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={index >= items.length - 1}
+                  onClick={goNext}
+                  aria-label="Siguiente"
+                  className="inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium disabled:opacity-40"
+                  style={{
+                    backgroundColor: "transparent",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

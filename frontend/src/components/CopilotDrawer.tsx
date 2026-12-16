@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, MessageSquare, Send, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, MessageSquare, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiClientError, copilotChat, getRecommendations } from "@/lib/api";
 import {
@@ -596,7 +596,7 @@ export function CopilotDrawer({
                         {card.film.title}
                       </p>
                       <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                        {card.film.year} · ★ {card.film.average_rating.toFixed(1)}
+                        {card.film.year} · IMDb {card.film.average_rating.toFixed(1)}
                       </p>
                     </button>
                   ))}
@@ -623,7 +623,7 @@ export function CopilotDrawer({
                     borderRadius: "var(--radius-md)",
                   }}
                 >
-                  <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                  <ArrowRight className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
                   Ver en los carriles principales
                 </button>
               </div>

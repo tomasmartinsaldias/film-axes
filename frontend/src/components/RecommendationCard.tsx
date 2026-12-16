@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Sparkles } from "lucide-react";
+import { Eye } from "lucide-react";
 import { buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
   AXES,
@@ -73,7 +73,7 @@ export function RecommendationCard({
 
   return (
     <div
-      className="group flex w-56 shrink-0 snap-start flex-col justify-between gap-2.5 border p-3 transition-colors sm:w-60"
+      className="group relative flex w-56 shrink-0 snap-start flex-col justify-between overflow-hidden border transition-colors sm:w-60"
       style={{
         backgroundColor: "var(--color-surface)",
         borderColor: "var(--color-border)",
@@ -84,28 +84,48 @@ export function RecommendationCard({
         type="button"
         onClick={() => onSelect(card)}
         aria-label={`Ver explicación de ${film.title} (${film.year})`}
-        className="flex flex-1 flex-col justify-between gap-2.5 text-left transition-opacity hover:opacity-95"
+        className="flex flex-1 flex-col text-left transition-opacity hover:opacity-95"
       >
-        <div className="w-full space-y-2.5">
-          {/* 1. Imagen */}
-          <div className="relative">
-            <FilmPoster film={film} compact />
-            {film.poster_url && (
+        {/* Blended visual poster header fading seamlessly into surface */}
+        <div className="relative w-full overflow-hidden">
+          <FilmPoster film={film} compact className="rounded-none border-0" />
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24"
+            style={{
+              background:
+                "linear-gradient(to top, var(--color-surface) 0%, color-mix(in srgb, var(--color-surface) 78%, transparent) 48%, transparent 100%)",
+            }}
+            aria-hidden="true"
+          />
+          <div className="absolute inset-x-2.5 bottom-1.5 flex items-end justify-between gap-2">
+            <span
+              className="border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--color-background) 85%, transparent)",
+                borderColor: "var(--color-border)",
+                color: "var(--color-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              IMDb {film.average_rating.toFixed(1)}
+            </span>
+            {lesserKnown && (
               <span
-                className="absolute right-2 bottom-2 border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
+                className="border px-1.5 py-0.5 text-[10px] font-semibold"
                 style={{
                   backgroundColor: "color-mix(in srgb, var(--color-background) 85%, transparent)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text)",
+                  borderColor: "var(--color-accent)",
+                  color: "var(--color-accent)",
                   borderRadius: "var(--radius-sm)",
                 }}
               >
-                ★ {film.average_rating.toFixed(1)}
+                Quizás no la conozcas
               </span>
             )}
           </div>
+        </div>
 
-          {/* 2. Título + tipo de película */}
+        <div className="flex flex-1 flex-col justify-between gap-2.5 px-3 pt-1 pb-3">
           <div className="space-y-1">
             <h3
               className="line-clamp-2 text-base leading-snug font-semibold"
@@ -116,21 +136,16 @@ export function RecommendationCard({
             <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
               {film.year}
               {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
-              {` · ★ ${film.average_rating.toFixed(1)}`}
+              {film.genres.length > 0 ? ` · ${film.genres.slice(0, 2).join(", ")}` : ""}
             </p>
-            {film.genres.length > 0 && (
+            {film.director_names[0] && (
               <p className="line-clamp-1 text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-                {film.genres.slice(0, 2).join(" · ")}
-                {film.director_names[0] ? ` · ${film.director_names[0]}` : ""}
+                Dir. {film.director_names[0]}
               </p>
             )}
           </div>
 
-          {/* 3. Por qué te la recomendamos (ejes + motivos cortos) */}
-          <div
-            className="space-y-2 border-t pt-2.5 text-xs"
-            style={{ borderColor: "var(--color-border)" }}
-          >
+          <div className="space-y-2 border-t pt-2 text-xs" style={{ borderColor: "var(--color-border)" }}>
             {topContributions.length > 0 ? (
               <ul className="space-y-1">
                 {topContributions.map((item) => {
@@ -198,80 +213,63 @@ export function RecommendationCard({
               </p>
             )}
           </div>
-        </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {lesserKnown && (
-            <span
-              className="border px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                backgroundColor: "var(--color-surface-raised)",
-                borderColor: "var(--color-accent)",
-                color: "var(--color-accent)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              Quizás no la conozcas
-            </span>
-          )}
-          {socialBadge && (
-            <span
-              className="border px-2 py-0.5 text-[11px]"
-              style={{
-                backgroundColor: "var(--color-surface-raised)",
-                borderColor: "var(--color-border)",
-                color: "var(--color-text-muted)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              {socialBadge.label}
-            </span>
-          )}
-          {explanation.consensus_deviation && (
-            <span
-              className="inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                backgroundColor: "var(--color-surface-raised)",
-                borderColor: "var(--color-accent)",
-                color: "var(--color-text)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              <Sparkles className="h-3 w-3" style={{ color: "var(--color-accent)" }} />
-              Desvío del consenso
-            </span>
-          )}
-          {contrastLabels.length > 0 && (
-            <span
-              className="line-clamp-1 border px-2 py-0.5 text-[11px]"
-              style={{
-                backgroundColor: "var(--color-surface-raised)",
-                borderColor: "var(--color-border)",
-                color: "var(--color-text-muted)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              Rompe en: {contrastLabels.join(" · ")}
-            </span>
-          )}
+          <div className="flex flex-wrap gap-1">
+            {socialBadge && (
+              <span
+                className="border px-2 py-0.5 text-[10px]"
+                style={{
+                  backgroundColor: "var(--color-surface-raised)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text-muted)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                {socialBadge.label}
+              </span>
+            )}
+            {explanation.consensus_deviation && (
+              <span
+                className="border px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: "var(--color-surface-raised)",
+                  borderColor: "var(--color-accent)",
+                  color: "var(--color-text)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                Desvío del consenso
+              </span>
+            )}
+            {contrastLabels.length > 0 && (
+              <span
+                className="line-clamp-1 border px-2 py-0.5 text-[10px]"
+                style={{
+                  backgroundColor: "var(--color-surface-raised)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text-muted)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                Rompe en: {contrastLabels.join(" · ")}
+              </span>
+            )}
+          </div>
         </div>
       </button>
 
       {onMarkSeen && (
-        <button
-          type="button"
-          onClick={() => onMarkSeen(film.tconst)}
-          className="inline-flex w-full items-center justify-center gap-1.5 border px-2.5 py-1 text-[11px] font-medium transition-colors hover:opacity-85"
-          style={{
-            backgroundColor: "transparent",
-            borderColor: "var(--color-border)",
-            color: "var(--color-text-muted)",
-            borderRadius: "var(--radius-sm)",
-          }}
-        >
-          <Eye className="h-3 w-3" />
-          Ya la vi
-        </button>
+        <div className="border-t px-3 py-2" style={{ borderColor: "var(--color-border)" }}>
+          <button
+            type="button"
+            onClick={() => onMarkSeen(film.tconst)}
+            className="inline-flex w-full items-center justify-center gap-1.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-80"
+            style={{ color: "var(--color-text-muted)" }}
+          >
+            <Eye className="h-3 w-3" />
+            Ya la vi
+          </button>
+        </div>
       )}
     </div>
   );

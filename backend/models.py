@@ -94,6 +94,7 @@ class WatchProviderLink(BaseModel):
 class FilmDetail(FilmCard):
     overview: str | None = None
     backdrop_url: str | None = None
+    image_urls: list[str] = []
     trailer_key: str | None = None
     trailer_search_url: str | None = None
     watch_link: str | None = None

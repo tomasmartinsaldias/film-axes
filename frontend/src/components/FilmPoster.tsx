@@ -1,6 +1,5 @@
 "use client";
 
-import { Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FilmCard } from "@/lib/types";
 
@@ -80,11 +79,10 @@ export function FilmPoster({
           {film.year}
         </span>
         <span
-          className="inline-flex items-center gap-1 tabular-nums"
+          className="tabular-nums font-medium"
           style={{ color: "var(--color-text)" }}
         >
-          <Star className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-          {film.average_rating.toFixed(1)}
+          IMDb {film.average_rating.toFixed(1)}
         </span>
       </div>
 

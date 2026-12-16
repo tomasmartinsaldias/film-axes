@@ -47,7 +47,9 @@ Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/p
 
 - **Explicación siempre visible:** ninguna recomendación aparece sin sus ejes principales y sus películas ancla (o procedencia de equipo en *Estrenos para vos*).
 - **Barras divergentes:** nacen de un `0` central marcado, con etiquetas de ambos polos siempre visibles (desde `GET /meta/axes`). Nada de gráficos radar ni de torta.
-- **Pósters en 2:3**, como protagonistas (`FilmPoster`). Carriles horizontales con scroll.
+- **Pósters en 2:3**, como protagonistas (`FilmPoster`), integrados visualmente con gradientes de token hacia la información (`RecommendationCard`, `StreamingHero`, `FilmDetailModal`).
+- **Sin barras de scroll ni íconos decorativos de IA:** scrollbars ocultos vía CSS (`tokens.css`) y notas editoriales con texto tabular (`IMDb X.X`) sin emojis ni íconos de estrella o destellos.
+- **Navegación con rutas reales:** `/`, `/onboarding`, `/importar`, `/explorar`, `/descubrite` y `/perfil` sincronizadas con `history` para soportar Atrás/Adelante del navegador.
 - **Tarjeta de identidad compartible:** toggle de formato vertical (`max-w-md`) en `IdentityCard`.
 - **Accesibilidad:** contraste AA como mínimo, `:focus-visible` con `--color-accent`, cierre con `Escape` en modales/drawers y `prefers-reduced-motion`.
 - **Idioma:** castellano rioplatense, con voseo.
@@ -56,11 +58,12 @@ Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/p
 
 | Componente | Comportamiento |
 | --- | --- |
-| `AppHeader` | Cabecera con marca activa y selector en vivo entre **Sala Sur** y **Cinedoc**. |
-| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). En desktop, dos pósters `2:3` enfrentados en altura bloqueada al viewport (`100dvh`, sin scroll vertical), atajos `1`/`2`/flechas, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi". En mobile (`<= 767px`), tarjeta única a pantalla completa (`100dvh`) con barra inferior tipo red social (`MobileBottomNav`), swipe izquierda/derecha (*No* / *Me gusta*) y sin botones de "Las dos"/"Ninguna" ni contador superior de duelos. |
-| `MobileBottomNav` | Barra de navegación inferior fija en mobile estilo red social (`Explorar`, `Tráilers`, `Copiloto`, `Sorpresa`, `Perfil` en el recomendador; `Inicio`, `Descubrir`, `Importar`, `Tema` en el onboarding). |
+| `AppHeader` | Cabecera compacta con enlace al inicio, marca activa y selector en vivo entre **Sala Sur** y **Cinedoc**. |
+| `LandingView` | Portada en una sola pantalla sin scroll: titular, dos acciones (*Test rápido* / *Importar Letterboxd*) y vista previa animada de los 7 ejes. |
+| `BinaryDuelCard` | Pregunta "¿Con cuál te quedás?" (*la hayas visto o no*). En desktop, dos pósters `2:3` enfrentados en altura bloqueada al viewport (`100dvh`, sin scroll vertical), atajos `1`/`2`/flechas, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi". En mobile (`<= 767px`), tarjeta única a pantalla completa (`100dvh`) con barra inferior tipo red social (`MobileBottomNav`), swipe izquierda/derecha (*No* / *Me gusta*) y botón independiente "Ya la vi". |
+| `MobileBottomNav` | Barra de navegación inferior fija en mobile estilo red social (`Explorar`, `Descubrite`, `Copiloto`, `Sorpresa`, `Perfil` en el recomendador; `Inicio`, `Descubrir`, `Importar`, `Tema` en el onboarding). |
 | `StreamingHero` | Cabecera destacada tipo plataforma de streaming (100% por tokens del tema) para la primera recomendación de *En tu Zona Óptima*, en el orden fijo: imagen -> título -> descripción -> dónde verla -> por qué te la recomendamos. |
-| `TrailerFeed` | Feed vertical tipo TikTok/Reels para descubrir recomendaciones con tráiler embebido (o póster + link YouTube), swipe horizontal estilo Tinder (*Me gusta* / *No me interesa*), botón *Ya la vi* y el orden fijo de ficha. |
+| `TrailerFeed` | Sección **Descubrite** estilo reel a pantalla única sin scroll (`100dvh`), con tráiler embebido o imagen/backdrop TMDB, orden fijo de ficha, swipe estilo Tinder (*Me gusta* / *No me interesa*), botón independiente *Ya la vi* y acceso directo a *Afinar algoritmo*. |
 | `DivergingBarChart` | Barras horizontales divergentes desde `0` en `--font-mono`, superposición opcional de marcador en diamante (crítico o película) y franjas de confianza del 90% (`BayesState.sigma`) con etiqueta «abierto» si cruza `0`. |
 | `IdentityCard` | Arquetipo, `DivergingBarChart`, **Tu voz en reseñas** (`review_voice` cuando existe), resumen del import, **Críticos de referencia** interactivos, **Seguir afinando (hasta 20 duelos)** y toggle de formato vertical. |
 | `ZipDropzone` | Guía en 3 pasos para exportar desde Letterboxd, validación cliente (`.zip`, ≤ 20 MB), estado de carga y CTA al test rápido ante `422 not_enough_signal`. |

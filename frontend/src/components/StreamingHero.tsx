@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Eye, Info, Play, Tv } from "lucide-react";
+import { Compass, ExternalLink, Eye, Play, Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
@@ -59,7 +59,7 @@ export function StreamingHero({
     .sort((a, b) => b.pct - a.pct)
     .slice(0, 2);
 
-  const atmosphericUrl = detail?.backdrop_url || film.poster_url;
+  const atmosphericUrl = detail?.image_urls?.[0] || detail?.backdrop_url || film.poster_url;
   const providers = detail?.providers ?? [];
   const lesserKnown = isLesserKnown(film, "optimal");
   const reasonBadges = buildReasonBadges(card, "optimal").filter((b) => b.kind !== "discovery");
@@ -67,13 +67,14 @@ export function StreamingHero({
   return (
     <section
       aria-label="Destacado en tu Zona Óptima"
-      className="relative overflow-hidden border p-5 sm:p-8"
+      className="relative overflow-hidden border"
       style={{
         backgroundColor: "var(--color-surface)",
         borderColor: "var(--color-border)",
         borderRadius: "var(--radius-lg)",
       }}
     >
+      {/* Full-bleed atmospheric artwork blended smoothly into the surface */}
       {atmosphericUrl && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -81,30 +82,37 @@ export function StreamingHero({
             src={atmosphericUrl}
             alt=""
             referrerPolicy="no-referrer"
-            className="h-full w-full scale-105 object-cover opacity-20"
+            className="h-full w-full scale-105 object-cover opacity-35"
           />
           <div
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(90deg, var(--color-surface) 22%, color-mix(in srgb, var(--color-surface) 78%, transparent) 68%, var(--color-surface) 100%)",
+                "linear-gradient(95deg, var(--color-surface) 28%, color-mix(in srgb, var(--color-surface) 82%, transparent) 62%, color-mix(in srgb, var(--color-surface) 35%, transparent) 100%)",
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(to top, var(--color-surface) 8%, transparent 55%)",
             }}
           />
         </div>
       )}
 
-      <div className="relative z-10 grid items-center gap-6 md:grid-cols-[200px_1fr]">
+      <div className="relative z-10 grid items-center gap-6 p-5 sm:p-7 md:grid-cols-[175px_1fr]">
         {/* 1. Imagen */}
-        <div className="mx-auto w-44 sm:w-48 md:w-full">
+        <div className="mx-auto w-40 sm:w-44 md:w-full">
           <FilmPoster film={film} resolution="w780" />
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {/* 2. Título */}
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span
-                className="border px-2.5 py-0.5 font-semibold"
+                className="border px-2 py-0.5 font-semibold"
                 style={{
                   backgroundColor: "var(--color-accent)",
                   borderColor: "var(--color-accent)",
@@ -112,7 +120,7 @@ export function StreamingHero({
                   borderRadius: "var(--radius-sm)",
                 }}
               >
-                Tu mejor coincidencia ahora
+                Tu mejor coincidencia
               </span>
               {lesserKnown && (
                 <span
@@ -130,14 +138,14 @@ export function StreamingHero({
               <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
                 {film.year}
                 {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
-                {` · ★ ${film.average_rating.toFixed(1)}`}
+                {` · IMDb ${film.average_rating.toFixed(1)}`}
                 {film.genres.length > 0 ? ` · ${film.genres.slice(0, 3).join(", ")}` : ""}
                 {film.director_names.length > 0 ? ` · ${film.director_names.join(", ")}` : ""}
               </span>
             </div>
 
             <h2
-              className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl"
+              className="text-2xl leading-tight font-semibold tracking-tight sm:text-4xl"
               style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
             >
               {film.title}
@@ -146,8 +154,8 @@ export function StreamingHero({
 
           {/* 3. Descripción */}
           <p
-            className="line-clamp-3 max-w-2xl text-sm leading-relaxed sm:text-base"
-            style={{ color: "var(--color-text-muted)" }}
+            className="line-clamp-2 max-w-2xl text-sm leading-relaxed"
+            style={{ color: "var(--color-text)" }}
           >
             {detail?.overview || `${film.title} (${film.year}) — ${film.genres.join(", ")}.`}
           </p>
@@ -200,7 +208,7 @@ export function StreamingHero({
           </div>
 
           {/* 5. Por qué te la recomendamos */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {reasonBadges.map((badge) => (
               <span
                 key={badge.id}
@@ -250,12 +258,11 @@ export function StreamingHero({
             })}
           </div>
 
-          {/* Actions */}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => onOpenDetail(card)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--color-accent)",
                 color: "var(--color-accent-contrast)",
@@ -269,7 +276,7 @@ export function StreamingHero({
             <button
               type="button"
               onClick={onOpenTrailerFeed}
-              className="inline-flex items-center gap-2 border px-4 py-2.5 text-sm font-medium transition-colors hover:opacity-90"
+              className="inline-flex items-center gap-2 border px-4 py-2 text-sm font-medium transition-colors hover:opacity-90"
               style={{
                 backgroundColor: "var(--color-surface-raised)",
                 borderColor: "var(--color-border)",
@@ -277,15 +284,15 @@ export function StreamingHero({
                 borderRadius: "var(--radius-md)",
               }}
             >
-              <Info className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
-              Explorar en feed vertical
+              <Compass className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
+              Ir a Descubrite
             </button>
 
             {onMarkSeen && (
               <button
                 type="button"
                 onClick={() => onMarkSeen(film.tconst)}
-                className="inline-flex items-center gap-1.5 border px-3.5 py-2.5 text-xs font-medium transition-colors hover:opacity-90"
+                className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
                 style={{
                   backgroundColor: "transparent",
                   borderColor: "var(--color-border)",

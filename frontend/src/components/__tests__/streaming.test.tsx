@@ -4,7 +4,9 @@ import * as api from "@/lib/api";
 import { buildReasonBadges } from "@/lib/reasonBadges";
 import type { AxisMeta, DuelPair, FilmCard, Lanes, RecommendationCard } from "@/lib/types";
 import { BinaryDuelCard } from "../BinaryDuelCard";
+import { AppShell } from "../AppShell";
 import { FilmDetailModal } from "../FilmDetailModal";
+import { LandingView } from "../LandingView";
 import { StreamingHero } from "../StreamingHero";
 import { TrailerFeed } from "../TrailerFeed";
 
@@ -327,5 +329,86 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /^no me gusta daisies$/i }));
     fireEvent.click(screen.getByRole("button", { name: /^no me gusta cuckoo's nest$/i }));
     expect(onAnswer).toHaveBeenCalledWith("neither", []);
+  });
+
+  it("renders single-screen animated LandingView without AI/star icons", () => {
+    const onStartCold = vi.fn();
+    const onStartImport = vi.fn();
+    const { container } = render(
+      <LandingView
+        axesMeta={AXES_META}
+        hasSavedProfile={false}
+        onStartColdStart={onStartCold}
+        onOpenImport={onStartImport}
+        onContinueExplore={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText("Elegí películas por cómo se sienten, no por lo que está de moda."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Vista previa animada de los 7 ejes")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("★");
+
+    fireEvent.click(screen.getByRole("button", { name: /test rápido de 30 segundos/i }));
+    expect(onStartCold).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /importar exportación de letterboxd/i }));
+    expect(onStartImport).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Descubrite reel with viewport lock, Afinar algoritmo action, and no star glyphs", async () => {
+    const onRefine = vi.fn();
+    const lanes: Lanes = {
+      optimal: [makeRec("tt8613070", "Portrait of a Lady on Fire")],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    };
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...lanes.optimal[0].film,
+      overview: "Historia de amor en una isla.",
+      trailer_key: "R-fQPTwma9o",
+      providers: [],
+    });
+
+    const { container } = render(
+      <TrailerFeed
+        lanes={lanes}
+        axesMeta={AXES_META}
+        onLikeFilm={vi.fn()}
+        onDismissFilm={vi.fn()}
+        onMarkSeen={vi.fn()}
+        onOpenDetail={vi.fn()}
+        onRefineProfile={onRefine}
+      />,
+    );
+
+    const stage = screen.getByTestId("trailer-feed-stage");
+    expect(stage.className).toContain("overflow-hidden");
+    expect(container.textContent).not.toContain("★");
+    expect(await screen.findByTitle("Tráiler de Portrait of a Lady on Fire")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /afinar algoritmo/i }));
+    expect(onRefine).toHaveBeenCalledTimes(1);
+  });
+
+  it("syncs AppShell route changes to URL pathname and responds to browser Back (popstate)", async () => {
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["Netflix"] });
+
+    window.history.replaceState({}, "", "/");
+    render(<AppShell initialRoute="landing" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /importar exportación de letterboxd/i }));
+    expect(window.location.pathname).toBe("/importar");
+    expect(screen.getByRole("heading", { name: /importá tu historial de letterboxd/i })).toBeInTheDocument();
+
+    window.history.replaceState({}, "", "/");
+    fireEvent(window, new PopStateEvent("popstate"));
+    expect(
+      await screen.findByText("Elegí películas por cómo se sienten, no por lo que está de moda."),
+    ).toBeInTheDocument();
   });
 });

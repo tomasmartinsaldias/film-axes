@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, Eye, RefreshCw, Shuffle, Sparkles, X } from "lucide-react";
+import { Compass, Eye, RefreshCw, Shuffle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiClientError, getSurprise } from "@/lib/api";
 import {
@@ -194,7 +194,7 @@ export function SurpriseModal({
               borderRadius: "var(--radius-md)",
             }}
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Shuffle className="h-3.5 w-3.5" />
             Sacame de mi zona
           </button>
         </div>
@@ -238,7 +238,7 @@ export function SurpriseModal({
                   {card.film.director_names.length > 0
                     ? ` · ${card.film.director_names.join(", ")}`
                     : ""}
-                  {` · ★ ${card.film.average_rating.toFixed(1)}`}
+                  {` · IMDb ${card.film.average_rating.toFixed(1)}`}
                 </p>
               </div>
 

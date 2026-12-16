@@ -41,6 +41,7 @@ export interface WatchProviderLink {
 export interface FilmDetail extends FilmCard {
   overview: string | null;
   backdrop_url?: string | null;
+  image_urls?: string[];
   trailer_key?: string | null;
   trailer_search_url?: string | null;
   watch_link?: string | null;

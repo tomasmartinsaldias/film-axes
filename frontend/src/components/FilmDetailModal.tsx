@@ -78,11 +78,12 @@ export function FilmDetailModal({
   const providers = detail?.providers ?? [];
   const lesserKnown = isLesserKnown(film);
   const reasonBadges = buildReasonBadges(card).filter((b) => b.kind !== "discovery");
+  const heroBackdrop = detail?.image_urls?.[1] || detail?.backdrop_url || film.poster_url;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.72)" }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
+      style={{ backgroundColor: "rgba(0, 0, 0, 0.78)" }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -91,7 +92,7 @@ export function FilmDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="film-detail-title"
-        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto border p-5 sm:p-7"
+        className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto border"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: "var(--color-border)",
@@ -99,14 +100,21 @@ export function FilmDetailModal({
           color: "var(--color-text)",
         }}
       >
-        <div className="flex items-center justify-end pb-2">
+        {/* 1. Imagen o tráiler con Título integrado al estilo plataforma */}
+        <div
+          className="relative overflow-hidden border-b"
+          style={{
+            backgroundColor: "var(--color-background)",
+            borderColor: "var(--color-border)",
+          }}
+        >
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar detalle"
-            className="border p-2 transition-colors hover:opacity-80"
+            className="absolute top-3 right-3 z-30 border p-2 transition-colors hover:opacity-80"
             style={{
-              backgroundColor: "var(--color-surface-raised)",
+              backgroundColor: "color-mix(in srgb, var(--color-background) 82%, transparent)",
               borderColor: "var(--color-border)",
               color: "var(--color-text)",
               borderRadius: "var(--radius-sm)",
@@ -114,19 +122,9 @@ export function FilmDetailModal({
           >
             <X className="h-4 w-4" />
           </button>
-        </div>
 
-        <div className="space-y-5">
-          {/* 1. Imagen o tráiler */}
           {detail?.trailer_key ? (
-            <div
-              className="aspect-video w-full overflow-hidden border"
-              style={{
-                backgroundColor: "var(--color-background)",
-                borderColor: "var(--color-border)",
-                borderRadius: "var(--radius-md)",
-              }}
-            >
+            <div className="aspect-video w-full">
               <iframe
                 title={`Tráiler de ${film.title}`}
                 src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?rel=0&modestbranding=1&playsinline=1`}
@@ -135,124 +133,151 @@ export function FilmDetailModal({
                 className="h-full w-full"
               />
             </div>
-          ) : detail?.backdrop_url ? (
-            <div
-              className="aspect-video w-full overflow-hidden border"
-              style={{
-                backgroundColor: "var(--color-background)",
-                borderColor: "var(--color-border)",
-                borderRadius: "var(--radius-md)",
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={detail.backdrop_url}
-                alt={`Escena de ${film.title}`}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
-            </div>
           ) : (
-            <div className="mx-auto w-44 sm:w-52">
-              <FilmPoster film={film} resolution="w780" compact />
-            </div>
-          )}
-
-          {/* 2. Título */}
-          <div className="space-y-2 border-b pb-4" style={{ borderColor: "var(--color-border)" }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex min-h-[240px] items-end p-5 sm:min-h-[290px] sm:p-7">
+              {heroBackdrop && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={heroBackdrop}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 h-full w-full object-cover opacity-45"
+                />
+              )}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(to top, var(--color-surface) 6%, color-mix(in srgb, var(--color-surface) 78%, transparent) 48%, transparent 100%)",
+                }}
+              />
+              <div className="relative z-10 flex w-full items-end gap-5">
+                <div className="hidden w-28 shrink-0 sm:block">
+                  <FilmPoster film={film} resolution="w780" compact />
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {lesserKnown && (
+                      <span
+                        className="border px-2 py-0.5 text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: "var(--color-surface)",
+                          borderColor: "var(--color-accent)",
+                          color: "var(--color-accent)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
+                        Quizás no la conozcas
+                      </span>
+                    )}
+                    {film.genres.map((g) => (
+                      <span
+                        key={g}
+                        className="border px-2 py-0.5 text-[11px]"
+                        style={{
+                          backgroundColor: "var(--color-surface)",
+                          borderColor: "var(--color-border)",
+                          color: "var(--color-text-muted)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
+                        {g}
+                      </span>
+                    ))}
+                  </div>
                   <h2
                     id="film-detail-title"
-                    className="text-2xl font-semibold tracking-tight sm:text-3xl"
+                    className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl"
                     style={{ fontFamily: "var(--font-display)" }}
                   >
                     {film.title}
                   </h2>
-                  {lesserKnown && (
-                    <span
-                      className="border px-2 py-0.5 text-xs font-semibold"
-                      style={{
-                        backgroundColor: "var(--color-surface-raised)",
-                        borderColor: "var(--color-accent)",
-                        color: "var(--color-accent)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      Quizás no la conozcas
-                    </span>
-                  )}
+                  <p className="text-xs tabular-nums sm:text-sm" style={{ color: "var(--color-text-muted)" }}>
+                    {film.year}
+                    {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
+                    {` · IMDb ${film.average_rating.toFixed(1)} (${film.num_votes.toLocaleString("es-AR")} votos)`}
+                    {film.director_names.length > 0 ? ` · ${film.director_names.join(", ")}` : ""}
+                  </p>
                 </div>
-                <p className="text-sm tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                  {film.year}
-                  {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
-                  {film.director_names.length > 0 ? ` · ${film.director_names.join(", ")}` : ""}
-                  {` · ★ ${film.average_rating.toFixed(1)} (${film.num_votes.toLocaleString("es-AR")} votos)`}
-                </p>
               </div>
+            </div>
+          )}
+        </div>
 
+        <div className="space-y-5 p-5 sm:p-7">
+          {/* 2. Título & acciones (cuando hay tráiler embebido arriba) */}
+          {detail?.trailer_key && (
+            <div className="space-y-2 border-b pb-4" style={{ borderColor: "var(--color-border)" }}>
               <div className="flex flex-wrap items-center gap-2">
-                {detail?.trailer_search_url && !detail?.trailer_key && (
-                  <a
-                    href={detail.trailer_search_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                <h2
+                  id="film-detail-title"
+                  className="text-2xl font-semibold tracking-tight sm:text-3xl"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {film.title}
+                </h2>
+                {lesserKnown && (
+                  <span
+                    className="border px-2 py-0.5 text-xs font-semibold"
                     style={{
-                      backgroundColor: "var(--color-accent)",
-                      color: "var(--color-accent-contrast)",
-                      borderRadius: "var(--radius-md)",
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-accent)",
+                      color: "var(--color-accent)",
+                      borderRadius: "var(--radius-sm)",
                     }}
                   >
-                    <Play className="h-3.5 w-3.5" />
-                    Buscar tráiler en YouTube
-                  </a>
+                    Quizás no la conozcas
+                  </span>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMarkSeen(film.tconst);
-                    onClose();
-                  }}
-                  className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium transition-colors hover:opacity-90"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  Ya la vi (ocultar)
-                </button>
               </div>
+              <p className="text-xs tabular-nums sm:text-sm" style={{ color: "var(--color-text-muted)" }}>
+                {film.year}
+                {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
+                {` · IMDb ${film.average_rating.toFixed(1)} (${film.num_votes.toLocaleString("es-AR")} votos)`}
+                {film.director_names.length > 0 ? ` · ${film.director_names.join(", ")}` : ""}
+              </p>
             </div>
+          )}
 
-            <div className="flex flex-wrap gap-1.5">
-              {film.genres.map((g) => (
-                <span
-                  key={g}
-                  className="border px-2 py-0.5 text-xs"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text-muted)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  {g}
-                </span>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {detail?.trailer_search_url && !detail?.trailer_key && (
+              <a
+                href={detail.trailer_search_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--color-accent)",
+                  color: "var(--color-accent-contrast)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Buscar tráiler en YouTube
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                onMarkSeen(film.tconst);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: "var(--color-surface-raised)",
+                borderColor: "var(--color-border)",
+                color: "var(--color-text)",
+                borderRadius: "var(--radius-md)",
+              }}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Ya la vi (ocultar)
+            </button>
           </div>
 
           {/* 3. Descripción */}
-          <div className="space-y-1.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--color-text-muted)" }}>
-              Descripción
-            </h3>
+          <div className="space-y-1">
             {loadingOverview ? (
               <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
                 Cargando sinopsis y opciones para ver...
@@ -269,14 +294,7 @@ export function FilmDetailModal({
           </div>
 
           {/* 4. Dónde verla */}
-          <div
-            className="space-y-2 border p-3.5 text-xs"
-            style={{
-              backgroundColor: "var(--color-background)",
-              borderColor: "var(--color-border)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
+          <div className="space-y-2 border-t pt-4 text-xs" style={{ borderColor: "var(--color-border)" }}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span
                 className="inline-flex items-center gap-1.5 font-semibold"
@@ -308,7 +326,7 @@ export function FilmDetailModal({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 border px-2.5 py-1 font-medium transition-opacity hover:opacity-85"
                     style={{
-                      backgroundColor: "var(--color-surface)",
+                      backgroundColor: "var(--color-background)",
                       borderColor: "var(--color-border)",
                       color: "var(--color-text)",
                       borderRadius: "var(--radius-sm)",
@@ -325,7 +343,7 @@ export function FilmDetailModal({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 border px-2.5 py-1 font-medium transition-opacity hover:opacity-85"
                   style={{
-                    backgroundColor: "var(--color-surface)",
+                    backgroundColor: "var(--color-background)",
                     borderColor: "var(--color-border)",
                     color: "var(--color-text)",
                     borderRadius: "var(--radius-sm)",
@@ -408,7 +426,7 @@ export function FilmDetailModal({
             )}
 
             {explanation.anchors.length > 0 && (
-              <div className="space-y-2.5 pt-2">
+              <div className="space-y-2.5 pt-1">
                 <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
                   Películas ancla de tu historial
                 </h4>

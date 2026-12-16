@@ -313,7 +313,7 @@ export function BinaryDuelCard({
               <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
                 {activeFilm.year}
                 {activeFilm.runtime_minutes ? ` · ${activeFilm.runtime_minutes} min` : ""}
-                {` · ★ ${activeFilm.average_rating.toFixed(1)}`}
+                {` · IMDb ${activeFilm.average_rating.toFixed(1)}`}
                 {activeFilm.genres.length > 0 ? ` · ${activeFilm.genres.slice(0, 2).join(", ")}` : ""}
                 {activeFilm.director_names[0] ? ` · ${activeFilm.director_names[0]}` : ""}
               </p>

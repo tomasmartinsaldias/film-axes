@@ -1,8 +1,8 @@
 "use client";
 
 import {
+  Compass,
   Film,
-  Flame,
   Home,
   MessageSquare,
   Palette,
@@ -59,7 +59,7 @@ export function MobileBottomNav(props: MobileBottomNavProps) {
           className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold"
           style={{ color: "var(--color-accent)" }}
         >
-          <Flame className="h-4 w-4" />
+          <Compass className="h-4 w-4" />
           Descubrir
         </button>
 
@@ -118,7 +118,7 @@ export function MobileBottomNav(props: MobileBottomNavProps) {
         }}
       >
         <Play className="h-4 w-4" />
-        Tráilers
+        Descubrite
       </button>
 
       <button
