@@ -89,7 +89,7 @@ export function RecommendationCard({
 
   return (
     <article
-      className={`group relative aspect-[4/5] w-[260px] shrink-0 snap-start overflow-hidden border transition-all duration-300 sm:w-[288px] sm:hover:z-10 sm:hover:scale-[1.02] ${
+      className={`group relative isolate aspect-[4/5] w-[260px] shrink-0 snap-start overflow-hidden border transition-all duration-300 sm:w-[288px] sm:hover:z-10 sm:hover:scale-[1.02] ${
         isDisliked ? "opacity-60 hover:opacity-100" : ""
       }`}
       style={{
