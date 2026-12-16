@@ -108,11 +108,20 @@ def assign_archetypes(
     if k <= 0:
         return []
     m = model if model is not None else load_archetypes_v2_model(data_dir)
+    if m.temperature <= 0.0:
+        raise ValueError(f"Archetypes v2 model temperature must be positive, got {m.temperature}.")
     m_vec = _align_motifs(profile, m.motif_tags)
     motifs_pca = (m_vec - m.pca_mean) @ m.pca_components.T
 
+    collab_raw = np.asarray(profile.collab, dtype=np.float64)
+    expected_collab = m.centroids.shape[1] - m.pca_components.shape[0]
+    if collab_raw.ndim != 1 or collab_raw.shape[0] != expected_collab:
+        raise ValueError(
+            f"Collab dimension mismatch: profile has {collab_raw.shape}, model expects ({expected_collab},)."
+        )
+
     m_n = _l2_vec(motifs_pca)
-    c_n = _l2_vec(np.asarray(profile.collab, dtype=np.float64))
+    c_n = _l2_vec(collab_raw)
     combined = _l2_vec(np.concatenate([m.weight_motifs * m_n, m.weight_collab * c_n]))
     if float(np.linalg.norm(combined)) == 0.0:
         raise ValueError("TasteProfile has zero norm in both motifs and collab layers.")

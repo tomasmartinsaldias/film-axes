@@ -27,7 +27,6 @@ from sklearn.decomposition import PCA
 
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.taste_profile import (
-    MAX_IMDB_R2,
     MIN_OOF_PEARSON_SHORT,
     batch_taste_profiles,
     get_context_index,
@@ -110,40 +109,45 @@ def export_model(
 ) -> dict:
     """Fit v2 model with exact v2 seed/data and save npz + metadata json."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    prev_data_dir = os.environ.get("DATA_DIR")
     os.environ["DATA_DIR"] = str(data_dir)
+    try:
+        cat = load_catalog(data_dir)
+        bank = get_genome_bank(cat)
+        if bank is None:
+            raise RuntimeError(f"genome_full.npz not found in {data_dir}")
+        ctx = get_context_index(cat)
 
-    cat = load_catalog(data_dir)
-    bank = get_genome_bank(cat)
-    if bank is None:
-        raise RuntimeError(f"genome_full.npz not found in {data_dir}")
-    ctx = get_context_index(cat)
+        _, user_ids, row_idx, rating_vals, days = _load_movielens_arrays(eval_dir, cat)
+        profiles = batch_taste_profiles(
+            user_ids, row_idx, rating_vals, days, cat, genome=bank, context_index=ctx
+        )
+        n_users = len(profiles.user_ids)
 
-    _, user_ids, row_idx, rating_vals, days = _load_movielens_arrays(eval_dir, cat)
-    profiles = batch_taste_profiles(
-        user_ids, row_idx, rating_vals, days, cat, genome=bank, context_index=ctx
-    )
-    n_users = len(profiles.user_ids)
+        rng = np.random.default_rng(SEED)
+        fit_idx = rng.choice(n_users, size=min(FIT_SAMPLE_SIZE, n_users), replace=False)
 
-    rng = np.random.default_rng(SEED)
-    fit_idx = rng.choice(n_users, size=min(FIT_SAMPLE_SIZE, n_users), replace=False)
+        pca = PCA(n_components=PCA_DIMS, random_state=SEED)
+        pca.fit(profiles.motifs[fit_idx].astype(np.float64))
+        motifs_pca = pca.transform(profiles.motifs.astype(np.float64))
 
-    pca = PCA(n_components=PCA_DIMS, random_state=SEED)
-    pca.fit(profiles.motifs[fit_idx].astype(np.float64))
-    motifs_pca = pca.transform(profiles.motifs.astype(np.float64))
+        X_mc = _combine_motifs_collab(motifs_pca, profiles.collab.astype(np.float64))
+        km = KMeans(n_clusters=V2_K, n_init=10, random_state=SEED)
+        km.fit(X_mc[fit_idx])
+        labels = km.predict(X_mc)
 
-    X_mc = _combine_motifs_collab(motifs_pca, profiles.collab.astype(np.float64))
-    km = KMeans(n_clusters=V2_K, n_init=10, random_state=SEED)
-    km.fit(X_mc[fit_idx])
-    labels = km.predict(X_mc)
+        counts = np.bincount(labels, minlength=V2_K)
+        order = np.argsort(-counts, kind="stable")
+        centroids_ordered = _l2_normalize(km.cluster_centers_[order])
+        archetype_ids = [f"a{i + 1}" for i in range(V2_K)]
 
-    counts = np.bincount(labels, minlength=V2_K)
-    order = np.argsort(-counts, kind="stable")
-    centroids_ordered = _l2_normalize(km.cluster_centers_[order])
-    archetype_ids = [f"a{i + 1}" for i in range(V2_K)]
-
-    T_opt, cal_report, _ = _calibrate_temperature(cat, bank, pca, centroids_ordered)
-
-    motif_stats = _compute_motif_regime_stats(data_dir, cat, bank.tags)
+        T_opt, cal_report, _ = _calibrate_temperature(cat, bank, pca, centroids_ordered)
+        motif_stats = _compute_motif_regime_stats(data_dir, cat, bank.tags)
+    finally:
+        if prev_data_dir is None:
+            os.environ.pop("DATA_DIR", None)
+        else:
+            os.environ["DATA_DIR"] = prev_data_dir
     collab_dim = int(profiles.collab.shape[1])
     collab_mean = np.zeros(collab_dim, dtype=np.float64)
     collab_std = np.ones(collab_dim, dtype=np.float64)

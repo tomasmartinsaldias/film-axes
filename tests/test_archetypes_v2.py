@@ -312,6 +312,32 @@ def test_assign_archetypes_synthetic_and_missing(synth_dir: Path, tmp_path: Path
     assert len(all8) == 8
     assert 99.9 <= sum(pct for _, pct in all8) <= 100.0
 
+    assert assign_archetypes(prof, k=0, data_dir=tmp_path) == []
+
+    from dataclasses import replace
+
+    # Reordered motif_tags produce identical assignment
+    perm = np.arange(n_tags)[::-1]
+    reordered_prof = replace(
+        prof,
+        motifs=prof.motifs[perm],
+        motif_tags=tuple(prof.motif_tags[i] for i in perm),
+    )
+    assert assign_archetypes(reordered_prof, k=3, data_dir=tmp_path) == top3
+
+    # Edge cases: empty motifs, no motif overlap, zero-norm profile, collab dimension mismatch
+    with pytest.raises(ValueError, match="empty"):
+        assign_archetypes(replace(prof, motifs=np.empty(0, dtype=np.float32), motif_tags=()), data_dir=tmp_path)
+    with pytest.raises(ValueError, match="No overlap"):
+        assign_archetypes(replace(prof, motif_tags=tuple(f"__other_{i}" for i in range(n_tags))), data_dir=tmp_path)
+    with pytest.raises(ValueError, match="zero norm"):
+        assign_archetypes(
+            replace(prof, motifs=np.zeros(n_tags, dtype=np.float32), collab=np.zeros(collab_dim, dtype=np.float32)),
+            data_dir=tmp_path,
+        )
+    with pytest.raises(ValueError, match="Collab dimension mismatch"):
+        assign_archetypes(replace(prof, collab=np.zeros(collab_dim + 1, dtype=np.float32)), data_dir=tmp_path)
+
 
 def test_archetypes_v2_yaml_structure() -> None:
     import yaml
