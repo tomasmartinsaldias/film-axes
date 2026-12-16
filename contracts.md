@@ -488,7 +488,7 @@ class CriticMatch(BaseModel):
 class ReviewQuote(BaseModel):
     tconst: str
     text: str                          # fragmento de quote(), <= 240 caracteres
-    words: list[str]                   # palabras distintivas presentes en el fragmento
+    words: list[str]                   # palabras distintivas presentes en el fragmento, en la forma que se muestra (D-157: puede ser 'captivating' aunque el fragmento diga 'captivated')
 
 class ReviewVoice(BaseModel):
     words: list[str]                   # palabras distintivas del usuario (8 a 12)

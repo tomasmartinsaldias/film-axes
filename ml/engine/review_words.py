@@ -184,16 +184,28 @@ def _recent_loved_items(items: list[HistoryItem], loved: list[bool]) -> list[His
     return recent if len(recent) >= MIN_RECENT_TARGET_REVIEWS else loved_with_reviews
 
 
+# Words a suffix rule would merge into a different word (lovely/love, solamente/sola).
+_FOLD_KEEP = frozenset(
+    "lovely friendly lonely timely homely family early only daily ugly holy belly bully jelly rally reply supply"
+    " meaning wedding evening morning nothing something anything everything thing king ring string spring"
+    " united wicked crooked naked sacred hundred kindred markedly"
+    " solamente claramente".split()
+)
+
+
 def fold(word: str, lang: Literal["es", "en"]) -> str:
     """Light suffix folding so inflections of one word count once (D-157): plurals, -mente/-ly, -ing/-ed.
 
     Only a grouping key: the word shown is the user's most frequent form. No synonyms, no gender (casa/caso).
     """
+    if word in _FOLD_KEEP:
+        return word
     if lang == "en":
+        if word.endswith("ies") and len(word) >= 6:
+            word = word[:-3] + "y"
+            return word if word in _FOLD_KEEP else fold(word, lang)
         if word.endswith("ly") and len(word) >= 6:
             word = word[:-2]
-        if word.endswith("ies") and len(word) >= 6:
-            return word[:-3] + "y"
         if word.endswith("ing") and len(word) >= 7:
             return word[:-3]
         if word.endswith("ed") and len(word) >= 6:
@@ -203,7 +215,7 @@ def fold(word: str, lang: Literal["es", "en"]) -> str:
         return word
     if word.endswith("mente") and len(word) >= 9:
         word = word[:-5]
-    if word.endswith("es") and len(word) >= 6 and word[-3] not in "aeiou":
+    if word.endswith("es") and len(word) >= 6 and word[-3] in "lrndy":  # ciudades, mujeres; not personajes
         return word[:-2]
     if word.endswith("s") and len(word) >= 5 and word[-2] in "aeiou":
         return word[:-1]
@@ -211,10 +223,14 @@ def fold(word: str, lang: Literal["es", "en"]) -> str:
 
 
 def _folded_df(reviews: Iterable[str], lang: Literal["es", "en"]) -> Counter[str]:
+    """Per-form document frequency summed per folded key, counted like the background so both sides match."""
     df: Counter[str] = Counter()
     for review in reviews:
-        df.update({fold(w, lang) for w in tokenize(review)})
-    return df
+        df.update({w: 1 for w in tokenize(review)})
+    folded: Counter[str] = Counter()
+    for word, count in df.items():
+        folded[fold(word, lang)] += count
+    return folded
 
 
 def distinctive_words(
@@ -250,7 +266,7 @@ def distinctive_word_forms(
     if not bg_raw:
         return []
     bg: Counter[str] = Counter()
-    for word, count in bg_raw.items():  # summing forms slightly overcounts reviews that use several of them
+    for word, count in bg_raw.items():  # same per-form summing as _folded_df
         bg[fold(word, lang)] += count
 
     target_df = _folded_df(target_reviews, lang)
@@ -258,6 +274,10 @@ def distinctive_word_forms(
     for review in target_reviews:
         for w in tokenize(review):
             surface.setdefault(fold(w, lang), Counter())[w] += 1
+    all_loved = [h.review for h, is_loved in zip(items, loved) if is_loved and h.review]
+    for review in all_loved:  # older loved reviews may use forms the recent ones don't; quotes scan them all
+        for w in tokenize(review):
+            surface.setdefault(fold(w, lang), Counter())[w] += 0
 
     z_bg = log_odds(target_df, bg)
     if not z_bg:
@@ -275,7 +295,7 @@ def distinctive_word_forms(
     out = []
     for stem, _ in ranked[:k]:
         forms = surface.get(stem, Counter({stem: 1}))
-        shown = min(forms, key=lambda f: (-forms[f], f))
+        shown = min(forms, key=lambda f: (-forms[f], f))  # most used in recent loved reviews
         out.append((shown, frozenset(forms)))
     return out
 

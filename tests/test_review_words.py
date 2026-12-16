@@ -311,3 +311,26 @@ def test_fold_joins_inflections_but_not_different_words():
     assert fold("ciudades", "es") == fold("ciudad", "es")
     assert fold("perfectamente", "es") == "perfecta"
     assert fold("casa", "es") != fold("caso", "es")  # no gender folding
+    assert fold("personajes", "es") == fold("personaje", "es") and fold("noches", "es") == fold("noche", "es")
+    assert fold("families", "en") == fold("family", "en") == "family"
+    assert fold("lovely", "en") != fold("love", "en") and fold("meaning", "en") != fold("mean", "en")
+    assert fold("solamente", "es") != fold("sola", "es")
+
+
+def test_folded_counts_match_background_counting():
+    from ml.engine.review_words import _folded_df
+
+    # Background sums per-form document counts; the user's side must count the same way.
+    assert _folded_df(["garden gardens", "garden"], "en") == {"garden": 3}
+
+
+def test_review_voice_maps_folded_forms_in_quotes(monkeypatch):
+    import ml.engine.review_words as rw
+
+    _relax_gate(monkeypatch)
+    forms = [("captivating", frozenset({"captivating", "captivated"})), ("tension", frozenset({"tension"}))]
+    monkeypatch.setattr(rw, "distinctive_word_forms", lambda items, background, k: forms)
+    items = [_item(1, 5.0, "I was captivated by the tension.", watched_date=date(2025, 1, 1))]
+    voice = rw.review_voice(items, rw.load_background(MOCKS_DIR))
+    assert voice is not None and voice.words == ["captivating", "tension"]
+    assert voice.quotes[0].words == ["captivating", "tension"]
