@@ -277,12 +277,11 @@ def variance_decomposition(
     n = float(len(z1))
     var_x = comp_var * n
 
-    r2_1 = np.where(var_x > 0, ((z1 @ Xc) ** 2) / (z1_ss * np.where(var_x > 0, var_x, 1.0)), 0.0)
-    r2_2 = np.where(var_x > 0, ((z2 @ Xc) ** 2) / (z2_ss * np.where(var_x > 0, var_x, 1.0)), 0.0)
+    r2_1 = np.where((var_x > 0) & (z1_ss > 0), ((z1 @ Xc) ** 2) / (max(z1_ss, 1e-12) * np.where(var_x > 0, var_x, 1.0)), 0.0)
+    r2_2 = np.where((var_x > 0) & (z2_ss > 0), ((z2 @ Xc) ** 2) / (max(z2_ss, 1e-12) * np.where(var_x > 0, var_x, 1.0)), 0.0)
 
-    # Joint OLS: beta = (Z^T Z)^-1 Z^T Xc
-    ztz = Z.T @ Z
-    beta = np.linalg.solve(ztz, Z.T @ Xc)
+    # Joint OLS: lstsq handles rank deficiency / zero variance safely
+    beta, *_ = np.linalg.lstsq(Z, Xc, rcond=None)
     X_hat = Z @ beta
     ss_hat = np.sum(X_hat**2, axis=0)
     r2_joint = np.where(var_x > 0, ss_hat / np.where(var_x > 0, var_x, 1.0), 0.0)
@@ -437,7 +436,7 @@ def _eval_people_and_coldstart(
 ) -> dict:
     """Evaluate N=111 twin halves agreement, coverage, T calibration, and 5-film x 200-rep bootstrap."""
     # Twin halves with standard or contrast-only projection
-    kept, prof_a, prof_b, _, _ = _build_halves(people, cat, bank, seed=SEED)
+    kept, prof_a, prof_b, items_a, items_b = _build_halves(people, cat, bank, seed=SEED)
 
     def project_items(items: list[HistoryItem]) -> np.ndarray:
         if contrast_only:
@@ -448,20 +447,9 @@ def _eval_people_and_coldstart(
         m_pca = pca.transform(m[None, :].astype(np.float64))
         return _combine_motifs_collab(m_pca, c[None, :].astype(np.float64))[0]
 
-    # For halves, we need the exact half-item lists if contrast_only=True
     if contrast_only:
-        rng_split = np.random.default_rng(SEED)
-        Xa_list, Xb_list = [], []
-        for p in people:
-            known = [h for h in p.items if h.tconst in cat.idx]
-            if len(known) < 20:
-                continue
-            perm = rng_split.permutation(len(known))
-            mid = len(known) // 2
-            Xa_list.append(project_items([known[i] for i in perm[:mid]]))
-            Xb_list.append(project_items([known[i] for i in perm[mid:]]))
-        Xa = np.vstack(Xa_list)
-        Xb = np.vstack(Xb_list)
+        Xa = np.vstack([project_items(it) for it in items_a])
+        Xb = np.vstack([project_items(it) for it in items_b])
     else:
         ma = np.stack([p.motifs for p in prof_a]).astype(np.float64)
         mb = np.stack([p.motifs for p in prof_b]).astype(np.float64)
@@ -561,7 +549,19 @@ def _run_arm(
     contrast_only: bool,
     b0_user_ids: np.ndarray | None = None,
     b0_labels: np.ndarray | None = None,
-) -> tuple[dict, np.ndarray, np.ndarray, BatchTasteProfiles, np.ndarray, PCA, np.ndarray]:
+) -> tuple[
+    dict,
+    np.ndarray,
+    np.ndarray,
+    BatchTasteProfiles,
+    np.ndarray,
+    PCA,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    list[dict],
+]:
     """Run one ablation arm with k=8 fixed and SEED=42."""
     print(f"\n=== Running {arm_id}: {description} ===", flush=True)
     profiles = batch_taste_profiles(
@@ -811,12 +811,12 @@ def run_paso1(data_dir: Path, eval_dir: Path, out_dir: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Archetypes v3 Step 1 diagnostic & ablations (D-200)")
-    parser.add_argument("--data-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/artifacts"))
-    parser.add_argument("--eval", type=Path, default=Path("C:/dev/austral/film-axes/data/eval"))
+    parser.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
+    parser.add_argument("--eval", type=Path, default=Path("data/eval"))
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("C:/dev/austral/film-axes/data/artifacts/probes/archetypes_v3_paso1"),
+        default=Path("data/artifacts/probes/archetypes_v3_paso1"),
     )
     args = parser.parse_args()
     run_paso1(args.data_dir, args.eval, args.out)
