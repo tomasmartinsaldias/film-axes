@@ -1,9 +1,10 @@
 """Bounded D-160 evaluation: lexical bridge from distinctive review words to LOO critic reviews.
 
-    python -m ml.eval.review_bridge --data-dir C:\\dev\\austral\\film-axes\\data\\artifacts
+    python -m ml.eval.review_bridge --data-dir data/artifacts
 """
 
 import argparse
+import copy
 import csv
 import json
 import os
@@ -21,6 +22,25 @@ from ml.eval.critics import _rank_metrics, _zip_critic
 
 BRIDGE_WEIGHT = 0.10
 TOP_K_WORDS = 30
+
+
+def background_without_critic(bg: rw.ReviewBackground, hist: list[HistoryItem]) -> rw.ReviewBackground:
+    """Return a copy of `bg` with the target critic's review token document frequencies subtracted."""
+    sources = copy.deepcopy(bg.sources)
+    en_counts = sources.get("critics", {}).get("lang", {}).get("en")
+    if isinstance(en_counts, dict):
+        for item in hist:
+            text = (item.review or "").strip()
+            if not text:
+                continue
+            for token in set(rw.tokenize(text)):
+                if token in en_counts:
+                    remaining = en_counts[token] - 1
+                    if remaining > 0:
+                        en_counts[token] = remaining
+                    else:
+                        del en_counts[token]
+    return rw.ReviewBackground(sources=sources)
 
 
 def build_loo_corpus(
@@ -139,7 +159,7 @@ def evaluate_review_bridge(
         cand_mask = recommendable & np.array([t not in seen_set for t in tconsts])
 
         loo_corpus = build_loo_corpus(histories, slug, cat.idx)
-        query_words = rw.distinctive_words(hist, bg, k=TOP_K_WORDS)
+        query_words = rw.distinctive_words(hist, background_without_critic(bg, hist), k=TOP_K_WORDS)
         bridge, has_other_review, n_query_words, n_query_in_vocab = bridge_scores(query_words, loo_corpus, cat.idx)
 
         covered_mask = cand_mask & has_other_review
@@ -151,6 +171,7 @@ def evaluate_review_bridge(
             b_cov = bridge[covered_mask]
             b_mean = float(b_cov.mean())
             b_std = float(b_cov.std())
+            # Note: *_all is diagnostic only (covered items with bridge 0 get -b_mean/b_std vs 0.0 for uncovered, without affecting delta_covered).
             z_bridge = np.where(covered_mask, (bridge - b_mean) / b_std, 0.0) if b_std > 0.0 else np.zeros_like(bridge)
             motor_std_cov = float(motor[covered_mask].std())
             nonzero_share_cov = float(np.mean(b_cov > 0.0))

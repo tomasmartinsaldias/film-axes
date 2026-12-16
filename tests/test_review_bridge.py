@@ -1,13 +1,19 @@
 from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import polars as pl
 import pytest
 
 from contracts.schemas import HistoryItem
 from ml.engine import review_words as rw
+from ml.eval import review_bridge as rb
 from ml.eval.review_bridge import (
+    background_without_critic,
     bridge_scores,
     build_loo_corpus,
+    evaluate_review_bridge,
     mean_percentile,
     passes_d160,
 )
@@ -108,3 +114,87 @@ def test_bridge_scores_cosine_and_no_double_tokenize() -> None:
     assert scores[0] > scores[2] > scores[1]
     assert scores[1] == pytest.approx(0.0)
     assert scores[3] == pytest.approx(0.0)
+
+
+def test_background_without_critic_subtracts_without_mutating() -> None:
+    bg = rw.ReviewBackground(
+        sources={
+            "critics": {"lang": {"en": {"luminous": 3, "vivid": 1, "shared": 2}}},
+            "other": {"lang": {"en": {"luminous": 5}}},
+        }
+    )
+    hist = [
+        _item("tt1", "luminous luminous vivid"),
+        _item("tt2", "luminous unknown"),
+        _item("tt3", None),
+        _item("tt4", "   "),
+    ]
+
+    cleaned = background_without_critic(bg, hist)
+
+    # Original bg is untouched
+    assert bg.sources["critics"]["lang"]["en"] == {"luminous": 3, "vivid": 1, "shared": 2}
+    assert bg.sources["other"]["lang"]["en"] == {"luminous": 5}
+
+    # Cleaned bg subtracts doc-frequencies (1 per review), removes zeros, never goes negative
+    assert cleaned.sources["critics"]["lang"]["en"] == {"luminous": 1, "shared": 2}
+    assert "vivid" not in cleaned.sources["critics"]["lang"]["en"]
+    assert "unknown" not in cleaned.sources["critics"]["lang"]["en"]
+    assert cleaned.sources["other"]["lang"]["en"] == {"luminous": 5}
+
+
+def test_evaluate_review_bridge_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("sklearn")
+
+    # Minimal 2-critic synthetic setup in tmp_path
+    for slug in ("critic_a", "critic_b"):
+        cdir = tmp_path / slug
+        cdir.mkdir()
+        (cdir / "favorites.csv").write_text("tconst\ntt0003\n", encoding="utf-8")
+        (cdir / "letterboxd.zip").write_bytes(b"")
+
+    histories_by_zip = {
+        str(tmp_path / "critic_a" / "letterboxd.zip"): [
+            _item("tt0001", "hauntingly luminous masterpiece"),
+            _item("tt0002", "vividly raw cinema"),
+        ],
+        str(tmp_path / "critic_b" / "letterboxd.zip"): [
+            _item("tt0003", "hauntingly luminous"),
+            _item("tt0004", "loud action"),
+        ],
+    }
+
+    monkeypatch.setattr(rb, "_zip_critic", lambda pdir: pdir / "letterboxd.zip")
+    monkeypatch.setattr(rb, "parse_letterboxd_zip", lambda p, cat: (histories_by_zip[str(p)], None, None))
+    monkeypatch.setattr(
+        rb,
+        "user_from_history",
+        lambda hist, *_: SimpleNamespace(seen=[h.tconst for h in hist]),
+    )
+    monkeypatch.setattr(rb, "score", lambda user, cat: np.linspace(0.1, 0.4, len(cat.df)))
+
+    df = pl.DataFrame(
+        {
+            "tconst": ["tt0001", "tt0002", "tt0003", "tt0004"],
+            "num_votes": [10000, 10000, 10000, 10000],
+        }
+    )
+    cat = SimpleNamespace(
+        df=df,
+        idx={"tt0001": 0, "tt0002": 1, "tt0003": 2, "tt0004": 3},
+    )
+    bg = rw.ReviewBackground(
+        sources={"critics": {"lang": {"en": {"hauntingly": 2, "luminous": 2, "loud": 1}}}}
+    )
+
+    out = evaluate_review_bridge(cat, bg, critics_dir=tmp_path)
+
+    assert "passes_d160" in out
+    assert out["passes_d160"] is False  # only 2 critics, < 3 required
+    assert set(out["critics"].keys()) == {"critic_a", "critic_b"}
+    assert "mean_delta_covered" in out
+    assert "n_improved" in out
+    for metrics in out["critics"].values():
+        assert "delta_covered" in metrics
+        assert "pct_motor_covered" in metrics
+        assert "pct_combined_covered" in metrics
