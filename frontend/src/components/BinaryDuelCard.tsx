@@ -5,6 +5,7 @@ import {
   CheckCheck,
   Eye,
   Heart,
+  Info,
   Minus,
   SkipForward,
   X,
@@ -57,6 +58,22 @@ function buildDuelReasonLabel(
   return film.num_votes >= 100_000 ? "Clásico reconocido para calibrar" : "Propuesta para calibrar";
 }
 
+function buildFilmVibeTags(film: FilmCard, axesMeta: AxisMeta[]): string[] {
+  if (axesMeta.length === 0) return [];
+  return AXES.map((key, idx) => ({
+    key,
+    val: film.m[idx] ?? 0,
+  }))
+    .filter((item) => Math.abs(item.val) >= 0.2)
+    .sort((a, b) => Math.abs(b.val) - Math.abs(a.val))
+    .slice(0, 3)
+    .map((item) => {
+      const meta = axesMeta.find((m) => m.key === item.key);
+      if (!meta) return item.key;
+      return item.val >= 0 ? meta.pos_label : meta.neg_label;
+    });
+}
+
 export function BinaryDuelCard({
   duel,
   busy = false,
@@ -73,6 +90,8 @@ export function BinaryDuelCard({
   const [mobileIndex, setMobileIndex] = useState<0 | 1>(0);
   const [firstVote, setFirstVote] = useState<"like" | "dislike" | null>(null);
   const [detailMap, setDetailMap] = useState<Record<string, FilmDetail>>({});
+  const [openInfoId, setOpenInfoId] = useState<string | null>(null);
+  const [loadingInfoId, setLoadingInfoId] = useState<string | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -80,7 +99,32 @@ export function BinaryDuelCard({
     setDragOffset(0);
     setMobileIndex(0);
     setFirstVote(null);
+    setOpenInfoId(null);
+    setLoadingInfoId(null);
   }, [duel.pair_id]);
+
+  const toggleInfo = useCallback(
+    (tconst: string) => {
+      if (openInfoId === tconst) {
+        setOpenInfoId(null);
+        return;
+      }
+      setOpenInfoId(tconst);
+      if (detailMap[tconst]) return;
+      setLoadingInfoId(tconst);
+      getFilmDetail(tconst)
+        .then((res) => {
+          setDetailMap((prev) => ({ ...prev, [tconst]: res }));
+        })
+        .catch(() => {
+          // Optional enrichment: fallback metadata stays visible
+        })
+        .finally(() => {
+          setLoadingInfoId((curr) => (curr === tconst ? null : curr));
+        });
+    },
+    [detailMap, openInfoId],
+  );
 
   useEffect(() => {
     if (!isMobile) return;
@@ -123,6 +167,7 @@ export function BinaryDuelCard({
         setFirstVote(vote);
         setMobileIndex(1);
         setDragOffset(0);
+        setOpenInfoId(null);
         return;
       }
       const first = firstVote ?? "dislike";
@@ -141,6 +186,11 @@ export function BinaryDuelCard({
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && openInfoId) {
+        event.preventDefault();
+        setOpenInfoId(null);
+        return;
+      }
       if (busy || isMobile || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
         return;
       }
@@ -165,7 +215,7 @@ export function BinaryDuelCard({
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [busy, isMobile, submit]);
+  }, [busy, isMobile, openInfoId, submit]);
 
   const progressPct = Math.min(100, Math.round((duel.step / duel.total) * 100));
 
@@ -173,6 +223,9 @@ export function BinaryDuelCard({
     const activeFilm = mobileIndex === 0 ? duel.a : duel.b;
     const isSeen = Boolean(seenSet[activeFilm.tconst]);
     const detail = detailMap[activeFilm.tconst] ?? null;
+    const infoOpen = openInfoId === activeFilm.tconst;
+    const infoLoading = loadingInfoId === activeFilm.tconst;
+    const vibeTags = buildFilmVibeTags(activeFilm, axesMeta);
     const bgUrl = detail?.backdrop_url || upgradePoster(activeFilm.poster_url);
     const reasonLabel = buildDuelReasonLabel(activeFilm, duel.target_axis, axesMeta);
     const lesserKnown = isLesserKnown(activeFilm);
@@ -211,11 +264,12 @@ export function BinaryDuelCard({
           data-testid="mobile-duel-stage"
           className="relative flex min-h-0 flex-1 flex-col justify-end overflow-hidden"
           onTouchStart={(event) => {
-            if (busy) return;
+            if (busy || infoOpen) return;
             const touch = event.touches[0];
             if (touch) swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
           }}
           onTouchMove={(event) => {
+            if (infoOpen) return;
             const start = swipeStartRef.current;
             const touch = event.touches[0];
             if (!start || !touch) return;
@@ -226,6 +280,7 @@ export function BinaryDuelCard({
             }
           }}
           onTouchEnd={(event) => {
+            if (infoOpen) return;
             const start = swipeStartRef.current;
             const touch = event.changedTouches[0];
             swipeStartRef.current = null;
@@ -270,6 +325,179 @@ export function BinaryDuelCard({
                 "linear-gradient(to top, var(--color-background) 18%, color-mix(in srgb, var(--color-background) 84%, transparent) 48%, color-mix(in srgb, var(--color-background) 20%, transparent) 100%)",
             }}
           />
+
+          {/* Non-intrusive top-right "Conocer" trigger for unfamiliar films */}
+          <button
+            type="button"
+            disabled={busy}
+            aria-expanded={infoOpen}
+            aria-label={`Conocer ${activeFilm.title}`}
+            title="¿No la conocés? Ver sinopsis y estilo"
+            onClick={() => toggleInfo(activeFilm.tconst)}
+            className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-opacity hover:opacity-90 disabled:opacity-50"
+            style={{
+              backgroundColor: "var(--color-media-pill-bg)",
+              borderColor: "var(--color-media-pill-border)",
+              color: "var(--color-media-text)",
+              borderRadius: "var(--radius-md)",
+            }}
+          >
+            <Info className="h-3.5 w-3.5" />
+            Conocer
+          </button>
+
+          {infoOpen && (
+            <div
+              role="dialog"
+              aria-label={`Sobre ${activeFilm.title}`}
+              className={`absolute inset-0 z-30 flex flex-col justify-between overflow-y-auto p-5 backdrop-blur-md ${hideMobileNav ? "pb-20" : "pb-6"}`}
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--color-background) 95%, transparent)",
+                color: "var(--color-text)",
+              }}
+            >
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <span
+                      className="inline-block text-[11px] font-semibold uppercase tracking-wide"
+                      style={{ color: "var(--color-accent)" }}
+                    >
+                      ¿No la conocés?
+                    </span>
+                    <h2
+                      className="text-2xl leading-tight font-semibold"
+                      style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+                    >
+                      {activeFilm.title}
+                    </h2>
+                    <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                      {activeFilm.year}
+                      {activeFilm.runtime_minutes ? ` · ${activeFilm.runtime_minutes} min` : ""}
+                      {` · IMDb ${activeFilm.average_rating.toFixed(1)}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Cerrar detalle de ${activeFilm.title}`}
+                    onClick={() => setOpenInfoId(null)}
+                    className="border p-2"
+                    style={{
+                      backgroundColor: "var(--color-surface)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {(activeFilm.director_names[0] || activeFilm.genres.length > 0) && (
+                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                    {activeFilm.director_names[0] ? `Dir. ${activeFilm.director_names[0]}` : ""}
+                    {activeFilm.director_names[0] && activeFilm.genres.length > 0 ? " · " : ""}
+                    {activeFilm.genres.join(", ")}
+                  </p>
+                )}
+
+                {vibeTags.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p
+                      className="text-[11px] font-semibold uppercase tracking-wide"
+                      style={{ color: "var(--color-text-muted)" }}
+                    >
+                      Cómo se siente
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {vibeTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="border px-2.5 py-1 text-xs font-medium"
+                          style={{
+                            backgroundColor: "var(--color-surface)",
+                            borderColor: "var(--color-border)",
+                            color: "var(--color-text)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <p
+                    className="text-[11px] font-semibold uppercase tracking-wide"
+                    style={{ color: "var(--color-text-muted)" }}
+                  >
+                    Sinopsis
+                  </p>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
+                    {infoLoading
+                      ? "Cargando sinopsis..."
+                      : detail?.overview ||
+                        `${activeFilm.title} (${activeFilm.year})${activeFilm.genres.length > 0 ? ` — ${activeFilm.genres.join(", ")}` : ""}.`}
+                  </p>
+                </div>
+
+                {detail?.providers && detail.providers.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span style={{ color: "var(--color-text-muted)" }}>Disponible en:</span>
+                    {detail.providers.slice(0, 3).map((p) => (
+                      <span
+                        key={p.name}
+                        className="border px-2 py-0.5 font-medium"
+                        style={{
+                          backgroundColor: "var(--color-surface)",
+                          borderColor: "var(--color-border)",
+                          color: "var(--color-text)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
+                        {p.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 pt-4">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setOpenInfoId(null);
+                    submit("skip");
+                  }}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 border py-2.5 text-xs font-medium disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text-muted)",
+                    borderRadius: "var(--radius-md)",
+                  }}
+                >
+                  <SkipForward className="h-3.5 w-3.5" />
+                  No la conozco · Saltar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenInfoId(null)}
+                  className="px-4 py-2.5 text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--color-accent)",
+                    color: "var(--color-accent-contrast)",
+                    borderRadius: "var(--radius-md)",
+                  }}
+                >
+                  Volver
+                </button>
+              </div>
+            </div>
+          )}
 
           {mobileSwipeIntent && (
             <div
@@ -428,9 +656,13 @@ export function BinaryDuelCard({
   const renderSide = (film: FilmCard, side: "a" | "b", shortcut: string) => {
     const isSeen = Boolean(seenSet[film.tconst]);
     const isSwipeHighlighted = swipeSide === side;
+    const infoOpen = openInfoId === film.tconst;
+    const infoLoading = loadingInfoId === film.tconst;
+    const detail = detailMap[film.tconst] ?? null;
+    const vibeTags = buildFilmVibeTags(film, axesMeta);
     return (
       <div
-        className="flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden border p-3 transition-colors"
+        className="relative flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden border p-3 transition-colors"
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: isSwipeHighlighted ? "var(--color-accent)" : "var(--color-border)",
@@ -482,29 +714,188 @@ export function BinaryDuelCard({
         </button>
 
         <div
-          className="flex shrink-0 items-center justify-between border-t pt-2"
+          className="flex shrink-0 items-center justify-between gap-2 border-t pt-2"
           style={{ borderColor: "var(--color-border)" }}
         >
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={isSeen}
-            onClick={() => toggleSeen(film.tconst)}
-            className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors"
-            style={{
-              borderRadius: "var(--radius-sm)",
-              borderColor: isSeen ? "var(--color-accent)" : "var(--color-border)",
-              backgroundColor: isSeen ? "var(--color-surface-raised)" : "transparent",
-              color: isSeen ? "var(--color-text)" : "var(--color-text-muted)",
-            }}
-          >
-            {isSeen ? <Check className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            Ya la vi
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={isSeen}
+              onClick={() => toggleSeen(film.tconst)}
+              className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors"
+              style={{
+                borderRadius: "var(--radius-sm)",
+                borderColor: isSeen ? "var(--color-accent)" : "var(--color-border)",
+                backgroundColor: isSeen ? "var(--color-surface-raised)" : "transparent",
+                color: isSeen ? "var(--color-text)" : "var(--color-text-muted)",
+              }}
+            >
+              {isSeen ? <Check className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              Ya la vi
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              aria-expanded={infoOpen}
+              aria-label={`Conocer ${film.title}`}
+              title="¿No la conocés? Ver sinopsis y estilo"
+              onClick={() => toggleInfo(film.tconst)}
+              className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors"
+              style={{
+                borderRadius: "var(--radius-sm)",
+                borderColor: infoOpen ? "var(--color-accent)" : "var(--color-border)",
+                backgroundColor: infoOpen ? "var(--color-surface-raised)" : "transparent",
+                color: infoOpen ? "var(--color-text)" : "var(--color-text-muted)",
+              }}
+            >
+              <Info className="h-3.5 w-3.5" />
+              Conocer
+            </button>
+          </div>
           <span className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
             {film.num_votes.toLocaleString("es-AR")} votos
           </span>
         </div>
+
+        {infoOpen && (
+          <div
+            role="dialog"
+            aria-label={`Sobre ${film.title}`}
+            className="absolute inset-0 z-20 flex flex-col justify-between overflow-y-auto p-4 backdrop-blur-md"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--color-surface) 97%, transparent)",
+              color: "var(--color-text)",
+            }}
+          >
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-0.5">
+                  <span
+                    className="block text-[11px] font-semibold uppercase tracking-wide"
+                    style={{ color: "var(--color-accent)" }}
+                  >
+                    ¿No la conocés?
+                  </span>
+                  <h3
+                    className="text-lg leading-tight font-semibold"
+                    style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+                  >
+                    {film.title}
+                  </h3>
+                  <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                    {film.year}
+                    {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
+                    {` · IMDb ${film.average_rating.toFixed(1)}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Cerrar detalle de ${film.title}`}
+                  onClick={() => setOpenInfoId(null)}
+                  className="shrink-0 border p-1.5"
+                  style={{
+                    backgroundColor: "var(--color-surface-raised)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {(film.director_names[0] || film.genres.length > 0) && (
+                <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                  {film.director_names[0] ? `Dir. ${film.director_names[0]}` : ""}
+                  {film.director_names[0] && film.genres.length > 0 ? " · " : ""}
+                  {film.genres.join(", ")}
+                </p>
+              )}
+
+              {vibeTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {vibeTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="border px-2 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-xs leading-relaxed sm:text-sm" style={{ color: "var(--color-text)" }}>
+                {infoLoading
+                  ? "Cargando sinopsis..."
+                  : detail?.overview ||
+                    `${film.title} (${film.year})${film.genres.length > 0 ? ` — ${film.genres.join(", ")}` : ""}.`}
+              </p>
+
+              {detail?.providers && detail.providers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span style={{ color: "var(--color-text-muted)" }}>En:</span>
+                  {detail.providers.slice(0, 3).map((p) => (
+                    <span
+                      key={p.name}
+                      className="border px-2 py-0.5 font-medium"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      {p.name}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: "var(--color-border)" }}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => submit(side)}
+                className="flex-1 px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--color-accent)",
+                  color: "var(--color-accent-contrast)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                Elegir esta ({shortcut})
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setOpenInfoId(null);
+                  submit("skip");
+                }}
+                className="inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
+                style={{
+                  backgroundColor: "transparent",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text-muted)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                <SkipForward className="h-3 w-3" />
+                No la conozco
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   };

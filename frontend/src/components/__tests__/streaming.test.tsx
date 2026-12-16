@@ -1109,4 +1109,48 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /ir a explorar/i }));
     expect(window.location.pathname).toBe("/explorar");
   });
+
+  it("provides non-intrusive Conocer preview with overview, vibe tags, and No la conozco skip in desktop and mobile duels", async () => {
+    const filmA = makeFilm("tt0060959", "Daisies", 65_000);
+    const filmB = makeFilm("tt0050976", "The Seventh Seal", 210_000);
+    const duel: DuelPair = {
+      pair_id: "pair_conocer",
+      target_axis: "artifice",
+      a: filmA,
+      b: filmB,
+      step: 1,
+      total: 10,
+    };
+
+    vi.spyOn(api, "getFilmDetail").mockImplementation(async (tconst) => ({
+      ...(tconst === "tt0060959" ? filmA : filmB),
+      overview: tconst === "tt0060959" ? "Dos jóvenes deciden desafiar las convenciones sociales." : "Un caballero juega al ajedrez con la Muerte.",
+      providers: [{ name: "MUBI", url: "https://mubi.com" }],
+    }));
+
+    // 1. Desktop mode
+    const onAnswerDesktop = vi.fn();
+    const { unmount } = render(
+      <BinaryDuelCard duel={duel} onAnswer={onAnswerDesktop} axesMeta={AXES_META} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^conocer daisies$/i }));
+    expect(await screen.findByText("Dos jóvenes deciden desafiar las convenciones sociales.")).toBeInTheDocument();
+    expect(screen.getByText("¿No la conocés?")).toBeInTheDocument();
+
+    // Clicking "No la conozco" skips the duel cleanly
+    fireEvent.click(screen.getByRole("button", { name: /^no la conozco$/i }));
+    expect(onAnswerDesktop).toHaveBeenCalledWith("skip", []);
+    unmount();
+
+    // 2. Mobile mode
+    mockMobileViewport();
+    const onAnswerMobile = vi.fn();
+    render(<BinaryDuelCard duel={duel} onAnswer={onAnswerMobile} axesMeta={AXES_META} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^conocer daisies$/i }));
+    expect(await screen.findByText("Cómo se siente")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /no la conozco · saltar/i }));
+    expect(onAnswerMobile).toHaveBeenCalledWith("skip", []);
+  });
 });
