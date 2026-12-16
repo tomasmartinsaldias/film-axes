@@ -132,6 +132,10 @@ Reglas:
 - Si una decisión de diseño contradice `DESIGN.md`, se cambia primero `DESIGN.md` (en el mismo PR) y después el código.
 - Todo valor visual sale de variables CSS del tema del cliente (white-label): nada de colores ni fuentes hardcodeados en los componentes.
 
+### Video y motion (`Advertisement/`)
+
+Para cualquier pieza audiovisual, motion graphic, storyboard o edición del video comercial en `Advertisement/`, usar las skills `lette-art-direction`, `hyperframes` y `hyperframes-cli` (instaladas en `.agents/skills/` y `.claude/skills/`).
+
 ---
 
 ## 6. Registro de decisiones
