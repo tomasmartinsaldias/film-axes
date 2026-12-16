@@ -1,7 +1,9 @@
 """On-demand film media enrichment: YouTube trailer, TMDB backdrop, and watch provider links."""
 
+import json
 import logging
 import os
+import re
 from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -69,6 +71,58 @@ def build_provider_url(provider_name: str, title: str, year: int) -> str:
 def build_trailer_search_url(title: str, year: int) -> str:
     """Return a clean YouTube trailer search URL when no embedded video key is available."""
     return f"https://www.youtube.com/results?search_query={quote_plus(f'{title} {year} official trailer')}"
+
+
+_YOUTUBE_VIDEO_ID_RE = re.compile(r'"videoId":"([A-Za-z0-9_-]{11})"')
+
+
+def _youtube_lookup_enabled() -> bool:
+    return os.environ.get("YOUTUBE_TRAILER_LOOKUP", "1").strip() != "0"
+
+
+def _youtube_cache_path() -> Path:
+    return ROOT_DIR / "data" / "cache" / "youtube_trailers.json"
+
+
+def _read_youtube_cache() -> dict[str, str]:
+    path = _youtube_cache_path()
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return {str(k): str(v) for k, v in raw.items() if isinstance(v, str) and v}
+    except Exception:
+        return {}
+    return {}
+
+
+def _write_youtube_cache_entry(tconst: str, video_id: str) -> None:
+    path = _youtube_cache_path()
+    try:
+        cache_data = _read_youtube_cache()
+        cache_data[tconst] = video_id
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(cache_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+async def fetch_youtube_trailer_key(title: str, year: int, timeout_s: float = 5.0) -> str | None:
+    """Resolve the top YouTube trailer videoId for a film without requiring an API key."""
+    try:
+        async with httpx.AsyncClient(timeout=timeout_s, follow_redirects=True) as client:
+            resp = await client.get(
+                "https://www.youtube.com/results",
+                params={"search_query": f"{title} {year} official trailer"},
+                headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "es-AR,es;q=0.9,en;q=0.8"},
+            )
+            resp.raise_for_status()
+            match = _YOUTUBE_VIDEO_ID_RE.search(resp.text)
+            return match.group(1) if match else None
+    except Exception as exc:
+        logger.warning("YouTube trailer lookup failed for %s (%s): %s", title, year, type(exc).__name__)
+        return None
 
 
 def _pick_best_trailer_key(videos: list[dict]) -> str | None:
@@ -186,6 +240,24 @@ async def enrich_film_media(
             seen_lower.add(name.lower())
             merged_names.append(name)
 
+    trailer_key = tmdb_data.get("trailer_key")
+    if trailer_key is None and _youtube_lookup_enabled():
+        mem_key = f"yt:{tconst}"
+        if cache is not None and mem_key in cache:
+            trailer_key = cache[mem_key].get("trailer_key")
+            cache.move_to_end(mem_key)
+        else:
+            disk_cache = _read_youtube_cache()
+            trailer_key = disk_cache.get(tconst)
+            if trailer_key is None:
+                trailer_key = await fetch_youtube_trailer_key(title, year)
+                if trailer_key:
+                    _write_youtube_cache_entry(tconst, trailer_key)
+            if cache is not None and trailer_key:
+                cache[mem_key] = {"trailer_key": trailer_key}
+                while len(cache) > _MEDIA_CACHE_LIMIT:
+                    cache.popitem(last=False)
+
     provider_links = [
         WatchProviderLink(name=name, url=build_provider_url(name, title, year))
         for name in merged_names
@@ -195,7 +267,7 @@ async def enrich_film_media(
         "overview": overview,
         "backdrop_url": tmdb_data.get("backdrop_url"),
         "image_urls": tmdb_data.get("image_urls") or [],
-        "trailer_key": tmdb_data.get("trailer_key"),
+        "trailer_key": trailer_key,
         "trailer_search_url": build_trailer_search_url(title, year),
         "watch_link": tmdb_data.get("watch_link"),
         "providers": provider_links,

@@ -101,7 +101,7 @@ export function RecommendationRail({
       {items.length > 0 ? (
         <div
           ref={scrollerRef}
-          className="flex snap-x gap-4 overflow-x-auto pb-3"
+          className="flex snap-x gap-4 overflow-x-auto py-2"
         >
           {items.map((card) => (
             <RecommendationCard

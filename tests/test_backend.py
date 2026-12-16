@@ -1,4 +1,6 @@
 import io
+import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -16,9 +18,17 @@ ANCHORS_PATH = ROOT_DIR / "data" / "curated" / "anchors_14.yaml"
 
 @pytest.fixture(scope="module")
 def client():
-    app = create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)
-    with TestClient(app) as test_client:
-        yield test_client
+    prev = os.environ.get("YOUTUBE_TRAILER_LOOKUP")
+    os.environ["YOUTUBE_TRAILER_LOOKUP"] = "0"
+    try:
+        app = create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        if prev is None:
+            os.environ.pop("YOUTUBE_TRAILER_LOOKUP", None)
+        else:
+            os.environ["YOUTUBE_TRAILER_LOOKUP"] = prev
 
 
 def _sample_user(seen: list[str] | None = None) -> dict:
@@ -393,8 +403,13 @@ def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
     from backend import media as media_mod
 
     monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    monkeypatch.setenv("YOUTUBE_TRAILER_LOOKUP", "1")
     monkeypatch.setattr(media_mod, "ROOT_DIR", tmp_path)
 
+    async def fake_yt_none(_title, _year):
+        return None
+
+    monkeypatch.setattr(media_mod, "fetch_youtube_trailer_key", fake_yt_none)
     with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_no_key:
         resp = client_no_key.get("/films/tt0060959")
         assert resp.status_code == 200
@@ -403,6 +418,27 @@ def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
         assert data["trailer_search_url"].startswith("https://www.youtube.com/results?search_query=")
         assert isinstance(data["providers"], list) and len(data["providers"]) >= 1
         assert all(p["name"] and p["url"].startswith("https://") for p in data["providers"])
+
+    yt_calls = 0
+
+    async def fake_yt_found(_title, _year):
+        nonlocal yt_calls
+        yt_calls += 1
+        return "5xH0HfJHsaY"
+
+    monkeypatch.setattr(media_mod, "fetch_youtube_trailer_key", fake_yt_found)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_yt:
+        resp1 = client_yt.get("/films/tt0060959")
+        assert resp1.status_code == 200
+        assert resp1.json()["trailer_key"] == "5xH0HfJHsaY"
+        cache_file = tmp_path / "data" / "cache" / "youtube_trailers.json"
+        assert cache_file.is_file()
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["tt0060959"] == "5xH0HfJHsaY"
+        # Second call hits memory/disk cache without extra network lookup
+        resp2 = client_yt.get("/films/tt0060959")
+        assert resp2.status_code == 200
+        assert resp2.json()["trailer_key"] == "5xH0HfJHsaY"
+        assert yt_calls == 1
 
     monkeypatch.setenv("TMDB_API_KEY", "fake-tmdb-key")
 

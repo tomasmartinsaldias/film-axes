@@ -9,6 +9,13 @@
   --font-ibm-plex-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-ibm-plex-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-mono: var(--font-ibm-plex-mono);
+  /* Scrim & foreground tokens for text and buttons placed directly over posters/backdrops. */
+  --color-media-scrim: rgba(10, 10, 12, 0.94);
+  --color-media-scrim-mid: rgba(10, 10, 12, 0.62);
+  --color-media-text: #f5f3ee;
+  --color-media-text-muted: rgba(245, 243, 238, 0.8);
+  --color-media-pill-bg: rgba(14, 14, 18, 0.78);
+  --color-media-pill-border: rgba(255, 255, 255, 0.22);
 }
 
 /* Colorblind-safe polarity pair (amber vs. cobalt blue, >= 4.5:1 WCAG AA). */

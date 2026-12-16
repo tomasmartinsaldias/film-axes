@@ -23,13 +23,13 @@ import { PilotPanel } from "@/components/PilotPanel";
 import { RecommendationRail } from "@/components/RecommendationRail";
 import { StreamingHero } from "@/components/StreamingHero";
 import { SurpriseModal } from "@/components/SurpriseModal";
-import { TrailerFeed } from "@/components/TrailerFeed";
 import { ZipDropzone } from "@/components/ZipDropzone";
 import {
   ApiClientError,
   coldStartStep,
   getAxesMeta,
   getFilterOptions,
+  getProfileView,
   getRecommendations,
 } from "@/lib/api";
 import {
@@ -56,6 +56,7 @@ import type {
   Lanes,
   ProfileView,
   RecommendationCard,
+  Vec7,
 } from "@/lib/types";
 
 export type AppRoute =
@@ -126,6 +127,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [descubriteState, setDescubriteState] = useState<BayesState | null>(null);
+  const [descubriteDuel, setDescubriteDuel] = useState<DuelPair | null>(null);
+  const [descubriteBusy, setDescubriteBusy] = useState(false);
+  const [descubriteDone, setDescubriteDone] = useState(false);
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
     setRoute(nextRoute);
@@ -177,6 +182,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         saveUnmatchedWatchlist(null);
         setImportStats(null);
         setUnmatchedWatchlist([]);
+        setDescubriteState(null);
+        setDescubriteDuel(null);
+        setDescubriteDone(false);
         navigate("explore");
       } else {
         saveProfileView(null);
@@ -333,6 +341,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         saveUnmatchedWatchlist(null);
         setImportStats(null);
         setUnmatchedWatchlist([]);
+        setDescubriteState(null);
+        setDescubriteDuel(null);
+        setDescubriteDone(false);
         navigate("explore");
       } else {
         saveColdStartSession({ state: resp.state, duel: resp.duel });
@@ -362,6 +373,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDuel(null);
     setLanes(null);
     setCopilotSession(null);
+    setDescubriteState(null);
+    setDescubriteDuel(null);
+    setDescubriteDone(false);
     saveProfileView(response.result);
     saveImportStats(stats);
     saveUnmatchedWatchlist(response.unmatched_watchlist);
@@ -384,8 +398,109 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setCopilotSession(null);
     setImportStats(null);
     setUnmatchedWatchlist([]);
+    setDescubriteState(null);
+    setDescubriteDuel(null);
+    setDescubriteDone(false);
     navigate("landing");
     void startColdStart();
+  };
+
+  const loadDescubriteDuel = useCallback(async () => {
+    if (!profile || descubriteBusy) return;
+    setDescubriteBusy(true);
+    setErrorMsg(null);
+    try {
+      const existing = descubriteState ?? lastBayesState;
+      const resp = await coldStartStep(existing ?? null, null, 60);
+      const seededState: BayesState = existing
+        ? resp.state
+        : {
+            ...resp.state,
+            mu: [...profile.user.u],
+            seen: Array.from(new Set([...resp.state.seen, ...profile.user.seen])),
+          };
+      setDescubriteState(seededState);
+      setDescubriteDuel(resp.duel);
+      setDescubriteDone(!resp.duel);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos cargar los duelos de Descubrite.",
+      );
+    } finally {
+      setDescubriteBusy(false);
+    }
+  }, [descubriteBusy, descubriteState, lastBayesState, profile]);
+
+  useEffect(() => {
+    if (route === "descubrite" && profile && !descubriteDuel && !descubriteDone && !descubriteBusy) {
+      void loadDescubriteDuel();
+    }
+  }, [route, profile, descubriteDuel, descubriteDone, descubriteBusy, loadDescubriteDuel]);
+
+  const handleDescubriteAnswer = async (choice: DuelChoice, seen: string[]) => {
+    if (!profile || !descubriteState || !descubriteDuel) return;
+    setDescubriteBusy(true);
+    setErrorMsg(null);
+    try {
+      const resp = await coldStartStep(
+        descubriteState,
+        { pair_id: descubriteDuel.pair_id, choice, seen },
+        60,
+      );
+      setDescubriteState(resp.state);
+      setDescubriteDuel(resp.duel);
+      setDescubriteDone(!resp.duel);
+      saveLastBayesState(resp.state);
+      setLastBayesState(resp.state);
+
+      if (choice !== "skip" || seen.length > 0) {
+        const nextU = resp.state.mu.map((v) => Math.max(-1, Math.min(1, v))) as Vec7;
+        const updatedUser = {
+          ...profile.user,
+          u: nextU,
+          seen: Array.from(new Set([...profile.user.seen, ...resp.state.seen, ...seen])),
+          anchors_pool: Array.from(
+            new Set([...profile.user.anchors_pool, ...resp.state.liked]),
+          ),
+        };
+        try {
+          const refreshed = await getProfileView(updatedUser);
+          setProfile(refreshed);
+          saveProfileView(refreshed);
+        } catch {
+          const fallbackProfile: ProfileView = { ...profile, user: updatedUser };
+          setProfile(fallbackProfile);
+          saveProfileView(fallbackProfile);
+        }
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar tu elección en Descubrite.",
+      );
+    } finally {
+      setDescubriteBusy(false);
+    }
+  };
+
+  const restartDescubriteDuels = () => {
+    if (!profile) return;
+    const baseState = descubriteState ?? lastBayesState;
+    const resetState: BayesState | null = baseState
+      ? {
+          ...baseState,
+          asked: [],
+          skipped: [],
+          mu: [...profile.user.u],
+          seen: [...profile.user.seen],
+        }
+      : null;
+    setDescubriteState(resetState);
+    setDescubriteDuel(null);
+    setDescubriteDone(false);
   };
 
   const handleMarkSeen = (tconst: string) => {
@@ -396,26 +511,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       user: {
         ...profile.user,
         seen: [...profile.user.seen, tconst],
-      },
-    };
-    setProfile(updatedProfile);
-    saveProfileView(updatedProfile);
-  };
-
-  const handleLikeFilm = (tconst: string) => {
-    if (!profile) return;
-    const hasWatchlist = profile.user.watchlist.some((w) => w.tconst === tconst);
-    const hasAnchor = profile.user.anchors_pool.includes(tconst);
-    if (hasWatchlist && hasAnchor) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const updatedProfile: ProfileView = {
-      ...profile,
-      user: {
-        ...profile.user,
-        anchors_pool: hasAnchor ? profile.user.anchors_pool : [...profile.user.anchors_pool, tconst],
-        watchlist: hasWatchlist
-          ? profile.user.watchlist
-          : [...profile.user.watchlist, { tconst, added: today }],
       },
     };
     setProfile(updatedProfile);
@@ -444,11 +539,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     displayedLanes?.new_releases?.[0] ??
     displayedLanes?.off_radar[0] ??
     null;
-
-  const canRefine =
-    profile?.user.source === "coldstart" &&
-    Boolean(lastBayesState) &&
-    (lastBayesState?.asked.length ?? 0) < 20;
 
   return (
     <div className="space-y-4">
@@ -506,7 +596,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         <div className="mx-auto max-w-6xl space-y-5 pb-20 md:pb-2">
           {/* Sleek navigation bar */}
           <div
-            className="flex flex-wrap items-center justify-between gap-3 border px-4 py-2.5"
+            className={`${route === "descubrite" ? "hidden md:flex" : "flex"} flex-wrap items-center justify-between gap-3 border px-4 py-2.5`}
             style={{
               backgroundColor: "var(--color-surface)",
               borderColor: "var(--color-border)",
@@ -660,19 +750,64 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           )}
 
           {route === "descubrite" && (
-            displayedLanes ? (
-              <TrailerFeed
-                lanes={displayedLanes}
+            descubriteDuel ? (
+              <BinaryDuelCard
+                duel={descubriteDuel}
+                busy={descubriteBusy}
+                onAnswer={handleDescubriteAnswer}
                 axesMeta={axesMeta}
-                onLikeFilm={handleLikeFilm}
-                onDismissFilm={handleMarkSeen}
-                onMarkSeen={handleMarkSeen}
-                onOpenDetail={setSelectedCard}
-                onRefineProfile={canRefine ? () => void continueRefining() : undefined}
+                mode="descubrite"
+                hideMobileNav
               />
+            ) : descubriteDone ? (
+              <section
+                className="mx-auto flex h-[calc(100dvh-10.75rem)] max-h-[calc(100dvh-10.75rem)] max-w-2xl flex-col items-center justify-center gap-4 border p-6 text-center"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: "var(--radius-lg)",
+                }}
+              >
+                <h2
+                  className="text-2xl font-semibold tracking-tight"
+                  style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+                >
+                  Completaste todos los duelos disponibles
+                </h2>
+                <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+                  Tus recomendaciones y tu perfil ya incorporaron todas tus elecciones.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate("explore")}
+                    className="px-4 py-2 text-sm font-semibold"
+                    style={{
+                      backgroundColor: "var(--color-accent)",
+                      color: "var(--color-accent-contrast)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    Ver recomendaciones
+                  </button>
+                  <button
+                    type="button"
+                    onClick={restartDescubriteDuels}
+                    className="border px-4 py-2 text-sm font-medium"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    Volver a empezar duelos
+                  </button>
+                </div>
+              </section>
             ) : (
               <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-                Cargando Descubrite...
+                Cargando duelos de Descubrite...
               </p>
             )
           )}

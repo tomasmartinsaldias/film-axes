@@ -37,7 +37,7 @@ class ColdStartAnswer(BaseModel):
 class ColdStartStepRequest(BaseModel):
     state: BayesState | None = None
     answer: ColdStartAnswer | None = None
-    max_duels: int = Field(default=10, ge=10, le=20)
+    max_duels: int = Field(default=10, ge=10, le=60)
 
 
 class ColdStartStepResponse(BaseModel):

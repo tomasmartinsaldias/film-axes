@@ -31,6 +31,8 @@ interface BinaryDuelCardProps {
   axesMeta?: AxisMeta[];
   onGoHome?: () => void;
   onOpenImport?: () => void;
+  mode?: "onboarding" | "descubrite";
+  hideMobileNav?: boolean;
 }
 
 const SWIPE_THRESHOLD_PX = 65;
@@ -62,6 +64,8 @@ export function BinaryDuelCard({
   axesMeta = [],
   onGoHome,
   onOpenImport,
+  mode = "onboarding",
+  hideMobileNav = false,
 }: BinaryDuelCardProps) {
   const isMobile = useIsMobile();
   const [seenSet, setSeenSet] = useState<Record<string, boolean>>({});
@@ -148,6 +152,15 @@ export function BinaryDuelCard({
       } else if (event.key === "ArrowRight" || event.key === "2") {
         event.preventDefault();
         submit("b");
+      } else if (event.key === "b" || event.key === "B") {
+        event.preventDefault();
+        submit("both");
+      } else if (event.key === "n" || event.key === "N") {
+        event.preventDefault();
+        submit("neither");
+      } else if (event.key === "s" || event.key === "S") {
+        event.preventDefault();
+        submit("skip");
       }
     };
     window.addEventListener("keydown", handleKey);
@@ -274,7 +287,7 @@ export function BinaryDuelCard({
           )}
 
           {/* Fixed-order film info + Tinder actions */}
-          <div className="relative z-10 space-y-3 p-4 pb-5">
+          <div className={`relative z-10 space-y-3 p-4 ${hideMobileNav ? "pb-20" : "pb-5"}`}>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
@@ -401,7 +414,9 @@ export function BinaryDuelCard({
           </div>
         </div>
 
-        <MobileBottomNav variant="duel" onGoHome={onGoHome} onOpenImport={onOpenImport} />
+        {!hideMobileNav && (
+          <MobileBottomNav variant="duel" onGoHome={onGoHome} onOpenImport={onOpenImport} />
+        )}
       </section>
     );
   }
@@ -496,7 +511,11 @@ export function BinaryDuelCard({
 
   return (
     <section
-      className="mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-5xl flex-col justify-between gap-3 overflow-hidden"
+      className={
+        mode === "descubrite"
+          ? "mx-auto flex h-[calc(100dvh-10.75rem)] max-h-[calc(100dvh-10.75rem)] max-w-5xl flex-col justify-between gap-3 overflow-hidden"
+          : "mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-5xl flex-col justify-between gap-3 overflow-hidden"
+      }
       aria-busy={busy}
       data-testid="duel-stage"
     >
@@ -506,10 +525,10 @@ export function BinaryDuelCard({
             className="text-2xl font-semibold tracking-tight sm:text-3xl"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            ¿Con cuál te quedás?
+            {mode === "descubrite" ? "Descubrite" : "¿Con cuál te quedás?"}
           </h1>
           <span className="text-sm tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-            Duelo {duel.step} de {duel.total}
+            {mode === "descubrite" ? `Duelo ${duel.step}` : `Duelo ${duel.step} de ${duel.total}`}
           </span>
         </div>
 

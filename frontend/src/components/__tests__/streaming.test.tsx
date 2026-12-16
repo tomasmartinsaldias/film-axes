@@ -1,13 +1,24 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
 import { buildReasonBadges } from "@/lib/reasonBadges";
-import type { AxisMeta, DuelPair, FilmCard, Lanes, RecommendationCard } from "@/lib/types";
+import type {
+  AxisMeta,
+  BayesState,
+  DuelPair,
+  FilmCard,
+  Lanes,
+  ProfileView,
+  RecommendationCard as RecommendationCardData,
+} from "@/lib/types";
+import { loadProfileView, saveProfileView } from "@/lib/storage";
 import { BinaryDuelCard } from "../BinaryDuelCard";
 import { AppShell } from "../AppShell";
 import { FilmDetailModal } from "../FilmDetailModal";
 import { LandingView } from "../LandingView";
+import { RecommendationCard } from "../RecommendationCard";
 import { StreamingHero } from "../StreamingHero";
+import { SurpriseModal } from "../SurpriseModal";
 import { TrailerFeed } from "../TrailerFeed";
 
 const AXES_META: AxisMeta[] = [
@@ -33,7 +44,7 @@ const makeFilm = (tconst: string, title: string, votes = 35_000): FilmCard => ({
   m: [0.55, 0.2, -0.35, 0.65, 0.4, -0.2, -0.5],
 });
 
-const makeRec = (tconst: string, title: string, votes = 35_000): RecommendationCard => ({
+const makeRec = (tconst: string, title: string, votes = 35_000): RecommendationCardData => ({
   film: makeFilm(tconst, title, votes),
   score: 0.85,
   explanation: {
@@ -56,6 +67,7 @@ const makeRec = (tconst: string, title: string, votes = 35_000): RecommendationC
 describe("Streaming UI, trailers, where-to-watch & mobile Tinder swipe", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.clear();
   });
 
   it("builds short marketable reason badges including discovery and known-zone cues", () => {
@@ -394,7 +406,157 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(onRefine).toHaveBeenCalledTimes(1);
   });
 
+  it("renders /descubrite with BinaryDuelCard (same aesthetics/actions as the test) without Afinar algoritmo", async () => {
+    const baseState: BayesState = {
+      mu: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+      sigma: Array.from({ length: 7 }, (_, i) => Array.from({ length: 7 }, (__, j) => (i === j ? 0.5 : 0))),
+      asked: [],
+      liked: [],
+      skipped: [],
+      seen: [],
+    };
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    const duel1: DuelPair = {
+      pair_id: "cs_011",
+      target_axis: "artifice",
+      a: makeFilm("tt0060959", "Daisies"),
+      b: makeFilm("tt0073486", "Cuckoo's Nest"),
+      step: 1,
+      total: 60,
+    };
+    const duel2: DuelPair = {
+      pair_id: "cs_012",
+      target_axis: "myth",
+      a: makeFilm("tt0110000", "Stalker"),
+      b: makeFilm("tt0120000", "Jeanne Dielman"),
+      step: 2,
+      total: 60,
+    };
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    const csSpy = vi
+      .spyOn(api, "coldStartStep")
+      .mockResolvedValueOnce({ state: baseState, duel: duel1, result: null })
+      .mockResolvedValueOnce({
+        state: { ...baseState, asked: ["cs_011"], liked: ["tt0060959"], mu: [0.6, -0.2, 0.3, 0.1, 0, -0.1, 0.2] },
+        duel: duel2,
+        result: null,
+      });
+    const profSpy = vi.spyOn(api, "getProfileView").mockResolvedValue({
+      ...savedProfile,
+      user: { ...savedProfile.user, u: [0.6, -0.2, 0.3, 0.1, 0, -0.1, 0.2] },
+    });
+
+    render(<AppShell initialRoute="descubrite" />);
+
+    expect(await screen.findByRole("button", { name: /^elegir daisies$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /las dos/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ninguna/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /saltar duelo/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /afinar algoritmo/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^elegir daisies$/i }));
+    expect(await screen.findByRole("button", { name: /^elegir stalker$/i })).toBeInTheDocument();
+    expect(csSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ asked: [] }),
+      { pair_id: "cs_011", choice: "a", seen: [] },
+      60,
+    );
+    expect(profSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(loadProfileView()?.user.u[0]).toBe(0.6));
+  });
+
+  it("lets SurpriseModal preview film overview/providers and open FilmDetailModal directly", async () => {
+    const rec = makeRec("tt8613070", "Portrait of a Lady on Fire");
+    vi.spyOn(api, "getSurprise").mockResolvedValue(rec);
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...rec.film,
+      overview: "Pintora en Bretaña en el siglo XVIII.",
+      trailer_key: "R-fQPTwma9o",
+      providers: [{ name: "MUBI", url: "https://mubi.com/es/search/films?query=Portrait" }],
+    });
+
+    const onClose = vi.fn();
+    const onOpenDetail = vi.fn();
+
+    render(
+      <SurpriseModal
+        open
+        user={{ u: [0.5, 0, 0, 0, 0, 0, 0], source: "coldstart", anchors_pool: [], seen: [], watchlist: [] }}
+        filters={{}}
+        axesMeta={AXES_META}
+        onClose={onClose}
+        onMarkSeen={vi.fn()}
+        onOpenDetail={onOpenDetail}
+      />,
+    );
+
+    expect(await screen.findByText("Pintora en Bretaña en el siglo XVIII.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /mubi/i })).toHaveAttribute(
+      "href",
+      "https://mubi.com/es/search/films?query=Portrait",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ver ficha y tráiler/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenDetail).toHaveBeenCalledWith(rec);
+  });
+
+  it("renders balanced streaming overlay RecommendationCard with over-image buttons and no stars", () => {
+    const rec = makeRec("tt8613070", "Portrait of a Lady on Fire");
+    const onSelect = vi.fn();
+    const onMarkSeen = vi.fn();
+
+    const { container } = render(
+      <RecommendationCard
+        card={rec}
+        axesMeta={AXES_META}
+        onSelect={onSelect}
+        laneKey="optimal"
+        onMarkSeen={onMarkSeen}
+      />,
+    );
+
+    const article = container.querySelector("article");
+    expect(article?.className).toContain("aspect-[4/5]");
+    expect(container.textContent).not.toContain("★");
+    expect(screen.getByText("IMDb 8.1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /ver tráiler/i }));
+    expect(onSelect).toHaveBeenCalledWith(rec);
+
+    fireEvent.click(screen.getByRole("button", { name: /ya la vi/i }));
+    expect(onMarkSeen).toHaveBeenCalledWith("tt8613070");
+  });
+
   it("syncs AppShell route changes to URL pathname and responds to browser Back (popstate)", async () => {
+    window.localStorage.clear();
     vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
     vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["Netflix"] });
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { Eye } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Play } from "lucide-react";
+import { useState } from "react";
 import { buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
   AXES,
@@ -9,7 +10,6 @@ import {
   type RecommendationCard as RecommendationCardData,
   type ReleaseNote,
 } from "@/lib/types";
-import { FilmPoster } from "./FilmPoster";
 
 interface RecommendationCardProps {
   card: RecommendationCardData;
@@ -46,6 +46,7 @@ export function RecommendationCard({
   laneKey,
   onMarkSeen,
 }: RecommendationCardProps) {
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const { film, explanation } = card;
   const metaMap = Object.fromEntries(axesMeta.map((a) => [a.key, a])) as Record<
     AxisKey,
@@ -70,82 +71,140 @@ export function RecommendationCard({
 
   const lesserKnown = isLesserKnown(film, laneKey);
   const socialBadge = buildReasonBadges(card, laneKey).find((b) => b.kind === "social");
+  const posterUrl = film.poster_url
+    ? film.poster_url.replace("/t/p/w342/", "/t/p/w500/")
+    : null;
 
   return (
-    <div
-      className="group relative flex w-56 shrink-0 snap-start flex-col justify-between overflow-hidden border transition-colors sm:w-60"
+    <article
+      className="group relative aspect-[4/5] w-[260px] shrink-0 snap-start overflow-hidden border transition-transform duration-300 sm:w-[288px] sm:hover:z-10 sm:hover:scale-[1.02]"
       style={{
         backgroundColor: "var(--color-surface)",
         borderColor: "var(--color-border)",
         borderRadius: "var(--radius-lg)",
       }}
     >
+      {/* Full-bleed background poster artwork */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {posterUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={posterUrl}
+            alt={`Póster de ${film.title} (${film.year})`}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-top transition-transform duration-500 sm:group-hover:scale-105"
+          />
+        ) : (
+          <div
+            className="flex h-full w-full flex-col justify-between p-4"
+            style={{
+              backgroundColor: "var(--color-surface-raised)",
+              color: "var(--color-text-muted)",
+            }}
+          >
+            <span className="text-[11px] uppercase tracking-wider">{film.year}</span>
+            <p
+              className="line-clamp-3 text-lg leading-tight font-semibold"
+              style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+            >
+              {film.title}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Resting bottom scrim */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(to top, var(--color-media-scrim) 0%, var(--color-media-scrim-mid) 44%, transparent 78%)",
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Deeper scrim when hovered/focused on desktop or expanded on mobile */}
+      <div
+        className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${
+          mobileExpanded
+            ? "opacity-100"
+            : "opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+        }`}
+        style={{
+          background:
+            "linear-gradient(to top, var(--color-media-scrim) 15%, var(--color-media-scrim-mid) 62%, rgba(10, 10, 12, 0.34) 100%)",
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Stretched primary click surface (no nested buttons) */}
       <button
         type="button"
         onClick={() => onSelect(card)}
         aria-label={`Ver explicación de ${film.title} (${film.year})`}
-        className="flex flex-1 flex-col text-left transition-opacity hover:opacity-95"
-      >
-        {/* Blended visual poster header fading seamlessly into surface */}
-        <div className="relative w-full overflow-hidden">
-          <FilmPoster film={film} compact className="rounded-none border-0" />
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-24"
+        className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+      />
+
+      {/* Top badges over image */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2">
+        <span
+          className="border px-2 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-xs"
+          style={{
+            backgroundColor: "var(--color-media-pill-bg)",
+            borderColor: "var(--color-media-pill-border)",
+            color: "var(--color-media-text)",
+            borderRadius: "var(--radius-sm)",
+          }}
+        >
+          IMDb {film.average_rating.toFixed(1)}
+        </span>
+        {lesserKnown && (
+          <span
+            className="border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs"
             style={{
-              background:
-                "linear-gradient(to top, var(--color-surface) 0%, color-mix(in srgb, var(--color-surface) 78%, transparent) 48%, transparent 100%)",
+              backgroundColor: "var(--color-media-pill-bg)",
+              borderColor: "var(--color-accent)",
+              color: "var(--color-media-text)",
+              borderRadius: "var(--radius-sm)",
             }}
-            aria-hidden="true"
-          />
-          <div className="absolute inset-x-2.5 bottom-1.5 flex items-end justify-between gap-2">
-            <span
-              className="border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--color-background) 85%, transparent)",
-                borderColor: "var(--color-border)",
-                color: "var(--color-text)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              IMDb {film.average_rating.toFixed(1)}
-            </span>
-            {lesserKnown && (
-              <span
-                className="border px-1.5 py-0.5 text-[10px] font-semibold"
-                style={{
-                  backgroundColor: "color-mix(in srgb, var(--color-background) 85%, transparent)",
-                  borderColor: "var(--color-accent)",
-                  color: "var(--color-accent)",
-                  borderRadius: "var(--radius-sm)",
-                }}
-              >
-                Quizás no la conozcas
-              </span>
-            )}
-          </div>
+          >
+            Quizás no la conozcas
+          </span>
+        )}
+      </div>
+
+      {/* Overlay typography + hover/mobile details + action buttons */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end p-3.5">
+        <div className="space-y-1">
+          <h3
+            className="line-clamp-2 text-lg leading-tight font-semibold drop-shadow-xs"
+            style={{ fontFamily: "var(--font-display)", color: "var(--color-media-text)" }}
+          >
+            {film.title}
+          </h3>
+          <p className="line-clamp-1 text-xs tabular-nums" style={{ color: "var(--color-media-text-muted)" }}>
+            {film.year}
+            {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
+            {film.genres.length > 0 ? ` · ${film.genres.slice(0, 2).join(", ")}` : ""}
+          </p>
         </div>
 
-        <div className="flex flex-1 flex-col justify-between gap-2.5 px-3 pt-1 pb-3">
-          <div className="space-y-1">
-            <h3
-              className="line-clamp-2 text-base leading-snug font-semibold"
-              style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
-            >
-              {film.title}
-            </h3>
-            <p className="text-xs tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-              {film.year}
-              {film.runtime_minutes ? ` · ${film.runtime_minutes} min` : ""}
-              {film.genres.length > 0 ? ` · ${film.genres.slice(0, 2).join(", ")}` : ""}
-            </p>
+        {/* Detail & why-recommended block revealed on desktop hover/focus or mobile "+ Info" */}
+        <div
+          className={`overflow-hidden transition-all duration-300 ${
+            mobileExpanded
+              ? "mt-2.5 max-h-64 opacity-100"
+              : "max-h-0 opacity-0 sm:group-hover:mt-2.5 sm:group-hover:max-h-64 sm:group-hover:opacity-100 sm:group-focus-within:mt-2.5 sm:group-focus-within:max-h-64 sm:group-focus-within:opacity-100"
+          }`}
+        >
+          <div className="space-y-2 border-t pt-2 text-[11px]" style={{ borderColor: "var(--color-media-pill-border)" }}>
             {film.director_names[0] && (
-              <p className="line-clamp-1 text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+              <p className="line-clamp-1" style={{ color: "var(--color-media-text-muted)" }}>
                 Dir. {film.director_names[0]}
               </p>
             )}
-          </div>
 
-          <div className="space-y-2 border-t pt-2 text-xs" style={{ borderColor: "var(--color-border)" }}>
             {topContributions.length > 0 ? (
               <ul className="space-y-1">
                 {topContributions.map((item) => {
@@ -162,12 +221,12 @@ export function RecommendationCard({
                   return (
                     <li key={item.key} className="space-y-0.5">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate" style={{ color: "var(--color-text)" }}>
+                        <span className="truncate font-medium" style={{ color: "var(--color-media-text)" }}>
                           {label}
                         </span>
                         <span
                           className="shrink-0 font-semibold tabular-nums"
-                          style={{ color: "var(--color-text)" }}
+                          style={{ color: "var(--color-media-text)" }}
                         >
                           {Math.round(item.pct)}%
                         </span>
@@ -175,7 +234,7 @@ export function RecommendationCard({
                       <div
                         className="h-1 w-full overflow-hidden"
                         style={{
-                          backgroundColor: "var(--color-surface-raised)",
+                          backgroundColor: "rgba(255, 255, 255, 0.16)",
                           borderRadius: "var(--radius-sm)",
                         }}
                       >
@@ -192,12 +251,12 @@ export function RecommendationCard({
                 })}
               </ul>
             ) : (
-              <p style={{ color: "var(--color-text-muted)" }}>A otras personas les gustó</p>
+              <p style={{ color: "var(--color-media-text-muted)" }}>A otras personas les gustó</p>
             )}
 
             {explanation.anchors.length > 0 && (
-              <p className="line-clamp-2 leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
-                <span className="font-medium" style={{ color: "var(--color-text)" }}>
+              <p className="line-clamp-2 leading-snug" style={{ color: "var(--color-media-text-muted)" }}>
+                <span className="font-medium" style={{ color: "var(--color-media-text)" }}>
                   Porque te gustó{" "}
                 </span>
                 {explanation.anchors
@@ -208,69 +267,111 @@ export function RecommendationCard({
             )}
 
             {explanation.release && (
-              <p className="line-clamp-2 leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
+              <p className="line-clamp-2 leading-snug" style={{ color: "var(--color-media-text-muted)" }}>
                 {formatReleaseNote(explanation.release)}
               </p>
             )}
-          </div>
 
-          <div className="flex flex-wrap gap-1">
-            {socialBadge && (
-              <span
-                className="border px-2 py-0.5 text-[10px]"
-                style={{
-                  backgroundColor: "var(--color-surface-raised)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text-muted)",
-                  borderRadius: "var(--radius-sm)",
-                }}
-              >
-                {socialBadge.label}
-              </span>
-            )}
-            {explanation.consensus_deviation && (
-              <span
-                className="border px-2 py-0.5 text-[10px] font-medium"
-                style={{
-                  backgroundColor: "var(--color-surface-raised)",
-                  borderColor: "var(--color-accent)",
-                  color: "var(--color-text)",
-                  borderRadius: "var(--radius-sm)",
-                }}
-              >
-                Desvío del consenso
-              </span>
-            )}
-            {contrastLabels.length > 0 && (
-              <span
-                className="line-clamp-1 border px-2 py-0.5 text-[10px]"
-                style={{
-                  backgroundColor: "var(--color-surface-raised)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text-muted)",
-                  borderRadius: "var(--radius-sm)",
-                }}
-              >
-                Rompe en: {contrastLabels.join(" · ")}
-              </span>
-            )}
+            <div className="flex flex-wrap gap-1">
+              {socialBadge && (
+                <span
+                  className="border px-1.5 py-0.5 text-[10px]"
+                  style={{
+                    backgroundColor: "var(--color-media-pill-bg)",
+                    borderColor: "var(--color-media-pill-border)",
+                    color: "var(--color-media-text-muted)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  {socialBadge.label}
+                </span>
+              )}
+              {explanation.consensus_deviation && (
+                <span
+                  className="border px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    backgroundColor: "var(--color-media-pill-bg)",
+                    borderColor: "var(--color-accent)",
+                    color: "var(--color-media-text)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  Desvío del consenso
+                </span>
+              )}
+              {contrastLabels.length > 0 && (
+                <span
+                  className="line-clamp-1 border px-1.5 py-0.5 text-[10px]"
+                  style={{
+                    backgroundColor: "var(--color-media-pill-bg)",
+                    borderColor: "var(--color-media-pill-border)",
+                    color: "var(--color-media-text-muted)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  Rompe en: {contrastLabels.join(" · ")}
+                </span>
+              )}
+            </div>
           </div>
         </div>
-      </button>
 
-      {onMarkSeen && (
-        <div className="border-t px-3 py-2" style={{ borderColor: "var(--color-border)" }}>
+        {/* Action buttons placed cleanly over the image */}
+        <div
+          className={`pointer-events-auto relative z-30 mt-2.5 flex items-center gap-1.5 transition-opacity duration-200 ${
+            mobileExpanded
+              ? "opacity-100"
+              : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+          }`}
+        >
           <button
             type="button"
-            onClick={() => onMarkSeen(film.tconst)}
-            className="inline-flex w-full items-center justify-center gap-1.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-80"
-            style={{ color: "var(--color-text-muted)" }}
+            onClick={() => onSelect(card)}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: "var(--color-accent)",
+              color: "var(--color-accent-contrast)",
+              borderRadius: "var(--radius-sm)",
+            }}
           >
-            <Eye className="h-3 w-3" />
-            Ya la vi
+            <Play className="h-3 w-3" />
+            Ver tráiler
+          </button>
+
+          {onMarkSeen && (
+            <button
+              type="button"
+              onClick={() => onMarkSeen(film.tconst)}
+              className="inline-flex items-center justify-center gap-1 border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-xs transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--color-media-pill-bg)",
+                borderColor: "var(--color-media-pill-border)",
+                color: "var(--color-media-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <Eye className="h-3 w-3" />
+              Ya la vi
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-expanded={mobileExpanded}
+            aria-label={mobileExpanded ? `Ocultar detalle de ${film.title}` : `Más info de ${film.title}`}
+            onClick={() => setMobileExpanded((prev) => !prev)}
+            className="inline-flex items-center justify-center border px-2 py-1.5 text-[11px] font-medium backdrop-blur-xs sm:hidden"
+            style={{
+              backgroundColor: "var(--color-media-pill-bg)",
+              borderColor: "var(--color-media-pill-border)",
+              color: "var(--color-media-text)",
+              borderRadius: "var(--radius-sm)",
+            }}
+          >
+            {mobileExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
         </div>
-      )}
-    </div>
+      </div>
+    </article>
   );
 }
