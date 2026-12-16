@@ -193,7 +193,8 @@ def test_off_radar_prefers_unfamiliar_decades_and_genres():
     person = user(vec(1), seen=[f"t{i}" for i in range(20, 30)])
     _, key = reranker_explainer._off_radar(person, cat, np.ones(n, dtype=bool))
     assert key[10] > key[0]
-    assert key[10] - key[0] == pytest.approx(reranker_explainer.NOVELTY_WEIGHT)
+    # D-166: key_base is converted to within-bin percentile, separating the 10 unfamiliar vs 10 familiar films by 0.5
+    assert key[10] - key[0] == pytest.approx(0.5)
 
 
 STRONG_U = [0.8, 0.8, 0.8, 0.8, 0.8, 0.0, 0.0]

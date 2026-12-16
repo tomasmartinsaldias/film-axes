@@ -21,6 +21,9 @@ MIN_HISTORY = 10  # recognized seen films needed to define a personal radar
 OFF_RADAR_QUALITY_QUANTILE = 0.25  # imdb_z floor, over the recommendable films
 OFF_RADAR_VOTES_QUANTILE = 0.25  # lowest votes threshold, so the lane does not empty for niche histories
 NOVELTY_WEIGHT = 0.05  # bonus for decades and genres the person barely watched
+OFF_RADAR_BINS = 10  # log(num_votes) quantile bins for symmetric percentile scaling (D-166)
+OFF_RADAR_MIN_BIN = 5  # minimum films per bin to compute within-bin percentile
+OFF_RADAR_WEIGHTS = {"base": 0.20, "svd": 0.55, "subs": 0.25}  # D-165, D-166
 
 MMR_LAMBDA = 0.7  # relevance against similarity to the films already picked
 MMR_POOL = 200
@@ -129,21 +132,113 @@ def _rarity(cat: Catalog, history: list[int]) -> np.ndarray:
     return 1 - (frequency + genres) / 2
 
 
+def _bin_percentile(
+    values: np.ndarray,
+    pool: np.ndarray,
+    log_votes: np.ndarray,
+    *,
+    sub_pool: np.ndarray | None = None,
+    n_bins: int = OFF_RADAR_BINS,
+    min_bin: int = OFF_RADAR_MIN_BIN,
+) -> np.ndarray:
+    """Within-popularity-bin percentile in (0, 1] over `target` (falls back to global `target` on small/flat bins)."""
+    out = np.zeros(len(values), dtype=np.float64)
+    if not pool.any():
+        return out
+    target = pool if sub_pool is None else (pool & sub_pool)
+    if not target.any():
+        return out
+
+    k_bins = min(n_bins, max(1, int(pool.sum()) // min_bin))
+    ranks = rankdata(log_votes[pool], method="ordinal") - 1
+    pool_bins = np.full(len(values), -1, dtype=int)
+    pool_bins[pool] = (ranks * k_bins // len(ranks)).astype(int)
+
+    out[target] = _percentile(values[target])
+    for b in range(k_bins):
+        in_bin = target & (pool_bins == b)
+        if in_bin.sum() >= min_bin and float(values[in_bin].std()) > 0:
+            out[in_bin] = _percentile(values[in_bin])
+    return out
+
+
+def _loved_sub_rows(user: UserVector, cat: Catalog) -> np.ndarray:
+    """Catalog row indices of loved films with subtitles for the off_radar subtitle profile (D-165)."""
+    in_cat_ratings = [(cat.idx[t], r) for t, r in user.ratings.items() if t in cat.idx]
+    if in_cat_ratings:
+        thr = max(4.5, float(np.quantile([r for _, r in in_cat_ratings], 0.8)))
+        loved = np.array([i for i, r in in_cat_ratings if cat.has_sub[i] and r >= thr], dtype=int)
+        if len(loved) < 5:
+            fallback = np.array([i for i, r in in_cat_ratings if cat.has_sub[i] and r >= 4.0], dtype=int)
+            if len(fallback):
+                loved = fallback
+        if len(loved):
+            return loved
+    return np.array(
+        [cat.idx[t] for t in dict.fromkeys(user.anchors_pool) if t in cat.idx and cat.has_sub[cat.idx[t]]],
+        dtype=int,
+    )
+
+
 def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(candidates, order key): films less voted than what the person usually watches (D-71)."""
+    """(candidates, order key): films less voted than what the person usually watches (D-71, D-165, D-166)."""
     votes = cat.df["num_votes"].to_numpy()
     recommendable = _recommendable(cat)
     history = [cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx]
-    key = axis_affinity(user, cat).astype(np.float64)
+    key_base = axis_affinity(user, cat).astype(np.float64)
     if len(history) >= MIN_HISTORY:
         lowest = np.quantile(votes[recommendable], OFF_RADAR_VOTES_QUANTILE) if recommendable.any() else 0
         threshold = max(np.median(votes[history]), lowest)
-        key += NOVELTY_WEIGHT * _rarity(cat, history)
+        key_base += NOVELTY_WEIGHT * _rarity(cat, history)
     else:
         threshold = np.median(votes[recommendable]) if recommendable.any() else 0
     imdb_z = cat.df["imdb_z"].to_numpy()
     floor = np.quantile(imdb_z[recommendable], OFF_RADAR_QUALITY_QUANTILE) if recommendable.any() else 0
-    return mask & recommendable & (votes < threshold) & (imdb_z >= floor), key
+    candidates = mask & recommendable & (votes < threshold) & (imdb_z >= floor)
+
+    # D-166: cold-start users (or < MIN_HISTORY) never feed duel anchors to SVD/subs in off_radar
+    if user.source != "import" or len(history) < MIN_HISTORY or not candidates.any():
+        return candidates, key_base
+
+    log_votes = np.log(np.maximum(votes, 1))
+    p_base = _bin_percentile(key_base, candidates, log_votes)
+
+    avail_svd = np.zeros(len(votes), dtype=bool)
+    p_svd = np.zeros(len(votes), dtype=np.float64)
+    rows, vals = svd_inputs(user, cat)
+    if len(rows) and cat.svd.any():
+        u_vec = vals @ cat.svd[rows]
+        if float(np.linalg.norm(u_vec)) > 1e-12:
+            raw_svd = (cat.svd @ u_vec).astype(np.float64)
+            raw_svd[rows] = 0.0
+            avail_svd = (
+                candidates
+                & (np.linalg.norm(cat.svd, axis=1) > 0)
+                & cat.df["movie_id"].is_not_null().to_numpy()
+            )
+            p_svd = _bin_percentile(raw_svd, candidates, log_votes, sub_pool=avail_svd)
+
+    avail_sub = np.zeros(len(votes), dtype=bool)
+    p_sub = np.zeros(len(votes), dtype=np.float64)
+    if cat.has_sub.any():
+        loved = _loved_sub_rows(user, cat)
+        if len(loved):
+            u_sub = (cat.subs[loved] - cat.subs_mean).mean(axis=0)
+            norm_sub = float(np.linalg.norm(u_sub))
+            if norm_sub > 1e-12:
+                raw_sub = (cat.subs @ (u_sub / norm_sub)).astype(np.float64)
+                avail_sub = candidates & cat.has_sub
+                p_sub = _bin_percentile(raw_sub, candidates, log_votes, sub_pool=avail_sub)
+
+    w = OFF_RADAR_WEIGHTS
+    num = (
+        w["base"] * p_base
+        + w["svd"] * np.where(avail_svd, p_svd, 0.0)
+        + w["subs"] * np.where(avail_sub, p_sub, 0.0)
+    )
+    den = w["base"] + w["svd"] * avail_svd.astype(np.float64) + w["subs"] * avail_sub.astype(np.float64)
+    key = np.where(candidates, num / den, 0.0)
+    return candidates, key
 
 
 def _one_step_out(
