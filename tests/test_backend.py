@@ -467,6 +467,51 @@ def test_copilot_rate_limit_daily_budget_and_caches(monkeypatch):
         assert calls == {"json": 1, "text": 1}
 
 
+def test_copilot_falls_back_to_secondary_model_on_503(monkeypatch):
+    import httpx
+    from backend import copilot as copilot_mod
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "gemini-3.1-flash-lite")
+
+    tried_models: list[str] = []
+
+    async def fake_json(_prompt, _key, model, _timeout):
+        tried_models.append(model)
+        if model == "gemini-3.5-flash-lite":
+            req = httpx.Request("POST", "https://generativelanguage.googleapis.com")
+            resp = httpx.Response(503, request=req)
+            raise httpx.HTTPStatusError("high demand", request=req, response=resp)
+        return {
+            "delta": [0.2, 0.0, -0.3, 0.1, 0.0, 0.0, 0.0],
+            "filters": {"genres_include": [], "genres_exclude": [], "providers": [], "theme": None},
+            "reference_titles": [],
+        }
+
+    async def fake_text(_prompt, _key, model, _timeout):
+        tried_models.append(f"text:{model}")
+        return "Respuesta lograda con el modelo de respaldo."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as local_client:
+        res = local_client.post(
+            "/copilot/chat",
+            json={"user": _sample_user(seen=[]), "message": "algo distinto con 503 en primario"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["fallback"] is False
+        assert body["narrative"] == "Respuesta lograda con el modelo de respaldo."
+        assert tried_models == [
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "text:gemini-3.5-flash-lite",
+        ]
+
+
 def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
     from backend import media as media_mod
 

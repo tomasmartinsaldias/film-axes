@@ -23,10 +23,36 @@ from ml.engine.reranker_explainer import rank_candidates
 logger = logging.getLogger(__name__)
 
 COPILOT_MODEL = os.getenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
-COPILOT_TIMEOUT_S = float(os.getenv("COPILOT_TIMEOUT_S", "12.0"))
+COPILOT_FALLBACK_MODELS = os.getenv("COPILOT_FALLBACK_MODELS", "gemini-3.1-flash-lite")
+COPILOT_TIMEOUT_S = float(os.getenv("COPILOT_TIMEOUT_S", "15.0"))
 _DELTA_CACHE_LIMIT = 128
 _NARRATIVE_CACHE_LIMIT = 128
 _MAX_TRACKED_IPS = 2048
+_TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
+
+
+def _copilot_model_chain(primary: str) -> list[str]:
+    """Return deduplicated [primary, *fallback_models] chain."""
+    raw_fallbacks = _read_env_value("COPILOT_FALLBACK_MODELS", COPILOT_FALLBACK_MODELS)
+    extra = [m.strip() for m in raw_fallbacks.split(",") if m.strip()]
+    return list(dict.fromkeys([primary, *extra]))
+
+
+def _is_transient_llm_error(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.TimeoutException, json.JSONDecodeError)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code if exc.response is not None else None
+        return status in _TRANSIENT_HTTP_STATUSES
+    return False
+
+
+def _extract_candidate_text(payload: dict) -> str:
+    parts = payload.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    chunks = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
+    if not chunks and parts:
+        chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
+    return "".join(chunks).strip()
 
 
 def _read_env_value(key: str, default: str = "", env_file: Path | None = None) -> str:
@@ -280,7 +306,7 @@ async def _gemini_generate_json(prompt: str, api_key: str, model: str, timeout_s
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": 0.1,
-            "maxOutputTokens": 280,
+            "maxOutputTokens": 1024,
             "responseMimeType": "application/json",
             "responseSchema": _DELTA_RESPONSE_SCHEMA,
         },
@@ -290,21 +316,20 @@ async def _gemini_generate_json(prompt: str, api_key: str, model: str, timeout_s
         resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
         resp.raise_for_status()
         payload = resp.json()
-    text = payload["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
+    return json.loads(_extract_candidate_text(payload))
 
 
 async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s: float) -> str:
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 200},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 768},
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     async with httpx.AsyncClient(timeout=timeout_s) as client:
         resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
         resp.raise_for_status()
         payload = resp.json()
-    return str(payload["candidates"][0]["content"]["parts"][0]["text"]).strip()
+    return _extract_candidate_text(payload)
 
 
 def _pick_grounded_cards(lanes: Lanes, limit: int = 4) -> list:
@@ -424,6 +449,7 @@ async def run_copilot_chat(
     cache_key = (message.strip().lower(), model)
 
     copilot_delta: CopilotDelta | None = None
+    model_chain = _copilot_model_chain(model)
     if delta_cache is not None and cache_key in delta_cache:
         copilot_delta = delta_cache[cache_key]
         delta_cache.move_to_end(cache_key)
@@ -433,25 +459,35 @@ async def run_copilot_chat(
             copilot_delta = None
         else:
             prompt = _build_delta_prompt(message, axes_meta, valid_genres, valid_providers)
-            try:
-                if semaphore is not None:
-                    async with semaphore:
-                        raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
-                else:
-                    raw_json = await _gemini_generate_json(prompt, api_key, model, timeout_s)
-                copilot_delta = _parse_copilot_delta(raw_json)
-                if delta_cache is not None:
-                    delta_cache[cache_key] = copilot_delta
-                    while len(delta_cache) > _DELTA_CACHE_LIMIT:
-                        delta_cache.popitem(last=False)
-            except Exception as exc:
-                status = getattr(getattr(exc, "response", None), "status_code", "")
-                logger.warning(
-                    "Copilot Step 1 failed (%s %s), falling back to deterministic lanes",
-                    type(exc).__name__,
-                    status,
-                )
-                copilot_delta = None
+            for idx, candidate_model in enumerate(model_chain):
+                try:
+                    if semaphore is not None:
+                        async with semaphore:
+                            raw_json = await _gemini_generate_json(
+                                prompt, api_key, candidate_model, timeout_s
+                            )
+                    else:
+                        raw_json = await _gemini_generate_json(
+                            prompt, api_key, candidate_model, timeout_s
+                        )
+                    copilot_delta = _parse_copilot_delta(raw_json)
+                    if delta_cache is not None:
+                        delta_cache[cache_key] = copilot_delta
+                        while len(delta_cache) > _DELTA_CACHE_LIMIT:
+                            delta_cache.popitem(last=False)
+                    break
+                except Exception as exc:
+                    status = getattr(getattr(exc, "response", None), "status_code", "")
+                    logger.warning(
+                        "Copilot Step 1 failed on %s (%s %s)",
+                        candidate_model,
+                        type(exc).__name__,
+                        status,
+                    )
+                    if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
+                        copilot_delta = None
+                        break
+                    await asyncio.sleep(0.3)
 
     if copilot_delta is None:
         clean_base = sanitize_filters(base_filters, valid_genres, valid_providers)
@@ -495,26 +531,36 @@ async def run_copilot_chat(
         if daily_budget is not None and not daily_budget.consume(1):
             logger.warning("Copilot daily LLM budget reached on Step 2, using deterministic summary")
         else:
-            try:
-                narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
-                if semaphore is not None:
-                    async with semaphore:
-                        text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
-                else:
-                    text = await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
-                if text:
-                    narrative = text
-                    if narrative_cache is not None:
-                        narrative_cache[narrative_key] = narrative
-                        while len(narrative_cache) > _NARRATIVE_CACHE_LIMIT:
-                            narrative_cache.popitem(last=False)
-            except Exception as exc:
-                status = getattr(getattr(exc, "response", None), "status_code", "")
-                logger.warning(
-                    "Copilot narrative generation failed (%s %s), using deterministic summary",
-                    type(exc).__name__,
-                    status,
-                )
+            narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
+            for idx, candidate_model in enumerate(model_chain):
+                try:
+                    if semaphore is not None:
+                        async with semaphore:
+                            text = await _gemini_generate_text(
+                                narrative_prompt, api_key, candidate_model, timeout_s
+                            )
+                    else:
+                        text = await _gemini_generate_text(
+                            narrative_prompt, api_key, candidate_model, timeout_s
+                        )
+                    if text:
+                        narrative = text
+                        if narrative_cache is not None:
+                            narrative_cache[narrative_key] = narrative
+                            while len(narrative_cache) > _NARRATIVE_CACHE_LIMIT:
+                                narrative_cache.popitem(last=False)
+                        break
+                except Exception as exc:
+                    status = getattr(getattr(exc, "response", None), "status_code", "")
+                    logger.warning(
+                        "Copilot narrative generation failed on %s (%s %s)",
+                        candidate_model,
+                        type(exc).__name__,
+                        status,
+                    )
+                    if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
+                        break
+                    await asyncio.sleep(0.3)
 
     if not narrative:
         narrative = _deterministic_narrative(lanes, references, merged_filters, axes_meta, fallback=False)
