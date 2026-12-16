@@ -467,6 +467,51 @@ def test_copilot_rate_limit_daily_budget_and_caches(monkeypatch):
         assert calls == {"json": 1, "text": 1}
 
 
+def test_copilot_falls_back_to_secondary_model_on_503(monkeypatch):
+    import httpx
+    from backend import copilot as copilot_mod
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "gemini-3.1-flash-lite")
+
+    tried_models: list[str] = []
+
+    async def fake_json(_prompt, _key, model, _timeout):
+        tried_models.append(model)
+        if model == "gemini-3.5-flash-lite":
+            req = httpx.Request("POST", "https://generativelanguage.googleapis.com")
+            resp = httpx.Response(503, request=req)
+            raise httpx.HTTPStatusError("high demand", request=req, response=resp)
+        return {
+            "delta": [0.2, 0.0, -0.3, 0.1, 0.0, 0.0, 0.0],
+            "filters": {"genres_include": [], "genres_exclude": [], "providers": [], "theme": None},
+            "reference_titles": [],
+        }
+
+    async def fake_text(_prompt, _key, model, _timeout):
+        tried_models.append(f"text:{model}")
+        return "Respuesta lograda con el modelo de respaldo."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as local_client:
+        res = local_client.post(
+            "/copilot/chat",
+            json={"user": _sample_user(seen=[]), "message": "algo distinto con 503 en primario"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["fallback"] is False
+        assert body["narrative"] == "Respuesta lograda con el modelo de respaldo."
+        assert tried_models == [
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "text:gemini-3.5-flash-lite",
+        ]
+
+
 def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
     from backend import media as media_mod
 
@@ -533,3 +578,123 @@ def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
         assert data["watch_link"] == "https://www.themoviedb.org/movie/123/watch?locale=AR"
         names = [p["name"] for p in data["providers"]]
         assert "Netflix" in names and "MUBI" in names
+        assert isinstance(data["similar_films"], list) and len(data["similar_films"]) >= 1
+        assert all(sim["tconst"] != "tt0060959" for sim in data["similar_films"])
+
+
+def test_film_search_endpoint_and_spanish_aka(client):
+    import polars as pl
+    from ml.engine.copilot_session import search_titles
+
+    # Route /films/search must not collide with /films/{tconst}
+    resp = client.get("/films/search", params={"q": "daisies", "limit": 5})
+    assert resp.status_code == 200
+    items = resp.json()
+    assert len(items) >= 1
+    assert any(entry["film"]["tconst"] == "tt0060959" for entry in items)
+
+    empty = client.get("/films/search", params={"q": "a", "limit": 5})
+    assert empty.status_code == 200
+    assert empty.json() == []
+
+    cat = load_catalog(MOCKS_DIR)
+    cat.lookup = pl.concat([
+        cat.lookup,
+        pl.DataFrame({
+            "title_norm": ["las margaritas"],
+            "year": pl.Series([1966], dtype=pl.Int16),
+            "tconst": ["tt0060959"],
+            "source": ["aka"],
+        }),
+    ])
+    aka_hits = search_titles("las margaritas", cat, limit=5)
+    assert aka_hits
+    assert aka_hits[0][0] == "tt0060959"
+    assert aka_hits[0][1] == "las margaritas"
+
+
+def test_copilot_rejects_hallucinated_missing_film_narrative(monkeypatch):
+    import asyncio
+    from backend import copilot as copilot_mod
+    from backend.models import AxisMeta
+    from contracts.schemas import UserVector
+
+    cat = load_catalog(MOCKS_DIR)
+    axes_meta = [AxisMeta(key=ax, pos_label=ax, neg_label=f"no-{ax}") for ax in AXES]
+    user = UserVector(**_sample_user())
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    async def fake_json(_prompt, _api_key, _model, _timeout):
+        return {
+            "delta": [0.0] * 7,
+            "filters": {"genres_include": [], "genres_exclude": [], "providers": [], "theme": None},
+            "reference_titles": [],
+        }
+
+    async def fake_text(_prompt, _api_key, _model, _timeout):
+        return "No disponemos de la película Daisies (1966) en el catálogo actual para recomendarte."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    resp = asyncio.run(
+        copilot_mod.run_copilot_chat(
+            user=user,
+            message="Daisies",
+            base_filters=None,
+            cat=cat,
+            axes_meta=axes_meta,
+            valid_genres=["Drama", "Comedy"],
+            valid_providers=["MUBI"],
+        )
+    )
+    assert len(resp.references) == 1
+    assert resp.references[0].tconst == "tt0060959"
+    assert "no disponemos" not in resp.narrative.lower()
+    assert "encontramos daisies" in resp.narrative.lower()
+
+
+def test_similar_films_edge_cases_and_director_cap():
+    import numpy as np
+    import polars as pl
+    from ml.engine.reranker_explainer import MAX_PER_DIRECTOR, similar_films
+
+    cat = load_catalog(MOCKS_DIR)
+    assert similar_films("tt_does_not_exist", cat, k=6) == []
+
+    # Director cap: at most MAX_PER_DIRECTOR (2) when enough distinct directors exist
+    n = cat.df.height
+    cat.df = cat.df.with_columns(pl.Series("director_names", [["Same Director"] if i > 0 else ["Seed Dir"] for i in range(n)]))
+    cat.D = np.zeros((n, 384), dtype=np.float16)
+    cat.svd = np.zeros((n, 64), dtype=np.float32)
+    if hasattr(cat, "_similar_cache"):
+        delattr(cat, "_similar_cache")
+    if hasattr(cat, "_similar_index"):
+        delattr(cat, "_similar_index")
+
+    seed_tc = cat.df["tconst"][0]
+    res_zero = similar_films(seed_tc, cat, k=4)
+    assert len(res_zero) == 4
+    assert all(c.tconst != seed_tc for c in res_zero)
+
+    # Restore varied directors + give first 5 candidates the same director to check cap <= 2
+    varied = [["Repeated Dir"] if 1 <= i <= 5 else [f"Dir {i}"] for i in range(n)]
+    cat.df = cat.df.with_columns(pl.Series("director_names", varied))
+    if hasattr(cat, "_similar_cache"):
+        delattr(cat, "_similar_cache")
+    if hasattr(cat, "_similar_index"):
+        delattr(cat, "_similar_index")
+
+    res_capped = similar_films(seed_tc, cat, k=4)
+    assert len(res_capped) == 4
+    repeated_count = sum(1 for c in res_capped if "Repeated Dir" in c.director_names)
+    assert repeated_count <= MAX_PER_DIRECTOR
+
+
+def test_extract_candidate_text_handles_empty_candidates():
+    from backend.copilot import _extract_candidate_text
+
+    assert _extract_candidate_text({"candidates": []}) == ""
+    assert _extract_candidate_text({"candidates": None}) == ""
+    assert _extract_candidate_text({"candidates": [{"content": {"parts": [{"text": "  hola "}]}}]}) == "hola"

@@ -11,6 +11,7 @@ const KEYS = {
   importStats: "film-axes:import-stats",
   feedbackHistory: "film-axes:feedback-history",
   wishlistFilms: "film-axes:wishlist-films",
+  descubriteSeen: "film-axes:descubrite-seen",
 } as const;
 
 export interface StoredColdStart {
@@ -135,4 +136,22 @@ export function toggleWishlistEntry(
     return { next: items.filter((item) => item.tconst !== film.tconst), added: false };
   }
   return { next: [film, ...items], added: true };
+}
+
+export function loadDescubriteSeen(): string[] {
+  const raw = readJson<string[]>(KEYS.descubriteSeen);
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
+}
+
+export function saveDescubriteSeen(ids: string[] | null): void {
+  writeJson(KEYS.descubriteSeen, ids);
+}
+
+export function appendDescubriteSeen(
+  existing: string[],
+  tconst: string,
+  maxItems = 500,
+): string[] {
+  const next = [tconst, ...existing.filter((id) => id !== tconst)];
+  return next.slice(0, maxItems);
 }

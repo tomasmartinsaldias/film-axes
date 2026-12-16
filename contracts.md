@@ -406,11 +406,15 @@ def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, see
     # sorteo entre las 200 mejores con p ∝ softmax(score / 0.1) (funciona con scores negativos), máx. 2 por director y 50 por década
     # affine: de off_radar, o de optimal si queda vacío; stretch: contradice un eje fuerte (doc 4 §4.4)
     # sin candidatos, None. seed fija = reproducible (tests)
+def similar_films(tconst: str, cat: Catalog, k: int = 6) -> list[FilmCard]
+    # top-k películas similares a `tconst` combinando SVD, 7 ejes, MiniLM y géneros (máx. 2 por dirección), cacheado en Catalog
 
 # copilot_session.py · §5.2 (doc 5)
-def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden; los no resueltos se descartan
+def resolve_titles(titles: list[str], cat: Catalog) -> list[str]   # tconsts resueltos, en orden y sin repetidos; los no resueltos se descartan
     # "Drive (2011)" → título + año con regex r"\s*\((\d{4})\)\s*$"; el título se normaliza igual que title_norm (§4.1)
     # con año: mismo matching que §4.1 (exacto → year ± 1); sin año: entre los matches, el de más num_votes
+def search_titles(query: str, cat: Catalog, limit: int = 8) -> list[tuple[str, str | None]]
+    # búsqueda interactiva por substring/tokens sobre título principal, original y aka (castellano/internacional) en title_lookup
 def session_vector(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> Vec7
     # base = u si no hay refs; si hay, promedio de sus m. Devuelve clip(base + delta, -1, 1)
 def copilot_session_user(user: UserVector, delta: Vec7, ref_tconsts: list[str], cat: Catalog) -> UserVector
@@ -555,9 +559,10 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
-| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `copilot_session_user(...)` (§5, D-169): calcula `u_session = session_vector(...)`, suma `refs` a `seen` y evita arrastrar `w2=0.80` del historial viejo cuando hay `refs` o `\|delta\|_max >= 0.25`. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los filtros desconocidos se descartan y los conflictos `genres_include` vs `genres_exclude` se resuelven a favor del pedido entrante. Si el LLM falla: `fallback = true`, `δ = 0`, `references = []` y carriles deterministas (§8.4) |
+| `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `copilot_session_user(...)` (§5, D-169): calcula `u_session = session_vector(...)`, suma `refs` a `seen` y evita arrastrar `w2=0.80` del historial viejo cuando hay `refs` o `\|delta\|_max >= 0.25`. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los filtros desconocidos se descartan y los conflictos `genres_include` vs `genres_exclude` se resuelven a favor del pedido entrante. Si el LLM falla: `fallback = true`, `δ = 0`, intenta resolver el mensaje como título exacto (si coincide, devuelve `references` y aplica `copilot_session_user`; si no, `references = []`) y carriles deterministas (§8.4) |
 | `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros o ya mostradas). En `stretch` también si ninguna contradice el perfil: no se completa con películas afines (doc 4 §4.4). Por lo mismo, `Lanes.stretch` puede venir vacío en `/recommend`, y el front debe mostrar un aviso en ese caso |
-| `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION` |
+| `GET /films/search` | `?q={str}&limit={int=8}` | `[{film: FilmCard, matched_alias?: str \| null}]` | buscador por título principal, original o variante `aka` (castellano/internacional) vía `search_titles`; `q` de ≥ 2 chars normalizados (`limit` en `[1, 20]`) |
+| `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` + `similar_films[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION`; `similar_films` devuelve hasta 6 `FilmCard` vía `similar_films(tconst, cat, k=6)` |
 
 Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1), `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 

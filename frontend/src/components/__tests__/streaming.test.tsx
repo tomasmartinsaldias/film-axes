@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
+import { buildSessionUser } from "@/lib/copilotSession";
 import {
   applyFilmFeedback,
   calibrateBayesForDescubrite,
@@ -18,9 +19,10 @@ import type {
   RecommendationCard as RecommendationCardData,
   UserVector,
 } from "@/lib/types";
-import { loadProfileView, saveProfileView } from "@/lib/storage";
+import { loadDescubriteSeen, loadProfileView, saveProfileView } from "@/lib/storage";
 import { BinaryDuelCard } from "../BinaryDuelCard";
 import { AppShell } from "../AppShell";
+import { DiscoveryCardDeck } from "../DiscoveryCardDeck";
 import { FilmDetailModal } from "../FilmDetailModal";
 import { IdentityCard } from "../IdentityCard";
 import { LandingView } from "../LandingView";
@@ -823,9 +825,8 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(capped[1]).toBeCloseTo(-0.25, 3);
     expect(capped[2]).toBeCloseTo(0.25, 3);
 
-    // Integration: submitting "neither" (mobile No + No) and "both" sends "skip" to backend and preserves u[0]
+    // Integration: submitting "neither" (Ninguna) and "both" (Las dos) sends "skip" to backend and preserves u[0]
     window.localStorage.clear();
-    mockMobileViewport();
     saveProfileView({
       user: strongUser,
       archetype: { id: "arch_1", name: "Realista", description: "Crudo.", membership: { arch_1: 1 } },
@@ -881,9 +882,8 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     }));
 
     render(<AppShell initialRoute="descubrite" />);
-    // Mobile (No, No) -> "neither"
-    fireEvent.click(await screen.findByRole("button", { name: /^no me gusta film a$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /^no me gusta film b$/i }));
+    // Desktop "Ninguna" -> "neither"
+    fireEvent.click(await screen.findByRole("button", { name: /^ninguna$/i }));
 
     expect(await screen.findByText("Film C")).toBeInTheDocument();
     expect(csSpy).toHaveBeenNthCalledWith(
@@ -898,9 +898,8 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(afterNeither.seen).toEqual(expect.arrayContaining(["tt1000010", "tt1000011"]));
     expect(afterNeither.ratings?.tt1000010).toBe(0.5);
 
-    // Mobile (Me gusta, Me gusta) -> "both"
-    fireEvent.click(screen.getByRole("button", { name: /^me gusta film c$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /^me gusta film d$/i }));
+    // Desktop "Las dos" -> "both"
+    fireEvent.click(screen.getByRole("button", { name: /^las dos$/i }));
 
     expect(await screen.findByText("Film E")).toBeInTheDocument();
     expect(csSpy).toHaveBeenNthCalledWith(
@@ -1046,6 +1045,10 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /^ver tráiler$/i }));
     const iframe = screen.getByTitle("Tráiler de La Ciénaga");
     expect(iframe.parentElement?.className).toContain("h-[38dvh]");
+    expect(iframe.parentElement?.className).toContain("relative");
+    expect(iframe.className).toContain("absolute");
+    expect(iframe).toHaveAttribute("width", "100%");
+    expect(iframe).toHaveAttribute("height", "100%");
     expect(screen.getByRole("link", { name: /youtube/i })).toHaveAttribute(
       "href",
       "https://www.youtube.com/watch?v=R-fQPTwma9o",
@@ -1152,5 +1155,679 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(await screen.findByText("Cómo se siente")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /no la conozco · saltar/i }));
     expect(onAnswerMobile).toHaveBeenCalledWith("skip", []);
+  });
+
+  it("integrates AI Copilot bar in AppHeader without blocking Hero, opens FilmDetailModal over Copilot, and supports live chips + pivots", async () => {
+    window.localStorage.clear();
+    const heroRec = makeRec("tt8613070", "Portrait of a Lady on Fire", 180_000);
+    const pivotFilmRec = makeRec("tt6751668", "Parasite", 900_000);
+    const recomputedLanes: Lanes = {
+      optimal: [pivotFilmRec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    };
+    const chatLanes: Lanes = {
+      optimal: [heroRec, pivotFilmRec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    };
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    const recSpy = vi.spyOn(api, "getRecommendations")
+      .mockResolvedValueOnce({
+        optimal: [heroRec],
+        off_radar: [],
+        stretch: [],
+        watchlist: [],
+        new_releases: [],
+      })
+      .mockResolvedValueOnce(recomputedLanes);
+    const chatSpy = vi.spyOn(api, "copilotChat").mockResolvedValue({
+      copilot: {
+        delta: [0, 0, -0.5, 0.4, 0, 0, 0],
+        filters: { genres_include: [], genres_exclude: [], providers: [], theme: "robo planeado" },
+        reference_titles: [],
+      },
+      references: [],
+      u_session: [0.4, -0.2, -0.2, 0.5, 0, -0.1, 0.2],
+      lanes: chatLanes,
+      narrative: "Sesión armada alrededor de un robo planeado.",
+      fallback: false,
+    });
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...pivotFilmRec.film,
+      overview: "Tensión social y humor negro.",
+      providers: [],
+    });
+
+    render(<AppShell initialRoute="explore" />);
+
+    // Top navbar has the AI Copilot input while Hero stays unobstructed
+    const navInput = (await screen.findByLabelText("Pedir al Copiloto")) as HTMLInputElement;
+    expect(navInput.closest("header")).not.toBeNull();
+    expect(screen.queryByRole("status", { name: /sesión del copiloto activa/i })).not.toBeInTheDocument();
+
+    // 1. Submitting in top navbar calls AI copilotChat and mounts SessionPanel below Hero
+    fireEvent.change(navInput, { target: { value: "un robo planeado" } });
+    fireEvent.click(screen.getByRole("button", { name: /^enviar pedido al copiloto$/i }));
+    expect(await screen.findByText(/sesión armada alrededor de un robo planeado/i)).toBeInTheDocument();
+    expect(chatSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/tema: «robo planeado»/i)).toBeInTheDocument();
+
+    // Toggle 7-axis diff chart
+    fireEvent.click(screen.getByRole("button", { name: /ver impacto en tus 7 ejes/i }));
+    expect(screen.getByText("Sesión actual")).toBeInTheDocument();
+
+    // Remove editable chip deterministically without calling copilotChat again
+    fireEvent.click(screen.getByRole("button", { name: /tema: «robo planeado»/i }));
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
+    expect(chatSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Clicking a recommended film in the Copilot strip opens FilmDetailModal with z-[60]
+    fireEvent.click(screen.getByRole("button", { name: /abrir película recomendada: parasite/i }));
+    const modal = await screen.findByRole("dialog", { name: /parasite/i });
+    expect(modal.parentElement?.className).toContain("z-[60]");
+    expect((await screen.findAllByText("Tensión social y humor negro.")).length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: /^cerrar detalle$/i }));
+
+    // 3. Opening CopilotDrawer and clicking a recommended film opens FilmDetailModal cleanly on top (z-[60] > z-50)
+    fireEvent.click(screen.getByRole("button", { name: /abrir panel del copiloto/i }));
+    const drawerInput = screen.getByPlaceholderText(/ej: hoy quiero algo corto/i);
+    fireEvent.change(drawerInput, { target: { value: "un robo planeado" } });
+    fireEvent.click(screen.getByRole("button", { name: /buscar en el catálogo/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /ver ficha de parasite \(2019\)/i }));
+    const overDrawerModal = await screen.findByRole("dialog", { name: /parasite/i });
+    expect(overDrawerModal.parentElement?.className).toContain("z-[60]");
+    fireEvent.click(screen.getByRole("button", { name: /^cerrar detalle$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /cerrar copiloto/i }));
+
+    // 4. FilmDetailModal contextual pivot works cleanly
+    const onPivot = vi.fn();
+    render(
+      <FilmDetailModal
+        card={pivotFilmRec}
+        userVector={savedProfile.user.u}
+        axesMeta={AXES_META}
+        onClose={vi.fn()}
+        onMarkSeen={vi.fn()}
+        onPivotFromFilm={onPivot}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^parecidas a esta$/i }));
+    expect(onPivot).toHaveBeenCalledWith(pivotFilmRec.film, "similar");
+  });
+});
+
+describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () => {
+  const originalMatchMedia = window.matchMedia;
+
+  const mockMobile = () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("max-width: 767px"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  };
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("mounts zero iframes initially on mobile DiscoveryCardDeck and loads YouTube trailer only on Play click", async () => {
+    mockMobile();
+    const rec1 = makeRec("tt1000001", "Primera Película", 50_000);
+    const rec2 = makeRec("tt1000002", "Segunda Película", 60_000);
+    const rec3 = makeRec("tt1000003", "Tercera Película", 70_000);
+
+    const detailSpy = vi.spyOn(api, "getFilmDetail").mockImplementation(async (tconst) => ({
+      ...makeFilm(tconst, `Title ${tconst}`),
+      overview: `Sinopsis de ${tconst}`,
+      trailer_key: tconst === "tt1000001" ? "abc123XYZ01" : "def456UVW02",
+      providers: [],
+    }));
+
+    const { container } = render(
+      <DiscoveryCardDeck
+        items={[rec1, rec2, rec3]}
+        axesMeta={AXES_META}
+        onLike={vi.fn()}
+        onDislike={vi.fn()}
+        onToggleWishlist={vi.fn()}
+        onSkip={vi.fn()}
+        onOpenDetail={vi.fn()}
+        onNeedMore={vi.fn()}
+        onGoExplore={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Primera Película")).toBeInTheDocument();
+    // Only active + immediate next metadata fetched (never 3rd item)
+    await waitFor(() => expect(detailSpy).toHaveBeenCalledTimes(2));
+    expect(detailSpy).toHaveBeenCalledWith("tt1000001");
+    expect(detailSpy).toHaveBeenCalledWith("tt1000002");
+    expect(detailSpy).not.toHaveBeenCalledWith("tt1000003");
+
+    // Zero iframes mounted before user taps Play
+    expect(container.querySelector("iframe")).toBeNull();
+
+    // Tap Play -> mounts exactly 1 YouTube iframe
+    fireEvent.click(screen.getByRole("button", { name: /ver tráiler de primera película/i }));
+    const iframe = await waitFor(() => {
+      const el = container.querySelector("iframe");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/abc123XYZ01");
+    expect(container.querySelectorAll("iframe")).toHaveLength(1);
+
+    // Close trailer -> unmounts iframe cleanly
+    fireEvent.click(screen.getByRole("button", { name: /cerrar tráiler/i }));
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("handles exact mobile gestures (left=Me interesa, right=No me interesa, up=Saltar) and Ya la vi prompt", async () => {
+    mockMobile();
+    const rec1 = makeRec("tt2000001", "Peli Uno");
+    const rec2 = makeRec("tt2000002", "Peli Dos");
+    const rec3 = makeRec("tt2000003", "Peli Tres");
+    const rec4 = makeRec("tt2000004", "Peli Cuatro");
+    const rec5 = makeRec("tt2000005", "Peli Cinco");
+
+    vi.spyOn(api, "getFilmDetail").mockRejectedValue(new Error("offline"));
+
+    const onLike = vi.fn();
+    const onDislike = vi.fn();
+    const onSkip = vi.fn();
+
+    render(
+      <DiscoveryCardDeck
+        items={[rec1, rec2, rec3, rec4, rec5]}
+        axesMeta={AXES_META}
+        onLike={onLike}
+        onDislike={onDislike}
+        onToggleWishlist={vi.fn()}
+        onSkip={onSkip}
+        onOpenDetail={vi.fn()}
+        onNeedMore={vi.fn()}
+        onGoExplore={vi.fn()}
+      />,
+    );
+
+    const stage = screen.getByTestId("mobile-discovery-stage");
+
+    // 1. Swipe LEFT on Peli Uno -> Me interesa (onLike with watched=false)
+    expect(screen.getByText("Peli Uno")).toBeInTheDocument();
+    fireEvent.touchStart(stage, { touches: [{ clientX: 220, clientY: 300 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 80, clientY: 305 }] });
+    expect(onLike).toHaveBeenCalledWith(rec1.film, false);
+
+    // 2. Swipe RIGHT on Peli Dos -> No me interesa (onDislike)
+    expect(await screen.findByText("Peli Dos")).toBeInTheDocument();
+    fireEvent.touchStart(stage, { touches: [{ clientX: 80, clientY: 300 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 220, clientY: 305 }] });
+    expect(onDislike).toHaveBeenCalledWith(rec2.film);
+
+    // 3. Swipe UP on Peli Tres -> Saltar (onSkip)
+    expect(await screen.findByText("Peli Tres")).toBeInTheDocument();
+    fireEvent.touchStart(stage, { touches: [{ clientX: 150, clientY: 400 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 155, clientY: 250 }] });
+    expect(onSkip).toHaveBeenCalledWith("tt2000003");
+
+    // 4. "Ya la vi" -> "¿Te gustó?" -> "Me gustó" calls onLike(film, true)
+    expect(await screen.findByText("Peli Cuatro")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^ya la vi$/i }));
+    expect(screen.getByText(/¿te gustó «peli cuatro»\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^me gustó peli cuatro$/i }));
+    expect(onLike).toHaveBeenLastCalledWith(rec4.film, true);
+
+    // 5. "Ya la vi" -> "No me gustó" calls onDislike(film)
+    expect(await screen.findByText("Peli Cinco")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^ya la vi$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^no me gustó peli cinco$/i }));
+    expect(onDislike).toHaveBeenLastCalledWith(rec5.film);
+  });
+
+  it("wires mobile /descubrite to DiscoveryCardDeck, persists seen/voted IDs, and avoids repeats", async () => {
+    mockMobile();
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: ["tt9999999"],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    const recA = makeRec("tt3000001", "Única Uno");
+    const recB = makeRec("tt3000002", "Única Dos");
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: [] });
+    const coldSpy = vi.spyOn(api, "coldStartStep");
+    const recSpy = vi.spyOn(api, "getRecommendations").mockImplementation(async (user) => {
+      const seenSet = new Set(user.seen);
+      return {
+        optimal: [recA].filter((r) => !seenSet.has(r.film.tconst)),
+        off_radar: [recB].filter((r) => !seenSet.has(r.film.tconst)),
+        stretch: [],
+        watchlist: [],
+        new_releases: [],
+      };
+    });
+    vi.spyOn(api, "getFilmDetail").mockRejectedValue(new Error("offline"));
+    vi.spyOn(api, "getProfileView").mockImplementation(async (u) => ({
+      ...savedProfile,
+      user: u,
+    }));
+
+    render(<AppShell initialRoute="descubrite" />);
+
+    expect(await screen.findByTestId("mobile-continuous-descubrite")).toBeInTheDocument();
+    expect(coldSpy).not.toHaveBeenCalled();
+
+    // Wait for one of the two shuffled cards to appear
+    const firstTitle = screen.queryByText("Única Uno") ? "Única Uno" : "Única Dos";
+    const firstId = firstTitle === "Única Uno" ? "tt3000001" : "tt3000002";
+    const secondTitle = firstTitle === "Única Uno" ? "Única Dos" : "Única Uno";
+    const secondId = firstId === "tt3000001" ? "tt3000002" : "tt3000001";
+
+    // Swipe up to skip the first card
+    const stage = screen.getByTestId("mobile-discovery-stage");
+    fireEvent.touchStart(stage, { touches: [{ clientX: 150, clientY: 400 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 150, clientY: 250 }] });
+
+    expect(loadDescubriteSeen()).toContain(firstId);
+    expect(await screen.findByText(secondTitle)).toBeInTheDocument();
+
+    // Tap Me interesa on the second card -> persists & sends next fetch with both IDs excluded
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^me interesa ${secondTitle}$`, "i") }));
+
+    await waitFor(() => expect(loadDescubriteSeen()).toContain(secondId));
+    await waitFor(() => expect(recSpy.mock.calls.length).toBeGreaterThanOrEqual(2));
+    const lastSeenSent = recSpy.mock.calls[recSpy.mock.calls.length - 1][0].seen;
+    expect(lastSeenSent).toContain(firstId);
+    expect(lastSeenSent).toContain(secondId);
+    expect(lastSeenSent).toContain("tt9999999");
+  });
+
+  it("shows on-demand Ver tráiler inside Conocer on desktop BinaryDuelCard", async () => {
+    const filmA = makeFilm("tt0060959", "Daisies", 65_000);
+    const filmB = makeFilm("tt0050976", "The Seventh Seal", 210_000);
+    const duel: DuelPair = {
+      pair_id: "pair_trailer",
+      target_axis: "artifice",
+      a: filmA,
+      b: filmB,
+      step: 1,
+      total: 10,
+    };
+
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...filmA,
+      overview: "Sinopsis corta.",
+      trailer_key: "daisies1234",
+      providers: [],
+    });
+
+    const { container } = render(
+      <BinaryDuelCard duel={duel} onAnswer={vi.fn()} axesMeta={AXES_META} />,
+    );
+
+    expect(container.querySelector("iframe")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^conocer daisies$/i }));
+
+    const trailerBtn = await screen.findByRole("button", { name: /ver tráiler/i });
+    expect(container.querySelector("iframe")).toBeNull();
+
+    fireEvent.click(trailerBtn);
+    const iframe = await waitFor(() => {
+      const el = container.querySelector("iframe");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/daisies1234");
+
+    fireEvent.click(screen.getByRole("button", { name: /cerrar detalle de daisies/i }));
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+
+  it("loads DiscoveryCardDeck trailer reliably even if nextItem resolves before active", async () => {
+    mockMobile();
+    const rec1 = makeRec("tt4000001", "Activa Lenta");
+    const rec2 = makeRec("tt4000002", "Siguiente Rápida");
+
+    let resolveActive!: (val: ReturnType<typeof makeFilm> & { overview: string; trailer_key: string; providers: [] }) => void;
+    const activePromise = new Promise<
+      ReturnType<typeof makeFilm> & { overview: string; trailer_key: string; providers: [] }
+    >((resolve) => {
+      resolveActive = resolve;
+    });
+
+    vi.spyOn(api, "getFilmDetail").mockImplementation((tconst) => {
+      if (tconst === "tt4000001") return activePromise;
+      return Promise.resolve({
+        ...rec2.film,
+        overview: "Rápida",
+        trailer_key: "nextKey002",
+        providers: [],
+      });
+    });
+
+    const { container } = render(
+      <DiscoveryCardDeck
+        items={[rec1, rec2]}
+        axesMeta={AXES_META}
+        onLike={vi.fn()}
+        onDislike={vi.fn()}
+        onToggleWishlist={vi.fn()}
+        onSkip={vi.fn()}
+        onOpenDetail={vi.fn()}
+        onNeedMore={vi.fn()}
+        onGoExplore={vi.fn()}
+      />,
+    );
+
+    // Click Play while active detail is still pending (after nextItem already resolved)
+    await waitFor(() => expect(api.getFilmDetail).toHaveBeenCalledWith("tt4000002"));
+    fireEvent.click(screen.getByRole("button", { name: /ver tráiler de activa lenta/i }));
+    expect(container.querySelector("iframe")).toBeNull();
+
+    // Now active resolves -> trailer must open cleanly without being dropped by cleanup!
+    resolveActive({
+      ...rec1.film,
+      overview: "Lenta",
+      trailer_key: "activeKey01",
+      providers: [],
+    });
+    const iframe = await waitFor(() => {
+      const el = container.querySelector("iframe");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/activeKey01");
+  });
+
+  it("renders Películas similares inside FilmDetailModal and navigates on click", async () => {
+    const mainRec = makeRec("tt5000001", "Película Base");
+    const simFilm = makeFilm("tt5000002", "Película Similar", 90_000);
+
+    vi.spyOn(api, "getFilmDetail").mockImplementation(async (tconst) => {
+      if (tconst === "tt5000001") {
+        return {
+          ...mainRec.film,
+          overview: "Base overview",
+          providers: [],
+          similar_films: [simFilm],
+        };
+      }
+      return {
+        ...simFilm,
+        overview: "Similar overview",
+        providers: [],
+        similar_films: [],
+      };
+    });
+
+    render(
+      <FilmDetailModal
+        card={mainRec}
+        userVector={[0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2]}
+        axesMeta={AXES_META}
+        onClose={vi.fn()}
+        onMarkSeen={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Películas similares")).toBeInTheDocument();
+    const simBtn = await screen.findByRole("button", { name: /abrir similar película similar/i });
+    fireEvent.click(simBtn);
+
+    expect(await screen.findByText("Similar overview")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /volver a «película base»/i })).toBeInTheDocument();
+  });
+
+  it("supports Spanish title search with Similares in AppHeader and shows Copilot loading indicator", async () => {
+    window.localStorage.clear();
+    const baseRec = makeRec("tt6000001", "The Godfather", 2_000_000);
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: [] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [baseRec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "searchFilms").mockResolvedValue([
+      { film: baseRec.film, matched_alias: "el padrino" },
+    ]);
+
+    let resolveChat!: (val: Awaited<ReturnType<typeof api.copilotChat>>) => void;
+    vi.spyOn(api, "copilotChat").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveChat = resolve;
+        }),
+    );
+
+    render(<AppShell initialRoute="explore" />);
+
+    const navInput = (await screen.findByLabelText("Pedir al Copiloto")) as HTMLInputElement;
+    fireEvent.focus(navInput);
+    fireEvent.change(navInput, { target: { value: "el padrino" } });
+
+    expect(await screen.findByRole("button", { name: /abrir película buscada: the godfather/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ver similares a the godfather/i })).toBeInTheDocument();
+
+    // Submitting to Copilot shows visible on-screen loading indicator until response arrives
+    fireEvent.click(screen.getByRole("button", { name: /^enviar pedido al copiloto$/i }));
+    expect(await screen.findByTestId("copilot-loading-indicator")).toBeInTheDocument();
+    expect(screen.getByText(/el copiloto está buscando en el catálogo/i)).toBeInTheDocument();
+
+    resolveChat({
+      copilot: {
+        delta: [0, 0, 0, 0, 0, 0, 0],
+        filters: { genres_include: [], genres_exclude: [], providers: [] },
+        reference_titles: ["The Godfather"],
+      },
+      references: [baseRec.film],
+      u_session: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+      lanes: {
+        optimal: [baseRec],
+        off_radar: [],
+        stretch: [],
+        watchlist: [],
+        new_releases: [],
+      },
+      narrative: "Similares a The Godfather.",
+      fallback: false,
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("copilot-loading-indicator")).not.toBeInTheDocument(),
+    );
+
+    // Desktop Copiloto button uses MessageSquare icon and shows visible label
+    const copilotDrawerBtn = screen.getByRole("button", { name: /abrir panel del copiloto/i });
+    expect(copilotDrawerBtn.querySelector("svg.lucide-message-square")).not.toBeNull();
+    expect(copilotDrawerBtn.textContent).toContain("Copiloto");
+
+    // Resolved catalog reference is clickable inside CopilotSessionPanel to open FilmDetailModal
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...baseRec.film,
+      overview: "Obra maestra clásica.",
+      providers: [],
+    });
+    const refBtn = await screen.findByRole("button", {
+      name: /abrir referencia del catálogo: the godfather/i,
+    });
+    fireEvent.click(refBtn);
+    expect(await screen.findByRole("dialog", { name: /the godfather/i })).toBeInTheDocument();
+  });
+
+  it("enforces D-169 in buildSessionUser and closes CopilotDrawer cleanly on Escape/pivot layering", async () => {
+    // 1. D-169: strong delta clears historical SVD ratings and switches to coldstart; ref pins ref ratings
+    const importedUser: UserVector = {
+      u: [0.3, 0.1, -0.2, 0.4, 0, -0.1, 0.2],
+      source: "import",
+      anchors_pool: ["tt0000001"],
+      seen: ["tt0000001"],
+      watchlist: [],
+      ratings: { tt0000001: 5.0, tt0000002: 4.5 },
+    };
+    const strongDeltaSession = buildSessionUser(
+      importedUser,
+      [0.3, 0.1, -0.7, 0.4, 0, -0.1, 0.2],
+      [],
+      [0, 0, -0.5, 0, 0, 0, 0],
+    );
+    expect(strongDeltaSession.source).toBe("coldstart");
+    expect(strongDeltaSession.ratings).toEqual({});
+
+    const refFilm = makeFilm("tt7000001", "Drive", 500_000);
+    const refSession = buildSessionUser(
+      importedUser,
+      refFilm.m,
+      [refFilm],
+      [0, 0, 0, 0, 0, 0, 0],
+    );
+    expect(refSession.ratings).toEqual({ tt7000001: 5.0 });
+    expect(refSession.anchors_pool).toEqual(["tt7000001"]);
+    expect(refSession.seen).toContain("tt7000001");
+
+    // 2. Escape closes only FilmDetailModal when opened over CopilotDrawer; pivoting closes both
+    window.localStorage.clear();
+    const rec = makeRec("tt7000002", "Sorcerer", 80_000);
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: [] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [rec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "copilotChat").mockResolvedValue({
+      copilot: {
+        delta: [0, 0, 0, 0, 0, 0, 0],
+        filters: { genres_include: [], genres_exclude: [], providers: [], languages: [], countries: [], directors: [] },
+        reference_titles: [],
+      },
+      references: [],
+      u_session: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
+      lanes: { optimal: [rec], off_radar: [], stretch: [], watchlist: [], new_releases: [] },
+      narrative: "Recomendamos Sorcerer.",
+      fallback: false,
+    });
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...rec.film,
+      overview: "Suspenso en la selva.",
+      providers: [],
+    });
+
+    render(<AppShell initialRoute="explore" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /abrir panel del copiloto/i }));
+    const drawerInput = screen.getByPlaceholderText(/ej: hoy quiero algo corto/i);
+    fireEvent.change(drawerInput, { target: { value: "suspenso" } });
+    fireEvent.click(screen.getByRole("button", { name: /buscar en el catálogo/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /ver ficha de sorcerer \(2019\)/i }));
+    expect(await screen.findByRole("dialog", { name: /sorcerer/i })).toBeInTheDocument();
+
+    // Escape closes FilmDetailModal ONLY, keeping CopilotDrawer open
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /sorcerer/i })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("dialog", { name: /copiloto/i })).toBeInTheDocument();
+
+    // Re-open FilmDetailModal and click a pivot -> closes both FilmDetailModal and CopilotDrawer
+    fireEvent.click(screen.getByRole("button", { name: /ver ficha de sorcerer \(2019\)/i }));
+    expect(await screen.findByRole("dialog", { name: /sorcerer/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^parecidas a esta$/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /copiloto/i })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("dialog", { name: /sorcerer/i })).not.toBeInTheDocument();
   });
 });

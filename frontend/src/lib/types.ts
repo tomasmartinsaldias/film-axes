@@ -38,6 +38,11 @@ export interface WatchProviderLink {
   url: string;
 }
 
+export interface FilmSearchResult {
+  film: FilmCard;
+  matched_alias?: string | null;
+}
+
 export interface FilmDetail extends FilmCard {
   overview: string | null;
   backdrop_url?: string | null;
@@ -46,6 +51,7 @@ export interface FilmDetail extends FilmCard {
   trailer_search_url?: string | null;
   watch_link?: string | null;
   providers?: WatchProviderLink[];
+  similar_films?: FilmCard[];
 }
 
 export interface Filters {

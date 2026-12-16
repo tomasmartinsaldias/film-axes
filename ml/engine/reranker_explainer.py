@@ -1,7 +1,7 @@
 """Lanes, MMR diversity, "Sorprendeme" and explanations (doc 4 §4.4, doc 5 §5.1)."""
 
 import re
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from typing import Literal
 
@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 from scipy.stats import rankdata
 
-from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, ReleaseNote, UserVector
+from contracts.schemas import AXES, Explanation, FilmCard, Filters, Lanes, RecommendationCard, ReleaseNote, UserVector
 from ml.engine.catalog import CREW_ROLES, Catalog, expand_countries
 from ml.engine.copilot_session import normalize_title
 from ml.engine.hybrid_scorer import (
@@ -942,3 +942,141 @@ def surprise(
     weights = np.exp((key[pool] - key[pool].max()) / SURPRISE_TEMPERATURE)
     pick = np.random.default_rng(seed).choice(len(pool), p=weights / weights.sum())
     return _card(user, cat, pool[pick], scores)
+
+
+_SIMILAR_CACHE_LIMIT = 512
+_SIMILAR_DOC_CHUNK = 8192
+
+
+def _get_similar_index(cat: Catalog) -> dict:
+    cached = getattr(cat, "_similar_index", None)
+    n = cat.df.height
+    if cached is not None and cached["n"] == n:
+        return cached
+    M32 = cat.M.astype(np.float32)
+    m_norms = np.linalg.norm(M32, axis=1)
+    svd_norms = np.linalg.norm(cat.svd, axis=1)
+    d_norms = np.zeros(n, dtype=np.float32)
+    if cat.D.shape[0] == n and cat.D.any():
+        for start in range(0, n, _SIMILAR_DOC_CHUNK):
+            end = min(n, start + _SIMILAR_DOC_CHUNK)
+            chunk = cat.D[start:end].astype(np.float32)
+            d_norms[start:end] = np.linalg.norm(chunk, axis=1)
+    genre_sets = [set(g or []) for g in cat.df["genres"].to_list()]
+    cached = {
+        "n": n,
+        "M32": M32,
+        "m_norms": m_norms,
+        "svd_norms": svd_norms,
+        "d_norms": d_norms,
+        "genre_sets": genre_sets,
+        "directors_col": cat.df["director_names"].to_list(),
+        "tconsts_col": cat.df["tconst"].to_list(),
+        "votes": cat.df["num_votes"].to_numpy(),
+    }
+    setattr(cat, "_similar_index", cached)
+    return cached
+
+
+def similar_films(tconst: str, cat: Catalog, k: int = 6) -> list[FilmCard]:
+    """Return top-k films similar to `tconst` blending SVD, 7-axis tone, MiniLM doc, and genres."""
+    if tconst not in cat.idx or k <= 0:
+        return []
+
+    cache: OrderedDict[tuple[str, int, int], list[FilmCard]] | None = getattr(cat, "_similar_cache", None)
+    if cache is None:
+        cache = OrderedDict()
+        setattr(cat, "_similar_cache", cache)
+    cache_key = (tconst, k, cat.df.height)
+    if cache_key in cache:
+        cache.move_to_end(cache_key)
+        return list(cache[cache_key])
+
+    idx_data = _get_similar_index(cat)
+    i = cat.idx[tconst]
+    n = idx_data["n"]
+    votes = idx_data["votes"]
+
+    cand_mask = np.ones(n, dtype=bool)
+    cand_mask[i] = False
+    rec_mask = cand_mask & (votes >= MIN_VOTES)
+    if int(rec_mask.sum()) >= k:
+        cand_mask = rec_mask
+
+    M32 = idx_data["M32"]
+    m_norms = idx_data["m_norms"]
+    m_i_norm = float(m_norms[i])
+    if m_i_norm > 0:
+        axis_sim = (M32 @ M32[i]) / (np.where(m_norms > 0, m_norms, 1.0) * m_i_norm)
+    else:
+        axis_sim = np.zeros(n, dtype=np.float32)
+
+    svd_norms = idx_data["svd_norms"]
+    svd_i_norm = float(svd_norms[i])
+    has_svd_i = svd_i_norm > 0
+    if has_svd_i:
+        svd_sim = (cat.svd @ cat.svd[i]) / (np.where(svd_norms > 0, svd_norms, 1.0) * svd_i_norm)
+    else:
+        svd_sim = np.zeros(n, dtype=np.float32)
+
+    d_norms = idx_data["d_norms"]
+    d_i_norm = float(d_norms[i]) if i < len(d_norms) else 0.0
+    if d_i_norm > 0 and cat.D.shape[0] == n:
+        q_doc = cat.D[i].astype(np.float32)
+        doc_dots = np.zeros(n, dtype=np.float32)
+        for start in range(0, n, _SIMILAR_DOC_CHUNK):
+            end = min(n, start + _SIMILAR_DOC_CHUNK)
+            doc_dots[start:end] = cat.D[start:end].astype(np.float32) @ q_doc
+        doc_sim = doc_dots / (np.where(d_norms > 0, d_norms, 1.0) * d_i_norm)
+    else:
+        doc_sim = np.zeros(n, dtype=np.float32)
+
+    genre_sets = idx_data["genre_sets"]
+    g_i = genre_sets[i]
+    if g_i:
+        genre_sim = np.array(
+            [len(g_i & g_j) / len(g_i | g_j) if g_j else 0.0 for g_j in genre_sets],
+            dtype=np.float32,
+        )
+    else:
+        genre_sim = np.zeros(n, dtype=np.float32)
+
+    fallback_blend = 0.45 * axis_sim + 0.35 * doc_sim + 0.20 * genre_sim
+    if has_svd_i:
+        svd_blend = 0.50 * svd_sim + 0.25 * axis_sim + 0.15 * doc_sim + 0.10 * genre_sim
+        sim = np.where(svd_norms > 0, svd_blend, fallback_blend)
+    else:
+        sim = fallback_blend
+
+    rows = np.flatnonzero(cand_mask)
+    rows = rows[np.argsort(-sim[rows], kind="stable")]
+
+    directors_col = idx_data["directors_col"]
+    tconsts_col = idx_data["tconsts_col"]
+    per_director: dict[str, int] = {}
+    picked: list[int] = []
+    picked_set: set[int] = set()
+
+    for r in rows.tolist():
+        names = directors_col[r] or []
+        if any(per_director.get(name, 0) >= MAX_PER_DIRECTOR for name in names):
+            continue
+        for name in names:
+            per_director[name] = per_director.get(name, 0) + 1
+        picked.append(r)
+        picked_set.add(r)
+        if len(picked) >= k:
+            break
+
+    if len(picked) < k:
+        for r in rows.tolist():
+            if r not in picked_set:
+                picked.append(r)
+                if len(picked) >= k:
+                    break
+
+    result = [cat.card(tconsts_col[r]) for r in picked]
+    cache[cache_key] = result
+    while len(cache) > _SIMILAR_CACHE_LIMIT:
+        cache.popitem(last=False)
+    return list(result)

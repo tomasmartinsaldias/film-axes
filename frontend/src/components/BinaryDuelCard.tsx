@@ -3,10 +3,12 @@
 import {
   Check,
   CheckCheck,
+  ExternalLink,
   Eye,
   Heart,
   Info,
   Minus,
+  Play,
   SkipForward,
   X,
 } from "lucide-react";
@@ -92,6 +94,7 @@ export function BinaryDuelCard({
   const [detailMap, setDetailMap] = useState<Record<string, FilmDetail>>({});
   const [openInfoId, setOpenInfoId] = useState<string | null>(null);
   const [loadingInfoId, setLoadingInfoId] = useState<string | null>(null);
+  const [playingTrailerId, setPlayingTrailerId] = useState<string | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -101,15 +104,18 @@ export function BinaryDuelCard({
     setFirstVote(null);
     setOpenInfoId(null);
     setLoadingInfoId(null);
+    setPlayingTrailerId(null);
   }, [duel.pair_id]);
 
   const toggleInfo = useCallback(
     (tconst: string) => {
       if (openInfoId === tconst) {
         setOpenInfoId(null);
+        setPlayingTrailerId(null);
         return;
       }
       setOpenInfoId(tconst);
+      setPlayingTrailerId(null);
       if (detailMap[tconst]) return;
       setLoadingInfoId(tconst);
       getFilmDetail(tconst)
@@ -380,7 +386,10 @@ export function BinaryDuelCard({
                   <button
                     type="button"
                     aria-label={`Cerrar detalle de ${activeFilm.title}`}
-                    onClick={() => setOpenInfoId(null)}
+                    onClick={() => {
+                      setOpenInfoId(null);
+                      setPlayingTrailerId(null);
+                    }}
                     className="border p-2"
                     style={{
                       backgroundColor: "var(--color-surface)",
@@ -462,6 +471,91 @@ export function BinaryDuelCard({
                     ))}
                   </div>
                 )}
+
+                {playingTrailerId === activeFilm.tconst && detail?.trailer_key ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <a
+                        href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium underline-offset-4 hover:underline"
+                        style={{ color: "var(--color-text-muted)" }}
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Abrir en YouTube
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setPlayingTrailerId(null)}
+                        className="inline-flex items-center gap-1 border px-2 py-1 text-xs font-medium"
+                        style={{
+                          backgroundColor: "var(--color-surface)",
+                          borderColor: "var(--color-border)",
+                          color: "var(--color-text)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
+                        <X className="h-3 w-3" />
+                        Ocultar tráiler
+                      </button>
+                    </div>
+                    <div
+                      className="relative -mx-5 h-[40dvh] min-h-[250px] w-[calc(100%+2.5rem)] shrink-0 overflow-hidden border-y"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                      }}
+                    >
+                      <iframe
+                        key={detail.trailer_key}
+                        title={`Tráiler de ${activeFilm.title}`}
+                        src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+                        width="100%"
+                        height="100%"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="absolute inset-0 block h-full w-full border-0"
+                      />
+                    </div>
+                  </div>
+                ) : detail?.trailer_key ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setPlayingTrailerId(activeFilm.tconst)}
+                      className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: "var(--color-surface)",
+                        borderColor: "var(--color-accent)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      <Play className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                      Ver tráiler
+                    </button>
+                  </div>
+                ) : !infoLoading && detail?.trailer_search_url ? (
+                  <div>
+                    <a
+                      href={detail.trailer_search_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: "var(--color-surface)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Buscar tráiler en YouTube
+                      <ExternalLink className="h-3 w-3" style={{ color: "var(--color-text-muted)" }} />
+                    </a>
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex items-center gap-2 pt-4">
@@ -470,6 +564,7 @@ export function BinaryDuelCard({
                   disabled={busy}
                   onClick={() => {
                     setOpenInfoId(null);
+                    setPlayingTrailerId(null);
                     submit("skip");
                   }}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 border py-2.5 text-xs font-medium disabled:opacity-50"
@@ -485,7 +580,10 @@ export function BinaryDuelCard({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOpenInfoId(null)}
+                  onClick={() => {
+                    setOpenInfoId(null);
+                    setPlayingTrailerId(null);
+                  }}
                   className="px-4 py-2.5 text-xs font-semibold"
                   style={{
                     backgroundColor: "var(--color-accent)",
@@ -793,7 +891,10 @@ export function BinaryDuelCard({
                 <button
                   type="button"
                   aria-label={`Cerrar detalle de ${film.title}`}
-                  onClick={() => setOpenInfoId(null)}
+                  onClick={() => {
+                    setOpenInfoId(null);
+                    setPlayingTrailerId(null);
+                  }}
                   className="shrink-0 border p-1.5"
                   style={{
                     backgroundColor: "var(--color-surface-raised)",
@@ -859,6 +960,92 @@ export function BinaryDuelCard({
                   ))}
                 </div>
               )}
+
+              {playingTrailerId === film.tconst && detail?.trailer_key ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium underline-offset-4 hover:underline"
+                      style={{ color: "var(--color-text-muted)" }}
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Abrir en YouTube
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setPlayingTrailerId(null)}
+                      className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      <X className="h-3 w-3" />
+                      Ocultar tráiler
+                    </button>
+                  </div>
+                  <div
+                    className="relative aspect-video w-full shrink-0 overflow-hidden border"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <iframe
+                      key={detail.trailer_key}
+                      title={`Tráiler de ${film.title}`}
+                      src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+                      width="100%"
+                      height="100%"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="absolute inset-0 block h-full w-full border-0"
+                    />
+                  </div>
+                </div>
+              ) : detail?.trailer_key ? (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setPlayingTrailerId(film.tconst)}
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-accent)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <Play className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                    Ver tráiler
+                  </button>
+                </div>
+              ) : !infoLoading && detail?.trailer_search_url ? (
+                <div>
+                  <a
+                    href={detail.trailer_search_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    Buscar tráiler en YouTube
+                    <ExternalLink className="h-3 w-3" style={{ color: "var(--color-text-muted)" }} />
+                  </a>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: "var(--color-border)" }}>
@@ -880,6 +1067,7 @@ export function BinaryDuelCard({
                 disabled={busy}
                 onClick={() => {
                   setOpenInfoId(null);
+                  setPlayingTrailerId(null);
                   submit("skip");
                 }}
                 className="inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
