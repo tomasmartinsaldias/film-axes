@@ -320,14 +320,14 @@ def motif_similarity(u_motifs: np.ndarray, bank: GenomeBank) -> np.ndarray:
     n = bank.Z.shape[0]
     if len(u_motifs) == 0 or bank.Z.shape[1] == 0:
         return np.zeros(n, dtype=np.float32)
-    u64 = u_motifs.astype(np.float64)
-    u_norm = float(np.linalg.norm(u64))
+    u32 = u_motifs.astype(np.float32, copy=False)
+    u_norm = float(np.linalg.norm(u32))
     if u_norm <= 1e-12:
         return np.zeros(n, dtype=np.float32)
-    z_norms = np.linalg.norm(bank.Z, axis=1).astype(np.float64)
-    dots = bank.Z.astype(np.float64) @ (u64 / u_norm)
-    out = np.where(z_norms > 1e-12, dots / np.where(z_norms > 1e-12, z_norms, 1.0), 0.0)
-    return out.astype(np.float32)
+    z_norms = np.linalg.norm(bank.Z, axis=1)
+    dots = bank.Z @ (u32 / np.float32(u_norm))
+    out = np.where(z_norms > 1e-12, dots / np.where(z_norms > 1e-12, z_norms, np.float32(1.0)), np.float32(0.0))
+    return out.astype(np.float32, copy=False)
 
 
 def taste_profile(

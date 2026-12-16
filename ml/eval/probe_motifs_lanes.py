@@ -542,8 +542,8 @@ def run_off_radar_probe(cat: Catalog, bank: GenomeBank, data_dir: Path, eval_dir
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/artifacts"))
-    parser.add_argument("--eval-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/eval"))
+    parser.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
+    parser.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
     parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
     args = parser.parse_args()
 
