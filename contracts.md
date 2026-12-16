@@ -73,6 +73,7 @@ data/artifacts/                # gitignored · se comparten por Drive
   item_knn_index.json          # ➕ Rol 1 (ya no lo usa el motor: D-144)
   svd_item_factors.npz         # ➕ Rol 2 (SVD 64, señal colaborativa w₂: D-144)
   svd_item_index.json          # ➕ Rol 2
+  subs_tfidf_svd64.npz         # ➕ Rol 2 · opcional: similitud de diálogo en off_radar, D-165/D-166
   catalog_7axes.parquet        # Rol 2
   axes_report.json             # ➕ Rol 2
   sigma0.npy                   # ➕ Rol 2
@@ -306,6 +307,11 @@ En línea: `p_k = clip(coef_k · x + intercept_k, -1, 1)`, con `x` el embedding 
 
 Shape `(N, 384)`, `float16`, normalizado L2, filas en el orden de `catalog_7axes`. Es el `doc_text` de cada película, sin los tags de valoración (D-75), codificado con el mismo MiniLM de `models/`; los textos largos van en trozos promediados (D-110) (~28 MB). Sirve para el filtro por tema (`Filters.theme`): como el encoder es multilingüe, un pedido en castellano encuentra películas descritas en inglés.
 
+#### `data/artifacts/subs_tfidf_svd64.npz` ➕ (opcional)
+**Rol 2 (`reranker_explainer._off_radar`) · D-165/D-166** — exportado por `ml/offline/build_subs_svd.py` (`export_subs_artifact`)
+
+Copia compacta en `float16` ya normalizada L2 (~3.5–4.5 MB) con claves `tconsts`, `vectors` `(N, 64)` y `has_sub` `(bool)`. Si falta (ej. `data/mocks/`), `load_catalog` deja `Catalog.subs` en ceros silenciosamente y `_off_radar` reparte su peso (`0,25`) proporcionalmente entre `base` y `svd`.
+
 #### `reports/benchmarks.json` + `reports/figures/`
 **Rol 2 → Rol 3 (pitch) · Día 5 · §7.2, §7.3** — sale de `ml/eval/*`
 
@@ -345,6 +351,7 @@ class Catalog:
     idx: dict[str, int]            # tconst -> fila
     knn: scipy.sparse.csr_matrix   # reindexada al orden de df (solo evaluación desde D-144)
     svd: np.ndarray                # (N, 64) float32, svd_item_factors alineado a df; ceros sin notas
+    subs: np.ndarray | None = None # (N, 64) float32, subs_tfidf_svd64 L2-normalizado; ceros si falta
     lookup: pl.DataFrame           # title_lookup (§4.1): lo usan parse_letterboxd_zip y resolve_titles
     D: np.ndarray                  # (N, 384) float16, doc_minilm.npy: filtro por tema
     bank: pl.DataFrame             # cold_start_bank
@@ -418,6 +425,7 @@ Reglas:
 - **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `new_releases` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril `new_releases` ("Estrenos para vos", D-145):** candidatas con `year >= 2023`, `num_votes >= 1000`, no vistas, que pasan los filtros duros y no salieron en `watchlist` ni en `optimal`, estén o no en MovieLens. Se ordenan por suma ponderada de cinco señales pasadas a percentil (`rango / n`) dentro de las candidatas del usuario: `0,30 · log(num_votes)` dentro de su año de estreno + `0,30 · familiarity` + `0,15 · imdb_z` + `0,20 · SVD` + `0,05 · (u·m/7)`. Sin MovieLens (o sin señal SVD del usuario), el `0,20` de SVD se reparte proporcionalmente entre las otras cuatro (dividiendo por `0,80`). En SVD, el percentil se calcula solo entre las candidatas con MovieLens (D-150). Corte en `k`, sin MMR ni calibración. No aplica `filters.theme` (como la watchlist): el tema ya recorta mucho y los estrenos son pocos. Su `Explanation.release` informa año y la persona del equipo con más películas vistas por el usuario (desempate: director, writer, cinematographer, editor, composer).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
+- **Carril `off_radar` ("Fuera de tu Radar", D-165, D-166):** en `user.source == "import"` con `>= 10` vistas reconocidas, combina tres señales llevadas a **percentil dentro de 10 franjas de `log(num_votes)` (`bin_pct`)** sobre las candidatas del usuario: `0,20 · p_base + 0,55 · p_svd + 0,25 · p_sub` (`base` = `axis_affinity + 0,05 · rarity`; `svd` = `cat.svd @ (vals @ cat.svd[rows])` sobre `avail_svd` con `movie_id`; `subs` = coseno contra el centroide `loved_centered` `cat.subs[loved] - cat.subs_mean` sobre `avail_sub` con `has_sub`). Donde falta `has_svd` o `has_sub`, el peso se redistribuye proporcionalmente (`convex`) entre las señales disponibles de esa película. En `coldstart` (o `< 10` vistas) mantiene `key_base` puro sin alimentar `anchors_pool` a SVD/subs.
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
 ---

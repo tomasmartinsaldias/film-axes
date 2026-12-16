@@ -45,10 +45,26 @@ class Catalog:
     pop_mean: np.ndarray | None = None
     crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
     svd: np.ndarray | None = None  # (N, 64) float32, df row order
+    subs: np.ndarray | None = None  # (N, 64) float32 L2-normalized, df row order
 
     def __post_init__(self) -> None:
         if self.svd is None:
             self.svd = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
+        if self.subs is None:
+            self.subs = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
+
+    @cached_property
+    def has_sub(self) -> np.ndarray:
+        """(N,) bool: catalog rows with a non-zero subtitle SVD vector."""
+        return np.linalg.norm(self.subs, axis=1) > 0
+
+    @cached_property
+    def subs_mean(self) -> np.ndarray:
+        """(64,) float32 mean subtitle vector over recommendable (>= 5000 votes) films with subtitles."""
+        mask = self.has_sub & (self.df["num_votes"].to_numpy() >= 5000)
+        if not mask.any():
+            return np.zeros(self.subs.shape[1], dtype=np.float32)
+        return self.subs[mask].mean(axis=0, dtype=np.float32)
 
     @cached_property
     def _credit_index(self) -> tuple[dict[str, scipy.sparse.csr_matrix], dict[str, list[str]]]:
@@ -140,6 +156,28 @@ def _load_svd(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
     return out
 
 
+def _load_subs(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
+    n = len(idx)
+    subs_path = data_dir / "subs_tfidf_svd64.npz"
+    if not subs_path.exists():
+        return np.zeros((n, SVD_FACTORS), dtype=np.float32)
+    with np.load(subs_path) as data:
+        tconsts = [str(t) for t in data["tconsts"].tolist()]
+        vectors = np.asarray(data["vectors"], dtype=np.float32)
+        has_sub = np.asarray(data["has_sub"], dtype=bool) if "has_sub" in data else np.linalg.norm(vectors, axis=1) > 0
+    out = np.zeros((n, vectors.shape[1]), dtype=np.float32)
+    pairs = [(i, idx[t]) for i, t in enumerate(tconsts) if has_sub[i] and t in idx]
+    if pairs:
+        src_rows, dst_rows = zip(*pairs)
+        selected = vectors[list(src_rows)]
+        norms = np.linalg.norm(selected, axis=1, keepdims=True)
+        nonzero = norms[:, 0] > 0
+        selected[nonzero] /= norms[nonzero]
+        selected[~nonzero] = 0.0
+        out[list(dst_rows)] = selected
+    return out
+
+
 def load_catalog(data_dir: Path) -> Catalog:
     """Only catalog_7axes.parquet is required; other artifacts fall back to empty values."""
     data_dir = Path(data_dir)
@@ -151,6 +189,7 @@ def load_catalog(data_dir: Path) -> Catalog:
         idx=idx,
         knn=_load_knn(data_dir, idx),
         svd=_load_svd(data_dir, idx),
+        subs=_load_subs(data_dir, idx),
         lookup=pl.DataFrame(schema=_LOOKUP_SCHEMA),
         D=np.zeros((df.height, 384), dtype=np.float16),
     )
