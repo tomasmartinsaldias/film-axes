@@ -10,6 +10,7 @@ tuning users; the 1,500 are only for the single final report.
 import argparse
 import json
 import logging
+import re as regex
 from collections.abc import Callable
 from pathlib import Path
 
@@ -1677,9 +1678,552 @@ def releases_content_step(
     }
 
 
+_PROPER_NOUN_RE = regex.compile(r"(?<!^)(?<![.!?]\s)\b[A-Z][a-z]{2,}\b")
+
+
+def _load_wiki_sections_by_tconst(cat: Catalog, wiki_db: Path) -> tuple[list[str], list[str], list[str]]:
+    """Extract (plot_unified, reception, plot_clean) aligned with `cat.df` rows."""
+    import sqlite3
+
+    plot_by_tc: dict[str, str] = {}
+    rec_by_tc: dict[str, str] = {}
+    if wiki_db.exists():
+        con = sqlite3.connect(f"file:{wiki_db}?mode=ro", uri=True)
+        try:
+            rows = con.execute(
+                "SELECT l.tconst, a.sections_json FROM wiki_links l "
+                "JOIN wiki_articles a ON l.wiki_title = a.wiki_title "
+                "WHERE a.sections_json IS NOT NULL"
+            ).fetchall()
+        finally:
+            con.close()
+        plot_keys = ("plot", "premise", "synopsis", "plot summary")
+        rec_keys = ("critical response", "reception", "critical reception", "audience response", "reviews")
+        for tconst, sec_json in rows:
+            try:
+                sec = json.loads(sec_json)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(sec, dict):
+                continue
+            by_lower = {str(k).strip().lower(): v.strip() for k, v in sec.items() if isinstance(v, str) and v.strip()}
+            p_parts = [by_lower[k] for k in plot_keys if k in by_lower]
+            if p_parts:
+                plot_by_tc[tconst] = " ".join(p_parts)
+            r_parts = [by_lower[k] for k in rec_keys if k in by_lower]
+            if r_parts:
+                rec_by_tc[tconst] = " ".join(r_parts)
+
+    plot_unified: list[str] = []
+    reception: list[str] = []
+    plot_clean: list[str] = []
+    for tconst, overview in cat.df.select(["tconst", "overview"]).iter_rows():
+        p_txt = plot_by_tc.get(tconst) or (overview or "")
+        plot_unified.append(p_txt)
+        reception.append(rec_by_tc.get(tconst, ""))
+        plot_clean.append(_PROPER_NOUN_RE.sub("", p_txt))
+    return plot_unified, reception, plot_clean
+
+
+def _fit_tfidf_and_lsa(
+    texts: list[str],
+    fit_rows: np.ndarray,
+    n_components: int = 128,
+) -> tuple[object, np.ndarray, np.ndarray, np.ndarray]:
+    """Fit TF-IDF + TruncatedSVD strictly on `fit_rows`, return (X_tfidf, has_tfidf, Z_norm, has_lsa)."""
+    from sklearn.decomposition import TruncatedSVD
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    vec = TfidfVectorizer(
+        max_features=20000,
+        min_df=5,
+        max_df=0.5,
+        sublinear_tf=True,
+        ngram_range=(1, 2),
+        stop_words="english",
+    )
+    vec.fit([texts[i] for i in fit_rows])
+    X_tfidf = vec.transform(texts)
+    has_tfidf = X_tfidf.getnnz(axis=1) > 0
+
+    k = min(n_components, max(1, X_tfidf.shape[1] - 1))
+    svd = TruncatedSVD(n_components=k, random_state=SEED)
+    svd.fit(X_tfidf[fit_rows])
+    Z = svd.transform(X_tfidf).astype(np.float32)
+    norms = np.linalg.norm(Z, axis=1)
+    has_lsa = norms > 0
+    Z_norm = np.zeros_like(Z)
+    Z_norm[has_lsa] = Z[has_lsa] / norms[has_lsa, None]
+    return X_tfidf, has_tfidf, Z_norm, has_lsa
+
+
+def _build_wiki_alts_reps(
+    cat: Catalog,
+    fit_pre2023: np.ndarray,
+    wiki_db: Path,
+) -> dict[str, tuple[object, np.ndarray]]:
+    """Build out-of-sample (2023+ unseen during fit) representations for D-171."""
+    fit_rows = np.flatnonzero(fit_pre2023)
+    plot_unified, reception, plot_clean = _load_wiki_sections_by_tconst(cat, wiki_db)
+
+    X_rec, has_rec, Z_rec, has_rec_lsa = _fit_tfidf_and_lsa(reception, fit_rows)
+    _, _, Z_plot_clean, has_plot_clean = _fit_tfidf_and_lsa(plot_clean, fit_rows)
+
+    plus_texts = [
+        f"{plot_unified[i]} {' '.join(kw or [])} {ov or ''}"
+        for i, (kw, ov) in enumerate(cat.df.select(["tmdb_keywords", "overview"]).iter_rows())
+    ]
+    X_plus, has_plus, Z_plus, has_plus_lsa = _fit_tfidf_and_lsa(plus_texts, fit_rows)
+
+    D = cat.D.astype(np.float32)
+    d_norms = np.linalg.norm(D, axis=1)
+    has_d = d_norms > 0
+    D_norm = np.zeros_like(D)
+    D_norm[has_d] = D[has_d] / d_norms[has_d, None]
+
+    return {
+        "rec_tfidf": (X_rec, has_rec),
+        "rec_lsa128": (Z_rec, has_rec_lsa),
+        "plot_clean_lsa128": (Z_plot_clean, has_plot_clean),
+        "wiki_plus_kw": (X_plus, has_plus),
+        "plot_unified_kw_lsa128": (Z_plus, has_plus_lsa),
+        "doc_minilm": (D_norm, has_d),
+    }
+
+
+def _fit_ridge_svd_imputer(
+    X: np.ndarray,
+    Y: np.ndarray,
+    train_mask: np.ndarray,
+    alphas: tuple[float, ...] = (10.0, 100.0, 1000.0),
+) -> tuple[np.ndarray, float, float, dict[str, float]]:
+    """5-fold CV Ridge regression on `train_mask` (year < 2023) picking alpha by mean OOF cosine."""
+    from sklearn.linear_model import Ridge
+    from sklearn.model_selection import KFold
+
+    tr_idx = np.flatnonzero(train_mask)
+    X_tr = X[tr_idx]
+    Y_tr = Y[tr_idx]
+    kf = KFold(n_splits=5, shuffle=True, random_state=SEED)
+
+    oof_by_alpha: dict[str, float] = {}
+    best_alpha = alphas[0]
+    best_cos = -np.inf
+    for alpha in alphas:
+        cos_all: list[np.ndarray] = []
+        for f_tr, f_val in kf.split(X_tr):
+            reg = Ridge(alpha=alpha)
+            reg.fit(X_tr[f_tr], Y_tr[f_tr])
+            pred = reg.predict(X_tr[f_val])
+            num = (pred * Y_tr[f_val]).sum(axis=1)
+            denom = np.linalg.norm(pred, axis=1) * np.linalg.norm(Y_tr[f_val], axis=1)
+            cos_all.append(np.where(denom > 0, num / denom, 0.0))
+        mean_cos = float(np.concatenate(cos_all).mean())
+        oof_by_alpha[f"{alpha:.1f}"] = round(mean_cos, 5)
+        if mean_cos > best_cos:
+            best_cos = mean_cos
+            best_alpha = alpha
+
+    final_reg = Ridge(alpha=best_alpha)
+    final_reg.fit(X_tr, Y_tr)
+    V_imp = final_reg.predict(X).astype(np.float32)
+    return V_imp, float(best_alpha), round(best_cos, 5), oof_by_alpha
+
+
+def _paired_with_p(
+    new: np.ndarray,
+    old: np.ndarray,
+    resamples: int = 10_000,
+    seed: int = SEED,
+) -> dict[str, float]:
+    """Paired bootstrap mean diff, 95% CI, and one-sided p-value (fraction of bootstrap diffs <= 0)."""
+    diff = new - old
+    diff = diff[~np.isnan(diff)]
+    rng = np.random.default_rng(seed)
+    means = np.concatenate([
+        diff[rng.integers(len(diff), size=(1000, len(diff)))].mean(axis=1)
+        for _ in range(resamples // 1000)
+    ])
+    low, high = np.quantile(means, [0.025, 0.975])
+    return {
+        "diff": round(float(diff.mean()), 5),
+        "ci_low": round(float(low), 5),
+        "ci_high": round(float(high), 5),
+        "p_value": round(float(np.mean(means <= 0.0)), 5),
+    }
+
+
+def _holm_bonferroni(p_values: list[float]) -> list[float]:
+    """Step-down Holm-Bonferroni adjusted p-values preserving original order."""
+    m = len(p_values)
+    order = sorted(range(m), key=lambda i: p_values[i])
+    adjusted = [1.0] * m
+    running_max = 0.0
+    for rank, orig_idx in enumerate(order):
+        val = min(1.0, (m - rank) * p_values[orig_idx])
+        running_max = max(running_max, val)
+        adjusted[orig_idx] = round(running_max, 5)
+    return adjusted
+
+
+def _eval_releases_variant(
+    celeb_states: list[dict],
+    indices: np.ndarray,
+    w_content: float = 0.0,
+    content_scores: list[np.ndarray] | None = None,
+    gate_masks: list[np.ndarray] | None = None,
+    fill_svd_scores: list[np.ndarray] | None = None,
+) -> dict:
+    """Unified evaluator for baseline, global/gated content, B1 fill_svd, and B2 6th_signal."""
+    from ml.engine import reranker_explainer as re
+
+    n = len(indices)
+    pct_nr = np.full(n, np.nan, dtype=np.float64)
+    hits_nr = np.zeros(n, dtype=np.float64)
+    hits_union = np.zeros(n, dtype=np.float64)
+    lists_nr: list[list[int]] = []
+
+    w = re.NEW_RELEASES_WEIGHTS
+    always_w = w["votes"] + w["familiarity"] + w["quality"] + w["axes"]
+    w_svd = w["svd"]
+
+    for pos, idx in enumerate(indices):
+        st = celeb_states[idx]
+        rows = st["rows"]
+        base_always = (
+            w["votes"] * st["p_votes"]
+            + w["familiarity"] * st["p_fam"]
+            + w["quality"] * st["p_qual"]
+            + w["axes"] * st["p_axes"]
+        )
+        has_svd_eff = st["has_svd"]
+        p_svd_eff = st["p_svd"]
+
+        if fill_svd_scores is not None:
+            raw_imp = fill_svd_scores[pos]
+            if np.isfinite(raw_imp).any():
+                raw_real = st["raw_svd"]
+                if has_svd_eff.any() and (~has_svd_eff).any():
+                    imp_miss = raw_imp[~has_svd_eff]
+                    mu_r, sd_r = float(raw_real[has_svd_eff].mean()), float(raw_real[has_svd_eff].std())
+                    mu_i, sd_i = float(imp_miss.mean()), float(imp_miss.std())
+                    scaled = ((imp_miss - mu_i) / sd_i * sd_r + mu_r) if sd_i > 0 else np.full_like(imp_miss, mu_r)
+                    combined = raw_real.copy()
+                    combined[~has_svd_eff] = scaled
+                    p_svd_eff = re._percentile(combined)
+                    has_svd_eff = np.ones(len(rows), dtype=bool)
+                elif not has_svd_eff.any():
+                    p_svd_eff = re._percentile(raw_imp)
+                    has_svd_eff = np.ones(len(rows), dtype=bool)
+
+        base_num = base_always + np.where(has_svd_eff, w_svd * p_svd_eff, 0.0)
+        base_den = always_w + np.where(has_svd_eff, w_svd, 0.0)
+
+        if content_scores is not None and w_content > 0:
+            c_raw = content_scores[pos]
+            has_c = np.isfinite(c_raw)
+            if has_c.any():
+                p_c = np.zeros(len(rows), dtype=np.float64)
+                p_c[has_c] = re._percentile(c_raw[has_c])
+                active = has_c if gate_masks is None else (has_c & gate_masks[pos])
+                w_c = np.where(active, w_content, 0.0)
+                num = (1.0 - w_c) * base_num + w_c * p_c
+                denom = (1.0 - w_c) * base_den + w_c
+            else:
+                num, denom = base_num, base_den
+        else:
+            num, denom = base_num, base_den
+
+        scores = num / denom
+        rel10 = rows[np.argsort(-scores, kind="stable")[:10]].tolist()
+        lists_nr.append(rel10)
+        rel = st["rel"]
+        hits_nr[pos] = sum(r in rel for r in rel10)
+        hits_union[pos] = sum(r in rel for r in (set(st["opt10"]) | set(rel10)))
+        rel_pos = st["rel_pos"]
+        if rel_pos:
+            pct_nr[pos] = float(np.mean([np.mean(scores < scores[p]) + 0.5 * np.mean(scores == scores[p]) for p in rel_pos]))
+
+    return {
+        "pct_nr": pct_nr,
+        "hits_nr": hits_nr,
+        "hits_union": hits_union,
+        "jaccard": _mean_jaccard(lists_nr),
+        "n_celebs_with_rel": int(np.isfinite(pct_nr).sum()),
+    }
+
+
+def releases_wiki_alts_step(
+    cat: Catalog,
+    limit: int | None = None,
+    wiki_db: Path = Path("data/cache/wiki.sqlite"),
+) -> dict:
+    """D-171: 4-family out-of-sample (pre-2023 fit) wiki.sqlite evaluation with Holm-Bonferroni."""
+    from contracts.schemas import Filters
+    from ml.engine import reranker_explainer as re
+
+    from .themes import celebrities
+
+    years = cat.df["year"].to_numpy()
+    votes = cat.df["num_votes"].to_numpy()
+    has_movie_id = cat.df["movie_id"].is_not_null().to_numpy()
+    imdb_z = cat.df["imdb_z"].to_numpy().astype(np.float64)
+    fit_mask = (votes >= hs.MIN_VOTES) | ((years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
+    fit_pre2023 = fit_mask & (years < 2023)
+
+    celebs = celebrities(cat, fit_mask)
+    if limit is not None:
+        celebs = celebs[:limit]
+
+    reps = _build_wiki_alts_reps(cat, fit_pre2023, wiki_db)
+    bg_means = {
+        name: np.asarray(vecs[fit_pre2023 & has_vec].mean(axis=0)).ravel().astype(np.float32)
+        for name, (vecs, has_vec) in reps.items()
+        if (fit_pre2023 & has_vec).any()
+    }
+
+    # Family B: Ridge SVD-64 imputer trained strictly on year < 2023
+    D_norm, _ = reps["doc_minilm"]
+    Z_plus, _ = reps["plot_unified_kw_lsa128"]
+    Z_rec, _ = reps["rec_lsa128"]
+    X_imp = np.hstack([D_norm, Z_plus, Z_rec]).astype(np.float32)
+    has_real_svd = np.linalg.norm(cat.svd, axis=1) > 0
+    train_pre2023 = (years < 2023) & has_real_svd
+    V_imp, best_alpha, oof_cosine, oof_by_alpha = _fit_ridge_svd_imputer(X_imp, cat.svd, train_pre2023)
+    V_seen = np.where(has_real_svd[:, None], cat.svd, V_imp)
+
+    celeb_states: list[dict] = []
+    for person in celebs:
+        u = _U(person, cat)
+        rel = set(u.liked.tolist())
+        lanes = re.rank_candidates(u.vector, cat, k=10)
+        opt10 = [cat.idx[c.film.tconst] for c in lanes.optimal]
+        mask = re._mask(u.vector, cat, Filters())
+        free = np.ones(cat.df.height, dtype=bool)
+        free[opt10] = False
+        cand = mask & free & (years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES)
+        rows = np.flatnonzero(cand)
+
+        row_years = years[rows]
+        log_votes = np.log(np.maximum(votes[rows], 1))
+        p_votes = np.empty(len(rows), dtype=np.float64)
+        for yr in np.unique(row_years):
+            in_yr = row_years == yr
+            p_votes[in_yr] = re._percentile(log_votes[in_yr])
+
+        fam_raw = hs.familiarity(u.vector, cat)[rows]
+        p_fam = re._percentile(fam_raw)
+        p_qual = re._percentile(imdb_z[rows])
+        p_axes = re._percentile(hs.axis_affinity(u.vector, cat)[rows])
+
+        sig = hs.collaborative(u.vector, cat)
+        has_svd = (sig is not None) & has_movie_id[rows]
+        raw_svd = sig[rows] if sig is not None else np.zeros(len(rows), dtype=np.float64)
+        p_svd = np.zeros(len(rows), dtype=np.float64)
+        if has_svd.any():
+            p_svd[has_svd] = re._percentile(raw_svd[has_svd])
+
+        rows_in, vals_in = hs.svd_inputs(u.vector, cat)
+        u_svd = (vals_in @ V_seen[rows_in]).astype(np.float32) if len(rows_in) else None
+
+        celeb_states.append({
+            "person": person,
+            "rows": rows,
+            "opt10": opt10,
+            "rel": rel,
+            "rel_pos": [pos for pos, r in enumerate(rows) if r in rel],
+            "p_votes": p_votes,
+            "p_fam": p_fam,
+            "p_qual": p_qual,
+            "p_axes": p_axes,
+            "has_svd": has_svd,
+            "raw_svd": raw_svd,
+            "p_svd": p_svd,
+            "blindspot_mask": (fam_raw == 0) & (~has_svd),
+            "u_svd": u_svd,
+        })
+
+    rng = np.random.default_rng(SEED)
+    perm = rng.permutation(len(celebs))
+    tune_idx = perm[: len(celebs) // 2]
+    report_idx = perm[len(celebs) // 2 :]
+
+    # Precompute content profiles for all (src, mode) pairs needed by A, C, D
+    content_pairs = [
+        ("rec_tfidf", "maxsim_5"), ("rec_tfidf", "all_centered"),
+        ("rec_lsa128", "maxsim_5"), ("rec_lsa128", "all_centered"),
+        ("plot_clean_lsa128", "maxsim_5"), ("plot_clean_lsa128", "all_centered"),
+        ("wiki_plus_kw", "maxsim_5"), ("wiki_plus_kw", "all_centered"),
+    ]
+    profiles: dict[tuple[str, str], list] = {}
+    for src, mode in content_pairs:
+        vecs, has_vec = reps[src]
+        bg = bg_means.get(src) if mode == "all_centered" else None
+        profiles[(src, mode)] = [
+            _content_profile(st["person"], cat, vecs, has_vec, mode, bg)
+            for st in celeb_states
+        ]
+
+    # Define all variants per family
+    variants: list[dict] = []
+    for src in ("rec_tfidf", "rec_lsa128"):
+        for mode in ("maxsim_5", "all_centered"):
+            for w in (0.10, 0.15):
+                variants.append({"family": "A", "key": f"{src}|{mode}|w={w:.2f}", "kind": "content", "src": src, "mode": mode, "w": w, "gated": False})
+
+    variants.append({"family": "B", "key": "svd_imp|fill_svd|w=0.20", "kind": "fill_svd", "w": 0.0})
+    for w in (0.15, 0.25):
+        variants.append({"family": "B", "key": f"svd_imp|6th_signal|w={w:.2f}", "kind": "svd_6th", "w": w})
+
+    for mode in ("maxsim_5", "all_centered"):
+        for w in (0.10, 0.15):
+            variants.append({"family": "C", "key": f"plot_clean_lsa128|{mode}|w={w:.2f}", "kind": "content", "src": "plot_clean_lsa128", "mode": mode, "w": w, "gated": False})
+
+    for src in ("rec_lsa128", "plot_clean_lsa128", "wiki_plus_kw"):
+        for mode in ("maxsim_5", "all_centered"):
+            variants.append({"family": "D", "key": f"{src}|{mode}|blindspot|w=0.15", "kind": "content", "src": src, "mode": mode, "w": 0.15, "gated": True})
+            variants.append({"family": "D", "key": f"{src}|{mode}|tiebreak|w=0.05", "kind": "content", "src": src, "mode": mode, "w": 0.05, "gated": False})
+
+    def _eval_variant(v: dict, idxs: np.ndarray, shuffled: bool = False) -> dict:
+        n_sub = len(idxs)
+        if v["kind"] == "content":
+            vecs, has_vec = reps[v["src"]]
+            profs = profiles[(v["src"], v["mode"])]
+            c_scores = [
+                _score_content_profile(
+                    vecs,
+                    has_vec,
+                    celeb_states[idxs[pos]]["rows"],
+                    profs[idxs[(pos + 1) % n_sub] if shuffled else idxs[pos]],
+                    v["mode"],
+                )
+                for pos in range(n_sub)
+            ]
+            g_masks = [celeb_states[idx]["blindspot_mask"] for idx in idxs] if v["gated"] else None
+            return _eval_releases_variant(celeb_states, idxs, w_content=v["w"], content_scores=c_scores, gate_masks=g_masks)
+
+        imp_scores = [
+            (
+                (V_imp[celeb_states[idxs[pos]]["rows"]] @ celeb_states[idxs[(pos + 1) % n_sub] if shuffled else idxs[pos]]["u_svd"]).astype(np.float64)
+                if celeb_states[idxs[(pos + 1) % n_sub] if shuffled else idxs[pos]]["u_svd"] is not None
+                else np.full(len(celeb_states[idxs[pos]]["rows"]), np.nan, dtype=np.float64)
+            )
+            for pos in range(n_sub)
+        ]
+        if v["kind"] == "fill_svd":
+            return _eval_releases_variant(celeb_states, idxs, w_content=0.0, fill_svd_scores=imp_scores)
+        return _eval_releases_variant(celeb_states, idxs, w_content=v["w"], content_scores=imp_scores)
+
+    tune_base = _eval_releases_variant(celeb_states, tune_idx)
+    tune_rows: dict[str, dict] = {"baseline": _summarize_releases_content(tune_base)}
+    tune_res_map: dict[str, dict] = {}
+    for v in variants:
+        res = _eval_variant(v, tune_idx, shuffled=False)
+        tune_res_map[v["key"]] = res
+        summary = _summarize_releases_content(res, tune_base)
+        summary["family"] = v["family"]
+        summary["eligible"] = bool(
+            res["jaccard"] <= RELEASES_MAX_JACCARD
+            and res["hits_union"].mean() >= tune_base["hits_union"].mean()
+        )
+        tune_rows[v["key"]] = summary
+
+    # Select best variant per family on tune
+    family_winners: dict[str, dict] = {}
+    for fam in ("A", "B", "C", "D"):
+        fam_vars = [v for v in variants if v["family"] == fam]
+        elig = [v for v in fam_vars if tune_rows[v["key"]]["eligible"]]
+        if elig:
+            win_v = max(elig, key=lambda v: tune_rows[v["key"]]["pct_new_releases"])
+            elig_flag = True
+        else:
+            jac_ok = [v for v in fam_vars if tune_rows[v["key"]]["jaccard"] <= RELEASES_MAX_JACCARD]
+            pool = jac_ok if jac_ok else fam_vars
+            win_v = max(pool, key=lambda v: tune_rows[v["key"]]["pct_new_releases"])
+            elig_flag = False
+        family_winners[fam] = {**win_v, "eligible_on_tune": elig_flag}
+
+    all_elig = [v for v in variants if tune_rows[v["key"]]["eligible"]]
+    if all_elig:
+        overall_win = max(all_elig, key=lambda v: tune_rows[v["key"]]["pct_new_releases"])
+        overall_elig = True
+    else:
+        overall_win = max(variants, key=lambda v: tune_rows[v["key"]]["pct_new_releases"])
+        overall_elig = False
+
+    # Evaluate on report
+    report_base = _eval_releases_variant(celeb_states, report_idx)
+    report_families: dict[str, dict] = {}
+    p_base_list: list[float] = []
+    p_shuf_list: list[float] = []
+    fam_order = ("A", "B", "C", "D")
+
+    for fam in fam_order:
+        win_v = family_winners[fam]
+        rep_win = _eval_variant(win_v, report_idx, shuffled=False)
+        rep_shuf = _eval_variant(win_v, report_idx, shuffled=True)
+        vs_base = _paired_with_p(rep_win["pct_nr"], report_base["pct_nr"])
+        vs_shuf = _paired_with_p(rep_win["pct_nr"], rep_shuf["pct_nr"])
+        p_base_list.append(vs_base["p_value"])
+        p_shuf_list.append(vs_shuf["p_value"])
+
+        summary = _summarize_releases_content(rep_win, report_base)
+        summary["pct_vs_baseline"] = vs_base
+        summary["pct_vs_shuffled"] = vs_shuf
+        summary["family"] = fam
+        summary["selected_key"] = win_v["key"]
+        summary["eligible_on_tune"] = win_v["eligible_on_tune"]
+        summary["shuffled"] = _summarize_releases_content(rep_shuf, report_base)
+        report_families[fam] = summary
+
+    holm_base = _holm_bonferroni(p_base_list)
+    holm_shuf = _holm_bonferroni(p_shuf_list)
+    base_hits_union = float(report_base["hits_union"].mean())
+    sig_count = 0
+    for i, fam in enumerate(fam_order):
+        rf = report_families[fam]
+        rf["p_holm_vs_baseline"] = holm_base[i]
+        rf["p_holm_vs_shuffled"] = holm_shuf[i]
+        is_sig = bool(
+            holm_base[i] < 0.05
+            and holm_shuf[i] < 0.05
+            and rf["hits_union"] >= base_hits_union
+            and rf["jaccard"] <= RELEASES_MAX_JACCARD
+        )
+        rf["significant_after_holm"] = is_sig
+        if is_sig:
+            sig_count += 1
+
+    return {
+        "celebrities": len(celebs),
+        "split": {"tune": len(tune_idx), "report": len(report_idx)},
+        "ridge_imputer": {
+            "train_pre2023_count": int(train_pre2023.sum()),
+            "best_alpha": best_alpha,
+            "oof_cosine": oof_cosine,
+            "oof_cosine_by_alpha": oof_by_alpha,
+        },
+        "selected_by_family": {
+            fam: {"key": v["key"], "eligible_on_tune": v["eligible_on_tune"]}
+            for fam, v in family_winners.items()
+        },
+        "overall_selected": {
+            "family": overall_win["family"],
+            "key": overall_win["key"],
+            "eligible_on_tune": overall_elig,
+        },
+        "tune": tune_rows,
+        "report": {
+            "baseline": _summarize_releases_content(report_base),
+            "families": report_families,
+        },
+        "significant_families_count": sig_count,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2", "releases", "releases_content"])
+    ap.add_argument("--step", default="ablation", choices=["ablation", "person", "scenes", "famgrid", "calib", "calib2", "roles", "themes", "final", "svd", "calib3", "calib3-report", "baselines2", "releases", "releases_content", "releases_wiki_alts"])
     ap.add_argument("--chosen", help="calib3-report: the variant chosen on the tuning users")
     ap.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     ap.add_argument("--eval-dir", type=Path, default=Path("data/eval"))
@@ -1689,12 +2233,17 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None, help="limit users/celebrities for smoke testing")
     args = ap.parse_args()
     if args.out is None:
-        args.out = Path("reports/releases_content.json") if args.step == "releases_content" else Path("reports/stratified.json")
+        if args.step == "releases_content":
+            args.out = Path("reports/releases_content.json")
+        elif args.step == "releases_wiki_alts":
+            args.out = Path("reports/releases_wiki_alts.json")
+        else:
+            args.out = Path("reports/stratified.json")
     logging.disable(logging.WARNING)
     cat = load_catalog(args.data_dir)
     base = base_candidates(cat, args.data_dir)
     bands = Bands(cat, base)
-    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2", "releases", "releases_content") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
+    users = [] if args.step in ("svd", "calib3", "calib3-report", "baselines2", "releases", "releases_content", "releases_wiki_alts") else tuning_users(cat, args.eval_dir, base, report=args.step == "final")
     if args.step == "ablation":
         out = {"rows": table(run(users, cat, bands, ablation_scorers(cat)), "motor")}
     elif args.step == "person":
@@ -1719,11 +2268,13 @@ def main() -> None:
         out = releases_step(cat, bands, args.data_dir, args.eval_dir, limit=args.limit)
     elif args.step == "releases_content":
         out = releases_content_step(cat, limit=args.limit)
+    elif args.step == "releases_wiki_alts":
+        out = releases_wiki_alts_step(cat, limit=args.limit)
     elif args.step == "final":
         out = final_step(users, cat, bands, args.data_dir, args.eval_dir)
     else:
         out = calib2_step(users, cat, bands, args.exports_dir, args.show)
-    bar = {"calib3": "D-146", "calib3-report": "D-146", "baselines2": "D-149", "releases_content": "D-169"}.get(args.step, "D-133")
+    bar = {"calib3": "D-146", "calib3-report": "D-146", "baselines2": "D-149", "releases_content": "D-169", "releases_wiki_alts": "D-171"}.get(args.step, "D-133")
     out = {"step": args.step, "users": out.get("n_users", len(users)), "bar": bar, **out}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     report = json.loads(args.out.read_text("utf-8")) if args.out.exists() else {}
@@ -1774,6 +2325,22 @@ def main() -> None:
                 f"  hits_union {r['hits_union']:.4f}  jaccard {r['jaccard']:.4f}  n_rel {r['n_celebs_with_rel']}"
                 + (f"  Δbase {d_pct['diff']:+.5f} [{d_pct['ci_low']:+.5f}, {d_pct['ci_high']:+.5f}]" if d_pct else "")
                 + (f"  Δshuf {d_shuf['diff']:+.5f} [{d_shuf['ci_low']:+.5f}, {d_shuf['ci_high']:+.5f}]" if d_shuf else "")
+            )
+        return
+    if args.step == "releases_wiki_alts":
+        rep = out["report"]
+        b = rep["baseline"]
+        ri = out["ridge_imputer"]
+        print(f"significant_families_count: {out['significant_families_count']}   ridge alpha={ri['best_alpha']} oof_cos={ri['oof_cosine']:.5f}")
+        print(f"  baseline   pct {b['pct_new_releases']:.5f}  hits_nr {b['hits_new_releases']:.4f}  hits_union {b['hits_union']:.4f}  jaccard {b['jaccard']:.4f}")
+        for fam in ("A", "B", "C", "D"):
+            r = rep["families"][fam]
+            db = r["pct_vs_baseline"]
+            ds = r["pct_vs_shuffled"]
+            print(
+                f"  Fam {fam} ({r['selected_key']})  pct {r['pct_new_releases']:.5f}  hits_union {r['hits_union']:.4f}"
+                f"  jaccard {r['jaccard']:.4f}  Δbase {db['diff']:+.5f} (p_holm={r['p_holm_vs_baseline']:.5f})"
+                f"  Δshuf {ds['diff']:+.5f} (p_holm={r['p_holm_vs_shuffled']:.5f})  sig={r['significant_after_holm']}"
             )
         return
     if args.step == "svd":
