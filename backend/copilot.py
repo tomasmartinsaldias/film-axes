@@ -22,7 +22,7 @@ from ml.engine.reranker_explainer import rank_candidates
 
 logger = logging.getLogger(__name__)
 
-COPILOT_MODEL = os.getenv("COPILOT_MODEL", "gemini-2.5-flash-lite")
+COPILOT_MODEL = os.getenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
 COPILOT_TIMEOUT_S = float(os.getenv("COPILOT_TIMEOUT_S", "12.0"))
 _DELTA_CACHE_LIMIT = 128
 _NARRATIVE_CACHE_LIMIT = 128
@@ -418,7 +418,7 @@ async def run_copilot_chat(
     semaphore: asyncio.Semaphore | None = None,
 ) -> CopilotChatResponse:
     """Execute bounded single-turn copilot with strict deterministic fallback and token guards."""
-    model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-2.5-flash-lite"
+    model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-3.5-flash-lite"
     timeout_s = float(_read_env_value("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
     api_key = load_gemini_api_key()
     cache_key = (message.strip().lower(), model)
@@ -445,7 +445,12 @@ async def run_copilot_chat(
                     while len(delta_cache) > _DELTA_CACHE_LIMIT:
                         delta_cache.popitem(last=False)
             except Exception as exc:
-                logger.warning("Copilot Step 1 failed (%s), falling back to deterministic lanes", type(exc).__name__)
+                status = getattr(getattr(exc, "response", None), "status_code", "")
+                logger.warning(
+                    "Copilot Step 1 failed (%s %s), falling back to deterministic lanes",
+                    type(exc).__name__,
+                    status,
+                )
                 copilot_delta = None
 
     if copilot_delta is None:
@@ -504,7 +509,12 @@ async def run_copilot_chat(
                         while len(narrative_cache) > _NARRATIVE_CACHE_LIMIT:
                             narrative_cache.popitem(last=False)
             except Exception as exc:
-                logger.warning("Copilot narrative generation failed (%s), using deterministic summary", type(exc).__name__)
+                status = getattr(getattr(exc, "response", None), "status_code", "")
+                logger.warning(
+                    "Copilot narrative generation failed (%s %s), using deterministic summary",
+                    type(exc).__name__,
+                    status,
+                )
 
     if not narrative:
         narrative = _deterministic_narrative(lanes, references, merged_filters, axes_meta, fallback=False)
