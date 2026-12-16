@@ -240,6 +240,28 @@ def nested_oof(kernels: Kernels, y, groups) -> np.ndarray:
     return out
 
 
+def imputer_inputs(long, tconsts, avg_rating, in_gold, data_dir, model, cache_dir):
+    """Catalog-wide I3 blocks (D-164, D-177): wiki style/reception orthogonal to imdb_z, fitted outside the Gold (D-39)."""
+    from probe_axes_style_reception import load_wiki_sr_texts, orthogonalize_against
+
+    texts, has_wiki_sr = load_wiki_sr_texts(data_dir / "cache" / "wiki.sqlite", tconsts)
+    emb = np.zeros((len(tconsts), long.shape[1]), dtype=np.float64)
+    present = np.flatnonzero(has_wiki_sr)
+    if len(present):
+        emb[present] = encode("cat-style-rec", [texts[i] for i in present], model, cache_dir=cache_dir)
+    imdb_z = (avg_rating - avg_rating.mean()) / avg_rating.std()
+    wiki_sr_perp, *_ = orthogonalize_against(emb, imdb_z, has_wiki_sr & ~in_gold, has_wiki_sr)
+    return wiki_sr_perp, has_wiki_sr
+
+
+def imputer_matrix(short, long, wiki_sr_perp, has_wiki_sr, sub_all, has_sub_all, graph, fit_rows):
+    """I3 = [short, long, wiki_sr_perp, has_wiki_sr, subs_z, has_sub, graph]; subs_z standardized on `fit_rows` only."""
+    from probe_axes_style_reception import build_imputer_matrix, standardize_masked_block
+
+    _, subs_z = standardize_masked_block(sub_all[fit_rows], sub_all, has_sub_all[fit_rows], has_sub_all)
+    return build_imputer_matrix("I3", short, long, wiki_sr_perp, has_wiki_sr, subs_z, has_sub_all, None, None, graph)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
@@ -263,7 +285,8 @@ def main() -> None:
     from compare_layer2 import DROPOUT, genome_matrix, metadata
     from sentence_transformers import SentenceTransformer
     from sklearn.model_selection import GroupKFold
-    from train_genome_imputer import fit, graph_features, r2
+    from probe_axes_style_reception import fit_ridge_pool as fit  # imputer alphas of the probe (D-177)
+    from train_genome_imputer import graph_features, r2
 
     compare_graph.ROOT = data_dir.parent
     compare_graph.CACHE = data_dir / "cache"
@@ -290,17 +313,28 @@ def main() -> None:
     values = np.nan_to_num(genome)
     matrices = [adjacency([incidence(catalog)[role]], True) for role in ROLES]
     graph = graph_features(matrices, values, has)
-    x = np.hstack([short, graph])
     groups_all = director_groups(catalog["director_ids"].to_list())
-    pool = np.array([i for i in np.flatnonzero(has) if i not in set(rows)])
+    in_gold = np.zeros(n, bool)
+    in_gold[rows] = True
+    pool = np.flatnonzero(has & ~in_gold)
+    # I3 imputer (D-177); with --no-subs the subtitle columns stay empty (has_sub = 0)
+    if args.no_subs:
+        sub_all, has_sub_all = np.zeros((n, 64)), np.zeros(n, bool)
+    else:
+        sub_all, has_sub_all = load_subs(data_dir, catalog["tconst"].to_list())
+    wiki_sr_perp, has_wiki_sr = imputer_inputs(
+        long, catalog["tconst"].to_list(), catalog["average_rating"].to_numpy().astype(np.float64), in_gold,
+        data_dir, model, cache_dir)
     imputed_pool = np.zeros((len(pool), values.shape[1]))
     for train, held in GroupKFold(5).split(pool, pool, groups_all[pool]):
         known = has.copy()
         known[pool[held]] = False
-        hidden = np.hstack([short, graph_features(matrices, values, known)])
+        hidden = imputer_matrix(short, long, wiki_sr_perp, has_wiki_sr, sub_all, has_sub_all,
+                                graph_features(matrices, values, known), pool[train])
         imputed_pool[held] = fit(hidden[pool[train]], values[pool[train]], groups_all[pool[train]])[0].predict(
             hidden[pool[held]])
     imputation_r2 = r2(imputed_pool, values[pool], np.ones(len(pool), bool))
+    x = imputer_matrix(short, long, wiki_sr_perp, has_wiki_sr, sub_all, has_sub_all, graph, pool)
     imputer, _ = fit(x[pool], values[pool], groups_all[pool])
     imputed = imputer.predict(x)
     print(f"imputer: {len(pool)} films, out-of-fold R2 {imputation_r2:.3f}", flush=True)
@@ -322,7 +356,6 @@ def main() -> None:
     if args.no_subs:
         sub_all = has_sub_all = sub_rows = has_sub_rows = None
     else:
-        sub_all, has_sub_all = load_subs(data_dir, catalog["tconst"].to_list())
         sub_rows, has_sub_rows = sub_all[rows], has_sub_all[rows]
         print(f"subs: {int(has_sub_all.sum())}/{n} catalog films, {int(has_sub_rows.sum())}/{len(rows)} gold films",
               flush=True)
@@ -378,6 +411,7 @@ def main() -> None:
         "corr_matrix": np.corrcoef(axes.T).round(3).tolist(),
         "pca_explained_variance": (values_pca / values_pca.sum()).round(4).tolist(),
         "imputation_r2": imputation_r2,
+        "imputer_variant": "I3",
         "subs_block": None if args.no_subs else "tfidf_svd64",
         "subs_coverage": 0 if args.no_subs else int(has_sub_all.sum()),
     }
