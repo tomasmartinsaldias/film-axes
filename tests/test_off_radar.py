@@ -263,3 +263,46 @@ def test_coldstart_off_radar_enforces_20k_floor_with_small_catalog_fallback():
     fb_cands, _ = _off_radar(user, small, np.ones(20, dtype=bool))
     assert fb_cands.any()
     assert np.all(small.df["num_votes"].to_numpy()[fb_cands] < COLDSTART_OFF_RADAR_MIN_VOTES)
+
+
+def test_coldstart_off_radar_unlocks_svd_and_subs_at_warm_threshold():
+    cat = _make_catalog(120)
+    seen = [f"tt{i:04d}" for i in range(95, 115)]  # 20 seen films (>= MIN_HISTORY)
+    mask = np.ones(cat.df.height, dtype=bool)
+    mask[[cat.idx[t] for t in seen]] = False
+    history = [cat.idx[t] for t in seen]
+    key_base = axis_affinity(
+        UserVector(u=[0.5, -0.3, 0.2, 0.4, -0.1, 0.0, 0.3], source="coldstart", anchors_pool=[], seen=seen),
+        cat,
+    ).astype(np.float64) + NOVELTY_WEIGHT * _rarity(cat, history)
+
+    # < 10 positive likes (9 likes + 2 dislikes) -> stays on pure key_base
+    below_ratings = {t: 5.0 for t in seen[:9]} | {t: 0.5 for t in seen[9:11]}
+    cs_below = UserVector(
+        u=[0.5, -0.3, 0.2, 0.4, -0.1, 0.0, 0.3],
+        source="coldstart",
+        anchors_pool=seen[:5],
+        seen=seen,
+        ratings=below_ratings,
+    )
+    cands_below, key_below = _off_radar(cs_below, cat, mask)
+    assert cands_below.any()
+    np.testing.assert_allclose(key_below[cands_below], key_base[cands_below], atol=1e-12)
+
+    # >= 10 positive likes (>= 3.0) -> unlocks SVD64 + subs_tfidf_svd64 just like import
+    warm_ratings = {t: 5.0 for t in seen[:5]} | {t: 3.0 for t in seen[5:10]}
+    cs_warm = UserVector(
+        u=[0.5, -0.3, 0.2, 0.4, -0.1, 0.0, 0.3],
+        source="coldstart",
+        anchors_pool=seen[:5],
+        seen=seen,
+        ratings=warm_ratings,
+    )
+    imp_same = cs_warm.model_copy(update={"source": "import"})
+    cands_warm, key_warm = _off_radar(cs_warm, cat, mask)
+    cands_imp, key_imp = _off_radar(imp_same, cat, mask)
+    assert np.array_equal(cands_warm, cands_imp)
+    assert np.all(key_warm[cands_warm] > 0.0)
+    assert np.all(key_warm[cands_warm] <= 1.0 + 1e-12)
+    assert not np.allclose(key_warm[cands_warm], key_base[cands_warm])
+    np.testing.assert_allclose(key_warm[cands_warm], key_imp[cands_imp], atol=1e-12)

@@ -816,11 +816,6 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         const loser = choice === "a" ? currentDuel.b : currentDuel.a;
         const nextU = capAxisStep(profile.user.u, resp.state.mu, 0.25);
         const nextRatings = { ...(profile.user.ratings ?? {}) };
-        if (Object.keys(nextRatings).length === 0 && profile.user.anchors_pool.length > 0) {
-          for (const anchorId of profile.user.anchors_pool) {
-            nextRatings[anchorId] = 4.5;
-          }
-        }
         nextRatings[winner.tconst] = 5.0;
         nextRatings[loser.tconst] = 0.5;
 

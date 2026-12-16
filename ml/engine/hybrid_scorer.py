@@ -14,6 +14,8 @@ from ml.engine.catalog import CREW_ROLES, Catalog
 
 WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-122, D-135, D-138, D-144
 COLDSTART_WEIGHTS = {"w1": 0.95, "w2": 0.15, "w3": 0.12, "w4": 0.0, "w5": 0.10}  # D-167
+WARM_RATINGS_THRESHOLD = 10  # D-176: positive likes needed to reach full WEIGHTS in coldstart
+POSITIVE_RATING_FLOOR = 3.0  # D-176: ratings below this (e.g. 0.5* dislikes) do not count as positive signal
 MIN_VOTES = 5000  # recommendable floor (D-72), also used to normalize the collaborative signal
 ALIGNED = 0.25  # u·m/7 above this is real alignment: polarization bonus and consensus deviation
 FAMILIARITY_TAU = 2.0  # shrinkage of crew familiarity, in films (D-135)
@@ -25,11 +27,33 @@ def axis_affinity(user: UserVector, cat: Catalog) -> np.ndarray:
     return cat.M @ np.array(user.u, dtype=np.float32) / 7
 
 
+def user_weights(user: UserVector) -> dict[str, float]:
+    """Effective hybrid weights, linearly interpolating COLDSTART_WEIGHTS -> WEIGHTS over 0..10 positive likes (D-176)."""
+    if user.source != "coldstart":
+        return dict(WEIGHTS)
+    n_pos = sum(1 for v in user.ratings.values() if v >= POSITIVE_RATING_FLOOR)
+    if n_pos <= 0:
+        return dict(COLDSTART_WEIGHTS)
+    if n_pos >= WARM_RATINGS_THRESHOLD:
+        return dict(WEIGHTS)
+    t = n_pos / WARM_RATINGS_THRESHOLD
+    return {k: (1.0 - t) * COLDSTART_WEIGHTS[k] + t * WEIGHTS[k] for k in WEIGHTS}
+
+
 def svd_inputs(user: UserVector, cat: Catalog) -> tuple[np.ndarray, np.ndarray]:
-    """(rows, values) fed to the SVD signal: user.ratings in catalog, or anchors_pool with weight 1.0."""
+    """(rows, values) fed to the SVD signal: positive ratings in coldstart (fallback to anchors_pool), or user.ratings/anchors_pool."""
     if user.ratings:
-        pairs = [(cat.idx[t], v) for t, v in user.ratings.items() if t in cat.idx]
+        if user.source == "coldstart":
+            pairs = [
+                (cat.idx[t], v)
+                for t, v in user.ratings.items()
+                if t in cat.idx and v >= POSITIVE_RATING_FLOOR
+            ]
+        else:
+            pairs = [(cat.idx[t], v) for t, v in user.ratings.items() if t in cat.idx]
     else:
+        pairs = []
+    if not pairs and (user.source == "coldstart" or not user.ratings):
         pairs = [(cat.idx[t], 1.0) for t in dict.fromkeys(user.anchors_pool) if t in cat.idx]
     if not pairs:
         return np.empty(0, dtype=int), np.empty(0, dtype=np.float32)
@@ -96,10 +120,7 @@ def score(
     signal: np.ndarray | None = _UNSET,  # type: ignore[assignment]
 ) -> np.ndarray:
     """(N,) scores; rows outside the hard-filter mask get -inf."""
-    if weights is None:
-        w = COLDSTART_WEIGHTS if (user.source == "coldstart" and not user.ratings) else WEIGHTS
-    else:
-        w = weights
+    w = user_weights(user) if weights is None else weights
     affinity = axis_affinity(user, cat) if affinity is None else np.asarray(affinity, dtype=np.float64)
     if signal is _UNSET:
         signal = collaborative(user, cat)

@@ -79,12 +79,6 @@ export function applyFilmFeedback(
     return clampAxis(val - dislikeStep * target);
   }) as Vec7;
 
-  // Preserve prior cold-start anchors in SVD collaborative inputs when adding ratings.
-  if (Object.keys(existingRatings).length === 0 && user.anchors_pool.length > 0) {
-    for (const anchorId of user.anchors_pool) {
-      existingRatings[anchorId] = 4.5;
-    }
-  }
   existingRatings[film.tconst] = kind === "like" ? 5.0 : 0.5;
 
   const nextAnchors =

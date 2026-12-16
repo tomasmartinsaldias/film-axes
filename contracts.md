@@ -394,13 +394,18 @@ def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): 
 
 # hybrid_scorer.py · §4.3
 WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w2: D-144 (SVD 64); w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
-COLDSTART_WEIGHTS = {"w1": 0.95, "w2": 0.15, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # D-167: usado si weights is None, source=="coldstart" y ratings vacío
+COLDSTART_WEIGHTS = {"w1": 0.95, "w2": 0.15, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # D-167: extremo n_pos==0 en coldstart
+WARM_RATINGS_THRESHOLD = 10   # D-176: likes >= 3.0 necesarios para alcanzar WEIGHTS en coldstart
+POSITIVE_RATING_FLOOR = 3.0   # D-176: piso de rating positivo (excluye dislikes 0.5★)
+def user_weights(user: UserVector) -> dict[str, float]   # D-176: WEIGHTS si source!="coldstart" o n_pos>=10; COLDSTART_WEIGHTS si n_pos<=0; interpolación lineal en 0..10 likes >= 3.0
+def svd_inputs(user: UserVector, cat: Catalog) -> tuple[np.ndarray, np.ndarray]   # en coldstart filtra ratings >= 3.0 en catálogo (fallback a anchors_pool con peso 1.0); en import usa todos los ratings en catálogo
 def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None,
           affinity: np.ndarray | None = None, signal: np.ndarray | None = ...) -> np.ndarray
-    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS (o COLDSTART_WEIGHTS en cold-start sin ratings) en cada llamada (también rank_candidates)
+    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee user_weights(user) en cada llamada (también rank_candidates)
 
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
+    # off_radar habilita SVD64 + subs_tfidf_svd64 con >= 10 vistas en catálogo y (source == "import" o >= 10 ratings >= 3.0) (D-176)
 def explain(user: UserVector, tconst: str, cat: Catalog) -> Explanation
 def surprise(user: UserVector, cat: Catalog, filters: Filters | None = None, seed: int | None = None,
              mode: Literal["affine", "stretch"] = "affine") -> RecommendationCard | None
