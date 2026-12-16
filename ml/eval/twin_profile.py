@@ -1,6 +1,6 @@
 """Preregistered twin test and diagnostics for multi-layer taste profiles (D-185, D-186).
 
-    python -m ml.eval.twin_profile --data-dir C:/dev/austral/film-axes/data/artifacts
+    python -m ml.eval.twin_profile --data-dir data/artifacts
 """
 
 import argparse
@@ -428,11 +428,11 @@ def run_evaluation(data_dir: Path, out_path: Path | None = None) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data-dir", type=Path, default=Path("C:/dev/austral/film-axes/data/artifacts"))
+    parser.add_argument("--data-dir", type=Path, default=Path("data/artifacts"))
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("C:/dev/austral/film-axes/data/artifacts/probes/twin_profile.json"),
+        default=Path("data/artifacts/probes/twin_profile.json"),
     )
     args = parser.parse_args()
     report = run_evaluation(args.data_dir, args.out)
