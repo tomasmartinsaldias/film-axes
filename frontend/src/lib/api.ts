@@ -71,11 +71,15 @@ export function getFilterOptions(): Promise<FilterOptions> {
 export function coldStartStep(
   state: BayesState | null,
   answer: ColdStartAnswer | null,
-  maxDuels?: number,
+  maxDuels?: number | null,
+  finish?: boolean,
 ): Promise<ColdStartStepResponse> {
   const payload: Record<string, unknown> = { state, answer };
   if (maxDuels !== undefined) {
     payload.max_duels = maxDuels;
+  }
+  if (finish === true) {
+    payload.finish = true;
   }
   return requestJson<ColdStartStepResponse>("/cold-start/step", {
     method: "POST",

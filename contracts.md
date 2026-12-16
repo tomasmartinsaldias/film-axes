@@ -381,10 +381,11 @@ def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts
 
 # cold_start_bayes.py · §4.2
 def cold_start_init(cat: Catalog) -> BayesState
-def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = 10) -> str | None      # pair_id; None = terminado
-    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b), cubriendo primero los 7 ejes distintos
-    # en los primeros 7 duelos (D-167). Termina (None) a los `max_duels` respondidos,
-    # o desde el 6.º (si max_duels <= 10) cuando trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2). Con max_duels=20 permite "Seguir afinando" (D-67)
+def cold_start_uncertainty(state: BayesState, cat: Catalog) -> float                      # incertidumbre normalizada en [0, 1] = sqrt(tr(Σ)/tr(Σ₀))
+def cold_start_next(state: BayesState, cat: Catalog, max_duels: int | None = 10) -> str | None  # pair_id; None = terminado
+    # elige, entre los pares no mostrados, el de mayor score BALD (Houlsby et al. 2011) con empuje suave de afinidad del punto medio a state.mu (D-175),
+    # cubriendo primero los 7 ejes distintos en los primeros 7 duelos (D-167). Con max_duels=None (modo abierto) no corta por cantidad ni TRACE_RATIO y sigue hasta agotar el banco;
+    # con max_duels fijo termina a los `max_duels` respondidos, o desde el 6.º (si max_duels <= 10) cuando trace(Σ) ≤ 0.35 · trace(Σ₀)
 def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "both", "neither", "skip"],
                       seen: list[str], cat: Catalog) -> BayesState
     # a/b = gana un polo; both/neither = empate (indiferencia en d); skip = sin actualización. Modelo en doc 4 §4.2
@@ -555,7 +556,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | --- | --- | --- | --- |
 | `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
 | `GET /meta/filters` | — | `{genres: list[str], providers: list[str]}` | vocabulario ordenado del catálogo actual |
-| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null, max_duels: int = 10}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result`. `max_duels` en `[10, 60]` habilita "Seguir afinando" (D-67) y `/descubrite` |
+| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null, max_duels: int \| null = 10, finish: bool = false}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null, uncertainty: float \| null}` | Primera llamada: `state = null`. `max_duels = null` activa modo abierto hasta agotar el banco; `finish = true` cierra con el `state` actual y devuelve `result`. Cuando `duel` es `null`, viene `result`. `uncertainty` ∈ `[0, 1]` es `sqrt(tr(Σ)/tr(Σ₀))` (D-175) |
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |

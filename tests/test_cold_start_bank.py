@@ -43,7 +43,7 @@ def test_llm_confirmation_keeps_only_agreeing_pairs():
     catalog = fake_catalog()
     bank = build_bank(catalog, 12)
     model = {r["tconst"]: [r[f"ax_{a}"] for a in AXES] for r in catalog.iter_rows(named=True)}
-    assert confirmed(bank, model, model).group_by("target_axis").len()["len"].max() == PAIRS_PER_AXIS
+    assert confirmed(bank, model, model).group_by("target_axis").len()["len"].max() == 12
     opposite = {t: [-v for v in values] for t, values in model.items()}
     assert confirmed(bank, model, opposite).height == 0
     assert confirmed(bank, model, {t: [0.0] * len(AXES) for t in model}).height == 0

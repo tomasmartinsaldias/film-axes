@@ -36,6 +36,10 @@ interface BinaryDuelCardProps {
   onOpenImport?: () => void;
   mode?: "onboarding" | "descubrite";
   hideMobileNav?: boolean;
+  answeredCount?: number;
+  uncertainty?: number | null;
+  onFinish?: () => void;
+  minToFinish?: number;
 }
 
 const SWIPE_THRESHOLD_PX = 65;
@@ -85,6 +89,10 @@ export function BinaryDuelCard({
   onOpenImport,
   mode = "onboarding",
   hideMobileNav = false,
+  answeredCount,
+  uncertainty = null,
+  onFinish,
+  minToFinish = 7,
 }: BinaryDuelCardProps) {
   const isMobile = useIsMobile();
   const [seenSet, setSeenSet] = useState<Record<string, boolean>>({});
@@ -224,6 +232,14 @@ export function BinaryDuelCard({
   }, [busy, isMobile, openInfoId, submit]);
 
   const progressPct = Math.min(100, Math.round((duel.step / duel.total) * 100));
+  const uncertaintyPct =
+    typeof uncertainty === "number" ? Math.round(uncertainty * 100) : null;
+  const certaintyPct =
+    uncertaintyPct !== null ? Math.max(0, Math.min(100, 100 - uncertaintyPct)) : null;
+  const barPct = certaintyPct ?? progressPct;
+  const answered = answeredCount ?? Math.max(0, duel.step - 1);
+  const canFinish = answered >= minToFinish;
+  const remainingToFinish = Math.max(0, minToFinish - answered);
 
   if (isMobile) {
     const activeFilm = mobileIndex === 0 ? duel.a : duel.b;
@@ -261,7 +277,7 @@ export function BinaryDuelCard({
         >
           <div
             className="h-full transition-all duration-300"
-            style={{ width: `${progressPct}%`, backgroundColor: "var(--color-accent)" }}
+            style={{ width: `${barPct}%`, backgroundColor: "var(--color-accent)" }}
           />
         </div>
 
@@ -331,6 +347,25 @@ export function BinaryDuelCard({
                 "linear-gradient(to top, var(--color-background) 18%, color-mix(in srgb, var(--color-background) 84%, transparent) 48%, color-mix(in srgb, var(--color-background) 20%, transparent) 100%)",
             }}
           />
+
+          {onFinish && (
+            <button
+              type="button"
+              disabled={busy || !canFinish}
+              onClick={onFinish}
+              className="absolute top-4 left-4 z-20 inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              style={{
+                backgroundColor: canFinish ? "var(--color-accent)" : "var(--color-media-pill-bg)",
+                borderColor: canFinish ? "var(--color-accent)" : "var(--color-media-pill-border)",
+                color: canFinish ? "var(--color-accent-contrast)" : "var(--color-media-text)",
+                borderRadius: "var(--radius-md)",
+              }}
+            >
+              {canFinish
+                ? "Ver mis recomendaciones"
+                : `Faltan ${remainingToFinish} · ${uncertaintyPct !== null ? `${uncertaintyPct}% inc.` : "perfil"}`}
+            </button>
+          )}
 
           {/* Non-intrusive top-right "Conocer" trigger for unfamiliar films */}
           <button
@@ -1103,7 +1138,9 @@ export function BinaryDuelCard({
             {mode === "descubrite" ? "Descubrite" : "¿Con cuál te quedás?"}
           </h1>
           <span className="text-sm tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-            {mode === "descubrite" ? `Duelo ${duel.step}` : `Duelo ${duel.step} de ${duel.total}`}
+            {mode === "descubrite" || onFinish
+              ? `Duelo ${duel.step}${uncertaintyPct !== null ? ` · Incertidumbre ${uncertaintyPct}%` : ""}`
+              : `Duelo ${duel.step} de ${duel.total}${uncertaintyPct !== null ? ` · Incertidumbre ${uncertaintyPct}%` : ""}`}
           </span>
         </div>
 
@@ -1126,7 +1163,7 @@ export function BinaryDuelCard({
           <div
             className="h-full transition-all duration-300"
             style={{
-              width: `${progressPct}%`,
+              width: `${barPct}%`,
               backgroundColor: "var(--color-accent)",
             }}
           />
@@ -1186,6 +1223,30 @@ export function BinaryDuelCard({
           <SkipForward className="h-4 w-4" />
           Saltar duelo
         </button>
+
+        {onFinish && (
+          <button
+            type="button"
+            disabled={busy || !canFinish}
+            onClick={onFinish}
+            title={
+              canFinish
+                ? "Ver tus recomendaciones con el perfil actual"
+                : `Respondé ${remainingToFinish} duelo${remainingToFinish === 1 ? "" : "s"} más para cubrir los 7 ejes`
+            }
+            className="inline-flex items-center gap-2 border px-4 py-1.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            style={{
+              backgroundColor: canFinish ? "var(--color-accent)" : "var(--color-surface)",
+              borderColor: canFinish ? "var(--color-accent)" : "var(--color-border)",
+              color: canFinish ? "var(--color-accent-contrast)" : "var(--color-text-muted)",
+              borderRadius: "var(--radius-md)",
+            }}
+          >
+            {canFinish
+              ? "Ver mis recomendaciones"
+              : `Faltan ${remainingToFinish} para tu perfil`}
+          </button>
+        )}
       </div>
     </section>
   );
