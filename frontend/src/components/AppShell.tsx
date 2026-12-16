@@ -1063,7 +1063,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       {route === "explore" && profile && filtersOpen && (
         <div
           aria-label="Barra de filtros"
-          className="sticky top-16 z-20 w-full border-b shadow-md backdrop-blur-md"
+          className="sticky top-16 z-40 w-full border-b shadow-md backdrop-blur-md"
           style={{
             backgroundColor: "color-mix(in srgb, var(--color-surface) 96%, transparent)",
             borderColor: "var(--color-border)",
