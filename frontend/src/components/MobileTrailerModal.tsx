@@ -83,14 +83,12 @@ export function MobileTrailerModal({
       </div>
 
       <div
-        className="relative aspect-video w-screen shrink-0 overflow-hidden border-y"
+        className="relative aspect-video w-full shrink-0 overflow-hidden border-y"
         style={{
           position: "relative",
-          width: "100vw",
-          maxWidth: "100vw",
-          height: "56.25vw",
-          minHeight: "230px",
-          maxHeight: "75dvh",
+          width: "100%",
+          aspectRatio: "16 / 9",
+          overflow: "hidden",
           backgroundColor: "var(--color-background)",
           borderColor: "var(--color-border)",
         }}
@@ -99,15 +97,15 @@ export function MobileTrailerModal({
           key={trailerKey}
           title={`Tráiler de ${title}`}
           src={`https://www.youtube-nocookie.com/embed/${trailerKey}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+          width="100%"
+          height="100%"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
-          className="absolute inset-0 block h-full w-full border-0"
+          className="absolute inset-0 block aspect-video h-full w-full border-0"
           style={{
             position: "absolute",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            maxWidth: "100vw",
+            inset: 0,
+            width: "100%",
             height: "100%",
             border: 0,
             display: "block",
