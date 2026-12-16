@@ -143,6 +143,7 @@ class Catalog:
     crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
     svd: np.ndarray | None = None  # (N, 64) float32, df row order
     subs: np.ndarray | None = None  # (N, 64) float32 L2-normalized, df row order
+    data_dir: Path | None = None
 
     def __post_init__(self) -> None:
         if self.svd is None:
@@ -415,6 +416,7 @@ def load_catalog(data_dir: Path) -> Catalog:
         subs=_load_subs(data_dir, idx),
         lookup=pl.DataFrame(schema=_LOOKUP_SCHEMA),
         D=np.zeros((df.height, 384), dtype=np.float16),
+        data_dir=data_dir,
     )
     if (path := data_dir / "title_lookup.parquet").exists():
         cat.lookup = pl.read_parquet(path)
