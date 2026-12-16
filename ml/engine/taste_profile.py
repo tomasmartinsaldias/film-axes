@@ -1,5 +1,7 @@
 """Multi-layer user taste profile (axes, genome motifs, SVD64 collaborative, context)."""
 
+import logging
+import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,19 +11,29 @@ import numpy as np
 from contracts.schemas import HistoryItem, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.hybrid_scorer import svd_user_vector
-from ml.engine.letterboxd_parser import _recency_weights, _residuals, user_from_history
+from ml.engine.letterboxd_parser import _recency_weights, _residuals, contrast_share, user_from_history
+from ml.engine.text_encoder_onnx import encode_texts
 
 MIN_OOF_PEARSON_SHORT = 0.45
-MAX_IMDB_CORR = 0.30
+MAX_IMDB_R2 = 0.25
 TOP_LANGUAGES = 15
+SYNONYM_CORR_THRESHOLD = 0.80
+SYNONYM_NAME_SIM_THRESHOLD = 0.80
+VISIBLE_JUDGMENT_R2 = 0.10
+_JUDGMENT_TAG_RE = re.compile(r"\b(bad|not as good|sequels?)\b", re.IGNORECASE)
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class GenomeBank:
-    """Curated Genome tag matrix aligned to Catalog rows, standardized per real/imputed regime."""
+    """Curated Genome tag matrix aligned to Catalog rows, residualized against imdb_z and standardized per regime."""
 
     tags: tuple[str, ...]
     Z: np.ndarray  # (N_cat, T) float32
+    pop_mean: np.ndarray  # (T,) float32
+    r2_imdb: np.ndarray  # (T,) float32
+    synonym_adj: np.ndarray | None = None  # (T, T) bool
     discarded_by_corr: tuple[tuple[str, float, float], ...] = ()  # (tag, corr_imdb_z, oof_pearson_short)
 
 
@@ -31,6 +43,7 @@ class ContextIndex:
 
     labels: tuple[str, ...]
     C: np.ndarray  # (N_cat, D_ctx) float32
+    pop_mean: np.ndarray  # (D_ctx,) float32
 
 
 @dataclass(frozen=True)
@@ -46,14 +59,45 @@ class TasteProfile:
     context_labels: tuple[str, ...] = ()
 
 
+def _population_weights(cat: Catalog) -> np.ndarray:
+    votes = np.maximum(cat.df["num_votes"].to_numpy().astype(np.float64), 0.0)
+    total = float(votes.sum())
+    if total > 0:
+        return votes / total
+    return np.full(cat.df.height, 1.0 / max(cat.df.height, 1), dtype=np.float64)
+
+
+def _build_synonym_adj(tags: tuple[str, ...], Z: np.ndarray) -> np.ndarray:
+    n_tags = len(tags)
+    if n_tags == 0:
+        return np.zeros((0, 0), dtype=bool)
+
+    z64 = Z.astype(np.float64)
+    z_c = z64 - z64.mean(axis=0, keepdims=True)
+    z_n = np.linalg.norm(z_c, axis=0, keepdims=True)
+    denom = z_n.T @ z_n
+    prof_corr = np.where(denom > 0, (z_c.T @ z_c) / np.where(denom > 0, denom, 1.0), 0.0)
+    adj = prof_corr >= SYNONYM_CORR_THRESHOLD
+
+    try:
+        emb = encode_texts(list(tags))
+        if emb.shape[0] == n_tags:
+            adj = adj | ((emb @ emb.T) >= SYNONYM_NAME_SIM_THRESHOLD)
+    except Exception:
+        _log.debug("text encoder unavailable for tag synonym grouping; using profile correlation only", exc_info=True)
+
+    np.fill_diagonal(adj, True)
+    return adj
+
+
 def load_genome_bank(
     data_dir: Path | None,
     cat: Catalog,
     *,
     min_oof_short: float = MIN_OOF_PEARSON_SHORT,
-    max_imdb_corr: float = MAX_IMDB_CORR,
+    max_imdb_r2: float = MAX_IMDB_R2,
 ) -> GenomeBank | None:
-    """Load only curated columns from genome_full.npz and standardize each tag in real vs imputed rows."""
+    """Load curated columns from genome_full.npz, residualize vs imdb_z, and standardize per real/imputed regime."""
     if data_dir is None:
         return None
     path = Path(data_dir) / "genome_full.npz"
@@ -64,7 +108,13 @@ def load_genome_bank(
         oof_short = np.asarray(data["oof_pearson_short"], dtype=np.float32)
         keep_oof = oof_short >= min_oof_short
         if not keep_oof.any():
-            return GenomeBank(tags=(), Z=np.empty((cat.df.height, 0), dtype=np.float32))
+            return GenomeBank(
+                tags=(),
+                Z=np.empty((cat.df.height, 0), dtype=np.float32),
+                pop_mean=np.empty(0, dtype=np.float32),
+                r2_imdb=np.empty(0, dtype=np.float32),
+                synonym_adj=np.zeros((0, 0), dtype=bool),
+            )
 
         tags_oof = data["tags"][keep_oof]
         oof_kept = oof_short[keep_oof]
@@ -90,32 +140,50 @@ def load_genome_bank(
 
     imdb_z = cat.df["imdb_z"].to_numpy().astype(np.float64)
     iz_c = imdb_z - imdb_z.mean()
-    iz_norm = float(np.linalg.norm(iz_c))
+    iz_var = float(iz_c @ iz_c)
+    iz_norm = float(np.sqrt(iz_var))
     v64 = vals.astype(np.float64)
     v_c = v64 - v64.mean(axis=0, keepdims=True)
     v_norm = np.linalg.norm(v_c, axis=0)
     corrs = np.where((v_norm > 0) & (iz_norm > 0), (iz_c @ v_c) / np.where(v_norm > 0, iz_norm * v_norm, 1.0), 0.0)
+    r2 = corrs ** 2
 
-    keep_corr = np.abs(corrs) < max_imdb_corr
-    disc_idx = np.where(~keep_corr)[0]
-    disc_order = disc_idx[np.argsort(-np.abs(corrs[disc_idx]))]
+    keep_r2 = r2 < max_imdb_r2
+    disc_idx = np.where(~keep_r2)[0]
+    disc_order = disc_idx[np.argsort(-r2[disc_idx])]
     discarded = tuple(
         (str(tags_oof[i]), float(corrs[i]), float(oof_kept[i]))
         for i in disc_order
     )
 
-    vals = vals[:, keep_corr].copy()
-    kept_tags = tuple(str(t) for t in tags_oof[keep_corr])
+    vals_kept = v64[:, keep_r2].copy()
+    kept_tags = tuple(str(t) for t in tags_oof[keep_r2])
+    kept_r2 = r2[keep_r2].astype(np.float32)
+
+    if iz_var > 0 and vals_kept.shape[1] > 0:
+        vk_c = vals_kept - vals_kept.mean(axis=0, keepdims=True)
+        slopes = (iz_c @ vk_c) / iz_var
+        vals_kept = vals_kept - np.outer(iz_c, slopes)
 
     for mask in (has_real, ~has_real):
         if not mask.any():
             continue
-        sub = vals[mask]
+        sub = vals_kept[mask]
         mean = sub.mean(axis=0, keepdims=True)
         std = sub.std(axis=0, keepdims=True)
-        vals[mask] = np.where(std > 0, (sub - mean) / np.where(std > 0, std, 1.0), 0.0)
+        vals_kept[mask] = np.where(std > 0, (sub - mean) / np.where(std > 0, std, 1.0), 0.0)
 
-    return GenomeBank(tags=kept_tags, Z=vals.astype(np.float32, copy=False), discarded_by_corr=discarded)
+    Z = vals_kept.astype(np.float32, copy=False)
+    pop_mean = (_population_weights(cat) @ Z.astype(np.float64)).astype(np.float32)
+    synonym_adj = _build_synonym_adj(kept_tags, Z)
+    return GenomeBank(
+        tags=kept_tags,
+        Z=Z,
+        pop_mean=pop_mean,
+        r2_imdb=kept_r2,
+        synonym_adj=synonym_adj,
+        discarded_by_corr=discarded,
+    )
 
 
 def get_genome_bank(cat: Catalog) -> GenomeBank | None:
@@ -163,7 +231,8 @@ def build_context_index(cat: Catalog, *, top_languages: int = TOP_LANGUAGES) -> 
                 if isinstance(g, str) and g:
                     C[i, col_of[f"genre:{g}"]] = 1.0
 
-    return ContextIndex(labels=tuple(labels), C=C)
+    pop_mean = (_population_weights(cat) @ C.astype(np.float64)).astype(np.float32)
+    return ContextIndex(labels=tuple(labels), C=C, pop_mean=pop_mean)
 
 
 def get_context_index(cat: Catalog) -> ContextIndex:
@@ -173,6 +242,28 @@ def get_context_index(cat: Catalog) -> ContextIndex:
         cached = build_context_index(cat)
         setattr(cat, "_taste_context_index", cached)
     return cached
+
+
+def _blended_layer(
+    rows_mat: np.ndarray,
+    pop_mean: np.ndarray,
+    weights: np.ndarray,
+    signed: np.ndarray,
+    denom: float,
+    share: float,
+) -> np.ndarray:
+    mat = rows_mat.astype(np.float64)
+    w_sum = float(weights.sum())
+    if w_sum > 0:
+        choice = (weights @ mat) / (w_sum + 1e-9) - pop_mean.astype(np.float64)
+    else:
+        choice = np.zeros(mat.shape[1], dtype=np.float64)
+    if denom > 0 and share > 0:
+        contrast = (signed @ mat) / (denom + 1e-9)
+        out = share * contrast + (1.0 - share) * choice
+    else:
+        out = choice
+    return out.astype(np.float32)
 
 
 def taste_profile(
@@ -192,26 +283,21 @@ def taste_profile(
     delta = _residuals(known, imdb)
     signed = delta * weights
     denom = float(np.abs(signed).sum())
+    share = contrast_share(signed)
 
     bank = genome if genome is not None else get_genome_bank(cat)
     if bank is None or len(bank.tags) == 0:
         motifs = np.empty(0, dtype=np.float32)
         motif_tags: tuple[str, ...] = ()
     else:
-        if denom > 0:
-            motifs = ((signed @ bank.Z[rows].astype(np.float64)) / (denom + 1e-9)).astype(np.float32)
-        else:
-            motifs = np.zeros(len(bank.tags), dtype=np.float32)
+        motifs = _blended_layer(bank.Z[rows], bank.pop_mean, weights, signed, denom, share)
         motif_tags = bank.tags
 
     u_svd = svd_user_vector(user, cat)
     collab = u_svd if u_svd is not None else np.zeros(cat.svd.shape[1], dtype=np.float32)
 
     ctx = get_context_index(cat)
-    if denom > 0:
-        context = ((signed @ ctx.C[rows].astype(np.float64)) / (denom + 1e-9)).astype(np.float32)
-    else:
-        context = np.zeros(len(ctx.labels), dtype=np.float32)
+    context = _blended_layer(ctx.C[rows], ctx.pop_mean, weights, signed, denom, share)
 
     return TasteProfile(
         user=user,
@@ -222,3 +308,30 @@ def taste_profile(
         motif_tags=motif_tags,
         context_labels=ctx.labels,
     )
+
+
+def top_motifs(
+    prof: TasteProfile,
+    cat: Catalog,
+    *,
+    genome: GenomeBank | None = None,
+    k: int = 8,
+) -> list[tuple[str, float]]:
+    """Return up to `k` top motif (tag, score) pairs, one per synonym group and excluding high-R² judgment tags."""
+    bank = genome if genome is not None else get_genome_bank(cat)
+    if bank is None or len(prof.motifs) == 0 or len(bank.tags) == 0:
+        return []
+
+    picked: list[int] = []
+    for j in np.argsort(-prof.motifs, kind="stable"):
+        idx = int(j)
+        tag = bank.tags[idx]
+        if _JUDGMENT_TAG_RE.search(tag) and float(bank.r2_imdb[idx]) >= VISIBLE_JUDGMENT_R2:
+            continue
+        if bank.synonym_adj is not None and any(bool(bank.synonym_adj[idx, p]) for p in picked):
+            continue
+        picked.append(idx)
+        if len(picked) >= k:
+            break
+
+    return [(bank.tags[idx], float(prof.motifs[idx])) for idx in picked]

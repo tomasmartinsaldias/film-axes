@@ -225,6 +225,11 @@ def _contrast_reliability(signed: np.ndarray) -> float:
     return min(1.0, min(sides) / FULL_CONTRAST)
 
 
+def contrast_share(signed: np.ndarray) -> float:
+    """Share in [0, 1 - CHOICE_WEIGHT] given to rating contrast vs film choice."""
+    return _contrast_reliability(signed) * (1 - CHOICE_WEIGHT)
+
+
 def _review_signs(items: list[HistoryItem]) -> np.ndarray:
     """+1 liked it, -1 did not, 0 unknown, on the person's own scale."""
     stars = [h.rating for h in items if h.rating is not None]
@@ -279,7 +284,7 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
         u = reliability * contrast
     else:
         choice = np.tanh(KAPPA * (weights @ M / weights.sum() - cat.pop_mean))
-        share = reliability * (1 - CHOICE_WEIGHT)  # the less contrast, the more the choice of films decides
+        share = contrast_share(signed)  # the less contrast, the more the choice of films decides
         u = share * contrast + (1 - share) * choice
 
     if text := _text_vector(known, delta, weights, M):

@@ -18,7 +18,7 @@ import polars as pl
 from contracts.schemas import HistoryItem
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.letterboxd_parser import parse_letterboxd_zip
-from ml.engine.taste_profile import GenomeBank, TasteProfile, load_genome_bank, taste_profile
+from ml.engine.taste_profile import GenomeBank, TasteProfile, load_genome_bank, taste_profile, top_motifs
 
 SEED = 42
 MIN_CATALOG_FILMS = 100
@@ -371,30 +371,30 @@ def run_evaluation(data_dir: Path, out_path: Path | None = None) -> dict:
                 entry[name] = _metrics_from_ranks(_twin_ranks(A, B))
         subsample_diag[k] = entry
 
-    # 3) Top 8 motifs for 5 random people
+    # 3) Top 8 motifs for 5 random people (one per synonym group, visible filter applied)
     sample_people_idx = sorted(rng.choice(n, size=min(5, n), replace=False).tolist())
     sample_motifs = []
     for idx in sample_people_idx:
         person = kept[idx]
         full_prof = taste_profile(person.items, cat, genome=genome)
-        top_idx = np.argsort(-full_prof.motifs)[:8]
+        top_list = top_motifs(full_prof, cat, genome=genome, k=8)
         sample_motifs.append({
             "slug": person.slug,
             "source": person.source,
             "n_films": len(person.items),
             "n_rated": sum(1 for h in person.items if h.rating is not None),
             "top_motifs": [
-                {"tag": full_prof.motif_tags[j], "score": round(float(full_prof.motifs[j]), 4)}
-                for j in top_idx
+                {"tag": tag, "score": round(float(score), 4)}
+                for tag, score in top_list
             ],
         })
 
     report = {
         "tag_bank": {
             "n_kept": len(genome.tags),
-            "n_discarded_by_imdb_corr": len(genome.discarded_by_corr),
+            "n_discarded_by_imdb_r2": len(genome.discarded_by_corr),
             "discarded_examples_20": [
-                {"tag": t, "corr_imdb_z": round(c, 4), "oof_pearson_short": round(o, 4)}
+                {"tag": t, "corr_imdb_z": round(c, 4), "r2_imdb_z": round(c * c, 4), "oof_pearson_short": round(o, 4)}
                 for t, c, o in genome.discarded_by_corr[:20]
             ],
         },

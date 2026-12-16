@@ -10,7 +10,7 @@ import pytest
 from contracts.schemas import AXES, HistoryItem
 from ml.engine.catalog import SVD_FACTORS, load_catalog
 from ml.engine.hybrid_scorer import collaborative, svd_user_vector
-from ml.engine.taste_profile import load_genome_bank, taste_profile
+from ml.engine.taste_profile import load_genome_bank, taste_profile, top_motifs
 
 N = 30
 
@@ -58,7 +58,8 @@ def synth_dir(tmp_path: Path) -> Path:
     t0 = rng.normal(0.5, 0.1, size=N)
     t0 = t0 - np.dot(t0 - t0.mean(), imdb_z - imdb_z.mean()) / (np.sum((imdb_z - imdb_z.mean()) ** 2) + 1e-9) * (imdb_z - imdb_z.mean())
     t1 = rng.normal(0.5, 0.1, size=N)
-    t2 = 0.5 + 0.2 * imdb_z + rng.normal(0, 0.01, size=N)
+    # R² >> 0.25 -> discarded
+    t2 = 0.5 + 0.5 * imdb_z + rng.normal(0, 0.01, size=N)
     t3 = np.where(has_real, rng.normal(0.8, 0.05, size=N), rng.normal(0.2, 0.05, size=N))
     t3 = t3 - np.dot(t3 - t3.mean(), imdb_z - imdb_z.mean()) / (np.sum((imdb_z - imdb_z.mean()) ** 2) + 1e-9) * (imdb_z - imdb_z.mean())
 
@@ -152,10 +153,67 @@ def test_taste_profile_mocks_without_genome_returns_empty_motifs() -> None:
     assert np.all(np.isfinite(prof.context))
 
 
-def test_taste_profile_unrated_history_no_nans(synth_dir: Path) -> None:
+def test_taste_profile_unrated_history_uses_choice_no_nans(synth_dir: Path) -> None:
     cat = load_catalog(synth_dir)
     items = [HistoryItem(tconst=f"tt{i:07d}", rating=None, watched_date=None, review=None) for i in range(6)]
     prof = taste_profile(items, cat)
     assert np.all(np.isfinite(prof.axes))
-    assert np.allclose(prof.motifs, 0.0)
-    assert np.allclose(prof.context, 0.0)
+    assert np.all(np.isfinite(prof.motifs))
+    assert np.all(np.isfinite(prof.context))
+    assert np.linalg.norm(prof.motifs) > 0
+    assert np.linalg.norm(prof.context) > 0
+
+
+def test_top_motifs_dedup_synonyms_and_judgment_r2_filter(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    rng = np.random.default_rng(11)
+    imdb_z = cat.df["imdb_z"].to_numpy().astype(np.float64)
+    has_real = np.array([i < 15 for i in range(N)], dtype=bool)
+
+    base = rng.normal(0.0, 1.0, size=N)
+    # Two near-identical tags (corr > 0.80) -> only one should appear in top_motifs
+    syn_a = base
+    syn_b = base + rng.normal(0.0, 0.05, size=N)
+    # Judgment tag with exact R² ~ 0.16 (< 0.25, >= 0.10) -> kept in bank, excluded from top_motifs
+    iz = (imdb_z - imdb_z.mean()) / (np.std(imdb_z) + 1e-9)
+    noise = rng.normal(0.0, 1.0, size=N)
+    noise = noise - (np.dot(noise, iz) / N) * iz
+    noise = (noise - noise.mean()) / (np.std(noise) + 1e-9)
+    bad_hi = 0.40 * iz + np.sqrt(1.0 - 0.40**2) * noise
+    # Sequel tag with R² < 0.10 -> kept in bank AND allowed in top_motifs
+    seq_lo = rng.normal(0.0, 1.0, size=N)
+    seq_lo = seq_lo - np.dot(seq_lo, imdb_z - imdb_z.mean()) / (np.sum((imdb_z - imdb_z.mean()) ** 2) + 1e-9) * (imdb_z - imdb_z.mean())
+
+    values = np.stack([syn_a, syn_b, bad_hi, seq_lo], axis=1).astype(np.float16)
+    np.savez(
+        synth_dir / "genome_full.npz",
+        tconst=np.array([f"tt{i:07d}" for i in range(N)]),
+        tags=np.array(["teen", "teens", "bad acting", "sequel"]),
+        values=values,
+        has_real=has_real,
+        oof_pearson=np.array([0.6, 0.6, 0.6, 0.6], dtype=np.float32),
+        oof_pearson_short=np.array([0.55, 0.55, 0.55, 0.55], dtype=np.float32),
+    )
+
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+    assert "bad acting" in bank.tags
+    assert bank.r2_imdb[bank.tags.index("bad acting")] >= 0.10
+
+    items = _sample_history()
+    prof = taste_profile(items, cat, genome=bank)
+    # Force high positive scores on syn_a, syn_b, bad_hi, seq_lo to verify ordering & filtering
+    forced = prof.__class__(
+        user=prof.user,
+        axes=prof.axes,
+        motifs=np.array([0.9, 0.85, 0.95, 0.7], dtype=np.float32),
+        collab=prof.collab,
+        context=prof.context,
+        motif_tags=bank.tags,
+        context_labels=prof.context_labels,
+    )
+    top = [t for t, _ in top_motifs(forced, cat, genome=bank, k=8)]
+    assert "bad acting" not in top
+    assert "teen" in top
+    assert "teens" not in top
+    assert "sequel" in top
