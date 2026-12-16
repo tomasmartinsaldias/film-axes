@@ -690,3 +690,11 @@ def test_similar_films_edge_cases_and_director_cap():
     assert len(res_capped) == 4
     repeated_count = sum(1 for c in res_capped if "Repeated Dir" in c.director_names)
     assert repeated_count <= MAX_PER_DIRECTOR
+
+
+def test_extract_candidate_text_handles_empty_candidates():
+    from backend.copilot import _extract_candidate_text
+
+    assert _extract_candidate_text({"candidates": []}) == ""
+    assert _extract_candidate_text({"candidates": None}) == ""
+    assert _extract_candidate_text({"candidates": [{"content": {"parts": [{"text": "  hola "}]}}]}) == "hola"

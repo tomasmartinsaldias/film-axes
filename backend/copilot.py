@@ -54,7 +54,7 @@ def _is_transient_llm_error(exc: Exception) -> bool:
 
 
 def _extract_candidate_text(payload: dict) -> str:
-    parts = payload.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    parts = (payload.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
     chunks = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
     if not chunks and parts:
         chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
