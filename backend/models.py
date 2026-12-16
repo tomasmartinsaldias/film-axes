@@ -86,5 +86,15 @@ class CopilotChatResponse(BaseModel):
     fallback: bool
 
 
+class WatchProviderLink(BaseModel):
+    name: str
+    url: str
+
+
 class FilmDetail(FilmCard):
     overview: str | None = None
+    backdrop_url: str | None = None
+    trailer_key: str | None = None
+    trailer_search_url: str | None = None
+    watch_link: str | None = None
+    providers: list[WatchProviderLink] = []

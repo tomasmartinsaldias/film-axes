@@ -387,3 +387,40 @@ def test_copilot_chat_mocked_and_fallback(monkeypatch, tmp_path):
         assert err_resp.json()["fallback"] is True
         assert err_resp.json()["copilot"]["delta"] == [0.0] * 7
         assert err_resp.json()["references"] == []
+
+
+def test_film_detail_media_without_and_with_tmdb(monkeypatch, tmp_path):
+    from backend import media as media_mod
+
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    monkeypatch.setattr(media_mod, "ROOT_DIR", tmp_path)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_no_key:
+        resp = client_no_key.get("/films/tt0060959")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["trailer_key"] is None
+        assert data["trailer_search_url"].startswith("https://www.youtube.com/results?search_query=")
+        assert isinstance(data["providers"], list) and len(data["providers"]) >= 1
+        assert all(p["name"] and p["url"].startswith("https://") for p in data["providers"])
+
+    monkeypatch.setenv("TMDB_API_KEY", "fake-tmdb-key")
+
+    async def fake_tmdb(_tmdb_id, _api_key):
+        return {
+            "backdrop_url": "https://image.tmdb.org/t/p/w1280/sample.jpg",
+            "trailer_key": "abc123XYZ",
+            "watch_link": "https://www.themoviedb.org/movie/123/watch?locale=AR",
+            "tmdb_providers": ["Netflix", "MUBI"],
+        }
+
+    monkeypatch.setattr(media_mod, "fetch_tmdb_media", fake_tmdb)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as client_with_key:
+        resp = client_with_key.get("/films/tt0060959")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["backdrop_url"] == "https://image.tmdb.org/t/p/w1280/sample.jpg"
+        assert data["trailer_key"] == "abc123XYZ"
+        assert data["watch_link"] == "https://www.themoviedb.org/movie/123/watch?locale=AR"
+        names = [p["name"] for p in data["providers"]]
+        assert "Netflix" in names and "MUBI" in names

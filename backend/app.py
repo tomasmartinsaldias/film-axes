@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
 from backend.copilot import catalog_filter_options, run_copilot_chat
 from backend.errors import APIError, register_exception_handlers
+from backend.media import enrich_film_media
 from backend.models import (
     AxisMeta,
     ColdStartStepRequest,
@@ -74,6 +75,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         genres, providers = catalog_filter_options(cat)
         application.state.filter_options = FilterOptionsResponse(genres=genres, providers=providers)
         application.state.copilot_cache = OrderedDict()
+        application.state.media_cache = OrderedDict()
         yield
 
     application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
@@ -200,14 +202,13 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         return card
 
     @application.get("/films/{tconst}", response_model=FilmDetail)
-    def get_film(tconst: str, request: Request) -> FilmDetail:
+    async def get_film(tconst: str, request: Request) -> FilmDetail:
         cat = _catalog(request)
         if tconst not in cat.idx:
             raise APIError(404, "film_not_found", f"Película {tconst} no encontrada.")
-        row_idx = cat.idx[tconst]
         card = cat.card(tconst)
-        overview = cat.df["overview"][row_idx] if "overview" in cat.df.columns else None
-        return FilmDetail(**card.model_dump(), overview=overview)
+        media = await enrich_film_media(tconst, cat, request.app.state.media_cache)
+        return FilmDetail(**card.model_dump(), **media)
 
     return application
 
