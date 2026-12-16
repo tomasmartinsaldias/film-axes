@@ -184,12 +184,70 @@ def _recent_loved_items(items: list[HistoryItem], loved: list[bool]) -> list[His
     return recent if len(recent) >= MIN_RECENT_TARGET_REVIEWS else loved_with_reviews
 
 
+# Words a suffix rule would merge into a different word (lovely/love, solamente/sola).
+_FOLD_KEEP = frozenset(
+    "lovely friendly lonely timely homely family early only daily ugly holy belly bully jelly rally reply supply"
+    " meaning wedding evening morning nothing something anything everything thing king ring string spring"
+    " united wicked crooked naked sacred hundred kindred markedly"
+    " solamente claramente".split()
+)
+
+
+def fold(word: str, lang: Literal["es", "en"]) -> str:
+    """Light suffix folding so inflections of one word count once (D-157): plurals, -mente/-ly, -ing/-ed.
+
+    Only a grouping key: the word shown is the user's most frequent form. No synonyms, no gender (casa/caso).
+    """
+    if word in _FOLD_KEEP:
+        return word
+    if lang == "en":
+        if word.endswith("ies") and len(word) >= 6:
+            word = word[:-3] + "y"
+            return word if word in _FOLD_KEEP else fold(word, lang)
+        if word.endswith("ly") and len(word) >= 6:
+            word = word[:-2]
+        if word.endswith("ing") and len(word) >= 7:
+            return word[:-3]
+        if word.endswith("ed") and len(word) >= 6:
+            return word[:-2]
+        if word.endswith("s") and not word.endswith("ss") and len(word) >= 5:
+            return word[:-1]
+        return word
+    if word.endswith("mente") and len(word) >= 9:
+        word = word[:-5]
+    if word.endswith("es") and len(word) >= 6 and word[-3] in "lrndy":  # ciudades, mujeres; not personajes
+        return word[:-2]
+    if word.endswith("s") and len(word) >= 5 and word[-2] in "aeiou":
+        return word[:-1]
+    return word
+
+
+def _folded_df(reviews: Iterable[str], lang: Literal["es", "en"]) -> Counter[str]:
+    """Per-form document frequency summed per folded key, counted like the background so both sides match."""
+    df: Counter[str] = Counter()
+    for review in reviews:
+        df.update({w: 1 for w in tokenize(review)})
+    folded: Counter[str] = Counter()
+    for word, count in df.items():
+        folded[fold(word, lang)] += count
+    return folded
+
+
 def distinctive_words(
     items: list[HistoryItem],
     background: ReviewBackground,
     k: int = 30,
 ) -> list[str]:
     """Top k distinctive words of a user's recent loved reviews, excluding the author from background."""
+    return [shown for shown, _ in distinctive_word_forms(items, background, k)]
+
+
+def distinctive_word_forms(
+    items: list[HistoryItem],
+    background: ReviewBackground,
+    k: int = 30,
+) -> list[tuple[str, frozenset[str]]]:
+    """Top k (shown word, every surface form folded into it) of the user's recent loved reviews."""
     if not items or k <= 0 or not background:
         return []
     loved = _loved_mask(items)
@@ -204,13 +262,22 @@ def distinctive_words(
     lang: Literal["es", "en"] = "es" if es_n >= en_n else "en"
 
     author_fp = reviews_fingerprint(h.review for h in items)
-    bg = background.counts(lang, exclude=author_fp)
-    if not bg:
+    bg_raw = background.counts(lang, exclude=author_fp)
+    if not bg_raw:
         return []
+    bg: Counter[str] = Counter()
+    for word, count in bg_raw.items():  # same per-form summing as _folded_df
+        bg[fold(word, lang)] += count
 
-    target_df: Counter[str] = Counter()
+    target_df = _folded_df(target_reviews, lang)
+    surface: dict[str, Counter[str]] = {}
     for review in target_reviews:
-        target_df.update(set(tokenize(review)))
+        for w in tokenize(review):
+            surface.setdefault(fold(w, lang), Counter())[w] += 1
+    all_loved = [h.review for h, is_loved in zip(items, loved) if is_loved and h.review]
+    for review in all_loved:  # older loved reviews may use forms the recent ones don't; quotes scan them all
+        for w in tokenize(review):
+            surface.setdefault(fold(w, lang), Counter())[w] += 0
 
     z_bg = log_odds(target_df, bg)
     if not z_bg:
@@ -218,16 +285,19 @@ def distinctive_words(
 
     other_reviews = [h.review for h, is_loved in zip(items, loved) if not is_loved and h.review and h.review.strip()]
     if len(other_reviews) >= MIN_OTHER_REVIEWS:
-        other_df: Counter[str] = Counter()
-        for review in other_reviews:
-            other_df.update(set(tokenize(review)))
+        other_df = _folded_df(other_reviews, lang)
         if other_df:
             z_author = log_odds(target_df, other_df)
             if z_author:
                 z_bg = {w: z for w, z in z_bg.items() if z_author.get(w, 0.0) > 0.0}
 
     ranked = sorted(((w, z) for w, z in z_bg.items() if z > 0.0), key=lambda x: (-x[1], x[0]))
-    return [w for w, _ in ranked[:k]]
+    out = []
+    for stem, _ in ranked[:k]:
+        forms = surface.get(stem, Counter({stem: 1}))
+        shown = min(forms, key=lambda f: (-forms[f], f))  # most used in recent loved reviews
+        out.append((shown, frozenset(forms)))
+    return out
 
 
 def quote(review: str, words: list[str], max_chars: int = 240) -> tuple[str, list[str]]:
@@ -337,15 +407,19 @@ def review_voice(
     loved = _loved_mask(items)
     if sum(1 for h, is_loved in zip(items, loved) if is_loved and h.review) < MIN_VOICE_REVIEWS:
         return None
-    words = distinctive_words(items, background, k=max_words)
-    if len(words) < MIN_VOICE_WORDS:
+    word_forms = distinctive_word_forms(items, background, k=max_words)
+    if len(word_forms) < MIN_VOICE_WORDS:
         return None
+    words = [shown for shown, _ in word_forms]
+    shown_of = {form: shown for shown, forms in word_forms for form in forms}
+    all_forms = sorted(shown_of)
 
     candidates: list[tuple[int, int, int, str, str, list[str]]] = []
     for h, is_loved in zip(items, loved):
         if not is_loved or not h.review or not h.review.strip():
             continue
-        text, present = quote(_strip_header(h.review), words)
+        text, present_forms = quote(_strip_header(h.review), all_forms)
+        present = sorted(dict.fromkeys(shown_of[f] for f in present_forms), key=words.index)
         if len(present) < MIN_QUOTE_WORDS:
             continue
         date_key = (0, -h.watched_date.toordinal()) if h.watched_date is not None else (1, 0)
