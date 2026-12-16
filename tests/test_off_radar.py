@@ -17,7 +17,7 @@ from ml.engine.reranker_explainer import (
     rank_candidates,
     surprise,
 )
-from ml.offline.build_subs_svd import export_subs_artifact
+from ml.offline.build_subs_svd import build_subs_svd, export_subs_artifact
 
 
 def _make_catalog(n: int = 80, *, seed: int = 42) -> Catalog:
@@ -220,3 +220,24 @@ def test_export_subs_artifact_and_load_subs_roundtrip(tmp_path: Path):
     np.testing.assert_allclose(np.linalg.norm(loaded[2]), 1.0, atol=1e-5)
     assert np.all(loaded[1] == 0.0)
     assert np.all(loaded[3] == 0.0)
+
+
+def test_build_subs_svd_exports_missing_artifact_without_force(tmp_path: Path):
+    cache_path = tmp_path / "cache" / "subs_tfidf_svd64.npz"
+    cache_path.parent.mkdir(parents=True)
+    raw_vecs = np.array([[3.0, 4.0, *([0.0] * 62)], [0.0, 0.0, *([0.0] * 62)]], dtype=np.float32)
+    np.savez_compressed(
+        cache_path,
+        tconsts=np.array(["tt1", "tt2"]),
+        vectors=raw_vecs,
+        has_sub=np.array([True, False], dtype=bool),
+    )
+
+    returned = build_subs_svd(tmp_path, force=False)
+    artifact_path = tmp_path / "artifacts" / "subs_tfidf_svd64.npz"
+    assert returned == cache_path
+    assert artifact_path.exists()
+    with np.load(artifact_path) as data:
+        assert data["vectors"].dtype == np.float16
+        np.testing.assert_allclose(np.linalg.norm(data["vectors"][0].astype(np.float32)), 1.0, atol=1e-3)
+        assert np.all(data["vectors"][1] == 0.0)

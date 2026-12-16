@@ -70,13 +70,16 @@ def _l2_normalize(vectors: np.ndarray) -> np.ndarray:
 
 
 def build_subs_svd(data_dir: Path, force: bool = False) -> Path:
-    from sklearn.decomposition import TruncatedSVD
-    from sklearn.feature_extraction.text import TfidfVectorizer
-
     out_path = data_dir / "cache" / "subs_tfidf_svd64.npz"
     if out_path.exists() and not force:
+        artifact_path = data_dir / "artifacts" / "subs_tfidf_svd64.npz"
+        if not artifact_path.exists():
+            export_subs_artifact(out_path, data_dir / "artifacts")
         print(f"exists: {out_path} (pass --force to rebuild)", flush=True)
         return out_path
+
+    from sklearn.decomposition import TruncatedSVD
+    from sklearn.feature_extraction.text import TfidfVectorizer
 
     catalog = pl.read_parquet(data_dir / "artifacts" / "catalog_base.parquet").select("tconst", "num_votes")
     gold_tconsts: set[str] = set()
