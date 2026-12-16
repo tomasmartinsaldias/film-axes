@@ -2,19 +2,15 @@
 
 import {
   AlertCircle,
-  Compass,
-  Film,
   Filter,
   Heart,
-  MessageSquare,
   RefreshCw,
-  Shuffle,
   SlidersHorizontal,
   ThumbsDown,
-  User,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { AppHeader } from "@/components/AppHeader";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
 import { CopilotDrawer, type CopilotAppliedSession } from "@/components/CopilotDrawer";
 import { FilmDetailModal } from "@/components/FilmDetailModal";
@@ -813,329 +809,224 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     null;
 
   return (
-    <div className="space-y-4">
+    <div className="min-h-screen w-full">
+      <AppHeader
+        activeRoute={route}
+        hasProfile={Boolean(profile && isAppRoute)}
+        archetypeName={profile?.archetype.name ?? null}
+        onNavigate={(target) => navigate(target)}
+        filtersOpen={filtersOpen}
+        hasActiveFilters={hasActiveFilters(filters)}
+        onToggleFilters={() => setFiltersOpen((o) => !o)}
+        onOpenCopilot={() => setCopilotOpen(true)}
+        onOpenSurprise={() => setSurpriseOpen(true)}
+        hideOnMobile={route === "onboarding" || route === "descubrite"}
+      />
+
       {errorMsg && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border p-3.5 text-sm"
-          style={{
-            backgroundColor: "var(--color-surface)",
-            borderColor: "var(--color-border)",
-            borderRadius: "var(--radius-md)",
-            color: "var(--color-text)",
-          }}
-        >
-          <span className="inline-flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-            {errorMsg}
-          </span>
-          <button
-            type="button"
-            onClick={() => void loadMeta()}
-            className="inline-flex items-center gap-1.5 border px-3 py-1 text-xs font-medium"
+        <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-8 lg:px-10">
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 border p-3.5 text-sm"
             style={{
-              backgroundColor: "var(--color-surface-raised)",
+              backgroundColor: "var(--color-surface)",
               borderColor: "var(--color-border)",
-              borderRadius: "var(--radius-sm)",
+              borderRadius: "var(--radius-md)",
+              color: "var(--color-text)",
             }}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Reintentar
-          </button>
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
+              {errorMsg}
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadMeta()}
+              className="inline-flex items-center gap-1.5 border px-3 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--color-surface-raised)",
+                borderColor: "var(--color-border)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Reintentar
+            </button>
+          </div>
         </div>
       )}
 
       {route === "onboarding" && duel && (
-        <BinaryDuelCard
-          duel={duel}
-          busy={busy}
-          onAnswer={handleAnswer}
-          axesMeta={axesMeta}
-          onGoHome={() => navigate("landing")}
-          onOpenImport={() => navigate("import")}
-        />
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
+          <BinaryDuelCard
+            duel={duel}
+            busy={busy}
+            onAnswer={handleAnswer}
+            axesMeta={axesMeta}
+            onGoHome={() => navigate("landing")}
+            onOpenImport={() => navigate("import")}
+          />
+        </div>
       )}
 
       {route === "import" && (
-        <ZipDropzone
-          onSuccess={handleImportSuccess}
-          onStartColdStart={() => void startColdStart()}
-          onBack={() => navigate(profile ? "explore" : "landing")}
-        />
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
+          <ZipDropzone
+            onSuccess={handleImportSuccess}
+            onStartColdStart={() => void startColdStart()}
+            onBack={() => navigate(profile ? "explore" : "landing")}
+          />
+        </div>
       )}
 
       {isAppRoute && profile && axesMeta.length > 0 && (
-        <div className="mx-auto max-w-6xl space-y-5 pb-20 md:pb-2">
-          {/* Sleek navigation bar */}
-          <div
-            className={`${route === "descubrite" ? "hidden md:flex" : "flex"} flex-wrap items-center justify-between gap-3 border px-4 py-2.5`}
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              borderRadius: "var(--radius-lg)",
-            }}
-          >
-            <div className="min-w-0 space-y-0.5">
-              <p
-                className="truncate text-base font-semibold tracking-tight sm:text-lg"
-                style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
-              >
-                {profile.archetype.name}
-              </p>
-              <p className="line-clamp-1 text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-                {profile.archetype.description}
-              </p>
-            </div>
-
-            <div className="hidden flex-wrap items-center gap-2 md:flex">
-              <div
-                role="tablist"
-                aria-label="Vistas del recomendador"
-                className="inline-flex border p-0.5"
-                style={{
-                  backgroundColor: "var(--color-background)",
-                  borderColor: "var(--color-border)",
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={route === "explore"}
-                  onClick={() => navigate("explore")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold transition-colors"
-                  style={{
-                    borderRadius: "var(--radius-sm)",
-                    backgroundColor: route === "explore" ? "var(--color-accent)" : "transparent",
-                    color:
-                      route === "explore"
-                        ? "var(--color-accent-contrast)"
-                        : "var(--color-text-muted)",
-                  }}
-                >
-                  <Film className="h-3.5 w-3.5" />
-                  Explorar
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={route === "descubrite"}
-                  onClick={() => navigate("descubrite")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold transition-colors"
-                  style={{
-                    borderRadius: "var(--radius-sm)",
-                    backgroundColor: route === "descubrite" ? "var(--color-accent)" : "transparent",
-                    color:
-                      route === "descubrite"
-                        ? "var(--color-accent-contrast)"
-                        : "var(--color-text-muted)",
-                  }}
-                >
-                  <Compass className="h-3.5 w-3.5" />
-                  Descubrite
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={route === "profile"}
-                  onClick={() => navigate("profile")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold transition-colors"
-                  style={{
-                    borderRadius: "var(--radius-sm)",
-                    backgroundColor: route === "profile" ? "var(--color-accent)" : "transparent",
-                    color:
-                      route === "profile"
-                        ? "var(--color-accent-contrast)"
-                        : "var(--color-text-muted)",
-                  }}
-                >
-                  <User className="h-3.5 w-3.5" />
-                  Tu Perfil
-                </button>
-              </div>
-
-              {route === "explore" && (
-                <button
-                  type="button"
-                  aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen((o) => !o)}
-                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium"
-                  style={{
-                    backgroundColor:
-                      filtersOpen || hasActiveFilters(filters)
-                        ? "var(--color-surface-raised)"
-                        : "transparent",
-                    borderColor: hasActiveFilters(filters)
-                      ? "var(--color-accent)"
-                      : "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <Filter className="h-3.5 w-3.5" />
-                  Filtros
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setCopilotOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
-                style={{
-                  backgroundColor: "var(--color-accent)",
-                  color: "var(--color-accent-contrast)",
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-                Copiloto
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSurpriseOpen(true)}
-                className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
-                style={{
-                  backgroundColor: "var(--color-surface-raised)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text)",
-                  borderRadius: "var(--radius-md)",
-                }}
-              >
-                <Shuffle className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-                Sorprendeme
-              </button>
-            </div>
-          </div>
-
+        <div className="w-full pb-20 md:pb-6">
           {route === "profile" && (
-            <IdentityCard
-              profile={profile}
-              axesMeta={axesMeta}
-              bayesState={lastBayesState}
-              importStats={importStats}
-              busy={busy}
-              onRestart={handleRestart}
-              onRefine={() => void continueRefining()}
-              onImportNew={() => navigate("import")}
-              feedbackHistory={feedbackHistory}
-              onFeedbackFilm={(film, kind) => void handleFilmFeedback(film, kind)}
-            />
+            <div className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-8 lg:px-10">
+              <IdentityCard
+                profile={profile}
+                axesMeta={axesMeta}
+                bayesState={lastBayesState}
+                importStats={importStats}
+                busy={busy}
+                onRestart={handleRestart}
+                onRefine={() => void continueRefining()}
+                onImportNew={() => navigate("import")}
+                feedbackHistory={feedbackHistory}
+                onFeedbackFilm={(film, kind) => void handleFilmFeedback(film, kind)}
+              />
+            </div>
           )}
 
           {route === "descubrite" && (
-            descubriteDuel ? (
-              <BinaryDuelCard
-                duel={descubriteDuel}
-                busy={descubriteBusy}
-                onAnswer={handleDescubriteAnswer}
-                axesMeta={axesMeta}
-                mode="descubrite"
-                hideMobileNav
-              />
-            ) : descubriteDone ? (
-              <section
-                className="mx-auto flex h-[calc(100dvh-10.75rem)] max-h-[calc(100dvh-10.75rem)] max-w-2xl flex-col items-center justify-center gap-4 border p-6 text-center"
-                style={{
-                  backgroundColor: "var(--color-surface)",
-                  borderColor: "var(--color-border)",
-                  borderRadius: "var(--radius-lg)",
-                }}
-              >
-                <h2
-                  className="text-2xl font-semibold tracking-tight"
-                  style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+            <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
+              {descubriteDuel ? (
+                <BinaryDuelCard
+                  duel={descubriteDuel}
+                  busy={descubriteBusy}
+                  onAnswer={handleDescubriteAnswer}
+                  axesMeta={axesMeta}
+                  mode="descubrite"
+                  hideMobileNav
+                />
+              ) : descubriteDone ? (
+                <section
+                  className="mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-2xl flex-col items-center justify-center gap-4 border p-6 text-center"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "var(--radius-lg)",
+                  }}
                 >
-                  Completaste todos los duelos disponibles
-                </h2>
-                <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-                  Tus recomendaciones y tu perfil ya incorporaron todas tus elecciones.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <h2
+                    className="text-2xl font-semibold tracking-tight"
+                    style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+                  >
+                    Completaste todos los duelos disponibles
+                  </h2>
+                  <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+                    Tus recomendaciones y tu perfil ya incorporaron todas tus elecciones.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => navigate("explore")}
+                      className="px-4 py-2 text-sm font-semibold"
+                      style={{
+                        backgroundColor: "var(--color-accent)",
+                        color: "var(--color-accent-contrast)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      Ver recomendaciones
+                    </button>
+                    <button
+                      type="button"
+                      onClick={restartDescubriteDuels}
+                      className="border px-4 py-2 text-sm font-medium"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      Volver a empezar duelos
+                    </button>
+                  </div>
+                </section>
+              ) : descubriteError ? (
+                <section
+                  className="mx-auto flex max-w-xl flex-col items-start gap-3 border p-5"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "var(--radius-lg)",
+                  }}
+                >
+                  <p className="text-sm" style={{ color: "var(--color-text)" }}>
+                    {descubriteError}
+                  </p>
                   <button
                     type="button"
-                    onClick={() => navigate("explore")}
-                    className="px-4 py-2 text-sm font-semibold"
+                    onClick={() => void loadDescubriteDuel()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
                     style={{
                       backgroundColor: "var(--color-accent)",
                       color: "var(--color-accent-contrast)",
                       borderRadius: "var(--radius-md)",
                     }}
                   >
-                    Ver recomendaciones
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Reintentar
                   </button>
+                </section>
+              ) : (
+                <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+                  Cargando duelos de Descubrite...
+                </p>
+              )}
+            </div>
+          )}
+
+          {route === "explore" && (
+            <section className="w-full space-y-6" aria-label="Recomendaciones">
+              {/* Full-bleed 100vw streaming hero flush beneath header */}
+              {heroCard && (
+                <StreamingHero
+                  card={heroCard}
+                  axesMeta={axesMeta}
+                  onOpenDetail={setSelectedCard}
+                  onOpenTrailerFeed={() => navigate("descubrite")}
+                  onMarkSeen={handleMarkSeen}
+                  onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                  onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                />
+              )}
+
+              <div className="mx-auto w-full max-w-[1600px] space-y-8 px-4 sm:px-8 lg:px-10">
+                {/* Mobile filter trigger */}
+                <div className="flex items-center justify-between md:hidden">
                   <button
                     type="button"
-                    onClick={restartDescubriteDuels}
-                    className="border px-4 py-2 text-sm font-medium"
+                    aria-expanded={filtersOpen}
+                    onClick={() => setFiltersOpen((o) => !o)}
+                    className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium"
                     style={{
-                      backgroundColor: "var(--color-surface-raised)",
-                      borderColor: "var(--color-border)",
+                      backgroundColor: "var(--color-surface)",
+                      borderColor: hasActiveFilters(filters)
+                        ? "var(--color-accent)"
+                        : "var(--color-border)",
                       color: "var(--color-text)",
                       borderRadius: "var(--radius-md)",
                     }}
                   >
-                    Volver a empezar duelos
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Filtros
                   </button>
                 </div>
-              </section>
-            ) : descubriteError ? (
-              <section
-                className="mx-auto flex max-w-xl flex-col items-start gap-3 border p-5"
-                style={{
-                  backgroundColor: "var(--color-surface)",
-                  borderColor: "var(--color-border)",
-                  borderRadius: "var(--radius-lg)",
-                }}
-              >
-                <p className="text-sm" style={{ color: "var(--color-text)" }}>
-                  {descubriteError}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void loadDescubriteDuel()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
-                  style={{
-                    backgroundColor: "var(--color-accent)",
-                    color: "var(--color-accent-contrast)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Reintentar
-                </button>
-              </section>
-            ) : (
-              <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-                Cargando duelos de Descubrite...
-              </p>
-            )
-          )}
 
-          {route === "explore" && (
-            <section className="space-y-7" aria-label="Recomendaciones">
-              {/* Mobile filter trigger */}
-              <div className="flex items-center justify-between md:hidden">
-                <button
-                  type="button"
-                  aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen((o) => !o)}
-                  className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium"
-                  style={{
-                    backgroundColor: "var(--color-surface)",
-                    borderColor: hasActiveFilters(filters)
-                      ? "var(--color-accent)"
-                      : "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-md)",
-                  }}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Filtros
-                </button>
-              </div>
-
-              {filtersOpen && (
+                {filtersOpen && (
                 <div
                   className="space-y-3 border p-4"
                   style={{
@@ -1317,21 +1208,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     </label>
                   </div>
                 </div>
-              )}
+                )}
 
-              {heroCard && (
-                <StreamingHero
-                  card={heroCard}
-                  axesMeta={axesMeta}
-                  onOpenDetail={setSelectedCard}
-                  onOpenTrailerFeed={() => navigate("descubrite")}
-                  onMarkSeen={handleMarkSeen}
-                  onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
-                  onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
-                />
-              )}
-
-              {copilotSession && (
+                {copilotSession && (
                 <div
                   role="status"
                   className="flex flex-wrap items-start justify-between gap-3 border p-4 text-sm"
@@ -1466,10 +1345,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   )}
                 </div>
               )}
+              </div>
             </section>
           )}
 
-          {pilotEnabled && <PilotPanel profile={profile} lanes={displayedLanes} />}
+          {pilotEnabled && (
+            <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-8 lg:px-10">
+              <PilotPanel profile={profile} lanes={displayedLanes} />
+            </div>
+          )}
 
           <MobileBottomNav
             variant="app"
@@ -1482,20 +1366,24 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       )}
 
       {isAppRoute && profile && axesMeta.length === 0 && !errorMsg && (
-        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-          Cargando etiquetas de los ejes...
-        </p>
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
+          <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+            Cargando etiquetas de los ejes...
+          </p>
+        </div>
       )}
 
       {route === "landing" && (
-        <LandingView
-          axesMeta={axesMeta}
-          hasSavedProfile={Boolean(profile)}
-          busy={busy}
-          onStartColdStart={() => void startColdStart()}
-          onOpenImport={() => navigate("import")}
-          onContinueExplore={() => navigate("explore")}
-        />
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
+          <LandingView
+            axesMeta={axesMeta}
+            hasSavedProfile={Boolean(profile)}
+            busy={busy}
+            onStartColdStart={() => void startColdStart()}
+            onOpenImport={() => navigate("import")}
+            onContinueExplore={() => navigate("explore")}
+          />
+        </div>
       )}
 
       {selectedCard && profile && displayedVector && (

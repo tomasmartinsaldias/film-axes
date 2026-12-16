@@ -9,7 +9,6 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import type { ReactNode } from "react";
-import { AppHeader } from "@/components/AppHeader";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
@@ -38,10 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen antialiased">
         <ThemeProvider>
           <div className="flex min-h-screen flex-col">
-            <AppHeader />
-            <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-3 sm:px-6 sm:py-4">
-              {children}
-            </main>
+            <main className="w-full flex-1">{children}</main>
           </div>
         </ThemeProvider>
       </body>

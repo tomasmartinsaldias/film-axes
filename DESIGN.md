@@ -59,11 +59,11 @@ Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/p
 
 | Componente | Comportamiento |
 | --- | --- |
-| `AppHeader` | Cabecera compacta con enlace al inicio, marca activa y selector en vivo entre **Sala Sur** y **Cinedoc**. |
+| `AppHeader` | Barra de navegación sticky única (`max-w-[1600px]`): marca + navegación horizontal subrayada en desktop (`Explorar`, `Descubrite`, `Tu Perfil`), accesos rápidos (`Filtros`, `Sorprendeme`, `Copiloto`, arquetipo) y selector en vivo entre **Sala Sur** y **Cinedoc**. |
 | `LandingView` | Portada en una sola pantalla sin scroll: titular, dos acciones (*Test rápido* / *Importar Letterboxd*) y vista previa animada de los 7 ejes. |
 | `BinaryDuelCard` | Duelos binarios usados tanto en `/onboarding` (¿Con cuál te quedás?) como en `/descubrite` (misma funcionalidad bayesiana y estética, sin límite de 10). En desktop, dos pósters `2:3` enfrentados en altura bloqueada al viewport (`100dvh`, sin scroll vertical), atajos `1`/`2`/`b`/`n`/`s`/flechas, "Las dos", "Ninguna", "Saltar duelo" y "Ya la vi". En mobile (`<= 767px`), tarjeta única a pantalla completa (`100dvh`) con swipe izquierda/derecha (*No* / *Me gusta*) y botón independiente "Ya la vi". |
 | `MobileBottomNav` | Barra de navegación inferior fija en mobile estilo red social (`Explorar`, `Descubrite`, `Copiloto`, `Sorpresa`, `Perfil` en el recomendador; `Inicio`, `Descubrir`, `Importar`, `Tema` en el onboarding). |
-| `StreamingHero` | Cabecera destacada tipo plataforma de streaming con imagen/backdrop full-bleed y scrim `--color-media-*` para la primera recomendación de *En tu Zona Óptima*, en orden fijo: imagen -> título -> descripción -> dónde verla -> por qué te la recomendamos, con botones *Ver tráiler y ficha*, *Ya la vi*, *Me gustó* y *No me interesa*. |
+| `StreamingHero` | Billboard minimalista `100vw` sin bordes al estilo HBO/Prime con artwork edge-to-edge fundido al fondo, info esencial superpuesta (título, sinopsis, proveedores, motivos) y botones de acción directa (`Ver tráiler y ficha`, `Ir a Descubrite`, `Me gustó`, `Ya la vi`, `No me interesa`). |
 | `TrailerFeed` | Componente reel opcional con tráiler embebido/backdrop TMDB y acciones Tinder (*Me gusta* / *No me interesa* / *Ya la vi*). |
 | `DivergingBarChart` | Barras horizontales divergentes desde `0` en `--font-mono`, superposición opcional de marcador en diamante (crítico o película) y franjas de confianza del 90% (`BayesState.sigma`) con etiqueta «abierto» si cruza `0`. |
 | `IdentityCard` | Arquetipo, `DivergingBarChart`, **Tu voz en reseñas**, resumen del import, **Películas vistas y feedback** (*Me gustó* / *No* para ajustar el algoritmo en vivo), **Críticos de referencia** interactivos, **Seguir afinando** y toggle de formato vertical. |

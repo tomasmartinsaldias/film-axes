@@ -858,4 +858,57 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(afterBoth.ratings?.tt1000012).toBe(5.0);
     expect(afterBoth.ratings?.tt1000013).toBe(5.0);
   });
+
+  it("renders borderless 100vw StreamingHero and single unified desktop navbar in AppShell", async () => {
+    window.localStorage.clear();
+    const rec = makeRec("tt8613070", "Portrait of a Lady on Fire", 25_000);
+    const savedProfile: ProfileView = {
+      user: {
+        u: [0.6, 0.2, -0.3, 0.5, 0.1, -0.2, 0.0],
+        source: "coldstart",
+        anchors_pool: ["tt0060959"],
+        seen: [],
+        watchlist: [],
+      },
+      archetype: {
+        id: "arch_1",
+        name: "Formalista de Laberintos",
+        description: "Buscás forma precisa.",
+        membership: { arch_1: 1 },
+      },
+      critics: [],
+      review_voice: null,
+    };
+    saveProfileView(savedProfile);
+
+    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
+    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: ["MUBI"] });
+    vi.spyOn(api, "getRecommendations").mockResolvedValue({
+      optimal: [rec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    });
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...rec.film,
+      overview: "Bretaña, 1770.",
+      backdrop_url: "https://image.tmdb.org/t/p/w1280/backdrop.jpg",
+      providers: [{ name: "MUBI", url: "https://mubi.com/es/search/films?query=Portrait" }],
+    });
+
+    const { container } = render(<AppShell initialRoute="explore" />);
+
+    const hero = await screen.findByLabelText("Destacado en tu Zona Óptima");
+    expect(hero.className).toContain("w-full");
+    expect(hero.className).not.toContain("border ");
+
+    expect(container.querySelectorAll("header")).toHaveLength(1);
+    expect(screen.getAllByRole("tablist", { name: "Vistas del recomendador" })).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: /explorar/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /descubrite/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /tu perfil/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /copiloto/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole("button", { name: /sorprendeme/i }).length).toBeGreaterThanOrEqual(1);
+  });
 });

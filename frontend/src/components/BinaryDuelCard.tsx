@@ -511,11 +511,7 @@ export function BinaryDuelCard({
 
   return (
     <section
-      className={
-        mode === "descubrite"
-          ? "mx-auto flex h-[calc(100dvh-10.75rem)] max-h-[calc(100dvh-10.75rem)] max-w-5xl flex-col justify-between gap-3 overflow-hidden"
-          : "mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-5xl flex-col justify-between gap-3 overflow-hidden"
-      }
+      className="mx-auto flex h-[calc(100dvh-6.25rem)] max-h-[calc(100dvh-6.25rem)] max-w-5xl flex-col justify-between gap-3 overflow-hidden"
       aria-busy={busy}
       data-testid="duel-stage"
     >
