@@ -43,6 +43,14 @@ def test_health_and_meta_axes(client):
     assert [item["key"] for item in items] == list(AXES)
     assert all(item["pos_label"] and item["neg_label"] for item in items)
 
+    filters_resp = client.get("/meta/filters")
+    assert filters_resp.status_code == 200
+    filters_body = filters_resp.json()
+    assert len(filters_body["genres"]) > 0
+    assert filters_body["genres"] == sorted(filters_body["genres"])
+    assert len(filters_body["providers"]) > 0
+    assert filters_body["providers"] == sorted(filters_body["providers"])
+
 
 def test_cold_start_full_flow_and_errors(client):
     bad_init = client.post(
@@ -110,6 +118,14 @@ def test_cold_start_full_flow_and_errors(client):
     assert all(-1.0 <= val <= 1.0 for val in result["user"]["u"])
     assert result["archetype"]["id"]
     assert len(result["critics"]) >= 4
+
+    # D-67: "Seguir afinando" continues from finished BayesState up to max_duels=20
+    refine = client.post("/cold-start/step", json={"state": state, "answer": None, "max_duels": 20})
+    assert refine.status_code == 200
+    refine_body = refine.json()
+    assert refine_body["duel"] is not None
+    assert refine_body["duel"]["total"] == 20
+    assert refine_body["duel"]["step"] == len(state["asked"]) + 1
 
 
 def test_import_letterboxd_valid_and_errors(client, monkeypatch, make_export):
@@ -283,3 +299,91 @@ def test_validation_and_not_found_error_format(client):
     unknown_route = client.get("/nonexistent-endpoint")
     assert unknown_route.status_code == 404
     assert unknown_route.json()["error"] == "not_found"
+
+    empty_chat = client.post("/copilot/chat", json={"user": _sample_user(), "message": ""})
+    assert empty_chat.status_code == 422
+    assert empty_chat.json()["error"] == "validation_error"
+
+
+def test_copilot_chat_mocked_and_fallback(monkeypatch, tmp_path):
+    from backend import copilot as copilot_mod
+
+    cat = load_catalog(MOCKS_DIR)
+    sample_row = cat.df.row(0, named=True)
+    ref_title = f"{sample_row['title']} ({sample_row['year']})"
+    ref_tconst = sample_row["tconst"]
+    user = _sample_user(seen=[])
+
+    # 1. Fallback when GEMINI_API_KEY is absent
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(copilot_mod, "ROOT_DIR", tmp_path)
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as local_client:
+        fb_resp = local_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "algo tranquilo para hoy", "filters": {"genres_include": ["Drama"]}},
+        )
+        assert fb_resp.status_code == 200
+        fb_body = fb_resp.json()
+        assert fb_body["fallback"] is True
+        assert fb_body["copilot"]["delta"] == [0.0] * 7
+        assert fb_body["references"] == []
+        assert fb_body["u_session"] == pytest.approx(user["u"])
+        assert fb_body["narrative"]
+
+    # 2. Mocked Gemini delta + unknown genre stripped + resolved reference excluded from lanes
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+    async def fake_json(_prompt, _key, _model, _timeout):
+        return {
+            "delta": [0.4, 0.0, -2.5, 0.2, 0.0, 0.0, -0.3],
+            "filters": {
+                "runtime_max": 160,
+                "genres_include": ["drama", "InventedGenre"],
+                "genres_exclude": ["Horror"],
+                "providers": [],
+                "theme": None,
+            },
+            "reference_titles": [ref_title, "Pelicula Totalmente Inexistente 9999"],
+        }
+
+    async def fake_text(_prompt, _key, _model, _timeout):
+        return "Respuesta grounded sobre películas reales del catálogo."
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_json", fake_json)
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_text", fake_text)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as live_client:
+        ok_resp = live_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": f"algo como {ref_title} pero menos épico"},
+        )
+        assert ok_resp.status_code == 200
+        body = ok_resp.json()
+        assert body["fallback"] is False
+        assert [r["tconst"] for r in body["references"]] == [ref_tconst]
+        assert body["copilot"]["filters"]["genres_include"] == ["Drama"]
+        assert all(-1.0 <= v <= 1.0 for v in body["u_session"])
+        assert all(-1.0 <= v <= 1.0 for v in body["copilot"]["delta"])
+        returned_cards = (
+            body["lanes"]["optimal"]
+            + body["lanes"]["off_radar"]
+            + body["lanes"]["stretch"]
+            + body["lanes"]["watchlist"]
+            + body["lanes"]["new_releases"]
+        )
+        assert all(c["film"]["tconst"] != ref_tconst for c in returned_cards)
+        assert body["narrative"] == "Respuesta grounded sobre películas reales del catálogo."
+
+        # 3. Fallback when Gemini Step 1 raises an error
+        async def broken_json(*_args, **_kwargs):
+            raise RuntimeError("network timeout")
+
+        monkeypatch.setattr(copilot_mod, "_gemini_generate_json", broken_json)
+        err_resp = live_client.post(
+            "/copilot/chat",
+            json={"user": user, "message": "otra consulta distinta que falla"},
+        )
+        assert err_resp.status_code == 200
+        assert err_resp.json()["fallback"] is True
+        assert err_resp.json()["copilot"]["delta"] == [0.0] * 7
+        assert err_resp.json()["references"] == []

@@ -374,9 +374,9 @@ def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts
 
 # cold_start_bayes.py · §4.2
 def cold_start_init(cat: Catalog) -> BayesState
-def cold_start_next(state: BayesState, cat: Catalog) -> str | None      # pair_id; None = terminado
-    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los 10 respondidos,
-    # o desde el 6.º si trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2)
+def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = 10) -> str | None      # pair_id; None = terminado
+    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los `max_duels` respondidos,
+    # o desde el 6.º (si max_duels <= 10) cuando trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2). Con max_duels=20 permite "Seguir afinando" (D-67)
 def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "both", "neither", "skip"],
                       seen: list[str], cat: Catalog) -> BayesState
     # a/b = gana un polo; both/neither = empate (indiferencia en d); skip = sin actualización. Modelo en doc 4 §4.2
@@ -533,7 +533,8 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | Método y ruta | Request | Response | Notas |
 | --- | --- | --- | --- |
 | `GET /meta/axes` | — | `[{key, pos_label, neg_label}]` ×7 | sale de `anchors_14.yaml` |
-| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result` |
+| `GET /meta/filters` | — | `{genres: list[str], providers: list[str]}` | vocabulario ordenado del catálogo actual |
+| `POST /cold-start/step` | `{state: BayesState \| null, answer: {pair_id, choice: "a"\|"b"\|"both"\|"neither"\|"skip", seen: list[str] = []} \| null, max_duels: int = 10}` | `{state: BayesState, duel: DuelPair \| null, result: ProfileView \| null}` | Primera llamada: `state = null`. Cuando `duel` es `null`, viene `result`. `max_duels` en `[10, 20]` habilita "Seguir afinando" (D-67) |
 | `POST /import/letterboxd` | `multipart/form-data`, `file=.zip` | `{result: ProfileView, matched: int, unmatched: int, unmatched_sample: list[str], unmatched_watchlist: list[str]}` | El zip se procesa en RAM y se descarta. Objetivo < 3 s. `unmatched_watchlist` y `result.review_voice` solo vienen llenos acá (`/profile/view` no tiene el historial con reseñas): el cliente los guarda junto al `UserVector` |
 | `POST /profile/view` | `{user: UserVector}` | `ProfileView` | recalcula arquetipo y críticos |
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |

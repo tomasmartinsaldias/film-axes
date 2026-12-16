@@ -1,6 +1,7 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
 import logging
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,12 +12,16 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
+from backend.copilot import catalog_filter_options, run_copilot_chat
 from backend.errors import APIError, register_exception_handlers
 from backend.models import (
     AxisMeta,
     ColdStartStepRequest,
     ColdStartStepResponse,
+    CopilotChatRequest,
+    CopilotChatResponse,
     FilmDetail,
+    FilterOptionsResponse,
     ImportLetterboxdResponse,
     ProfileViewRequest,
     RecommendRequest,
@@ -26,7 +31,6 @@ from contracts.schemas import AXES, DuelPair, Lanes, ProfileView, Recommendation
 from ml.engine.archetypes import profile_view
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.cold_start_bayes import (
-    MAX_DUELS,
     cold_start_init,
     cold_start_next,
     cold_start_result,
@@ -63,9 +67,13 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        application.state.catalog = load_catalog(resolved_data_dir)
+        cat = load_catalog(resolved_data_dir)
+        application.state.catalog = cat
         application.state.axes_meta = _load_axes_meta(resolved_anchors_path)
         application.state.review_background = load_background(resolved_data_dir)
+        genres, providers = catalog_filter_options(cat)
+        application.state.filter_options = FilterOptionsResponse(genres=genres, providers=providers)
+        application.state.copilot_cache = OrderedDict()
         yield
 
     application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
@@ -86,6 +94,10 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     def get_axes_meta(request: Request) -> list[AxisMeta]:
         return request.app.state.axes_meta
 
+    @application.get("/meta/filters", response_model=FilterOptionsResponse)
+    def get_filter_options(request: Request) -> FilterOptionsResponse:
+        return request.app.state.filter_options
+
     @application.post("/cold-start/step", response_model=ColdStartStepResponse)
     def cold_start_step(req: ColdStartStepRequest, request: Request) -> ColdStartStepResponse:
         cat = _catalog(request)
@@ -101,7 +113,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         else:
             state = req.state
 
-        next_pair_id = cold_start_next(state, cat)
+        next_pair_id = cold_start_next(state, cat, max_duels=req.max_duels)
         if next_pair_id is None:
             result = profile_view(cold_start_result(state), cat)
             return ColdStartStepResponse(state=state, duel=None, result=result)
@@ -113,7 +125,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             a=cat.card(row["tconst_a"]),
             b=cat.card(row["tconst_b"]),
             step=len(state.asked) + 1,
-            total=MAX_DUELS,
+            total=req.max_duels,
         )
         return ColdStartStepResponse(state=state, duel=duel, result=None)
 
@@ -165,6 +177,20 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     @application.post("/recommend", response_model=Lanes)
     def recommend(req: RecommendRequest, request: Request) -> Lanes:
         return rank_candidates(req.user, _catalog(request), req.filters, k=req.k)
+
+    @application.post("/copilot/chat", response_model=CopilotChatResponse)
+    async def post_copilot_chat(req: CopilotChatRequest, request: Request) -> CopilotChatResponse:
+        opts: FilterOptionsResponse = request.app.state.filter_options
+        return await run_copilot_chat(
+            user=req.user,
+            message=req.message,
+            base_filters=req.filters,
+            cat=_catalog(request),
+            axes_meta=request.app.state.axes_meta,
+            valid_genres=opts.genres,
+            valid_providers=opts.providers,
+            delta_cache=request.app.state.copilot_cache,
+        )
 
     @application.post("/surprise", response_model=RecommendationCard)
     def post_surprise(req: SurpriseRequest, request: Request) -> RecommendationCard:

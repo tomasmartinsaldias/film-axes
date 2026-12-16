@@ -15,6 +15,7 @@ from ml.engine.catalog import Catalog
 
 MIN_DUELS = 6  # the test cannot end early before this many answers
 MAX_DUELS = 10
+MAX_REFINE_DUELS = 20  # D-67: optional refinement cap when the user chooses "Seguir afinando"
 NOISE_STD = 0.5  # sigma of the preference noise
 DRAW_MARGIN = 0.3  # epsilon_0
 TRACE_RATIO = 0.35  # tau: stop once trace(Sigma) falls to this share of the prior's
@@ -28,12 +29,13 @@ def _difference(cat: Catalog, tconst_a: str, tconst_b: str) -> np.ndarray:
     return (cat.M[cat.idx[tconst_a]] - cat.M[cat.idx[tconst_b]]).astype(np.float64)
 
 
-def cold_start_next(state: BayesState, cat: Catalog) -> str | None:
+def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = MAX_DUELS) -> str | None:
     """Unused pair pointing where the uncertainty is largest (max dᵀΣd); None when the test is over."""
     sigma = np.array(state.sigma)
-    if len(state.asked) >= MAX_DUELS:
+    if len(state.asked) >= max_duels:
         return None
-    if len(state.asked) >= MIN_DUELS and np.trace(sigma) <= TRACE_RATIO * np.trace(cat.sigma0):
+    # Early uncertainty stop only applies to the initial test; explicit refinement keeps asking up to max_duels.
+    if max_duels <= MAX_DUELS and len(state.asked) >= MIN_DUELS and np.trace(sigma) <= TRACE_RATIO * np.trace(cat.sigma0):
         return None
     shown = set(state.asked) | set(state.skipped)
     best, best_variance = None, -np.inf
