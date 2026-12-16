@@ -1,31 +1,34 @@
 """Train the 7 axis Ridge models on the Gold Standard and project the whole catalog (contracts.md §4.1).
 
-Inputs per film (D-73, D-77): 14 anchor similarities + 7 differences on doc_text, 60 Tag Genome tags (real, or imputed
-from the overview and the crew graph) and metadata. Writes data/artifacts/catalog_7axes.parquet, axes_report.json and
-reports/axes_bias.csv. Embeddings are cached in data/cache/embeddings/.
+Inputs per film (D-73, D-77, D-162): 14 anchor similarities + 7 differences on doc_text, 60 Tag Genome tags (real,
+or imputed from the overview and the crew graph), metadata, and 64-d OPUS subtitle TF-IDF+SVD vectors.
+Writes <out_dir>/catalog_7axes.parquet, <out_dir>/axes_report.json and <reports_dir>/axes_bias.csv.
+Embeddings are cached in <data_dir>/cache/embeddings/.
 
-Usage: python ml/offline/train_axes_ridge.py
+Usage:
+    python -m ml.offline.train_axes_ridge [--data-dir data] [--out-dir DIR] [--reports-dir DIR] [--no-subs]
 """
 
+import argparse
 import hashlib
-import json
-import re
 from itertools import product
+import json
+from pathlib import Path
+import re
+import sys
 
 import numpy as np
 import polars as pl
-import yaml
 from scipy.stats import spearmanr
-from sklearn.model_selection import GroupKFold
+import yaml
 
-from compare_doc_text import CACHE, MODEL, ROOT, build_texts, director_groups, embed
-from compare_graph_methods import ROLES, adjacency, incidence
-from compare_layer2 import DROPOUT, genome_matrix, metadata
 from contracts.schemas import AXES
-from train_genome_imputer import fit, graph_features, r2
 
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = "BAAI/bge-large-en-v1.5"
 ALPHAS = np.logspace(-3, 3, 19)
 WEIGHTS = ([1, 10, 100], [0.1, 0.3, 1, 3], [0.003, 0.01, 0.03])  # anchors, genome, metadata
+W4 = [0.0, 0.01, 0.05, 0.2, 1.0]  # OPUS subtitle TF-IDF+SVD64
 CHUNK = 1000
 # Tags that say how much a film is liked or awarded, not what it is like (D-75)
 VALUATION = re.compile(
@@ -51,9 +54,11 @@ def text_key(text: str) -> str:
     return hashlib.sha1(f"{MODEL}\n{text}".encode()).hexdigest()
 
 
-def encode(name: str, texts: list[str], model) -> np.ndarray:
+def encode(name: str, texts: list[str], model, cache_dir: Path | None = None) -> np.ndarray:
     """Embeddings cached per text, so a later run only encodes the films whose text changed."""
-    folder = CACHE / "embeddings"
+    from compare_doc_text import CACHE, embed
+
+    folder = (cache_dir or CACHE) / "embeddings"
     folder.mkdir(parents=True, exist_ok=True)
     store = {}
     for shard in sorted(folder.glob(f"{name}-store-*.npz")):
@@ -74,28 +79,89 @@ def encode(name: str, texts: list[str], model) -> np.ndarray:
     return np.vstack([store[k] for k in keys])
 
 
+def load_subs(data_dir: Path, catalog_tconsts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Load <data_dir>/cache/subs_tfidf_svd64.npz aligned to `catalog_tconsts`."""
+    subs_path = data_dir / "cache" / "subs_tfidf_svd64.npz"
+    if not subs_path.exists():
+        raise FileNotFoundError(
+            f"missing {subs_path}; run: python -m ml.offline.build_subs_svd --data-dir {data_dir}"
+        )
+    with np.load(subs_path) as data:
+        file_tconsts = data["tconsts"].tolist()
+        vectors = data["vectors"]
+        has_sub = data["has_sub"].astype(bool)
+    if file_tconsts == catalog_tconsts:
+        return vectors, has_sub
+    pos = {t: i for i, t in enumerate(file_tconsts)}
+    missing = [t for t in catalog_tconsts if t not in pos]
+    if missing:
+        raise ValueError(f"{subs_path} is missing {len(missing)} catalog tconsts (e.g. {missing[:3]})")
+    order = [pos[t] for t in catalog_tconsts]
+    return vectors[order], has_sub[order]
+
+
 class Kernels:
     """One linear kernel per block, mixed with each combination of block weights.
 
-    The last block is metadata, which is standardised with the mean and spread of the rows being fitted (doc 3 §3.2).
+    Block 3 (last in train_blocks/eval_blocks) is metadata, standardised with the mean and spread of the
+    rows being fitted (doc 3 §3.2). Optional block 4 is OPUS subtitle TF-IDF+SVD64, standardised using
+    only fit_rows that have subtitles, zeroed elsewhere, and scaled by 1/sqrt(d) for unit-trace kernel.
     """
 
-    def __init__(self, train_blocks, eval_blocks):
+    def __init__(self, train_blocks, eval_blocks,
+                 sub_train: np.ndarray | None = None,
+                 sub_eval: np.ndarray | None = None,
+                 has_sub_train: np.ndarray | None = None,
+                 has_sub_eval: np.ndarray | None = None):
         self.train = [b @ b.T for b in train_blocks[:-1]]
         self.cross = [e @ t.T for e, t in zip(eval_blocks[:-1], train_blocks[:-1])]
         self.train_meta, self.eval_meta = train_blocks[-1], eval_blocks[-1]
-        self.combos = list(product(*WEIGHTS))
+        self.has_subs = sub_train is not None
+        if self.has_subs:
+            assert sub_eval is not None and has_sub_train is not None and has_sub_eval is not None
+            self.sub_train = np.asarray(sub_train, dtype=np.float64)
+            self.sub_eval = np.asarray(sub_eval, dtype=np.float64)
+            self.has_sub_train = np.asarray(has_sub_train, dtype=bool)
+            self.has_sub_eval = np.asarray(has_sub_eval, dtype=bool)
+            self.combos = list(product(*WEIGHTS, W4))
+        else:
+            self.sub_train = self.sub_eval = None
+            self.has_sub_train = self.has_sub_eval = None
+            self.combos = list(product(*WEIGHTS))
+
+    def _meta_z(self, fit_rows, eval_rows) -> tuple[np.ndarray, np.ndarray]:
+        fitted = self.train_meta[fit_rows]
+        mean, spread = fitted.mean(0), fitted.std(0)
+        spread = np.where(spread > 0, spread, 1.0)
+        return (fitted - mean) / spread, (self.eval_meta[eval_rows] - mean) / spread
+
+    def _sub_z(self, fit_rows, eval_rows) -> tuple[np.ndarray, np.ndarray]:
+        s_fit = self.sub_train[fit_rows]
+        s_eval = self.sub_eval[eval_rows]
+        fit_mask = self.has_sub_train[fit_rows]
+        eval_mask = self.has_sub_eval[eval_rows]
+        d = s_fit.shape[1]
+        if not fit_mask.any():
+            return np.zeros_like(s_fit), np.zeros_like(s_eval)
+        mean = s_fit[fit_mask].mean(0)
+        spread = s_fit[fit_mask].std(0)
+        spread = np.where(spread > 0, spread, 1.0)
+        scale = spread * np.sqrt(d)
+        z_fit = np.where(fit_mask[:, None], (s_fit - mean) / scale, 0.0)
+        z_eval = np.where(eval_mask[:, None], (s_eval - mean) / scale, 0.0)
+        return z_fit, z_eval
 
     def predict(self, combo, fit_rows, eval_rows, y) -> np.ndarray:
         """(len(eval_rows), len(ALPHAS)) kernel ridge predictions with intercept."""
-        fitted = self.train_meta[fit_rows]
-        mean, spread = fitted.mean(0), fitted.std(0)
-        spread = np.where(spread > 0, spread, 1)
-        z_fit, z_eval = (fitted - mean) / spread, (self.eval_meta[eval_rows] - mean) / spread
+        z_fit, z_eval = self._meta_z(fit_rows, eval_rows)
         k_train = sum(w * k[np.ix_(fit_rows, fit_rows)] for w, k in zip(combo, self.train))
         k_eval = sum(w * k[np.ix_(eval_rows, fit_rows)] for w, k in zip(combo, self.cross))
-        k_train = k_train + combo[-1] * z_fit @ z_fit.T
-        k_eval = k_eval + combo[-1] * z_eval @ z_fit.T
+        k_train = k_train + combo[2] * (z_fit @ z_fit.T)
+        k_eval = k_eval + combo[2] * (z_eval @ z_fit.T)
+        if self.has_subs and combo[3] != 0.0:
+            z_sub_fit, z_sub_eval = self._sub_z(fit_rows, eval_rows)
+            k_train = k_train + combo[3] * (z_sub_fit @ z_sub_fit.T)
+            k_eval = k_eval + combo[3] * (z_sub_eval @ z_sub_fit.T)
         columns, total = k_train.mean(0), k_train.mean()
         centered = k_train - columns[None, :] - columns[:, None] + total
         test = k_eval - k_eval.mean(1)[:, None] - columns[None, :] + total
@@ -104,16 +170,57 @@ class Kernels:
         weights = projected[:, None] / (np.clip(values, 0, None)[:, None] + ALPHAS[None, :])
         return test @ (vectors @ weights) + y[fit_rows].mean()
 
+    def predict_all(self, fit_rows, eval_rows, y) -> np.ndarray:
+        """(len(self.combos), len(eval_rows), len(ALPHAS)) predictions; uses CUDA batch eigh if available."""
+        try:
+            import torch
+            use_cuda = torch.cuda.is_available()
+        except ImportError:
+            use_cuda = False
+        if not use_cuda:
+            return np.array([self.predict(combo, fit_rows, eval_rows, y) for combo in self.combos])
+
+        z_fit, z_eval = self._meta_z(fit_rows, eval_rows)
+        train_blocks = [k[np.ix_(fit_rows, fit_rows)] for k in self.train] + [z_fit @ z_fit.T]
+        eval_blocks = [k[np.ix_(eval_rows, fit_rows)] for k in self.cross] + [z_eval @ z_fit.T]
+        if self.has_subs:
+            z_sub_fit, z_sub_eval = self._sub_z(fit_rows, eval_rows)
+            train_blocks.append(z_sub_fit @ z_sub_fit.T)
+            eval_blocks.append(z_sub_eval @ z_sub_fit.T)
+
+        device = torch.device("cuda")
+        k_tr = torch.as_tensor(np.stack(train_blocks, axis=0), dtype=torch.float64, device=device)
+        k_ev = torch.as_tensor(np.stack(eval_blocks, axis=0), dtype=torch.float64, device=device)
+        w = torch.as_tensor(self.combos, dtype=torch.float64, device=device)
+        y_fit = torch.as_tensor(y[fit_rows], dtype=torch.float64, device=device)
+        alphas = torch.as_tensor(ALPHAS, dtype=torch.float64, device=device)
+
+        k_train = torch.einsum("cb,bij->cij", w, k_tr)
+        k_eval = torch.einsum("cb,bij->cij", w, k_ev)
+        cols = k_train.mean(dim=1)  # (C, n_fit)
+        total = k_train.mean(dim=(1, 2))  # (C,)
+        centered = k_train - cols[:, None, :] - cols[:, :, None] + total[:, None, None]
+        test = k_eval - k_eval.mean(dim=2, keepdim=True) - cols[:, None, :] + total[:, None, None]
+
+        values, vectors = torch.linalg.eigh(centered)
+        y_mean = y_fit.mean()
+        projected = torch.einsum("cji,j->ci", vectors, y_fit - y_mean)
+        weights = projected[:, :, None] / (values.clamp(min=0.0)[:, :, None] + alphas[None, None, :])
+        dual = torch.einsum("cij,cja->cia", vectors, weights)
+        preds = torch.einsum("cej,cja->cea", test, dual) + y_mean
+        return preds.cpu().numpy()
+
 
 def select(kernels: Kernels, rows, y, groups) -> tuple[tuple, int, np.ndarray]:
     """Block weights and alpha by director-grouped CV inside `rows`, and the out-of-fold predictions of that choice."""
+    from sklearn.model_selection import GroupKFold
+
     out = np.zeros((len(kernels.combos), len(rows), len(ALPHAS)))
     for a, b in GroupKFold(5).split(rows, rows, groups[rows]):
-        for i, combo in enumerate(kernels.combos):
-            out[i, b] = kernels.predict(combo, rows[a], rows[b], y)
+        out[:, b] = kernels.predict_all(rows[a], rows[b], y)
     errors = ((out - y[rows][None, :, None]) ** 2).sum(1)
     i, j = np.unravel_index(errors.argmin(), errors.shape)
-    return kernels.combos[i], j, out[i, :, j]
+    return kernels.combos[i], int(j), out[i, :, j]
 
 
 def stretch(prediction, mean, gain):
@@ -122,6 +229,8 @@ def stretch(prediction, mean, gain):
 
 def nested_oof(kernels: Kernels, y, groups) -> np.ndarray:
     """Out-of-fold predictions, stretched with the mean and gain of each training fold only (doc 3 §3.2)."""
+    from sklearn.model_selection import GroupKFold
+
     rows = np.arange(len(y))
     out = np.zeros(len(y))
     for train, held in GroupKFold(5).split(rows, rows, groups):
@@ -132,9 +241,34 @@ def nested_oof(kernels: Kernels, y, groups) -> np.ndarray:
 
 
 def main() -> None:
-    from sentence_transformers import SentenceTransformer
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--reports-dir", type=Path, default=ROOT / "reports")
+    parser.add_argument("--no-subs", action="store_true", help="omit 4th OPUS subtitle block (baseline)")
+    args = parser.parse_args()
 
-    catalog = pl.read_parquet(ROOT / "data/artifacts/catalog_base.parquet")
+    data_dir = args.data_dir
+    out_dir = args.out_dir or (data_dir / "artifacts")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    reports_dir = args.reports_dir
+
+    offline_dir = str(Path(__file__).resolve().parent)
+    if offline_dir not in sys.path:
+        sys.path.insert(0, offline_dir)
+
+    from compare_doc_text import build_texts, director_groups
+    import compare_graph
+    from compare_graph_methods import ROLES, adjacency, incidence
+    from compare_layer2 import DROPOUT, genome_matrix, metadata
+    from sentence_transformers import SentenceTransformer
+    from sklearn.model_selection import GroupKFold
+    from train_genome_imputer import fit, graph_features, r2
+
+    compare_graph.ROOT = data_dir.parent
+    compare_graph.CACHE = data_dir / "cache"
+
+    catalog = pl.read_parquet(data_dir / "artifacts" / "catalog_base.parquet")
     n = catalog.height
     labels = ["tconst", *[f"ax_{a}" for a in AXES]]
     gold = pl.concat([pl.read_csv(ROOT / f"data/curated/{name}.csv").select(labels)
@@ -143,14 +277,15 @@ def main() -> None:
     rows = np.array([position[t] for t in gold["tconst"]])
     model = SentenceTransformer(MODEL)
 
-    long = encode("cat-long", [without_valuation(t) for t in catalog["doc_text"].to_list()], model)
+    cache_dir = data_dir / "cache"
+    long = encode("cat-long", [without_valuation(t) for t in catalog["doc_text"].to_list()], model, cache_dir=cache_dir)
     short_texts = [build_texts(r, {"overview": r["overview"],
                                    "keywords": {"keywords": [{"name": k} for k in r["tmdb_keywords"]]}}, "")["tmdb"]
                    for r in catalog.iter_rows(named=True)]
-    short = encode("cat-short", short_texts, model)
+    short = encode("cat-short", short_texts, model, cache_dir=cache_dir)
 
     # genome: real where it exists, imputed from text + crew graph elsewhere; the imputer never sees the gold films
-    genome = genome_matrix(catalog["movie_id"].to_list())
+    genome = genome_matrix(catalog["movie_id"].to_list(), raw_dir=data_dir / "raw")
     has = ~np.isnan(genome).any(1)
     values = np.nan_to_num(genome)
     matrices = [adjacency([incidence(catalog)[role]], True) for role in ROLES]
@@ -181,10 +316,21 @@ def main() -> None:
     drop = has[rows] & (np.random.default_rng(0).random(len(rows)) < DROPOUT)
     train_genome = np.where(drop[:, None], imputed[rows], used[rows])
     train_blocks = [layer1[rows], train_genome, meta[rows]]
-    kernels = Kernels(train_blocks, [layer1[rows], used[rows], meta[rows]])
-    without_own = Kernels(train_blocks, [layer1[rows], imputed[rows], meta[rows]])
     groups = groups_all[rows]
     everything = [layer1, used, meta]
+
+    if args.no_subs:
+        sub_all = has_sub_all = sub_rows = has_sub_rows = None
+    else:
+        sub_all, has_sub_all = load_subs(data_dir, catalog["tconst"].to_list())
+        sub_rows, has_sub_rows = sub_all[rows], has_sub_all[rows]
+        print(f"subs: {int(has_sub_all.sum())}/{n} catalog films, {int(has_sub_rows.sum())}/{len(rows)} gold films",
+              flush=True)
+
+    kernels = Kernels(train_blocks, [layer1[rows], used[rows], meta[rows]],
+                      sub_rows, sub_rows, has_sub_rows, has_sub_rows)
+    without_own = Kernels(train_blocks, [layer1[rows], imputed[rows], meta[rows]],
+                          sub_rows, sub_rows, has_sub_rows, has_sub_rows)
 
     axes = np.zeros((n, len(AXES)), dtype=np.float32)
     per_axis, oof = {}, {}
@@ -194,32 +340,48 @@ def main() -> None:
         rho = float(spearmanr(prediction, y).statistic)
         assert rho > 0, f"{axis} failed: rho {rho}"
         imputed_rho = float(spearmanr(nested_oof(without_own, y, groups), y).statistic)
-        per_axis[axis] = {"rho": rho, "rmse": float(np.sqrt(((prediction - y) ** 2).mean())),
-                          "rho_imputed": imputed_rho}
-        oof[axis] = prediction
 
         everyone = np.arange(len(y))
         combo, alpha, out = select(kernels, everyone, y, groups)
+        axis_entry = {
+            "rho": rho,
+            "rmse": float(np.sqrt(((prediction - y) ** 2).mean())),
+            "rho_imputed": imputed_rho,
+            "weights": [float(w) for w in combo],
+        }
+        if not args.no_subs:
+            axis_entry["w4"] = float(combo[3])
+        per_axis[axis] = axis_entry
+        oof[axis] = prediction
+
         # project the catalog in slices: the full cross kernel would not fit comfortably in memory
         raw = np.zeros(n)
         for start in range(0, n, 4000):
-            part = Kernels(train_blocks, [b[start:start + 4000] for b in everything])
+            s_slice = sub_all[start:start + 4000] if sub_all is not None else None
+            h_slice = has_sub_all[start:start + 4000] if has_sub_all is not None else None
+            part = Kernels(train_blocks, [b[start:start + 4000] for b in everything],
+                           sub_rows, s_slice, has_sub_rows, h_slice)
             raw[start:start + 4000] = part.predict(combo, everyone, np.arange(len(part.eval_meta)), y)[:, alpha]
         axes[:, k] = stretch(raw, y.mean(), y.std() / out.std())
         print(f"{axis}: rho {rho:.3f} (without own genome {imputed_rho:.3f}) weights {combo}", flush=True)
 
-    out = catalog.drop("doc_text").with_columns(
+    out_df = catalog.drop("doc_text").with_columns(
         *[pl.Series(f"ax_{a}", axes[:, k]) for k, a in enumerate(AXES)],
         polarization=pl.Series((np.linalg.norm(axes, axis=1) / np.sqrt(len(AXES))).astype(np.float32)),
         axes_source=pl.Series(np.where(has, "genome", "imputed")),
     )
-    out.write_parquet(ROOT / "data/artifacts/catalog_7axes.parquet")
+    out_df.write_parquet(out_dir / "catalog_7axes.parquet")
     values_pca = np.linalg.eigvalsh(np.cov(axes.T))[::-1]
-    report = {"per_axis": per_axis, "rho_mean": float(np.mean([v["rho"] for v in per_axis.values()])),
-              "corr_matrix": np.corrcoef(axes.T).round(3).tolist(),
-              "pca_explained_variance": (values_pca / values_pca.sum()).round(4).tolist(),
-              "imputation_r2": imputation_r2}
-    (ROOT / "data/artifacts/axes_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    report = {
+        "per_axis": per_axis,
+        "rho_mean": float(np.mean([v["rho"] for v in per_axis.values()])),
+        "corr_matrix": np.corrcoef(axes.T).round(3).tolist(),
+        "pca_explained_variance": (values_pca / values_pca.sum()).round(4).tolist(),
+        "imputation_r2": imputation_r2,
+        "subs_block": None if args.no_subs else "tfidf_svd64",
+        "subs_coverage": 0 if args.no_subs else int(has_sub_all.sum()),
+    }
+    (out_dir / "axes_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
 
     # year and rating are not features (D-39); check they did not leak in through the text or the genome
     films = catalog[rows.tolist()]
@@ -230,9 +392,9 @@ def main() -> None:
             mask = group == value
             bias.append({"by": name, "value": int(value), "films": int(mask.sum())} | {
                 a: round(float((oof[a] - gold[f"ax_{a}"].to_numpy())[mask].mean()), 3) for a in AXES})
-    (ROOT / "reports").mkdir(exist_ok=True)
-    pl.DataFrame(bias).write_csv(ROOT / "reports/axes_bias.csv")
-    print(f"rho mean {report['rho_mean']:.3f}; wrote catalog_7axes.parquet ({n} films), axes_report.json")
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame(bias).write_csv(reports_dir / "axes_bias.csv")
+    print(f"rho mean {report['rho_mean']:.3f}; wrote {out_dir / 'catalog_7axes.parquet'} ({n} films), axes_report.json")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ Usage: python ml/offline/compare_layer2.py   (after compare_doc_text.py)
 """
 
 import json
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -40,14 +41,15 @@ def pool_tconsts() -> list[str]:
     return frozen.read_text().split() if frozen.exists() else [p.stem for p in (CACHE / "tmdb").glob("*.json")]
 
 
-def genome_matrix(movie_ids: list[int]) -> np.ndarray:
+def genome_matrix(movie_ids: list[int], raw_dir: Path | None = None) -> np.ndarray:
     """(n, len(TAGS)) relevance; NaN rows for films without genome."""
-    tags = pl.read_csv(ROOT / "data/raw/ml-25m/genome-tags.csv").filter(pl.col("tag").is_in(TAGS))
+    ml_dir = (raw_dir or ROOT / "data" / "raw") / "ml-25m"
+    tags = pl.read_csv(ml_dir / "genome-tags.csv").filter(pl.col("tag").is_in(TAGS))
     assert tags.height == len(TAGS), set(TAGS) - set(tags["tag"])
     column = {tag_id: TAGS.index(tag) for tag_id, tag in tags.iter_rows()}
     row = {movie: i for i, movie in enumerate(movie_ids) if movie is not None}
     out = np.full((len(movie_ids), len(TAGS)), np.nan)
-    scores = (pl.scan_csv(ROOT / "data/raw/ml-25m/genome-scores.csv")
+    scores = (pl.scan_csv(ml_dir / "genome-scores.csv")
               .filter(pl.col("movieId").is_in(list(row)) & pl.col("tagId").is_in(list(column)))
               .collect())
     for movie, tag_id, relevance in scores.iter_rows():
