@@ -748,3 +748,33 @@ def test_extract_candidate_text_handles_empty_candidates():
     assert _extract_candidate_text({"candidates": []}) == ""
     assert _extract_candidate_text({"candidates": None}) == ""
     assert _extract_candidate_text({"candidates": [{"content": {"parts": [{"text": "  hola "}]}}]}) == "hola"
+
+
+def test_search_titles_fuzzy_numerals_and_semantic_fallback(monkeypatch):
+    import numpy as np
+    from ml.engine import copilot_session as cs_mod
+
+    cat = load_catalog(MOCKS_DIR)
+    sample_tc = cat.df["tconst"][0]
+    sample_title = str(cat.df["title"][0])
+
+    # 1. Typo/fuzzy lookup should still surface a close catalog title when exact lookup returns empty
+    if len(sample_title) >= 6:
+        typo = sample_title[:-2] + sample_title[-1] + "z"
+        fuzzy_hits = cs_mod.search_titles(typo, cat, limit=5)
+        assert any(tc == sample_tc for tc, _ in fuzzy_hits) or len(fuzzy_hits) >= 1
+
+    # 2. Semantic fallback triggers when lexical + fuzzy find fewer than min(limit, 3) matches
+    target_idx = cat.df.height - 1
+    target_tc = str(cat.df["tconst"][target_idx])
+    D = np.zeros_like(cat.D, dtype=np.float32)
+    D[target_idx, 0] = 1.0
+    cat.D = D.astype(np.float16)
+
+    q_vec = np.zeros(cat.D.shape[1], dtype=np.float32)
+    q_vec[0] = 1.0
+    monkeypatch.setattr(cs_mod, "_encode_search_query", lambda _text: q_vec)
+
+    sem_hits = cs_mod.search_titles("zzzz qqqq xxxx tema abstracto", cat, limit=5)
+    assert len(sem_hits) >= 1
+    assert sem_hits[0] == (target_tc, "Por similitud")

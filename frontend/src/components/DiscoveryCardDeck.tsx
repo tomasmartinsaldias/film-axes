@@ -5,7 +5,6 @@ import {
   BookmarkCheck,
   Check,
   Compass,
-  ExternalLink,
   Eye,
   Film,
   Heart,
@@ -29,6 +28,7 @@ import {
 } from "@/lib/types";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { FilmPoster } from "./FilmPoster";
+import { MobileTrailerModal } from "./MobileTrailerModal";
 
 interface DiscoveryCardDeckProps {
   items: RecommendationCard[];
@@ -518,71 +518,12 @@ export function DiscoveryCardDeck({
             }`}
           >
             {isTrailerOpen && detail?.trailer_key ? (
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Tráiler de ${film.title}`}
-                onTouchStart={(e) => e.stopPropagation()}
-                className="fixed inset-0 z-50 flex w-screen flex-col justify-center gap-3"
-                style={{ backgroundColor: "var(--color-background)" }}
-              >
-                <div className="flex w-full items-center justify-between gap-2 px-4">
-                  <a
-                    href={`https://www.youtube.com/watch?v=${detail.trailer_key}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-medium"
-                    style={{
-                      backgroundColor: "var(--color-surface)",
-                      borderColor: "var(--color-border)",
-                      color: "var(--color-text)",
-                      borderRadius: "var(--radius-sm)",
-                    }}
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Abrir en YouTube
-                  </a>
-
-                  <button
-                    type="button"
-                    aria-label="Cerrar tráiler"
-                    onClick={() => setShowTrailer(false)}
-                    className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--color-surface)",
-                      borderColor: "var(--color-border)",
-                      color: "var(--color-text)",
-                      borderRadius: "var(--radius-sm)",
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Cerrar tráiler
-                  </button>
-                </div>
-
-                <div
-                  className="relative aspect-video min-h-[260px] max-h-[75dvh] w-screen shrink-0 overflow-hidden border-y"
-                  style={{
-                    backgroundColor: "var(--color-background)",
-                    borderColor: "var(--color-border)",
-                  }}
-                >
-                  <iframe
-                    key={detail.trailer_key}
-                    title={`Tráiler de ${film.title}`}
-                    src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
-                    width="100%"
-                    height="100%"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    className="absolute inset-0 block h-full w-full border-0"
-                  />
-                </div>
-
-                <p className="px-4 text-xs font-medium" style={{ color: "var(--color-text-muted)" }}>
-                  {film.title} ({film.year})
-                </p>
-              </div>
+              <MobileTrailerModal
+                trailerKey={detail.trailer_key}
+                title={film.title}
+                year={film.year}
+                onClose={() => setShowTrailer(false)}
+              />
             ) : detail && !detail.trailer_key && detail.trailer_search_url ? (
               <a
                 href={detail.trailer_search_url}

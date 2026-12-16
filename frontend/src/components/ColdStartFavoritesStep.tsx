@@ -297,7 +297,7 @@ export function ColdStartFavoritesStep({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscá por título original o en castellano (ej: El padrino, Parasite, Nueve reinas)"
+              placeholder="Buscá por título (castellano o inglés), parecido o tema (ej: El padrino, intereselar, viajes en el tiempo)"
               aria-label="Buscar películas favoritas"
               className="w-full border py-3 pl-10 pr-10 text-sm outline-none transition-colors"
               style={{
@@ -434,7 +434,9 @@ export function ColdStartFavoritesStep({
                         className="truncate text-[11px]"
                         style={{ color: "var(--color-text-muted)" }}
                       >
-                        También: {matched_alias}
+                        {matched_alias === "Por similitud"
+                          ? "Por similitud"
+                          : `También: ${matched_alias}`}
                       </p>
                     )}
                     <p
