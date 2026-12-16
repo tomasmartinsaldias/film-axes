@@ -5,10 +5,12 @@ import {
   Compass,
   Film,
   Filter,
+  Heart,
   MessageSquare,
   RefreshCw,
   Shuffle,
   SlidersHorizontal,
+  ThumbsDown,
   User,
   X,
 } from "lucide-react";
@@ -33,22 +35,31 @@ import {
   getRecommendations,
 } from "@/lib/api";
 import {
+  applyFilmFeedback,
+  type FeedbackEntry,
+  type FilmFeedbackKind,
+} from "@/lib/feedback";
+import {
   loadColdStartSession,
+  loadFeedbackHistory,
   loadImportStats,
   loadLastBayesState,
   loadProfileView,
   loadUnmatchedWatchlist,
   saveColdStartSession,
+  saveFeedbackHistory,
   saveImportStats,
   saveLastBayesState,
   saveProfileView,
   saveUnmatchedWatchlist,
+  upsertFeedbackEntry,
 } from "@/lib/storage";
 import type {
   AxisMeta,
   BayesState,
   DuelChoice,
   DuelPair,
+  FilmCard,
   FilterOptions,
   Filters,
   ImportLetterboxdResponse,
@@ -133,6 +144,11 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [descubriteDone, setDescubriteDone] = useState(false);
   const [descubriteError, setDescubriteError] = useState<string | null>(null);
   const [descubriteMaxDuels, setDescubriteMaxDuels] = useState<number>(60);
+  const [feedbackHistory, setFeedbackHistory] = useState<FeedbackEntry[]>([]);
+  const [feedbackPrompt, setFeedbackPrompt] = useState<{
+    film: Pick<FilmCard, "tconst" | "title" | "year" | "m">;
+    notice?: string;
+  } | null>(null);
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
     setRoute(nextRoute);
@@ -182,8 +198,11 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         saveColdStartSession(null);
         saveImportStats(null);
         saveUnmatchedWatchlist(null);
+        saveFeedbackHistory(null);
         setImportStats(null);
         setUnmatchedWatchlist([]);
+        setFeedbackHistory([]);
+        setFeedbackPrompt(null);
         setDescubriteState(null);
         setDescubriteDuel(null);
         setDescubriteDone(false);
@@ -215,6 +234,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     }
 
     const savedProfile = loadProfileView();
+    setFeedbackHistory(loadFeedbackHistory());
     if (savedProfile) {
       setProfile(savedProfile);
       setLastBayesState(loadLastBayesState());
@@ -342,8 +362,11 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         saveColdStartSession(null);
         saveImportStats(null);
         saveUnmatchedWatchlist(null);
+        saveFeedbackHistory(null);
         setImportStats(null);
         setUnmatchedWatchlist([]);
+        setFeedbackHistory([]);
+        setFeedbackPrompt(null);
         setDescubriteState(null);
         setDescubriteDuel(null);
         setDescubriteDone(false);
@@ -381,6 +404,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteDuel(null);
     setDescubriteDone(false);
     setDescubriteError(null);
+    saveFeedbackHistory(null);
+    setFeedbackHistory([]);
+    setFeedbackPrompt(null);
     saveProfileView(response.result);
     saveImportStats(stats);
     saveUnmatchedWatchlist(response.unmatched_watchlist);
@@ -407,6 +433,9 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteDuel(null);
     setDescubriteDone(false);
     setDescubriteError(null);
+    saveFeedbackHistory(null);
+    setFeedbackHistory([]);
+    setFeedbackPrompt(null);
     navigate("landing");
     void startColdStart();
   };
@@ -556,18 +585,102 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setDescubriteError(null);
   };
 
+  useEffect(() => {
+    if (!feedbackPrompt?.notice) return;
+    const timer = window.setTimeout(() => {
+      setFeedbackPrompt((prev) => (prev?.notice ? null : prev));
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [feedbackPrompt]);
+
+  const findFilmInCurrentViews = (
+    tconst: string,
+  ): Pick<FilmCard, "tconst" | "title" | "year" | "m"> | null => {
+    const laneSets = [lanes, copilotSession?.lanes].filter((l): l is Lanes => Boolean(l));
+    for (const ls of laneSets) {
+      const cards = [
+        ...ls.optimal,
+        ...ls.off_radar,
+        ...ls.stretch,
+        ...ls.watchlist,
+        ...(ls.new_releases ?? []),
+      ];
+      const match = cards.find((c) => c.film.tconst === tconst);
+      if (match) return match.film;
+    }
+    if (selectedCard?.film.tconst === tconst) return selectedCard.film;
+    if (descubriteDuel?.a.tconst === tconst) return descubriteDuel.a;
+    if (descubriteDuel?.b.tconst === tconst) return descubriteDuel.b;
+    if (duel?.a.tconst === tconst) return duel.a;
+    if (duel?.b.tconst === tconst) return duel.b;
+    return feedbackHistory.find((entry) => entry.tconst === tconst) ?? null;
+  };
+
+  const handleFilmFeedback = async (
+    film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
+    kind: FilmFeedbackKind,
+  ) => {
+    if (!profile) return;
+    const updatedUser = applyFilmFeedback(profile.user, film, kind, { markSeen: true });
+    const nextHistory = upsertFeedbackEntry(feedbackHistory, {
+      tconst: film.tconst,
+      title: film.title,
+      year: film.year,
+      m: film.m,
+      status: kind,
+    });
+    setFeedbackHistory(nextHistory);
+    saveFeedbackHistory(nextHistory);
+
+    const optimisticProfile: ProfileView = { ...profile, user: updatedUser };
+    setProfile(optimisticProfile);
+    saveProfileView(optimisticProfile);
+    setFeedbackPrompt({
+      film,
+      notice:
+        kind === "like"
+          ? `Ajustamos tu algoritmo: más como «${film.title}»`
+          : `Ajustamos tu algoritmo: menos como «${film.title}»`,
+    });
+
+    try {
+      const refreshed = await getProfileView(updatedUser);
+      setProfile(refreshed);
+      saveProfileView(refreshed);
+    } catch {
+      // Optimistic profile already applied and triggers updated recommendations.
+    }
+  };
+
   const handleMarkSeen = (tconst: string) => {
     if (!profile) return;
-    if (profile.user.seen.includes(tconst)) return;
-    const updatedProfile: ProfileView = {
-      ...profile,
-      user: {
-        ...profile.user,
-        seen: [...profile.user.seen, tconst],
-      },
-    };
-    setProfile(updatedProfile);
-    saveProfileView(updatedProfile);
+    if (!profile.user.seen.includes(tconst)) {
+      const updatedProfile: ProfileView = {
+        ...profile,
+        user: {
+          ...profile.user,
+          seen: [...profile.user.seen, tconst],
+        },
+      };
+      setProfile(updatedProfile);
+      saveProfileView(updatedProfile);
+    }
+    const found = findFilmInCurrentViews(tconst);
+    if (found) {
+      const existing = feedbackHistory.find((entry) => entry.tconst === tconst);
+      if (!existing) {
+        const nextHistory = upsertFeedbackEntry(feedbackHistory, {
+          tconst: found.tconst,
+          title: found.title,
+          year: found.year,
+          m: found.m,
+          status: "seen",
+        });
+        setFeedbackHistory(nextHistory);
+        saveFeedbackHistory(nextHistory);
+      }
+      setFeedbackPrompt({ film: found });
+    }
   };
 
   const resetFilters = () => {
@@ -799,6 +912,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
               onRestart={handleRestart}
               onRefine={() => void continueRefining()}
               onImportNew={() => navigate("import")}
+              feedbackHistory={feedbackHistory}
+              onFeedbackFilm={(film, kind) => void handleFilmFeedback(film, kind)}
             />
           )}
 
@@ -1105,6 +1220,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   onOpenDetail={setSelectedCard}
                   onOpenTrailerFeed={() => navigate("descubrite")}
                   onMarkSeen={handleMarkSeen}
+                  onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                  onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                 />
               )}
 
@@ -1182,6 +1299,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onSelectCard={setSelectedCard}
                     laneKey="optimal"
                     onMarkSeen={handleMarkSeen}
+                    onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                    onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     emptyMessage="Ninguna película de tu zona óptima cumple todos los filtros activos."
                   />
 
@@ -1194,6 +1313,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       onSelectCard={setSelectedCard}
                       laneKey="new_releases"
                       onMarkSeen={handleMarkSeen}
+                      onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                      onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     />
                   )}
 
@@ -1205,6 +1326,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onSelectCard={setSelectedCard}
                     laneKey="off_radar"
                     onMarkSeen={handleMarkSeen}
+                    onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                    onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     emptyMessage="No quedaron joyas ocultas bajo los filtros actuales."
                   />
 
@@ -1216,6 +1339,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onSelectCard={setSelectedCard}
                     laneKey="stretch"
                     onMarkSeen={handleMarkSeen}
+                    onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                    onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                     emptyMessage="Ninguna película cumple la regla de contraste con tus filtros o con un perfil casi neutro: no rellenamos este carril con más de lo mismo."
                   />
 
@@ -1228,6 +1353,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       onSelectCard={setSelectedCard}
                       laneKey="watchlist"
                       onMarkSeen={handleMarkSeen}
+                      onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+                      onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
                       unmatchedTitles={unmatchedWatchlist}
                     />
                   )}
@@ -1272,6 +1399,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           axesMeta={axesMeta}
           onClose={() => setSelectedCard(null)}
           onMarkSeen={handleMarkSeen}
+          onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+          onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
         />
       )}
 
@@ -1298,8 +1427,76 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             onClose={() => setSurpriseOpen(false)}
             onMarkSeen={handleMarkSeen}
             onOpenDetail={(card) => setSelectedCard(card)}
+            onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
+            onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
           />
         </>
+      )}
+
+      {feedbackPrompt && profile && (
+        <div
+          role="status"
+          className="fixed right-4 bottom-20 left-4 z-40 mx-auto flex max-w-lg flex-wrap items-center justify-between gap-3 border p-3.5 shadow-lg md:bottom-5"
+          style={{
+            backgroundColor: "var(--color-surface)",
+            borderColor: "var(--color-accent)",
+            borderRadius: "var(--radius-lg)",
+            color: "var(--color-text)",
+          }}
+        >
+          {feedbackPrompt.notice ? (
+            <p className="text-xs font-medium sm:text-sm">{feedbackPrompt.notice}</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="text-xs font-medium sm:text-sm">
+                ¿Te gustó <strong>«{feedbackPrompt.film.title}»</strong>? Sumala para mejorar tus recomendaciones:
+              </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleFilmFeedback(feedbackPrompt.film, "like")}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--color-accent)",
+                    color: "var(--color-accent-contrast)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <Heart className="h-3 w-3" />
+                  Me gustó
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFilmFeedback(feedbackPrompt.film, "dislike")}
+                  className="inline-flex items-center gap-1 border px-2.5 py-1 text-xs font-medium"
+                  style={{
+                    backgroundColor: "var(--color-surface-raised)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text-muted)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <ThumbsDown className="h-3 w-3" />
+                  No me gustó
+                </button>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-label="Cerrar aviso"
+            onClick={() => setFeedbackPrompt(null)}
+            className="border p-1"
+            style={{
+              backgroundColor: "var(--color-surface-raised)",
+              borderColor: "var(--color-border)",
+              color: "var(--color-text-muted)",
+              borderRadius: "var(--radius-sm)",
+            }}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

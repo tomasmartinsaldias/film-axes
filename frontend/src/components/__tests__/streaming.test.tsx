@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
+import { applyFilmFeedback, type FeedbackEntry } from "@/lib/feedback";
 import { buildReasonBadges } from "@/lib/reasonBadges";
 import type {
   AxisMeta,
@@ -10,11 +11,13 @@ import type {
   Lanes,
   ProfileView,
   RecommendationCard as RecommendationCardData,
+  UserVector,
 } from "@/lib/types";
 import { loadProfileView, saveProfileView } from "@/lib/storage";
 import { BinaryDuelCard } from "../BinaryDuelCard";
 import { AppShell } from "../AppShell";
 import { FilmDetailModal } from "../FilmDetailModal";
+import { IdentityCard } from "../IdentityCard";
 import { LandingView } from "../LandingView";
 import { RecommendationCard } from "../RecommendationCard";
 import { StreamingHero } from "../StreamingHero";
@@ -643,5 +646,90 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     const retryButtons = await screen.findAllByRole("button", { name: /reintentar/i });
     expect(retryButtons.length).toBeGreaterThanOrEqual(1);
     expect(errSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("applyFilmFeedback pulls/pushes axes within [-1, 1], preserves prior anchors, and updates ratings", () => {
+    const baseUser: UserVector = {
+      u: [0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0],
+      source: "coldstart",
+      anchors_pool: ["tt0060959"],
+      seen: ["tt0060959"],
+      watchlist: [{ tconst: "tt8613070", added: "2026-12-16" }],
+    };
+    const targetFilm = {
+      tconst: "tt8613070",
+      m: [0.8, 1.0, -0.6, 0.4, 0.2, -0.5, -0.4] as [number, number, number, number, number, number, number],
+    };
+
+    const liked = applyFilmFeedback(baseUser, targetFilm, "like", { markSeen: true });
+    expect(liked.u[0]).toBeGreaterThan(0);
+    expect(liked.u.every((v) => v >= -1 && v <= 1)).toBe(true);
+    expect(liked.anchors_pool).toContain("tt8613070");
+    expect(liked.seen).toContain("tt8613070");
+    expect(liked.watchlist).toHaveLength(0);
+    expect(liked.ratings?.tt0060959).toBe(4.5);
+    expect(liked.ratings?.tt8613070).toBe(5.0);
+
+    const disliked = applyFilmFeedback(liked, targetFilm, "dislike", { markSeen: true });
+    expect(disliked.u[0]).toBeLessThan(liked.u[0]);
+    expect(disliked.u.every((v) => v >= -1 && v <= 1)).toBe(true);
+    expect(disliked.anchors_pool).not.toContain("tt8613070");
+    expect(disliked.ratings?.tt8613070).toBe(0.5);
+  });
+
+  it("triggers Me gustó and No me interesa on RecommendationCard and IdentityCard watched history", () => {
+    const rec = makeRec("tt8613070", "Portrait of a Lady on Fire");
+    const onLike = vi.fn();
+    const onDislike = vi.fn();
+
+    render(
+      <RecommendationCard
+        card={rec}
+        axesMeta={AXES_META}
+        onSelect={vi.fn()}
+        laneKey="optimal"
+        onMarkSeen={vi.fn()}
+        onLikeFilm={onLike}
+        onDislikeFilm={onDislike}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^me gustó portrait of a lady on fire$/i }));
+    expect(onLike).toHaveBeenCalledWith(rec.film);
+
+    fireEvent.click(screen.getByRole("button", { name: /^no me interesa portrait of a lady on fire$/i }));
+    expect(onDislike).toHaveBeenCalledWith(rec.film);
+
+    const history: FeedbackEntry[] = [
+      {
+        tconst: "tt0060959",
+        title: "Daisies",
+        year: 1966,
+        m: [0.8, 0.2, -0.3, 0.5, 0.1, 0.7, -0.4],
+        status: "seen",
+      },
+    ];
+    const onFeedback = vi.fn();
+    render(
+      <IdentityCard
+        profile={{
+          user: { u: [0.4, 0, 0, 0.2, 0, 0, 0], source: "coldstart", anchors_pool: [], seen: ["tt0060959"], watchlist: [] },
+          archetype: { id: "arch_1", name: "Formalista", description: "Forma.", membership: { arch_1: 1 } },
+          critics: [],
+          review_voice: null,
+        }}
+        axesMeta={AXES_META}
+        onRestart={vi.fn()}
+        feedbackHistory={history}
+        onFeedbackFilm={onFeedback}
+      />,
+    );
+
+    expect(screen.getByText("Películas vistas y feedback")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^me gustó daisies$/i }));
+    expect(onFeedback).toHaveBeenCalledWith(history[0], "like");
+
+    fireEvent.click(screen.getByRole("button", { name: /^no me interesa daisies$/i }));
+    expect(onFeedback).toHaveBeenCalledWith(history[0], "dislike");
   });
 });

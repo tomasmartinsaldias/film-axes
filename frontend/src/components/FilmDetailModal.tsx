@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Eye, Play, Tv, X } from "lucide-react";
+import { ExternalLink, Eye, Heart, Play, ThumbsDown, Tv, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
@@ -8,6 +8,7 @@ import {
   AXES,
   type AxisKey,
   type AxisMeta,
+  type FilmCard,
   type FilmDetail,
   type RecommendationCard,
   type Vec7,
@@ -22,6 +23,8 @@ interface FilmDetailModalProps {
   axesMeta: AxisMeta[];
   onClose: () => void;
   onMarkSeen: (tconst: string) => void;
+  onLikeFilm?: (film: FilmCard) => void;
+  onDislikeFilm?: (film: FilmCard) => void;
 }
 
 export function FilmDetailModal({
@@ -30,6 +33,8 @@ export function FilmDetailModal({
   axesMeta,
   onClose,
   onMarkSeen,
+  onLikeFilm,
+  onDislikeFilm,
 }: FilmDetailModalProps) {
   const [detail, setDetail] = useState<FilmDetail | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(true);
@@ -274,6 +279,47 @@ export function FilmDetailModal({
               <Eye className="h-3.5 w-3.5" />
               Ya la vi (ocultar)
             </button>
+
+            {onLikeFilm && (
+              <button
+                type="button"
+                title="Ya la vi · Me gustó"
+                onClick={() => {
+                  onLikeFilm(film);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--color-surface-raised)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                <Heart className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                Me gustó
+              </button>
+            )}
+
+            {onDislikeFilm && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDislikeFilm(film);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--color-surface-raised)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-text-muted)",
+                  borderRadius: "var(--radius-md)",
+                }}
+              >
+                <ThumbsDown className="h-3.5 w-3.5" />
+                No me interesa
+              </button>
+            )}
           </div>
 
           {/* 3. Descripción */}

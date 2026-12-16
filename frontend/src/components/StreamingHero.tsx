@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, ExternalLink, Eye, Play, Tv } from "lucide-react";
+import { Compass, ExternalLink, Eye, Heart, Play, ThumbsDown, Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
@@ -8,6 +8,7 @@ import {
   AXES,
   type AxisKey,
   type AxisMeta,
+  type FilmCard,
   type FilmDetail,
   type RecommendationCard,
 } from "@/lib/types";
@@ -19,6 +20,8 @@ interface StreamingHeroProps {
   onOpenDetail: (card: RecommendationCard) => void;
   onOpenTrailerFeed: () => void;
   onMarkSeen?: (tconst: string) => void;
+  onLikeFilm?: (film: FilmCard) => void;
+  onDislikeFilm?: (film: FilmCard) => void;
 }
 
 export function StreamingHero({
@@ -27,6 +30,8 @@ export function StreamingHero({
   onOpenDetail,
   onOpenTrailerFeed,
   onMarkSeen,
+  onLikeFilm,
+  onDislikeFilm,
 }: StreamingHeroProps) {
   const [detail, setDetail] = useState<FilmDetail | null>(null);
   const { film, explanation } = card;
@@ -309,6 +314,43 @@ export function StreamingHero({
                   >
                     <Eye className="h-3.5 w-3.5" />
                     Ya la vi
+                  </button>
+                )}
+
+                {onLikeFilm && (
+                  <button
+                    type="button"
+                    onClick={() => onLikeFilm(film)}
+                    aria-label={`Me gustó ${film.title}`}
+                    title="Ya la vi · Me gustó"
+                    className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium backdrop-blur-xs transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: pillBg,
+                      borderColor: pillBorder,
+                      color: textPrimary,
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <Heart className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                    Me gustó
+                  </button>
+                )}
+
+                {onDislikeFilm && (
+                  <button
+                    type="button"
+                    onClick={() => onDislikeFilm(film)}
+                    aria-label={`No me interesa ${film.title}`}
+                    className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium backdrop-blur-xs transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: pillBg,
+                      borderColor: pillBorder,
+                      color: textSecondary,
+                      borderRadius: "var(--radius-md)",
+                    }}
+                  >
+                    <ThumbsDown className="h-3.5 w-3.5" />
+                    No me interesa
                   </button>
                 )}
               </div>

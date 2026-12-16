@@ -1,12 +1,13 @@
 "use client";
 
-import { Compass, ExternalLink, Eye, Play, RefreshCw, Shuffle, Tv, X } from "lucide-react";
+import { Compass, ExternalLink, Eye, Heart, Play, RefreshCw, Shuffle, ThumbsDown, Tv, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiClientError, getFilmDetail, getSurprise } from "@/lib/api";
 import {
   AXES,
   type AxisKey,
   type AxisMeta,
+  type FilmCard,
   type FilmDetail,
   type Filters,
   type RecommendationCard,
@@ -22,6 +23,8 @@ interface SurpriseModalProps {
   onClose: () => void;
   onMarkSeen: (tconst: string) => void;
   onOpenDetail: (card: RecommendationCard) => void;
+  onLikeFilm?: (film: FilmCard) => void;
+  onDislikeFilm?: (film: FilmCard) => void;
 }
 
 export function SurpriseModal({
@@ -32,6 +35,8 @@ export function SurpriseModal({
   onClose,
   onMarkSeen,
   onOpenDetail,
+  onLikeFilm,
+  onDislikeFilm,
 }: SurpriseModalProps) {
   const [mode, setMode] = useState<"affine" | "stretch">("affine");
   const [card, setCard] = useState<RecommendationCard | null>(null);
@@ -473,6 +478,47 @@ export function SurpriseModal({
                       <Eye className="h-3.5 w-3.5" />
                       Ya la vi
                     </button>
+
+                    {onLikeFilm && (
+                      <button
+                        type="button"
+                        title="Ya la vi · Me gustó"
+                        onClick={() => {
+                          onLikeFilm(card.film);
+                          void fetchSurprise(mode, [...shownTconsts, card.film.tconst]);
+                        }}
+                        className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: "var(--color-media-pill-bg)",
+                          borderColor: "var(--color-media-pill-border)",
+                          color: "var(--color-media-text)",
+                          borderRadius: "var(--radius-md)",
+                        }}
+                      >
+                        <Heart className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                        Me gustó
+                      </button>
+                    )}
+
+                    {onDislikeFilm && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDislikeFilm(card.film);
+                          void fetchSurprise(mode, [...shownTconsts, card.film.tconst]);
+                        }}
+                        className="inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: "var(--color-media-pill-bg)",
+                          borderColor: "var(--color-media-pill-border)",
+                          color: "var(--color-media-text)",
+                          borderRadius: "var(--radius-md)",
+                        }}
+                      >
+                        <ThumbsDown className="h-3.5 w-3.5" />
+                        No me interesa
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

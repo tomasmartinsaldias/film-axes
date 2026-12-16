@@ -1,4 +1,5 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
+import type { FeedbackEntry } from "./feedback";
 import type { BayesState, DuelPair, ImportStatsSummary, ProfileView } from "./types";
 
 const KEYS = {
@@ -8,6 +9,7 @@ const KEYS = {
   profile: "film-axes:profile",
   unmatchedWatchlist: "film-axes:unmatched-watchlist",
   importStats: "film-axes:import-stats",
+  feedbackHistory: "film-axes:feedback-history",
 } as const;
 
 export interface StoredColdStart {
@@ -98,4 +100,19 @@ export function loadImportStats(): ImportStatsSummary | null {
 
 export function saveImportStats(stats: ImportStatsSummary | null): void {
   writeJson(KEYS.importStats, stats);
+}
+
+export function loadFeedbackHistory(): FeedbackEntry[] {
+  return readJson<FeedbackEntry[]>(KEYS.feedbackHistory) ?? [];
+}
+
+export function saveFeedbackHistory(items: FeedbackEntry[] | null): void {
+  writeJson(KEYS.feedbackHistory, items);
+}
+
+export function upsertFeedbackEntry(
+  entries: FeedbackEntry[],
+  entry: FeedbackEntry,
+): FeedbackEntry[] {
+  return [entry, ...entries.filter((item) => item.tconst !== entry.tconst)].slice(0, 100);
 }

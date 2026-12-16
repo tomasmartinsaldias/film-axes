@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eye, Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Heart, Play, ThumbsDown } from "lucide-react";
 import { useState } from "react";
 import { buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
 import {
   AXES,
   type AxisKey,
   type AxisMeta,
+  type FilmCard,
   type RecommendationCard as RecommendationCardData,
   type ReleaseNote,
 } from "@/lib/types";
@@ -17,6 +18,8 @@ interface RecommendationCardProps {
   onSelect: (card: RecommendationCardData) => void;
   laneKey?: string;
   onMarkSeen?: (tconst: string) => void;
+  onLikeFilm?: (film: FilmCard) => void;
+  onDislikeFilm?: (film: FilmCard) => void;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -45,6 +48,8 @@ export function RecommendationCard({
   onSelect,
   laneKey,
   onMarkSeen,
+  onLikeFilm,
+  onDislikeFilm,
 }: RecommendationCardProps) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const { film, explanation } = card;
@@ -342,7 +347,7 @@ export function RecommendationCard({
             <button
               type="button"
               onClick={() => onMarkSeen(film.tconst)}
-              className="inline-flex items-center justify-center gap-1 border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-xs transition-opacity hover:opacity-90"
+              className="inline-flex items-center justify-center gap-1 border px-2 py-1.5 text-[11px] font-medium backdrop-blur-xs transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--color-media-pill-bg)",
                 borderColor: "var(--color-media-pill-border)",
@@ -352,6 +357,42 @@ export function RecommendationCard({
             >
               <Eye className="h-3 w-3" />
               Ya la vi
+            </button>
+          )}
+
+          {onLikeFilm && (
+            <button
+              type="button"
+              onClick={() => onLikeFilm(film)}
+              aria-label={`Me gustó ${film.title}`}
+              title="Ya la vi · Me gustó"
+              className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--color-media-pill-bg)",
+                borderColor: "var(--color-media-pill-border)",
+                color: "var(--color-media-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <Heart className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {onDislikeFilm && (
+            <button
+              type="button"
+              onClick={() => onDislikeFilm(film)}
+              aria-label={`No me interesa ${film.title}`}
+              title="No me interesa"
+              className="inline-flex items-center justify-center border p-1.5 backdrop-blur-xs transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--color-media-pill-bg)",
+                borderColor: "var(--color-media-pill-border)",
+                color: "var(--color-media-text)",
+                borderRadius: "var(--radius-sm)",
+              }}
+            >
+              <ThumbsDown className="h-3.5 w-3.5" />
             </button>
           )}
 

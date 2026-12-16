@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef } from "react";
-import type { AxisMeta, RecommendationCard as RecommendationCardData } from "@/lib/types";
+import type { AxisMeta, FilmCard, RecommendationCard as RecommendationCardData } from "@/lib/types";
 import { RecommendationCard } from "./RecommendationCard";
 
 interface RecommendationRailProps {
@@ -13,6 +13,8 @@ interface RecommendationRailProps {
   onSelectCard: (card: RecommendationCardData) => void;
   laneKey?: string;
   onMarkSeen?: (tconst: string) => void;
+  onLikeFilm?: (film: FilmCard) => void;
+  onDislikeFilm?: (film: FilmCard) => void;
   emptyMessage?: string;
   unmatchedTitles?: string[];
 }
@@ -25,6 +27,8 @@ export function RecommendationRail({
   onSelectCard,
   laneKey,
   onMarkSeen,
+  onLikeFilm,
+  onDislikeFilm,
   emptyMessage,
   unmatchedTitles = [],
 }: RecommendationRailProps) {
@@ -111,6 +115,8 @@ export function RecommendationRail({
               onSelect={onSelectCard}
               laneKey={laneKey}
               onMarkSeen={onMarkSeen}
+              onLikeFilm={onLikeFilm}
+              onDislikeFilm={onDislikeFilm}
             />
           ))}
         </div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { MessageSquareQuote, RotateCcw, Sliders, Smartphone, Upload, Users } from "lucide-react";
+import { Heart, MessageSquareQuote, RotateCcw, Sliders, Smartphone, ThumbsDown, Upload, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { AxisMeta, BayesState, CriticMatch, ImportStatsSummary, ProfileView } from "@/lib/types";
+import type { FeedbackEntry, FilmFeedbackKind } from "@/lib/feedback";
+import type { AxisMeta, BayesState, CriticMatch, FilmCard, ImportStatsSummary, ProfileView } from "@/lib/types";
 import { DivergingBarChart } from "./DivergingBarChart";
 
 interface IdentityCardProps {
@@ -14,6 +15,11 @@ interface IdentityCardProps {
   onImportNew?: () => void;
   importStats?: ImportStatsSummary | null;
   busy?: boolean;
+  feedbackHistory?: FeedbackEntry[];
+  onFeedbackFilm?: (
+    film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
+    kind: FilmFeedbackKind,
+  ) => void;
 }
 
 function computeConfidenceBands(bayesState?: BayesState | null): Array<[number, number]> | null {
@@ -55,6 +61,8 @@ export function IdentityCard({
   onImportNew,
   importStats = null,
   busy = false,
+  feedbackHistory = [],
+  onFeedbackFilm,
 }: IdentityCardProps) {
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [verticalMode, setVerticalMode] = useState(false);
@@ -293,6 +301,80 @@ export function IdentityCard({
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {feedbackHistory.length > 0 && onFeedbackFilm && (
+              <div className="space-y-2 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                <div className="flex items-center justify-between gap-2">
+                  <h2
+                    className="text-sm font-semibold"
+                    style={{ fontFamily: "var(--font-display)" }}
+                  >
+                    Películas vistas y feedback
+                  </h2>
+                  <span className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                    Ajusta tus recomendaciones
+                  </span>
+                </div>
+                <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                  {feedbackHistory.map((entry) => {
+                    const liked = entry.status === "like";
+                    const disliked = entry.status === "dislike";
+                    return (
+                      <li
+                        key={entry.tconst}
+                        className="flex items-center justify-between gap-2 border px-2.5 py-1.5 text-xs"
+                        style={{
+                          backgroundColor: "var(--color-background)",
+                          borderColor: "var(--color-border)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                      >
+                        <span className="min-w-0 truncate" style={{ color: "var(--color-text)" }}>
+                          {entry.title}{" "}
+                          <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                            ({entry.year})
+                          </span>
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Me gustó ${entry.title}`}
+                            aria-pressed={liked}
+                            onClick={() => onFeedbackFilm(entry, "like")}
+                            className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium transition-colors"
+                            style={{
+                              backgroundColor: liked ? "var(--color-accent)" : "var(--color-surface)",
+                              borderColor: liked ? "var(--color-accent)" : "var(--color-border)",
+                              color: liked ? "var(--color-accent-contrast)" : "var(--color-text)",
+                              borderRadius: "var(--radius-sm)",
+                            }}
+                          >
+                            <Heart className="h-3 w-3" />
+                            Me gustó
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`No me interesa ${entry.title}`}
+                            aria-pressed={disliked}
+                            onClick={() => onFeedbackFilm(entry, "dislike")}
+                            className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium transition-colors"
+                            style={{
+                              backgroundColor: disliked ? "var(--color-surface-raised)" : "var(--color-surface)",
+                              borderColor: disliked ? "var(--color-accent)" : "var(--color-border)",
+                              color: disliked ? "var(--color-text)" : "var(--color-text-muted)",
+                              borderRadius: "var(--radius-sm)",
+                            }}
+                          >
+                            <ThumbsDown className="h-3 w-3" />
+                            No
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             )}
           </div>
