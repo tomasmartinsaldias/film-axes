@@ -10,7 +10,17 @@ from scipy.stats import rankdata
 
 from contracts.schemas import AXES, Explanation, Filters, Lanes, RecommendationCard, ReleaseNote, UserVector
 from ml.engine.catalog import CREW_ROLES, Catalog
-from ml.engine.hybrid_scorer import ALIGNED, MIN_VOTES, axis_affinity, collaborative, effective_weights, familiarity, score, svd_inputs
+from ml.engine.hybrid_scorer import (
+    ALIGNED,
+    COLDSTART_WEIGHTS,
+    MIN_VOTES,
+    axis_affinity,
+    collaborative,
+    effective_weights,
+    familiarity,
+    score,
+    svd_inputs,
+)
 from ml.engine.text_encoder_onnx import encode_texts
 
 THEME_FILMS = 300  # closest films to the theme: optimal and stretch
@@ -24,10 +34,12 @@ NOVELTY_WEIGHT = 0.05  # bonus for decades and genres the person barely watched
 OFF_RADAR_BINS = 10  # log(num_votes) quantile bins for symmetric percentile scaling (D-166)
 OFF_RADAR_MIN_BIN = 5  # minimum films per bin to compute within-bin percentile
 OFF_RADAR_WEIGHTS = {"base": 0.20, "svd": 0.55, "subs": 0.25}  # D-165, D-166
+COLDSTART_OFF_RADAR_MIN_VOTES = 20_000  # D-167
 
 MMR_LAMBDA = 0.7  # relevance against similarity to the films already picked
 MMR_POOL = 200
 SIMILARITY = {"director": 0.5, "decade": 0.2, "tone": 0.3}
+LANGUAGE_PENALTY = 0.25  # D-167: soft penalty for repeating unseen non-English languages
 TONE_RADIUS = 2.0  # distance in the 7D space at which two films no longer share any tone
 
 SUPPORT = 0.15  # u_k * m_k of an axis that backs a "one step out" film
@@ -186,15 +198,29 @@ def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.nda
     recommendable = _recommendable(cat)
     history = [cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx]
     key_base = axis_affinity(user, cat).astype(np.float64)
+    imdb_z = cat.df["imdb_z"].to_numpy()
+    floor = np.quantile(imdb_z[recommendable], OFF_RADAR_QUALITY_QUANTILE) if recommendable.any() else 0
     if len(history) >= MIN_HISTORY:
         lowest = np.quantile(votes[recommendable], OFF_RADAR_VOTES_QUANTILE) if recommendable.any() else 0
         threshold = max(np.median(votes[history]), lowest)
         key_base += NOVELTY_WEIGHT * _rarity(cat, history)
+        candidates = mask & recommendable & (votes < threshold) & (imdb_z >= floor)
     else:
         threshold = np.median(votes[recommendable]) if recommendable.any() else 0
-    imdb_z = cat.df["imdb_z"].to_numpy()
-    floor = np.quantile(imdb_z[recommendable], OFF_RADAR_QUALITY_QUANTILE) if recommendable.any() else 0
-    candidates = mask & recommendable & (votes < threshold) & (imdb_z >= floor)
+        threshold_upper = (
+            max(float(np.quantile(votes[recommendable], 0.75)), COLDSTART_OFF_RADAR_MIN_VOTES * 2)
+            if recommendable.any()
+            else COLDSTART_OFF_RADAR_MIN_VOTES * 2
+        )
+        candidates = (
+            mask
+            & recommendable
+            & (votes >= COLDSTART_OFF_RADAR_MIN_VOTES)
+            & (votes < threshold_upper)
+            & (imdb_z >= floor)
+        )
+        if not candidates.any():
+            candidates = mask & recommendable & (votes < threshold) & (imdb_z >= floor)
 
     # D-166: cold-start users (or < MIN_HISTORY) never feed duel anchors to SVD/subs in off_radar
     if user.source != "import" or len(history) < MIN_HISTORY or not candidates.any():
@@ -262,13 +288,20 @@ def _one_step_out(
         if candidates.sum() >= MIN_STRETCH:
             break
     # the score without the contradicted axes in the dot product
-    axis_weight, _ = effective_weights(cat, collaborative(user, cat))
+    w = COLDSTART_WEIGHTS if (user.source == "coldstart" and not user.ratings) else None
+    axis_weight, _ = effective_weights(cat, collaborative(user, cat), w)
     real = cat.M * np.array(user.u, dtype=np.float32)
     return candidates, scores - axis_weight * np.where(broken, real, 0).sum(axis=1) / 7
 
 
-def _mmr(cat: Catalog, ranked: np.ndarray, key: np.ndarray, k: int) -> list[int]:
-    """Pick k of the best rows, penalizing shared director, decade and tone with the ones already picked."""
+def _mmr(
+    cat: Catalog,
+    ranked: np.ndarray,
+    key: np.ndarray,
+    k: int,
+    seen_languages: set[str] | None = None,
+) -> list[int]:
+    """Pick k of the best rows, penalizing shared director, decade, tone and unseen non-English language."""
     pool = ranked[: max(MMR_POOL, k)]
     if not len(pool):
         return []
@@ -276,6 +309,9 @@ def _mmr(cat: Catalog, ranked: np.ndarray, key: np.ndarray, k: int) -> list[int]
     relevance = relevance / relevance.max() if relevance.max() > 0 else np.ones(len(pool))
     directors = [set(names or []) for names in cat.df["director_names"].gather(pool).to_list()]
     decades = cat.df["year"].to_numpy()[pool] // 10
+    has_lang = "original_language" in cat.df.columns
+    langs = cat.df["original_language"].gather(pool).to_list() if has_lang else [None] * len(pool)
+    seen_langs = seen_languages or set()
     M = cat.M[pool]
 
     closest = np.zeros(len(pool))  # highest similarity to any picked film
@@ -290,6 +326,10 @@ def _mmr(cat: Catalog, ranked: np.ndarray, key: np.ndarray, k: int) -> list[int]
         same_director = np.array([bool(directors[i] & other) for other in directors])
         similarity = (SIMILARITY["director"] * same_director + SIMILARITY["decade"] * (decades == decades[i])
                       + SIMILARITY["tone"] * tone)
+        lang_i = langs[i]
+        if lang_i and lang_i != "en" and lang_i not in seen_langs:
+            same_lang = np.array([lang == lang_i for lang in langs])
+            similarity = np.clip(similarity + LANGUAGE_PENALTY * same_lang, 0.0, 1.0)
         closest = np.maximum(closest, similarity)
     return picked
 
@@ -583,6 +623,12 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     watchlist = [int(i) for i in _ranked(scores + bonus, mask & listed)[:k]]
     free[watchlist] = False
 
+    seen_languages: set[str] = set()
+    if "original_language" in cat.df.columns and user.seen:
+        seen_rows = [cat.idx[t] for t in dict.fromkeys(user.seen) if t in cat.idx]
+        if seen_rows:
+            seen_languages = {lang for lang in cat.df["original_language"].gather(seen_rows).to_list() if lang}
+
     # D-145: optimal drops pre-2023 films without MovieLens
     optimal_eligible = cat.df["movie_id"].is_not_null().to_numpy() | (cat.df["year"].to_numpy() >= NEW_RELEASES_MIN_YEAR)
     bins = _popularity_bins(cat)
@@ -590,18 +636,18 @@ def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = No
     if target is not None:
         optimal = _calibrated(cat, scores, themed & optimal_eligible & free, target, bins, k)
     else:
-        optimal = _mmr(cat, _ranked(scores, themed & optimal_eligible & free), scores, k)
+        optimal = _mmr(cat, _ranked(scores, themed & optimal_eligible & free), scores, k, seen_languages=seen_languages)
     free[optimal] = False
 
     new_releases, release_scores = _new_releases(user, cat, mask & free, k)
     free[new_releases] = False
 
     candidates, key = _off_radar(user, cat, themed_wide)
-    off_radar = _mmr(cat, _ranked(key, candidates & free), key, k)
+    off_radar = _mmr(cat, _ranked(key, candidates & free), key, k, seen_languages=seen_languages)
     free[off_radar] = False
 
     candidates, key = _one_step_out(user, cat, themed & free, scores)
-    stretch = _mmr(cat, _ranked(key, candidates), key, k)
+    stretch = _mmr(cat, _ranked(key, candidates), key, k, seen_languages=seen_languages)
 
     return Lanes(
         optimal=[_card(user, cat, i, scores) for i in optimal],

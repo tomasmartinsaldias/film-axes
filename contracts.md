@@ -382,7 +382,8 @@ def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts
 # cold_start_bayes.py · §4.2
 def cold_start_init(cat: Catalog) -> BayesState
 def cold_start_next(state: BayesState, cat: Catalog, max_duels: int = 10) -> str | None      # pair_id; None = terminado
-    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b). Termina (None) a los `max_duels` respondidos,
+    # elige, entre los pares no mostrados, el de mayor dᵀΣd (d = m_a − m_b), cubriendo primero los 7 ejes distintos
+    # en los primeros 7 duelos (D-167). Termina (None) a los `max_duels` respondidos,
     # o desde el 6.º (si max_duels <= 10) cuando trace(Σ) ≤ 0.35 · trace(Σ₀) (= 65% menos de incertidumbre, doc 7 §7.2). Con max_duels=20 permite "Seguir afinando" (D-67)
 def cold_start_update(state: BayesState, pair_id: str, choice: Literal["a", "b", "both", "neither", "skip"],
                       seen: list[str], cat: Catalog) -> BayesState
@@ -392,9 +393,10 @@ def cold_start_result(state: BayesState) -> UserVector   # u = clip(μ, -1, 1): 
 
 # hybrid_scorer.py · §4.3
 WEIGHTS = {"w1": 0.30, "w2": 0.80, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # w1: D-138; w2: D-144 (SVD 64); w5: familiaridad en 5 roles (D-135, doc 4 §4.3)
+COLDSTART_WEIGHTS = {"w1": 0.95, "w2": 0.15, "w3": 0.12, "w4": 0.0, "w5": 0.10}   # D-167: usado si weights is None, source=="coldstart" y ratings vacío
 def score(user: UserVector, cat: Catalog, mask: np.ndarray | None = None, *, weights: Mapping[str, float] | None = None,
           affinity: np.ndarray | None = None, signal: np.ndarray | None = ...) -> np.ndarray
-    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS en cada llamada (también rank_candidates)
+    # (N,); mask = filtros duros. weights: para ablaciones y ajuste; signal: reemplaza collaborative(user, cat) si se pasa; por defecto lee WEIGHTS (o COLDSTART_WEIGHTS en cold-start sin ratings) en cada llamada (también rank_candidates)
 
 # reranker_explainer.py · §4.4, §5.1
 def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes  # 🔒 firma fija desde el Día 1
@@ -425,7 +427,7 @@ Reglas:
 - **Sin repetidos:** `rank_candidates` arma las listas en el orden `watchlist` → `optimal` → `new_releases` → `off_radar` → `stretch`, y cada una excluye los `tconst` ya mostrados en las anteriores, antes de cortar en `k`. Ninguna película sale en dos listas (lo verifica `tests/test_math_bounds.py`).
 - **Carril `new_releases` ("Estrenos para vos", D-145):** candidatas con `year >= 2023`, `num_votes >= 1000`, no vistas, que pasan los filtros duros y no salieron en `watchlist` ni en `optimal`, estén o no en MovieLens. Se ordenan por suma ponderada de cinco señales pasadas a percentil (`rango / n`) dentro de las candidatas del usuario: `0,30 · log(num_votes)` dentro de su año de estreno + `0,30 · familiarity` + `0,15 · imdb_z` + `0,20 · SVD` + `0,05 · (u·m/7)`. Sin MovieLens (o sin señal SVD del usuario), el `0,20` de SVD se reparte proporcionalmente entre las otras cuatro (dividiendo por `0,80`). En SVD, el percentil se calcula solo entre las candidatas con MovieLens (D-150). Corte en `k`, sin MMR ni calibración. No aplica `filters.theme` (como la watchlist): el tema ya recorta mucho y los estrenos son pocos. Su `Explanation.release` informa año y la persona del equipo con más películas vistas por el usuario (desempate: director, writer, cinematographer, editor, composer).
 - **Carril watchlist:** se ordena por `score + 0.15 · r`, con `r = 2^(−meses / 12)`. Es un bonus sumado, no un factor, para que no invierta el orden cuando el score es negativo. `meses` se cuenta desde `added` hasta la fecha más reciente de la propia watchlist, nunca contra `today()`, así `rank_candidates` sigue siendo pura y reproducible. Sin `added`, `r = 0`.
-- **Carril `off_radar` ("Fuera de tu Radar", D-165, D-166):** en `user.source == "import"` con `>= 10` vistas reconocidas, combina tres señales llevadas a **percentil dentro de 10 franjas de `log(num_votes)` (`bin_pct`)** sobre las candidatas del usuario: `0,20 · p_base + 0,55 · p_svd + 0,25 · p_sub` (`base` = `axis_affinity + 0,05 · rarity`; `svd` = `cat.svd @ (vals @ cat.svd[rows])` sobre `avail_svd` con `movie_id`; `subs` = coseno contra el centroide `loved_centered` `cat.subs[loved] - cat.subs_mean` sobre `avail_sub` con `has_sub`). Donde falta `has_svd` o `has_sub`, el peso se redistribuye proporcionalmente (`convex`) entre las señales disponibles de esa película. En `coldstart` (o `< 10` vistas) mantiene `key_base` puro sin alimentar `anchors_pool` a SVD/subs.
+- **Carril `off_radar` ("Fuera de tu Radar", D-165, D-166, D-167):** en `user.source == "import"` con `>= 10` vistas reconocidas, combina tres señales llevadas a **percentil dentro de 10 franjas de `log(num_votes)` (`bin_pct`)** sobre las candidatas del usuario: `0,20 · p_base + 0,55 · p_svd + 0,25 · p_sub` (`base` = `axis_affinity + 0,05 · rarity`; `svd` = `cat.svd @ (vals @ cat.svd[rows])` sobre `avail_svd` con `movie_id`; `subs` = coseno contra el centroide `loved_centered` `cat.subs[loved] - cat.subs_mean` sobre `avail_sub` con `has_sub`). Donde falta `has_svd` o `has_sub`, el peso se redistribuye proporcionalmente (`convex`) entre las señales disponibles de esa película. En `coldstart` (o `< 10` vistas) mantiene `key_base` puro sin alimentar `anchors_pool` a SVD/subs, filtrando al rango cinéfilo `[20.000, max(q75, 40.000))` votos (con fallback transparente a `< mediana` en catálogos chicos). Además, `_mmr` aplica una penalización suave (`+0,25` a la similitud, recortada a `[0, 1]`) por repetir un mismo `original_language` no-inglés ausente en `user.seen` (D-167).
 - `tests/test_math_bounds.py` verifica que `u`, `m_j`, `clip(u + δ)` y `session_vector(...)` nunca salgan de `[-1, 1]^7`.
 
 ---
