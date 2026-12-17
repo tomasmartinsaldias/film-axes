@@ -841,8 +841,7 @@ def gemini_tool_declarations(
                         "Busca películas en el catálogo en memoria usando convenciones reales "
                         "(género, actor, director, temática, año, idioma o plataforma). "
                         "Usala cuando el usuario pide recomendaciones o buscar películas según lo que "
-                        "acaba de pedir, especialmente para traer opciones que el motor de recomendación "
-                        "general podría pasar por alto."
+                        "acaba de pedir (tema, trama, tono, parecidas a otra, actor, director, saga o productora)."
                     ),
                     "parameters": {
                         "type": "OBJECT",

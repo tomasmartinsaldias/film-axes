@@ -481,8 +481,13 @@ def test_agent_prompt_thematic_flow_and_grounded_why():
 
     for needle in ("find_tags", "film_dossier", "refine_tags", "plot_description", "seed_titles", "exclude_tags", "unknown_tags"):
         assert needle in p
-    assert "SOLO si ilustra el tema" in p
+    assert "solo si ilustra el tema" in p
     assert "atribuirle al usuario" in p
+    assert "seed_links.shared_tags" in p and "Buena:" in p and "Mala:" in p
+    for praise in ("obra maestra", "clásico absoluto", "cumbre", "inolvidable", "a la perfección", "fascinante", "joya"):
+        assert praise in p
+    assert "Mejor 2 buenas que 3" in p
+    assert "1 a 3 palabras" in p and "loss of a child" in p
     assert "según usuarios de MovieLens" in p
     assert "temas estimados" in p  # only as a prohibition
     for gone in ("recommend_for_user", "Letterboxd", "duelo", "zona óptima", "HyDE"):
