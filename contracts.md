@@ -378,6 +378,12 @@ def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], l
 def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector
     # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
 
+# viewer_evidence/base.py · evidencia descriptiva del retrato (capa 1, sin LLM, cada persona contra sí misma)
+def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog, *,
+                   cut: date | None = None, as_of: date | None = None,
+                   extras: pl.DataFrame | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerEvidence
+    # hechos E0, E1, E3, E4, E7, E8, E10, E11; sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
+
 # text_encoder_onnx.py · §4.1.3
 def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero
 def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts (3 trozos) y el Ridge de minilm_calibrator.json
@@ -568,7 +574,7 @@ class EvidenceFilm(BaseModel):          # película que respalda un hecho
     tconst: str; rating: float | None = None; watched_date: date | None = None; quote: str | None = None
 class EvidenceFact(BaseModel):
     id: str                             # "E1.calibration.current"
-    kind: str                           # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
+    kind: str                           # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, watchlist, own_tags
     values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
     films: list[EvidenceFilm] = []
 class ViewerEvidence(BaseModel):
