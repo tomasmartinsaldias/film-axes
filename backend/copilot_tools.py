@@ -16,7 +16,7 @@ from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
-from ml.engine.keyword_bridge import film_keywords, keyword_index, wanted_for
+from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, tag_keyword_map, wanted_for
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
@@ -252,7 +252,8 @@ def _thematic_films(
 ) -> list[dict[str, Any]]:
     films = []
     kx = keyword_index(cat)
-    wanted = wanted_for(kx, requested_tags, keywords)
+    tag_map = tag_keyword_map(kx, ix, cat, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t)) if kx is not None and requested_tags else None
+    wanted = wanted_for(tag_map, requested_tags, keywords)
     for rank, r in enumerate(res["results"]):
         i = cat.idx[r["tconst"]]
         film = _film_dict(cat, cat.df.row(i, named=True))
@@ -260,7 +261,7 @@ def _thematic_films(
         ev["matched_tags"] = [
             {**m, "kind": (tag_info(ix, m["tag"]) or {}).get("kind", "theme")} for m in ev["matched_tags"]
         ]
-        ev["keywords"] = film_keywords(kx, i, wanted, fill=not bool(getattr(ix, "genome_real", [True] * (i + 1))[i]))  # imputed: the real data we have
+        ev["keywords"] = film_keywords(kx, i, wanted, fill=not ix.genome_real[i])  # imputed: the real data we have
         film["evidence"] = ev
         film["channel_ranks"] = r["channel_ranks"]
         if rank < PASSAGE_FILMS:

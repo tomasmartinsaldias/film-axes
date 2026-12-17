@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ml.engine.catalog import Catalog
-from ml.engine.keyword_bridge import bridge_tags, keyword_index, match_keywords, remember_bridge
+from ml.engine.keyword_bridge import bridge_tags, is_place, keyword_index, match_keywords
 
 log = logging.getLogger(__name__)
 
@@ -733,9 +733,7 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
             kws = match_keywords(kx, cat, c, q, encode_texts)
             entry["keywords"] = [{"keyword": kx.display[k_], "n_films": kx.n(k_)} for k_ in kws]
             have = {x["tag"] for x in cands}
-            bridged = [b for b in bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme") if b["tag"] not in have]
-            for b in bridged:
-                remember_bridge(kx, b["tag"], kws)
+            bridged = [b for b in bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t)) if b["tag"] not in have]
             info = lambda t: tag_info(ix, t) or {}
             tm = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
                    "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb"}

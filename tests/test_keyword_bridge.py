@@ -76,20 +76,40 @@ def test_bridge_needs_enough_real_films(monkeypatch):
     assert res["keywords"] and res["candidates"] == [] and "hint" in res  # keyword still offered for the filter
 
 
-def test_exact_text_candidates_stay_first_and_bridge_is_remembered(monkeypatch):
+def test_exact_text_candidates_stay_first(monkeypatch):
     _no_encoder(monkeypatch)
     cat, ix = _cat(), _ix()
     ix.tags = ("doppelganger",) + TAGS[1:]  # now the genome does have a tag with the name
     ix.aliases = {th._norm_tag(t): t for t in ix.tags}
     cands = th.find_tags(cat, ix, ["doppelganger"])[0]["candidates"]
     assert cands[0]["match"] == "text" and cands[0]["tag"] == "doppelganger"
-    cat2, ix2 = _cat(), _ix()
-    th.find_tags(cat2, ix2, ["doppelganger"])
-    assert keyword_set(cat2, "mistaken identity") == {"doppelganger"}
 
 
-def keyword_set(cat, tag):
-    return kb.keyword_index(cat).bridge[tag]
+def test_tag_keyword_map_is_stateless_and_skips_places(monkeypatch):
+    cat, ix = _cat(), _ix()
+    kx = kb.keyword_index(cat)
+    theme = lambda t: th.tag_category(ix, t, cat) == "theme" and not kb.is_place(t)
+    m = kb.tag_keyword_map(kx, ix, cat, theme)
+    assert m["mistaken identity"] == frozenset({"doppelganger", "mirror"}) and kb.tag_keyword_map(kx, ix, cat, theme) is m
+    assert kb.wanted_for(m, ["mistaken identity"], ["x y"]) == ["x y", "doppelganger", "mirror"]
+    assert kb.wanted_for(m, ["heist"], None) == []  # nothing carries over from other searches
+    assert kb.is_place("Texas") and kb.is_place("minnesota") and not kb.is_place("heist")
+
+
+def test_embedding_cache_is_validated_and_written_atomically(tmp_path):
+    cat = _cat()
+    cat.data_dir = tmp_path
+    kx = kb.keyword_index(cat)
+    calls = []
+    enc = lambda texts: calls.append(1) or np.ones((len(texts), 4), np.float32)
+    kb._vocab_embeddings(kx, cat, enc)
+    assert (tmp_path / kb.EMB_CACHE).exists() and not list(tmp_path.glob("*.tmp"))
+    kx2 = kb.KeywordIndex(kx.films, kx.rows, kx.display)
+    kb._vocab_embeddings(kx2, cat, enc)
+    assert len(calls) == 1  # second index read the cache
+    kx3 = kb.KeywordIndex(kx.films, {**kx.rows, "new": np.arange(6)}, {**kx.display, "new": "new"})
+    kb._vocab_embeddings(kx3, cat, enc)
+    assert len(calls) == 2  # vocabulary changed: cache invalidated
 
 
 def test_embedding_match_when_text_finds_nothing(monkeypatch):
@@ -125,11 +145,9 @@ def test_search_evidence_has_keywords_for_imputed_films(monkeypatch):
     assert compact["evidence"]["keywords"] == ["Doppelgänger"]
 
 
-def test_bridged_keywords_become_evidence_for_the_asked_tag(monkeypatch):
-    _no_encoder(monkeypatch)
+def test_enriched_keywords_become_evidence_for_the_asked_tag(monkeypatch):
     monkeypatch.setattr(ct, "_passages", lambda tc, qs: [])
     cat, ix = _cat(), _ix()
-    th.find_tags(cat, ix, ["doppelganger"])
     res = {"results": [{"tconst": "tt30", "evidence": {"matched_tags": []}, "channel_ranks": {}}]}
     f = ct._thematic_films(cat, ix, res, plot=None, requested_tags=["mistaken identity"])[0]
     assert f["evidence"]["keywords"][0] == "Doppelgänger"

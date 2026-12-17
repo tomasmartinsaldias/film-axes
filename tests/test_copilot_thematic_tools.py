@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import polars as pl
 import scipy.sparse as sp
@@ -41,7 +43,7 @@ def test_collection_and_company_filters():
 
 
 def _stub_search(monkeypatch, calls):
-    monkeypatch.setattr(ct, "_thematic_index", lambda cat: object())
+    monkeypatch.setattr(ct, "_thematic_index", lambda cat: SimpleNamespace(genome_real=np.ones(100, bool)))
     monkeypatch.setattr(ct, "tag_info", lambda ix, t: {"kind": "reception" if t == "oscar" else "theme"})
 
     def fake(cat, ix, **kw):

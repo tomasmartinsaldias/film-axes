@@ -7,6 +7,7 @@ keyword show which genome tags go with it (mistaken identity, alter ego...): tho
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
 import unicodedata
@@ -26,6 +27,7 @@ EMB_MIN_FILMS = 5  # keywords with fewer films are not embedded
 EMB_MIN_COS = 0.72
 SPECIFIC_MIN_FILMS = 3  # a keyword on fewer films is noise
 EMB_CACHE = "keyword_minilm.npz"
+EMB_MODEL = "review_encoder.onnx"  # MiniLM export in data/artifacts/models; a different encoder invalidates the cache
 _LOCK = threading.Lock()
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -36,6 +38,24 @@ def norm_kw(text: str) -> str:
     return " ".join(_WORD.findall(s))
 
 
+_PLACE_NAMES = (
+    "alabama,alaska,arizona,arkansas,california,colorado,connecticut,delaware,florida,georgia,hawaii,idaho,illinois,indiana,iowa,"
+    "kansas,kentucky,louisiana,maine,maryland,massachusetts,michigan,minnesota,mississippi,missouri,montana,nebraska,nevada,"
+    "new hampshire,new jersey,new mexico,new york,north carolina,north dakota,ohio,oklahoma,oregon,pennsylvania,rhode island,"
+    "south carolina,south dakota,tennessee,texas,utah,vermont,virginia,washington,west virginia,wisconsin,wyoming,afghanistan,"
+    "argentina,australia,austria,belgium,brazil,canada,chile,china,colombia,cuba,denmark,egypt,england,finland,france,germany,"
+    "greece,hungary,iceland,india,indonesia,iran,iraq,ireland,israel,italy,japan,korea,mexico,netherlands,norway,pakistan,peru,"
+    "philippines,poland,portugal,romania,russia,scotland,spain,sweden,switzerland,thailand,turkey,ukraine,vietnam,wales,yugoslavia,"
+    "africa,asia,europe,london,paris,vienna,berlin,rome,tokyo,moscow,las vegas,hong kong,los angeles,san francisco,chicago,boston"
+)
+PLACES = frozenset(norm_kw(x) for x in _PLACE_NAMES.split(","))
+
+
+def is_place(tag: str) -> bool:
+    """States, countries and a few cities: where a film is set says nothing about what it is about (bridge only)."""
+    return norm_kw(tag) in PLACES
+
+
 @dataclass
 class KeywordIndex:
     films: list[list[str]]  # per catalog row: normalized keywords (unique)
@@ -43,7 +63,7 @@ class KeywordIndex:
     display: dict[str, str]  # normalized keyword -> original spelling
     emb_vocab: list[str] = field(default_factory=list)
     emb: np.ndarray | None = None
-    bridge: dict[str, set[str]] = field(default_factory=dict)  # genome tag -> keywords that bridged to it
+    tag_map: dict[str, frozenset] | None = None  # genome tag -> keywords enriched in it; read-only once published
 
     def n(self, kw: str) -> int:
         return len(self.rows.get(kw, ()))
@@ -69,28 +89,40 @@ def keyword_index(cat) -> KeywordIndex | None:
         return kx
 
 
+def _load_cached_emb(path: Path | None, vocab: list[str]) -> np.ndarray | None:
+    if path is None or not path.exists():
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            if str(z["model"]) == EMB_MODEL and int(z["n"]) == len(vocab) and list(z["vocab"]) == vocab:
+                return z["emb"].astype(np.float32)
+    except Exception:
+        log.warning("keyword embedding cache unreadable: recomputing", exc_info=True)
+    return None
+
+
 def _vocab_embeddings(kx: KeywordIndex, cat, encode) -> tuple[list[str], np.ndarray]:
-    """MiniLM embeddings of the keywords with >= EMB_MIN_FILMS films; cached on disk next to the artifacts."""
+    """MiniLM embeddings of the keywords with >= EMB_MIN_FILMS films; cached on disk next to the artifacts.
+    Encoding runs outside the lock (double-checked publish)."""
+    if kx.emb is not None:
+        return kx.emb_vocab, kx.emb
+    vocab = sorted(k for k, r in kx.rows.items() if len(r) >= EMB_MIN_FILMS)
+    path = Path(cat.data_dir) / EMB_CACHE if getattr(cat, "data_dir", None) else None
+    emb = _load_cached_emb(path, vocab)
+    if emb is None:
+        emb = np.asarray(encode([kx.display[k] for k in vocab]), dtype=np.float32)
+        emb /= np.maximum(np.linalg.norm(emb, axis=1, keepdims=True), 1e-9)
+        if path is not None:
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                with open(tmp, "wb") as f:
+                    np.savez(f, vocab=np.asarray(vocab), emb=emb.astype(np.float16), model=EMB_MODEL, n=len(vocab))
+                os.replace(tmp, path)
+            except OSError:
+                log.warning("keyword embedding cache not written", exc_info=True)
+                tmp.unlink(missing_ok=True)
     with _LOCK:
         if kx.emb is None:
-            vocab = sorted(k for k, r in kx.rows.items() if len(r) >= EMB_MIN_FILMS)
-            path = Path(cat.data_dir) / EMB_CACHE if getattr(cat, "data_dir", None) else None
-            emb = None
-            if path is not None and path.exists():
-                try:
-                    z = np.load(path, allow_pickle=False)
-                    if list(z["vocab"]) == vocab:
-                        emb = z["emb"].astype(np.float32)
-                except Exception:
-                    log.warning("keyword embedding cache unreadable: recomputing", exc_info=True)
-            if emb is None:
-                emb = np.asarray(encode([kx.display[k] for k in vocab]), dtype=np.float32)
-                emb /= np.maximum(np.linalg.norm(emb, axis=1, keepdims=True), 1e-9)
-                if path is not None:
-                    try:
-                        np.savez(path, vocab=np.asarray(vocab), emb=emb.astype(np.float16))
-                    except OSError:
-                        log.warning("keyword embedding cache not written", exc_info=True)
             kx.emb_vocab, kx.emb = vocab, emb
         return kx.emb_vocab, kx.emb
 
@@ -121,7 +153,7 @@ def match_keywords(kx: KeywordIndex, cat, concept: str, qvec: np.ndarray | None 
         return []
     try:
         vocab, emb = _vocab_embeddings(kx, cat, encode)
-    except (OSError, ImportError, FileNotFoundError):
+    except Exception:
         log.warning("text encoder unavailable: keywords matched by text only", exc_info=True)
         return []
     cos = emb @ qvec
@@ -154,9 +186,21 @@ def bridge_tags(kx: KeywordIndex, ix, cat, keywords: list[str], is_theme, k: int
     return out
 
 
-def remember_bridge(kx: KeywordIndex, tag: str, keywords: list[str]) -> None:
+def tag_keyword_map(kx: KeywordIndex, ix, cat, is_theme) -> dict[str, frozenset]:
+    """genome tag -> keywords whose real-genome films are enriched in it (same rule as `bridge_tags`). Computed once
+    from the data alone and published read-only: a search never depends on what earlier searches asked."""
+    if kx.tag_map is not None:
+        return kx.tag_map
+    out: dict[str, set[str]] = {}
+    for kw, rows in kx.rows.items():
+        if len(rows) >= BRIDGE_MIN_FILMS and ix.genome_real[rows].sum() >= BRIDGE_MIN_FILMS:
+            for b in bridge_tags(kx, ix, cat, [kw], is_theme):
+                out.setdefault(b["tag"], set()).add(kw)
+    done = {t: frozenset(v) for t, v in out.items()}
     with _LOCK:
-        kx.bridge.setdefault(tag, set()).update(keywords)
+        if kx.tag_map is None:
+            kx.tag_map = done
+        return kx.tag_map
 
 
 def _hits(kw: str, wanted: list[str]) -> bool:
@@ -176,10 +220,9 @@ def film_keywords(kx: KeywordIndex | None, row: int, wanted: list[str] | None = 
     return [kx.display[kw] for kw in chosen[:k]]
 
 
-def wanted_for(kx: KeywordIndex | None, tags: list[str] | None, keywords: list[str] | None) -> list[str]:
-    """Needles to look for in a film's keywords: the `keywords` filter and what the bridge tied to the asked tags."""
+def wanted_for(tag_map: dict[str, frozenset] | None, tags: list[str] | None, keywords: list[str] | None) -> list[str]:
+    """Needles to look for in a film's keywords: the `keywords` filter and the keywords enriched in the asked tags."""
     out = list(keywords or [])
-    if kx is not None:
-        for t in tags or []:
-            out += sorted(kx.bridge.get(t, ()))
+    for t in tags or []:
+        out += sorted((tag_map or {}).get(t, ()))
     return out
