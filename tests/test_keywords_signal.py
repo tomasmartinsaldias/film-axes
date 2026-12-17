@@ -171,7 +171,8 @@ def test_readings_split_unrelated_tag_groups_and_leave_univocal_concepts_alone(m
 def test_find_tags_fuses_sources_by_rank_so_none_hides_the_others():
     pool = th._rrf_merge([(th.FIND_SRC_W["text"], [{"tag": f"t{i}"} for i in range(5)]), (th.FIND_SRC_W["tmdb"], [{"tag": f"m{i}"} for i in range(5)]),
                           (th.FIND_SRC_W["embedding"], [{"tag": f"e{i}"} for i in range(5)])])
-    assert [x["tag"] for x in pool[:3]] == ["t0", "m0", "e0"]  # the best of each source comes first, not all text first
+    tags = [x["tag"] for x in pool]
+    assert tags[:2] == ["t0", "e0"] and tags.index("m0") > tags.index("e1")  # text and embedding interleave; the bridge comes after
 
 
 def test_readings_on_real_artifacts_ambiguous_vs_univocal():
@@ -260,3 +261,23 @@ def test_tag_embedding_text_adds_the_tmdb_keywords_with_most_lift(monkeypatch):
     assert texts[0].startswith("mistaken identity: ") and "Doppelg" in texts[0]
     assert texts[1] == "heist"  # no keyword enriched: name only
     assert list(ix.tags)[0] == "mistaken identity"  # the displayed name is untouched
+
+
+def test_illusion_keeps_semantic_candidates_on_real_artifacts():
+    import os
+    from pathlib import Path
+
+    import pytest
+
+    d = Path(os.getenv("DATA_DIR", "data/artifacts"))
+    if not any(d.glob("genome*")):
+        pytest.skip("no real artifacts")
+    from ml.engine.catalog import load_catalog
+
+    cat = load_catalog(d)
+    ix = ct._thematic_index(cat)
+    if ix is None:
+        pytest.skip("no thematic index")
+    res = th.find_tags(cat, ix, ["illusion", "time travel"])
+    assert len(res[0]["candidates"]) >= 3
+    assert "waste of time" not in [c["tag"] for c in res[1]["candidates"]]

@@ -61,7 +61,7 @@ def test_find_tags_text_match_shape_and_person_exclusion(monkeypatch):
     assert [r["concept"] for r in res] == ["time loop", "nothing related", "lewis"]
     cands = res[0]["candidates"]
     assert cands[0]["tag"] == "time loop" and {"tag", "n_real", "kind", "reliable_on_imputed", "score"} <= set(cands[0])
-    assert cands[0]["n_real"] == 10 and "time travel" in [c["tag"] for c in cands]  # shared word "time"
+    assert cands[0]["n_real"] == 10 and "time travel" not in [c["tag"] for c in cands]  # one shared word is not a match
     assert res[1]["candidates"] == [] and res[1]["hint"].startswith("no matching tag")  # nothing is forced
     assert cands[0]["match"] == "text"
     assert all(c["tag"] != "c.s. lewis" for r in res for c in r["candidates"])  # persons are never offered
