@@ -387,7 +387,8 @@ def test_copilot_agent_injects_five_lane_imprint_and_exposes_recommender_tool(mo
     assert "Afinidad directa con tu perfil" in prompt
     assert sample_card.title in prompt
     decl_names = {d["name"] for d in captured["tools"][0]["functionDeclarations"]}
-    assert {"search_catalog", "get_film_details", "recommend_for_user"} <= decl_names
+    assert {"search_catalog", "get_film_details", "find_tags", "film_dossier"} <= decl_names
+    assert "recommend_for_user" not in decl_names
 
 
 def test_copilot_agent_executes_recommend_for_user_tool(monkeypatch):
@@ -452,102 +453,29 @@ def test_copilot_agent_executes_recommend_for_user_tool(monkeypatch):
     assert seen_tool_response["total"] >= 1
 
 
-def test_copilot_agent_injects_hyde_complement_and_keeps_prompt(monkeypatch):
+def test_copilot_agent_prompt_has_no_hyde_and_no_recommender_hint(monkeypatch):
     from backend import copilot as copilot_mod
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("COPILOT_MODEL", "gemini-primary")
     captured: dict = {}
 
-    async def fake_hyde(prompt: str, api_key: str, model: str, timeout_s: float) -> dict:
-        return {
-            "hyde_text": "space rebellion galaxy empire mentor destiny",
-            "soft_genres": ["Sci-Fi"],
-            "soft_year_min": 1975,
-            "soft_year_max": 1985,
-            "soft_language": "en",
-        }
-
-    async def fake_chat(
-        system_prompt: str,
-        contents: list[dict],
-        api_key: str,
-        model: str,
-        timeout_s: float,
-        tools: list[dict] | None = None,
-    ) -> list[dict]:
+    async def fake_chat(system_prompt, contents, api_key, model, timeout_s, tools=None) -> list[dict]:
         captured["system_prompt"] = system_prompt
         captured["contents"] = list(contents)
         return [{"text": "Te sugiero algo en esa línea."}]
 
-    monkeypatch.setattr(copilot_mod, "_gemini_generate_hyde_json", fake_hyde)
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
 
     user_msg = "Quiero algo melancólico de viajes espaciales y destino"
     with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
-        resp = tc.post(
-            "/copilot/agent",
-            json={"messages": [{"role": "user", "content": user_msg}]},
-        )
+        resp = tc.post("/copilot/agent", json={"messages": [{"role": "user", "content": user_msg}]})
 
     assert resp.status_code == 200
     assert resp.json()["fallback"] is False
-    assert "Complemento HyDE del pedido actual" in captured["system_prompt"]
-    assert "space rebellion galaxy empire mentor destiny" in captured["system_prompt"]
-    assert "[[film:tt" in captured["system_prompt"]
+    assert "HyDE" not in captured["system_prompt"]
+    assert "recommend_for_user" not in captured["system_prompt"]
     assert captured["contents"] == [{"role": "user", "parts": [{"text": user_msg}]}]
-
-
-def test_copilot_agent_skips_hyde_gracefully_on_error(monkeypatch):
-    from backend import copilot as copilot_mod
-
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("COPILOT_MODEL", "gemini-primary")
-
-    async def broken_hyde(prompt: str, api_key: str, model: str, timeout_s: float) -> dict:
-        raise httpx.TimeoutException("hyde timeout")
-
-    async def ok_chat(
-        system_prompt: str,
-        contents: list[dict],
-        api_key: str,
-        model: str,
-        timeout_s: float,
-        tools: list[dict] | None = None,
-    ) -> list[dict]:
-        assert "Complemento HyDE" not in system_prompt
-        return [{"text": "Podemos buscar por otro lado."}]
-
-    monkeypatch.setattr(copilot_mod, "_gemini_generate_hyde_json", broken_hyde)
-    monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", ok_chat)
-
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
-        resp = tc.post(
-            "/copilot/agent",
-            json={"messages": [{"role": "user", "content": "Busco una historia íntima sobre el paso del tiempo"}]},
-        )
-
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["fallback"] is False
-    assert "Podemos buscar" in body["reply"]
-
-
-def test_hyde_soft_search_scores_without_hard_cutoffs():
-    from backend.copilot_tools import hyde_soft_search
-    from ml.engine.catalog import load_catalog
-
-    cat = load_catalog(MOCKS_DIR)
-    results = hyde_soft_search(
-        cat,
-        hyde_text="quiet emotional drama family memory",
-        soft_genres=["NonExistentGenre"],
-        soft_year_min=2999,
-        soft_language="zz",
-        limit=5,
-    )
-    assert len(results) == 5
-    assert all("tconst" in r and "title" in r for r in results)
 
 
 def test_log_watched_film_tool_and_agent_response(monkeypatch):

@@ -14,11 +14,21 @@ import polars as pl
 from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
-from ml.engine.film_extras import load_extras
+from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
-from ml.engine.thematic import ThematicIndex, build_thematic_index, tag_info, thematic_search, two_stage_search
+from ml.engine.thematic import (
+    ThematicIndex,
+    audience_neighbors,
+    build_thematic_index,
+    film_signature,
+    find_tags,
+    tag_category,
+    tag_info,
+    thematic_search,
+    two_stage_search,
+)
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +37,9 @@ _SUBS_LOCK = threading.Lock()  # subs_passages keeps a module cache that is not 
 MAX_PASSAGE_QUERIES = 4  # plot_description + a few matched tags
 PASSAGE_MIN_SCORE = 0.45  # below this the best window is usually random lines
 MAX_PASSAGES = 4  # best passages kept per film
+DOSSIER_SIGNATURE_K = 12
+DOSSIER_PLOT_CHARS = 1200
+DOSSIER_NEIGHBORS = 5
 PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
 
 
@@ -102,6 +115,10 @@ def tool_status_message(tool_name: str, args: dict[str, Any]) -> str:
         return "Buscando la película en el catálogo..."
     if tool_name == "search_catalog":
         return "Hurgando en la base de datos..."
+    if tool_name == "find_tags":
+        return "Buscando los temas más cercanos..."
+    if tool_name == "film_dossier":
+        return "Armando el dossier de la película..."
     if tool_name == "recommend_for_user":
         return "Recalculando recomendaciones según tu perfil..."
     if tool_name == "log_watched_film":
@@ -138,76 +155,6 @@ def _hybrid_theme_scores(cat: Catalog, query: str) -> np.ndarray:
     if l_max > 0.0:
         return (sl / l_max).astype(np.float32)
     return np.zeros(cat.df.height, dtype=np.float32)
-
-
-def hyde_soft_search(
-    cat: Catalog,
-    *,
-    hyde_text: str,
-    soft_genres: list[str] | None = None,
-    soft_year_min: int | None = None,
-    soft_year_max: int | None = None,
-    soft_language: str | None = None,
-    limit: int = 8,
-) -> list[dict[str, Any]]:
-    """Retrieve top films via hybrid HyDE similarity using soft metadata bonuses instead of hard filters."""
-    df = cat.df
-    q = (hyde_text or "").strip()
-    if df.is_empty() or not q:
-        return []
-
-    base_rel = _hybrid_theme_scores(cat, q)
-    bonus = np.zeros(df.height, dtype=np.float32)
-
-    wanted_genres = {_fold_text(g) for g in (soft_genres or []) if g and g.strip()}
-    if wanted_genres and "genres" in df.columns:
-        genre_hits = df["genres"].map_elements(
-            lambda gs: bool(wanted_genres & {_fold_text(str(x)) for x in (gs if gs is not None else [])}),
-            return_dtype=pl.Boolean,
-        ).to_numpy()
-        bonus += genre_hits.astype(np.float32) * 0.12
-
-    if soft_language and soft_language.strip() and "original_language" in df.columns:
-        lang_clean = soft_language.strip().lower()
-        lang_hits = (df["original_language"].str.to_lowercase() == lang_clean).fill_null(False).to_numpy()
-        bonus += lang_hits.astype(np.float32) * 0.08
-
-    if (soft_year_min is not None or soft_year_max is not None) and "year" in df.columns:
-        years = df["year"].to_numpy()
-        valid = np.ones(df.height, dtype=bool)
-        if soft_year_min is not None:
-            valid &= years >= int(soft_year_min)
-        if soft_year_max is not None:
-            valid &= years <= int(soft_year_max)
-        bonus += valid.astype(np.float32) * 0.08
-
-    votes = np.log1p(np.maximum(0, df["num_votes"].to_numpy().astype(np.float32)))
-    ratings = df["average_rating"].fill_null(0.0).to_numpy().astype(np.float32)
-    combined = base_rel + bonus + votes * 0.02 + ratings * 0.015
-
-    capped = max(1, min(12, int(limit or 8)))
-    top_idx = np.argsort(-combined)[:capped]
-    top = df[top_idx.tolist()]
-    films: list[dict[str, Any]] = []
-    for row in top.iter_rows(named=True):
-        tc = str(row["tconst"])
-        cast_list, _ = _row_cast(cat, tc, limit=5)
-        films.append(
-            {
-                "tconst": tc,
-                "title": row["title"],
-                "year": int(row["year"]) if row["year"] is not None else None,
-                "genres": list(row.get("genres") or []),
-                "director_names": list(row.get("director_names") or []),
-                "top_cast": cast_list,
-                "average_rating": round(float(row["average_rating"]), 1)
-                if row.get("average_rating") is not None
-                else None,
-                "original_language": row.get("original_language"),
-                "overview_short": _truncate(row.get("overview"), 190),
-            }
-        )
-    return films
 
 
 def _thematic_index(cat: Catalog) -> ThematicIndex | None:
@@ -305,6 +252,87 @@ def _thematic_films(
             film["passages"] = []
         films.append(film)
     return films
+
+
+def _plots(cat: Catalog) -> dict[str, dict]:
+    with _LOCK:
+        cached = getattr(cat, "_agent_plots", None)
+        if cached is None:
+            cached = load_plots(cat.data_dir) if cat.data_dir is not None else {}
+            cat._agent_plots = cached
+        return cached
+
+
+def find_tags_tool(cat: Catalog, *, concepts: list[str] | None) -> dict[str, Any]:
+    """Real genome tags that could express each concept; the agent picks, nothing is forced."""
+    ix = _thematic_index(cat)
+    clean = [str(c) for c in (concepts or []) if str(c).strip()][:8]
+    if ix is None or not clean:
+        return {"concepts": [{"concept": c, "candidates": []} for c in clean], "error": None if clean else "no concepts"}
+    return {"concepts": find_tags(cat, ix, clean)}
+
+
+def _votes(cat: Catalog) -> np.ndarray:
+    return cat.df["num_votes"].fill_null(0).to_numpy() if "num_votes" in cat.df.columns else np.zeros(cat.df.height)
+
+
+def _neighbor(cat: Catalog, i: int) -> dict[str, Any]:
+    row = cat.df.row(i, named=True)
+    return {"tconst": str(row["tconst"]), "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None}
+
+
+def film_dossier_tool(
+    cat: Catalog, *, title: str | None = None, tconst: str | None = None, focus: str | None = None
+) -> dict[str, Any]:
+    """What a film is about, from real data: genome signature, plot, subtitle passages, thematic and audience neighbours."""
+    alternatives: list[dict[str, Any]] = []
+    match = "exact"
+    if tconst and tconst in cat.idx:
+        tc = tconst
+    else:
+        if not (title or "").strip():
+            return {"error": "title or tconst required"}
+        found = get_film_details_tool(cat, title=title)["films"]
+        if not found:
+            return {"error": f"film not found: {title or tconst}"}
+        tc = found[0]["tconst"]  # sorted by votes: the best-known film with that title
+        q = normalize_title(title)
+        names = {normalize_title(str(found[0].get("title") or "")), normalize_title(str(found[0].get("original_title") or ""))}
+        aka = not cat.lookup.is_empty() and not cat.lookup.filter((pl.col("title_norm") == q) & (pl.col("tconst") == tc)).is_empty()
+        if q not in names and not aka:
+            match = "approximate"  # resolved by substring or typo tolerance: the LLM may want to confirm
+        alternatives = [_neighbor(cat, cat.idx[f["tconst"]]) for f in found[1:4]]
+    i = cat.idx[tc]
+    row = cat.df.row(i, named=True)
+    ix = _thematic_index(cat)
+    signature: list[dict[str, Any]] = []
+    meta: list[dict[str, Any]] = []
+    themes: list[dict[str, Any]] = []
+    audience: list[dict[str, Any]] = []
+    if ix is not None:
+        sig = film_signature(cat, ix, tc, k=DOSSIER_SIGNATURE_K * 3)
+        signature = [{"tag": s["tag"], "pct": s["pct"]} for s in sig if tag_category(ix, s["tag"], cat, row["title"]) == "theme"][:DOSSIER_SIGNATURE_K]
+        meta = [{"tag": s["tag"], "pct": s["pct"]} for s in sig if tag_category(ix, s["tag"], cat, row["title"]) == "meta"]
+        if signature:  # imputed films have no real signature, so no thematic neighbours either
+            res = thematic_search(cat, ix, tags=[s["tag"] for s in signature[:8]], limit=DOSSIER_NEIGHBORS + 1)
+            themes = [_neighbor(cat, cat.idx[r["tconst"]]) for r in res["results"] if r["tconst"] != tc][:DOSSIER_NEIGHBORS]
+        audience = [_neighbor(cat, j) for j in audience_neighbors(ix, i, DOSSIER_NEIGHBORS, _votes(cat))]
+    extra = _plots(cat).get(tc) or {}
+    plot = str(extra.get("plot") or row.get("overview") or "")[:DOSSIER_PLOT_CHARS]
+    focus = (focus or "").strip()
+    queries = [focus] if focus else [f"a story about {s['tag']}" for s in signature[:3]]
+    return {
+        "film": {"tconst": tc, "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None,
+                 "director_names": list(row.get("director_names") or []), "genres": list(row.get("genres") or [])},
+        "themes": signature,
+        "meta": meta,
+        "plot": plot,
+        "themes_text": extra.get("themes_text"),
+        "passages": _passages(tc, queries),
+        "neighbors": {"themes": themes, "audience": audience},
+        "match": match,
+        "alternatives": alternatives,
+    }
 
 
 def search_catalog_tool(
@@ -799,10 +827,8 @@ def log_watched_film_tool(
 
 def gemini_tool_declarations(
     available_genres: list[str] | None = None,
-    *,
-    include_recommender: bool = False,
 ) -> list[dict[str, Any]]:
-    """Build Gemini functionDeclarations for catalog tools (and recommender when user profile exists)."""
+    """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genre_hint = (
         f" Géneros válidos en el catálogo: {', '.join(available_genres)}."
         if available_genres
@@ -974,66 +1000,52 @@ def gemini_tool_declarations(
         },
     ]
 
-    if include_recommender:
-        declarations.append(
-            {
-                "name": "recommend_for_user",
-                "description": (
-                    "Re-ejecuta el motor de recomendación personalizado del usuario con filtros nuevos "
-                    "o pidiendo más opciones (k más alto). Usala cuando el usuario pida recomendaciones "
-                    "para su perfil con restricciones nuevas (plataforma, duración, época, género incluido "
-                    "o excluido, idioma/país deseado, temática) o cuando pida más variedad/joyas ocultas "
-                    "que las que ya tenés en tu contexto base."
-                ),
-                "parameters": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "genres_include": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Géneros en inglés que deben estar presentes." + genre_hint,
-                        },
-                        "genres_exclude": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Géneros en inglés a excluir." + genre_hint,
-                        },
-                        "year_min": {"type": "INTEGER", "description": "Año mínimo de estreno."},
-                        "year_max": {"type": "INTEGER", "description": "Año máximo de estreno."},
-                        "runtime_min": {"type": "INTEGER", "description": "Duración mínima en minutos."},
-                        "runtime_max": {"type": "INTEGER", "description": "Duración máxima en minutos."},
-                        "providers": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Plataformas de streaming (ej. 'Netflix', 'MUBI', 'Max').",
-                        },
-                        "languages": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Códigos ISO 639-1 de idioma original deseado (ej. 'es', 'fr', 'en').",
-                        },
-                        "countries": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Códigos ISO 3166-1 alpha-2 de país deseado (ej. 'AR', 'FR', 'US').",
-                        },
-                        "directors": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Nombres de directores deseados.",
-                        },
-                        "theme": {
-                            "type": "STRING",
-                            "description": "Temática o atmósfera buscada en texto libre.",
-                        },
-                        "k": {
-                            "type": "INTEGER",
-                            "description": "Cantidad por carril (entre 1 y 12, por defecto 6).",
-                        },
+    declarations.append(
+        {
+            "name": "find_tags",
+            "description": (
+                "Maps free-text concepts (e.g. 'doppelganger', 'loneliness in the city') to the real MovieLens Genome tags "
+                "of the catalog. Call it BEFORE using `tags`, `refine_tags` or `exclude_tags` in search_catalog: those only "
+                "accept exact tag names. Returns about 8 candidate tags per concept with n_real (films that really have the "
+                "tag), kind ('reception' = users' opinion, not a fact) and reliable_on_imputed. The candidates are only "
+                "suggestions (match 'text' is a name match, 'embedding' a semantic guess): pick the ones that truly mean what "
+                "the user wants. An empty list with a hint means no tag fits: describe the idea with plot_description or tone."
+            ),
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "concepts": {
+                        "type": "ARRAY",
+                        "items": {"type": "STRING"},
+                        "description": "Up to 8 short concepts or themes in English.",
                     },
                 },
-            }
-        )
+                "required": ["concepts"],
+            },
+        }
+    )
+    declarations.append(
+        {
+            "name": "film_dossier",
+            "description": (
+                "Real data about ONE film to explain what it is really about or to break it down: its Genome `themes` (top 5% only) and `meta` tags "
+                "(awards, people, franchise, users' reception: not themes), plot, subtitle passages, and similar films by theme and by audience. Use it for 'what is X "
+                "really about', 'break down X', 'why does X feel like Y', or to understand a reference film before searching "
+                "for similar ones. If the title is ambiguous it picks the best-known film and lists `alternatives`."
+            ),
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "title": {"type": "STRING", "description": "Film title (original or Spanish)."},
+                    "tconst": {"type": "STRING", "description": "IMDb id, if you already have it (tt...)."},
+                    "focus": {
+                        "type": "STRING",
+                        "description": "Optional aspect to look for in the dialogue, in English (e.g. 'what makes a human').",
+                    },
+                },
+            },
+        }
+    )
 
     return [{"functionDeclarations": declarations}]
 
@@ -1071,6 +1083,10 @@ def execute_copilot_tool(
             allow_obscure=bool(args.get("allow_obscure")),
             refine_tags=args.get("refine_tags"),
         )
+    if name == "find_tags":
+        return find_tags_tool(cat, concepts=args.get("concepts"))
+    if name == "film_dossier":
+        return film_dossier_tool(cat, title=args.get("title"), tconst=args.get("tconst"), focus=args.get("focus"))
     if name == "get_film_details":
         return get_film_details_tool(
             cat,

@@ -22,7 +22,6 @@ from backend.config import ROOT_DIR
 from backend.copilot_tools import (
     execute_copilot_tool,
     gemini_tool_declarations,
-    hyde_soft_search,
     serialize_lanes_for_agent,
     tool_status_message,
 )
@@ -544,55 +543,21 @@ def _format_imprint_section(catalog: Catalog, lanes: Lanes) -> str:
         "mezclando dimensiones de forma natural y sin mencionar nombres internos de carriles ni puntajes.\n"
         "- Prestá atención al idioma, país, géneros y motivos de cada película: si el usuario expresa rechazo por "
         "un origen, idioma o estilo (por ejemplo 'odio las pelis coreanas' o 'no quiero algo tan lento'), "
-        "descartá de inmediato esas películas y cualquier propuesta de ese estilo aunque figuren en la impronta.\n"
-        "- Si el usuario pide recomendaciones con filtros nuevos (plataforma, duración, época, género, idioma/país, "
-        "temática) o quiere más variedad que la de esta base, usá `recommend_for_user` para re-ejecutar el motor."
+        "descartá de inmediato esas películas y cualquier propuesta de ese estilo aunque figuren en la impronta."
     )
 
 
 def _build_agent_system_prompt(
     catalog: Catalog | None,
     lanes: Lanes | None,
-    hyde_section: str = "",
 ) -> str:
-    """Build the agent system prompt with optional 5-lane imprint and HyDE complement."""
+    """Build the agent system prompt with the optional 5-lane imprint."""
     prompt = AGENT_ROLE_PROMPT
     if catalog is not None and lanes is not None:
         prompt += _format_imprint_section(catalog, lanes)
-    if hyde_section:
-        prompt += hyde_section
     return prompt
 
 
-_HYDE_SKIP_EXACT = {
-    "hola",
-    "buenas",
-    "gracias",
-    "ok",
-    "dale",
-    "genial",
-    "chau",
-    "adios",
-    "adiós",
-}
-
-_HYDE_REVIEW_PATTERN = re.compile(
-    r"(\b\d+(?:[.,]\d+)?\s*(?:/\s*10|/\s*5|estrellas?)\b|\buna estrella\b|\bmedia estrella\b|"
-    r"\ble\s+(?:pongo|puse|doy|di)\b|\bme\s+pareci[oó]\b|\bla\s+anterior\s+a\s+esa\b)",
-    re.IGNORECASE,
-)
-_HYDE_FACTUAL_PATTERN = re.compile(
-    r"^(?:de\s+qu[eé]\s+trata|qui[eé]n\s+(?:act[uú]a|dirige|protagoniza)|"
-    r"cu[aá]nto\s+dura|d[oó]nde\s+(?:la\s+)?(?:veo|ver)|sinopsis\s+de|reparto\s+de)\b",
-    re.IGNORECASE,
-)
-_HYDE_RECOMMEND_INTENT_PATTERN = re.compile(
-    r"\b(?:recomend|busco|quiero\s+ver|ganas\s+de\s+ver|algo\s+(?:como|parecido|tipo)|pel[ií]cula\s+(?:sobre|de|con))\b",
-    re.IGNORECASE,
-)
-
-_HYDE_CACHE: OrderedDict[str, str] = OrderedDict()
-_HYDE_CACHE_MAX = 128
 _HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
 
 
@@ -606,137 +571,6 @@ def _get_http_client() -> httpx.AsyncClient:
         )
         _HTTP_CLIENTS[loop] = client
     return client
-
-_HYDE_RESPONSE_SCHEMA = {
-    "type": "OBJECT",
-    "properties": {
-        "hyde_text": {"type": "STRING"},
-        "soft_genres": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "soft_year_min": {"type": "INTEGER", "nullable": True},
-        "soft_year_max": {"type": "INTEGER", "nullable": True},
-        "soft_language": {"type": "STRING", "nullable": True},
-    },
-    "required": ["hyde_text"],
-}
-
-
-def _should_run_hyde(message: str) -> bool:
-    clean = " ".join((message or "").strip().lower().split())
-    if len(clean) < 12:
-        return False
-    if clean.strip("¡!¿?.,") in _HYDE_SKIP_EXACT:
-        return False
-    folded = clean.lstrip("¿¡").strip()
-    if _HYDE_FACTUAL_PATTERN.search(folded):
-        return False
-    if _HYDE_REVIEW_PATTERN.search(folded) and not _HYDE_RECOMMEND_INTENT_PATTERN.search(folded):
-        return False
-    return True
-
-
-async def _gemini_generate_hyde_json(prompt: str, api_key: str, model: str, timeout_s: float) -> dict:
-    body = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 256,
-            "responseMimeType": "application/json",
-            "responseSchema": _HYDE_RESPONSE_SCHEMA,
-        },
-    }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    client = _get_http_client()
-    resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
-    resp.raise_for_status()
-    payload = resp.json()
-    return json.loads(_extract_candidate_text(payload))
-
-
-def _format_hyde_section(hyde_text: str, candidates: list[dict]) -> str:
-    lines = [
-        "\n\nComplemento HyDE del pedido actual (contexto suave, NO son filtros rígidos):",
-        f"- Lectura temática/sinopsis hipotética: {hyde_text}",
-    ]
-    if candidates:
-        lines.append("- Películas reales del catálogo pre-recuperadas por afinidad (sin descartar por etiquetas estrictas):")
-        for c in candidates:
-            year = c.get("year") or "?"
-            genres = ", ".join(c.get("genres") or []) or "sin género"
-            overview = c.get("overview_short") or ""
-            lines.append(f"  * [[film:{c['tconst']}|{c['title']}]] ({year}) [{genres}] — {overview}")
-        lines.append(
-            "Podés usar estas películas directamente como base (citándolas con `[[film:tconst|Título]]`) "
-            "o llamar a `search_catalog` / `get_film_details` si el usuario pidió un dato o restricción puntual."
-        )
-    return "\n".join(lines)
-
-
-async def _generate_hyde_complement(
-    message: str,
-    catalog: Catalog | None,
-    api_key: str,
-    model_chain: list[str],
-    timeout_s: float,
-    daily_budget: CopilotDailyBudget | None = None,
-    semaphore: asyncio.Semaphore | None = None,
-) -> str:
-    """Generate a pre-LLM HyDE rewrite and soft-scored catalog candidates; return '' on skip/failure."""
-    if catalog is None or not _should_run_hyde(message):
-        return ""
-
-    cache_key = " ".join((message or "").strip().lower().split())
-    cached = _HYDE_CACHE.get(cache_key)
-    if cached is not None:
-        _HYDE_CACHE.move_to_end(cache_key)
-        return cached
-
-    if daily_budget is not None and not daily_budget.consume(1):
-        return ""
-
-    available_genres, _ = catalog_filter_options(catalog)
-    prompt = (
-        "Expand the user's film request into a short HyDE-style hypothetical film synopsis in English "
-        "(1-2 sentences capturing plot motifs, tone, and atmosphere; NEVER invent film titles or actor names).\n"
-        f"Also extract optional soft hints (not strict filters): `soft_genres` ONLY from {available_genres}, "
-        "`soft_year_min`, `soft_year_max`, `soft_language` (ISO 639-1 lowercase, e.g. 'es', 'ja'), or null.\n\n"
-        f"USER REQUEST:\n{message.strip()}"
-    )
-    raw: dict | None = None
-    for idx, candidate_model in enumerate(model_chain):
-        try:
-            if semaphore is not None:
-                async with semaphore:
-                    raw = await _gemini_generate_hyde_json(prompt, api_key, candidate_model, min(timeout_s, 3.0))
-            else:
-                raw = await _gemini_generate_hyde_json(prompt, api_key, candidate_model, min(timeout_s, 3.0))
-            if isinstance(raw, dict) and str(raw.get("hyde_text") or "").strip():
-                break
-        except Exception as exc:
-            logger.debug("HyDE pre-rewrite skipped on %s (%s)", candidate_model, type(exc).__name__)
-            if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
-                break
-
-    if not isinstance(raw, dict):
-        return ""
-    hyde_text = str(raw.get("hyde_text") or "").strip()
-    if not hyde_text:
-        return ""
-
-    candidates = await run_in_threadpool(
-        hyde_soft_search,
-        catalog,
-        hyde_text=hyde_text,
-        soft_genres=raw.get("soft_genres") or None,
-        soft_year_min=raw.get("soft_year_min"),
-        soft_year_max=raw.get("soft_year_max"),
-        soft_language=raw.get("soft_language"),
-        limit=6,
-    )
-    formatted = _format_hyde_section(hyde_text, candidates)
-    _HYDE_CACHE[cache_key] = formatted
-    if len(_HYDE_CACHE) > _HYDE_CACHE_MAX:
-        _HYDE_CACHE.popitem(last=False)
-    return formatted
 
 
 def _extract_candidate_parts(payload: dict) -> list[dict]:
@@ -834,17 +668,7 @@ async def run_copilot_agent(
         return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
 
     model_chain = _copilot_model_chain(model)
-    last_user_msg = next((m.content for m in reversed(messages) if m.role == "user"), "")
-    hyde_section = await _generate_hyde_complement(
-        last_user_msg,
-        catalog,
-        api_key,
-        model_chain,
-        timeout_s,
-        daily_budget=daily_budget,
-        semaphore=semaphore,
-    )
-    system_prompt = _build_agent_system_prompt(catalog, lanes, hyde_section=hyde_section)
+    system_prompt = _build_agent_system_prompt(catalog, lanes)
 
     contents: list[dict] = [
         {
@@ -857,10 +681,7 @@ async def run_copilot_agent(
     tools: list[dict] | None = None
     if catalog is not None:
         available_genres, _ = catalog_filter_options(catalog)
-        tools = gemini_tool_declarations(
-            available_genres,
-            include_recommender=(user is not None),
-        )
+        tools = gemini_tool_declarations(available_genres)
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
 

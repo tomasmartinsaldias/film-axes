@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,6 +59,8 @@ class ThematicIndex:
     tag_kinds: tuple[str, ...] = ()  # (K,) "theme" | "reception" (MovieLens users' opinions, not facts)
     aliases: dict[str, str] = field(default_factory=dict)  # normalized name -> canonical tag
     col_sorted: dict = field(default_factory=dict, repr=False)  # lazy: tag column -> sorted z of real-genome films
+    meta_tags: frozenset | None = field(default=None, repr=False)  # lazy: normalized tags that are not themes
+    tag_emb: np.ndarray | None = field(default=None, repr=False)  # lazy: (K, 384) L2 MiniLM embeddings of the tag names
 
 
 def encode_texts(texts: list[str]) -> np.ndarray:
@@ -550,6 +553,58 @@ def is_person_tag(cat: Catalog, tag: str) -> bool:
     return len(_INITIALS.findall(t)) >= 2 or _norm_tag(t) in _person_names(cat)  # "c.s. lewis" / a name in the catalog
 
 
+_META_WORDS = ("oscar", "award", "nominee", "winner")
+_META_PREFIX = re.compile(r"^(prequel|sequel|remake|based on)")
+_COLLECTION_SUFFIX = re.compile(r"\s+(collection|trilogy|saga|series|franchise)$", re.I)
+CAST_SURNAMES_PER_FILM = 5
+
+
+def _build_meta_tags(cat: Catalog, ix: ThematicIndex) -> frozenset:
+    """Normalized names of tags that do not describe a theme: surnames of directors/main cast, collection names."""
+    meta: set[str] = set()
+    people: set[str] = set()
+    if "director_names" in cat.df.columns:
+        for v in cat.df["director_names"].to_list():
+            people.update(str(p) for p in (v or []))
+    for names, _ in cat.cast_by_tconst.values():
+        people.update(str(p) for p in list(names)[:CAST_SURNAMES_PER_FILM])
+    tag_norms = {_norm_tag(t) for t in ix.tags}
+    for name in people:
+        parts = name.split()
+        if len(parts) > 1 and _norm_tag(parts[-1]) in tag_norms:  # "spielberg", "kubrick": who made it, not what it is
+            meta.add(_norm_tag(parts[-1]))
+    try:
+        from ml.engine.film_extras import load_extras
+
+        extras = load_extras(cat.data_dir) if cat.data_dir is not None else None
+        for c in (extras["collection"].drop_nulls().unique().to_list() if extras is not None and not extras.is_empty() else []):
+            meta.add(_norm_tag(_COLLECTION_SUFFIX.sub("", str(c))))
+    except Exception:
+        log.warning("film_extras unavailable: collection tags are not flagged", exc_info=True)
+    return frozenset(meta)
+
+
+def tag_category(ix: ThematicIndex, tag: str, cat: Catalog | None = None, title: str | None = None) -> str:
+    """"theme" for tags that say what a film is about; "meta" for the rest: users' reception, awards, people,
+    franchises/titles and continuity (prequel, sequel, remake, based on...). `cat` enables the people/collection
+    rules (built once per index); `title` also flags a tag that is part of that film's own title."""
+    info = tag_info(ix, tag)
+    name = info["tag"] if info else tag
+    low, norm = name.lower(), _norm_tag(name)
+    if info and info["kind"] == "reception":
+        return "meta"
+    if any(w in low for w in _META_WORDS) or _META_PREFIX.match(low):
+        return "meta"
+    if cat is not None:
+        if ix.meta_tags is None:
+            ix.meta_tags = _build_meta_tags(cat, ix)
+        if is_person_tag(cat, name) or norm in ix.meta_tags:
+            return "meta"
+    if title and len(norm) >= 4 and norm in _norm_tag(title):
+        return "meta"
+    return "theme"
+
+
 def seed_theme_tags(cat: Catalog, ix: ThematicIndex, tconsts: list[str], k: int = 12) -> list[str]:
     """Top tags of the mean real-genome signature of the seeds (person tags dropped); [] if no seed has real genome."""
     rows = [cat.idx[t] for t in dict.fromkeys(tconsts) if t in cat.idx and ix.G.shape[1] and ix.genome_real[cat.idx[t]]]
@@ -560,7 +615,7 @@ def seed_theme_tags(cat: Catalog, ix: ThematicIndex, tconsts: list[str], k: int 
     for j in np.argsort(-zbar):
         if zbar[j] < SHARED_TAG_MIN_Z or len(out) >= k:
             break
-        if not is_person_tag(cat, ix.tags[j]):
+        if tag_category(ix, ix.tags[j], cat) == "theme":
             out.append(ix.tags[j])
     return out
 
@@ -609,3 +664,85 @@ def two_stage_search(
         "channels_used": ["themes"] + [c for c in stage2["channels_used"] if c != "themes"] if stage2["channels_used"] else ["themes"],
         "unknown_tags": unknown, "results": stage2["results"], "base_tags": base,
     }
+
+
+FIND_TAGS_K = 8
+FIND_TAGS_MIN_COS = 0.45  # embedding-only candidates need this cosine...
+FIND_TAGS_WINDOW = 0.1  # ...and to be within this of the best embedding-only one; else no candidates (nothing is forced)
+NO_TAG_HINT = "no matching tag; describe it in plot_description"
+_TAG_EMB_LOCK = threading.Lock()
+
+
+def _tag_embeddings(ix: ThematicIndex) -> np.ndarray:
+    with _TAG_EMB_LOCK:
+        if ix.tag_emb is None:
+            ix.tag_emb = _l2(np.asarray(encode_texts(list(ix.tags)), dtype=np.float32))
+        return ix.tag_emb
+
+
+def _text_match(concept: str, tag: str, aliases: dict[str, str]) -> float:
+    """0..1: exact name/alias 1.0, one contains the other 0.6, a shared word (same 5-letter stem) 0.4."""
+    c, t = _norm_tag(concept), _norm_tag(tag)
+    if not c or not t:
+        return 0.0
+    if c == t or aliases.get(c) == tag:
+        return 1.0
+    if min(len(c), len(t)) >= 4 and (c in t or t in c):
+        return 0.6
+    stems = lambda txt: {w[:5] for w in re.findall(r"[a-z0-9]+", txt.lower()) if len(w) >= 4}
+    return 0.4 if stems(concept) & stems(tag) else 0.0
+
+
+def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIND_TAGS_K) -> list[dict]:
+    """Candidate genome tags for each free-text concept (embedding of the tag name + text match). They are only
+    candidates: embeddings alone confuse ("doppelganger" -> glbt), so the LLM picks. Person tags are never offered."""
+    concepts = [c.strip() for c in concepts if c and c.strip()]
+    if not concepts or not ix.tags:
+        return [{"concept": c, "candidates": [], "hint": NO_TAG_HINT} for c in concepts]
+    try:
+        emb = _tag_embeddings(ix)
+        qv = _l2(np.asarray(encode_texts(concepts), dtype=np.float32))
+    except (OSError, ImportError, FileNotFoundError):
+        log.warning("text encoder unavailable: find_tags uses text matches only", exc_info=True)
+        emb, qv = np.zeros((len(ix.tags), 384), np.float32), np.zeros((len(concepts), 384), np.float32)
+    meta = np.array([tag_category(ix, t, cat) == "meta" for t in ix.tags])
+    out = []
+    for c, q in zip(concepts, qv):
+        cos = emb @ q
+        text = np.array([_text_match(c, t, ix.aliases) for t in ix.tags], dtype=np.float32)
+        score = cos + 0.5 * text
+        # embedding-only candidates: close enough in absolute terms and to the best one, else the concept has no tag
+        emb_ok = ~meta & (text == 0) & (cos >= FIND_TAGS_MIN_COS)
+        best = float(cos[emb_ok].max()) if emb_ok.any() else 0.0
+        emb_ok &= cos >= best - FIND_TAGS_WINDOW
+        ok = (~meta & (text > 0)) | emb_ok
+        cands = []
+        for j in np.argsort(-score):
+            if len(cands) >= k:
+                break
+            if not ok[j]:
+                continue
+            info = tag_info(ix, ix.tags[j]) or {}
+            cands.append({"tag": ix.tags[j], "n_real": info.get("n_real", 0), "kind": info.get("kind", "theme"),
+                          "reliable_on_imputed": info.get("reliable_on_imputed", True), "score": round(float(score[j]), 3),
+                          "match": "text" if text[j] > 0 else "embedding"})
+        entry = {"concept": c, "candidates": cands}
+        if not cands:
+            entry["hint"] = NO_TAG_HINT
+        out.append(entry)
+    return out
+
+
+AUDIENCE_MIN_VOTES = 25000  # ~p65 of the catalog: at 5000 (~p50) Star Wars still got "The Big Fat Stone" and "Selfiee" (SVD noise with 8k-15k votes)
+
+
+def audience_neighbors(ix: ThematicIndex, i: int, k: int = 5, votes: np.ndarray | None = None) -> list[int]:
+    """Rows closest to film `i` in SVD (audience) space, itself excluded; [] if the film has no SVD.
+    With `votes`, films under AUDIENCE_MIN_VOTES are skipped."""
+    if not ix.has_svd[i]:
+        return []
+    s = ix.S @ ix.S[i]
+    s[~ix.has_svd] = -1.0
+    if votes is not None:
+        s[np.asarray(votes) < AUDIENCE_MIN_VOTES] = -1.0
+    return [int(j) for j in np.argsort(-s) if j != i and s[j] > -1.0][:k]
