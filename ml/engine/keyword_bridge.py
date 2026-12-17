@@ -64,6 +64,7 @@ class KeywordIndex:
     emb_vocab: list[str] = field(default_factory=list)
     emb: np.ndarray | None = None
     tag_map: dict[str, frozenset] | None = None  # genome tag -> keywords enriched in it; read-only once published
+    examples_cache: dict[str, list[int]] = field(default_factory=dict)  # keyword -> rows of its most voted films
 
     def n(self, kw: str) -> int:
         return len(self.rows.get(kw, ()))
@@ -243,7 +244,7 @@ def keyword_scores(kx: KeywordIndex, n: int, wanted: list[str]) -> np.ndarray:
 
 def keyword_examples(kx: KeywordIndex, votes: np.ndarray, kw: str, k: int = 3) -> list[int]:
     """Catalog rows of the k most voted films carrying the (normalized) keyword; cached per keyword."""
-    cache = kx.__dict__.setdefault("_examples", {})
+    cache = kx.examples_cache
     if kw not in cache:
         rows = kx.rows.get(kw, np.zeros(0, np.int64))
         cache[kw] = [int(i) for i in rows[np.argsort(-votes[rows], kind="stable")[:k]]]

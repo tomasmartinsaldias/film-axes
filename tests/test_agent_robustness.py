@@ -111,7 +111,7 @@ def test_argument_names_are_normalised_and_unknown_ones_reported():
     res = ct.execute_copilot_tool(cat, "search_catalog", {"Genres": ["Drama"], "Limit": 1, "bogus": 1, "other": 2})
     assert res["count"] == 1 and res["note"].endswith("unknown parameters ignored: bogus, other")
     clean = ct.execute_copilot_tool(cat, "search_catalog", {"genres": ["Drama"]})
-    assert "note" not in {k: v for k, v in clean.items() if k != "note"} and "unknown" not in clean.get("note", "")
+    assert "unknown" not in clean.get("note", "")  # a plain call reports no ignored parameters
 
 
 def test_runtime_filter_and_payload():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import unicodedata
 from datetime import datetime, timezone
@@ -447,7 +448,7 @@ def search_catalog_tool(
                     return_dtype=pl.Boolean,
                 )
             )
-        steps.append(("genres", work.height))
+            steps.append(("genres", work.height))
     if director and director.strip():
         dir_needle = _fold_text(director)
         work = work.filter(
@@ -470,16 +471,18 @@ def search_catalog_tool(
             )
         )
         steps.append(("provider", work.height))
-    thematic_entry = bool(plot or tags or exclude_tags or (tone or "").strip() or seed_titles or refine_tags)
-    if keywords and not thematic_entry:  # with thematic input keywords are a ranking signal instead (see thematic_search)
-        kw_needles = [_fold_text(k) for k in keywords if k and k.strip()]
+    tone = (tone or "").strip() or None
+    seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
+    thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
+    if keywords and not thematic_asked:  # with thematic input keywords are a ranking signal instead (see thematic_search)
+        kw_needles = [re.compile(rf"\b{re.escape(w)}(?:e?s)?\b") for w in (_fold_text(k) for k in keywords if k and k.strip())]
         if kw_needles:
             work = work.filter(
                 pl.struct(["tmdb_keywords", "overview", "title"]).map_elements(
                     lambda s: any(
-                        any(n in _fold_text(str(k)) for k in (s["tmdb_keywords"] or []))
-                        or n in _fold_text(str(s["overview"] or ""))
-                        or n in _fold_text(str(s["title"] or ""))
+                        any(n.search(_fold_text(str(k))) for k in (s["tmdb_keywords"] or []))
+                        or n.search(_fold_text(str(s["overview"] or "")))
+                        or n.search(_fold_text(str(s["title"] or "")))
                         for n in kw_needles
                     ),
                     return_dtype=pl.Boolean,
@@ -514,8 +517,6 @@ def search_catalog_tool(
     # Score / sort in RAM.
     row_indices = work["_row_idx"].to_numpy()
 
-    tone = (tone or "").strip() or None
-    seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
     extra: dict[str, Any] = {}
     if runtime_note:
         extra["note"] = runtime_note
@@ -523,13 +524,13 @@ def search_catalog_tool(
         extra["note"] = _join_notes(extra.get("note"), narrow)
     if seed_titles and not seeds:
         extra["unresolved_seeds"] = list(seed_titles)
-    thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
+    kw_lost = " (keywords only rank with thematic input, so they were ignored too)" if keywords and thematic_asked else ""
     if thematic_asked and sort_by != "relevance":
-        extra["note"] = _join_notes(extra.get("note"), f"thematic params ignored: sort_by={sort_by} (use relevance)")
+        extra["note"] = _join_notes(extra.get("note"), f"thematic params ignored: sort_by={sort_by} (use relevance){kw_lost}")
     if thematic_asked and sort_by == "relevance":
         ix = _thematic_index(cat)
         if ix is None:
-            extra["note"] = _join_notes(extra.get("note"), "thematic params ignored: index unavailable")
+            extra["note"] = _join_notes(extra.get("note"), f"thematic params ignored: index unavailable{kw_lost}")
         else:
             if (seeds or tags) and (refine_tags or tone):  # "like X but more Y": themes of X first, modifiers inside
                 res = two_stage_search(
@@ -985,7 +986,13 @@ LLM_MAX_TAGS = 5
 LLM_MAX_SHARED = 4
 LLM_MAX_KEYWORDS = 4
 LLM_MAX_EXAMPLES = 3
+LLM_FIND_TAGS_CANDIDATES = 5
+LLM_FIND_TAGS_KEYWORDS = 2
 LLM_DEFAULT_LIMIT = 6
+
+
+def _bare_titles(examples: list[str] | None) -> list[str]:
+    return [re.sub(r" \(\d{4}\)$", "", e) for e in (examples or [])[:LLM_MAX_EXAMPLES]]
 
 
 def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
@@ -1029,9 +1036,9 @@ def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
     if name == "find_tags" and "concepts" in res:
         out = dict(res)
         out["concepts"] = [
-            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"], "examples": t.get("examples", [])[:LLM_MAX_EXAMPLES]}
-                                              for t in c["candidates"]],
-             **({"keywords": [{**k, "examples": k.get("examples", [])[:LLM_MAX_EXAMPLES]} for k in c["keywords"]]} if c.get("keywords") else {}),
+            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"], "examples": _bare_titles(t.get("examples"))}
+                                              for t in c["candidates"][:LLM_FIND_TAGS_CANDIDATES]],
+             **({"keywords": [{**k, "examples": _bare_titles(k.get("examples"))} for k in c["keywords"][:LLM_FIND_TAGS_KEYWORDS]]} if c.get("keywords") else {}),
              **({"hint": c["hint"]} if c.get("hint") else {})}
             for c in res["concepts"]
         ]

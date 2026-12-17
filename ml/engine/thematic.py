@@ -692,16 +692,17 @@ def _tag_embeddings(ix: ThematicIndex) -> np.ndarray:
 
 
 def _text_match(concept: str, tag: str, aliases: dict[str, str]) -> float:
-    """0..1: exact name/alias 1.0, one contains the other 0.6, a shared word (same 5-letter stem) 0.4."""
+    """0..1: exact name/alias 1.0, one contains the other 0.6, a shared whole word (plural-insensitive) 0.4."""
     c, t = _norm_tag(concept), _norm_tag(tag)
     if not c or not t:
         return 0.0
+    wc, wt = (" ".join(re.findall(r"[a-z0-9]+", x.lower())) for x in (concept, tag))
     if c == t or aliases.get(c) == tag:
         return 1.0
-    if min(len(c), len(t)) >= 4 and (c in t or t in c):
+    if min(len(c), len(t)) >= 4 and (f" {wc} " in f" {wt} " or f" {wt} " in f" {wc} "):
         return 0.6
-    stems = lambda txt: {w[:5] for w in re.findall(r"[a-z0-9]+", txt.lower()) if len(w) >= 4}
-    return 0.4 if stems(concept) & stems(tag) else 0.0
+    words = lambda txt: {re.sub(r"s$", "", w) for w in re.findall(r"[a-z0-9]+", txt.lower()) if len(w) >= 4}  # whole words, plural-insensitive
+    return 0.4 if words(concept) & words(tag) else 0.0
 
 
 def _title_year(cat: Catalog, i: int) -> str:

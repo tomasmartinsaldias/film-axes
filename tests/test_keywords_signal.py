@@ -78,3 +78,44 @@ def test_compact_payload_keeps_three_examples_and_stays_small(monkeypatch):
     assert len(json.dumps(compact)) < 3000
     props = ct.gemini_tool_declarations()[0]["functionDeclarations"][0]["parameters"]["properties"]
     assert "rank" in props["keywords"]["description"] and "filter" in props["keywords"]["description"]
+
+
+def test_text_match_needs_whole_words_and_plural_insensitive():
+    assert th._text_match("journey", "journalism", {}) == 0.0
+    assert th._text_match("games", "video game", {}) == 0.4
+    assert th._text_match("time", "time travel", {}) == 0.6
+
+
+def test_keyword_filter_matches_whole_words(monkeypatch):
+    cat, _ = _setup(monkeypatch)
+    assert ct.search_catalog_tool(cat, keywords=["mirr"])["count"] == 0  # no substring hits
+    assert ct.search_catalog_tool(cat, keywords=["mirrors"])["count"] == 0
+    assert ct.search_catalog_tool(cat, keywords=["mirror"])["count"] > 0
+
+
+def test_keywords_ignored_with_thematic_params_are_reported(monkeypatch):
+    cat, _ = _setup(monkeypatch)
+    res = ct.search_catalog_tool(cat, keywords=["mirror"], tags=["heist"], sort_by="rating")
+    assert "keywords only rank" in res["note"]
+    monkeypatch.setattr(ct, "_thematic_index", lambda c: None)
+    res = ct.search_catalog_tool(cat, keywords=["mirror"], tags=["heist"])
+    assert "index unavailable" in res["note"] and "keywords only rank" in res["note"]
+    monkeypatch.setattr(ct, "resolve_titles", lambda titles, c: [])  # unresolved seeds are not thematic input: keywords filter
+    res = ct.search_catalog_tool(cat, keywords=["mirror"], seed_titles=["Nonexistent Film"], limit=15)
+    assert res["count"] == 12 and res["unresolved_seeds"]
+
+
+def test_narrow_note_lists_only_applied_filters(monkeypatch):
+    cat, _ = _setup(monkeypatch)
+    res = ct.search_catalog_tool(cat, keywords=["unique"], genres=[" "])
+    assert "(keywords)" in res["note"] and "genres" not in res["note"]
+
+
+def test_find_tags_payload_five_concepts_is_small(monkeypatch):
+    _no_encoder(monkeypatch)
+    cat, ix = _cat(), _ix()
+    full = {"concepts": th.find_tags(cat, ix, ["doppelganger", "heist", "loneliness", "mistaken identity", "mirror"])}
+    compact = ct.compact_tool_result("find_tags", full)
+    assert len(json.dumps(compact)) < 4000
+    assert all(len(c["candidates"]) <= 5 and len(c.get("keywords", [])) <= 2 for c in compact["concepts"])
+    assert all("(" not in e for c in compact["concepts"] for t in c["candidates"] for e in t["examples"])
