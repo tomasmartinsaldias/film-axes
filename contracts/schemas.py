@@ -177,7 +177,7 @@ class EvidenceFact(BaseModel):
     values: dict[str, Any] = Field(default_factory=dict)
     n: int = Field(default=0, ge=0)
     ci: tuple[float, float] | None = None
-    films: list[EvidenceFilm] = Field(default_factory=list)
+    films: list[EvidenceFilm] = Field(default_factory=list, max_length=50)
 
 
 class ViewerEvidence(BaseModel):
@@ -185,7 +185,7 @@ class ViewerEvidence(BaseModel):
     n_history: int = Field(ge=0)
     cut_date: date | None = None
     cut_confirmed: bool = False
-    facts: list[EvidenceFact] = Field(default_factory=list)
+    facts: list[EvidenceFact] = Field(default_factory=list, max_length=200)  # bounded: it travels in every request
 
 
 class PortraitItem(BaseModel):

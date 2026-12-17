@@ -568,11 +568,11 @@ class EvidenceFact(BaseModel):
     id: str                             # "E1.calibration.current"
     kind: str                           # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
     values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
-    films: list[EvidenceFilm] = []
+    films: list[EvidenceFilm] = []      # máx. 50
 class ViewerEvidence(BaseModel):
     version: int = 1; n_history: int
     cut_date: date | None = None; cut_confirmed: bool = False   # corte de etapas
-    facts: list[EvidenceFact] = []
+    facts: list[EvidenceFact] = []      # máx. 200: viaja en cada request
 class PortraitItem(BaseModel):
     name: str; description: str
     evidence_ids: list[str] = []; films: list[str] = []         # ids de hechos y tconsts

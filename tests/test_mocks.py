@@ -134,8 +134,7 @@ def test_engine_smoke_on_mocks(mock_cat, make_export):
 def test_viewer_context_mock_validates(mock_cat):
     ctx = ViewerContext.model_validate_json((MOCKS_DIR / "viewer_context.json").read_text(encoding="utf-8"))
     assert len(ctx.portrait.facets) == 2 and len(ctx.portrait.repels) == 1
-    known = set(mock_cat.df["tconst"].to_list()) if hasattr(mock_cat, "df") else None
+    known = set(mock_cat.df["tconst"].to_list())
     tconsts = {f.tconst for fact in ctx.evidence.facts for f in fact.films}
     tconsts |= {t for item in ctx.portrait.facets + ctx.portrait.repels for t in item.films}
-    if known is not None:
-        assert tconsts <= known
+    assert tconsts <= known
