@@ -949,7 +949,8 @@ def gemini_tool_declarations(
             "name": "find_tags",
             "description": "Real genome tags for concepts. Call before using tags, exclude_tags or refine_tags. Candidates are suggestions "
                            "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> describe it in plot_description. "
-                           "`examples` show what each tag or keyword means in this catalog: choose the candidates whose examples match what the user asked.",
+                           "`examples` show what each tag or keyword means in this catalog: choose the candidates whose examples match what the user asked. "
+                           "`readings` appear when a concept means different things (unrelated groups of tags, each with examples).",
             "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
                            "required": ["concepts"]},
         },
@@ -988,7 +989,19 @@ LLM_MAX_KEYWORDS = 4
 LLM_MAX_EXAMPLES = 3
 LLM_FIND_TAGS_CANDIDATES = 5
 LLM_FIND_TAGS_KEYWORDS = 2
+LLM_READING_TAGS = 3
+LLM_READING_EXAMPLES = 2
+LLM_LOOSE_WITH_READINGS = 2
 LLM_DEFAULT_LIMIT = 6
+
+
+def _loose_candidates(c: dict[str, Any]) -> list[dict[str, Any]]:
+    """Candidates the model sees: with readings, only the few that no reading already lists (the readings carry the rest)."""
+    cands = c["candidates"]
+    if c.get("readings"):
+        listed = {t for r in c["readings"] for t in r["tags"][:LLM_READING_TAGS]}
+        return [t for t in cands if t["tag"] not in listed][:LLM_LOOSE_WITH_READINGS]
+    return cands[:LLM_FIND_TAGS_CANDIDATES]
 
 
 def _bare_titles(examples: list[str] | None) -> list[str]:
@@ -1037,7 +1050,9 @@ def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
         out = dict(res)
         out["concepts"] = [
             {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"], "examples": _bare_titles(t.get("examples"))}
-                                              for t in c["candidates"][:LLM_FIND_TAGS_CANDIDATES]],
+                                                     for t in _loose_candidates(c)],
+             **({"readings": [{"tags": r["tags"][:LLM_READING_TAGS], "examples": _bare_titles(r.get("examples"))[:LLM_READING_EXAMPLES]}
+                              for r in c["readings"]]} if c.get("readings") else {}),
              **({"keywords": [{**k, "examples": _bare_titles(k.get("examples"))} for k in c["keywords"][:LLM_FIND_TAGS_KEYWORDS]]} if c.get("keywords") else {}),
              **({"hint": c["hint"]} if c.get("hint") else {})}
             for c in res["concepts"]

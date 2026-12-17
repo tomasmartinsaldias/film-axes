@@ -678,8 +678,16 @@ def two_stage_search(
 
 
 FIND_TAGS_K = 8
+FIND_SRC_W = {"text": 1.0, "tmdb": 0.995, "embedding": 0.99}  # rank-fusion weights: only break ties between sources
+READING_POOL = 15  # theme candidates examined for readings
+READING_CUT = 0.7  # average-linkage cut on distance 1 - r: groups whose tags correlate under ~0.3 stay apart
+READING_TOP = 3  # a single tag forms a reading only if it is among the pool's top candidates
+READING_MAX_BETWEEN = 0.2  # mean r between two readings must stay below this (different meanings: about 0 +- 0.1)
+MAX_READINGS = 3
+READING_TAGS = 4
+READING_EXAMPLES = 3
 FIND_TAGS_MIN_COS = 0.45  # embedding-only candidates need this cosine...
-FIND_TAGS_WINDOW = 0.1  # ...and to be within this of the best embedding-only one; else no candidates (nothing is forced)
+FIND_TAGS_WINDOW = 0.15  # ...and to be within this of the best embedding-only one; else no candidates (nothing is forced)
 NO_TAG_HINT = "no matching tag; describe it in plot_description"
 _TAG_EMB_LOCK = threading.Lock()
 
@@ -736,9 +744,64 @@ def tag_examples(cat: Catalog, ix: ThematicIndex, j: int, k: int = 3) -> list[st
     return [_title_year(cat, int(i)) for i in ex[j][:k] if i >= 0]
 
 
+def _rrf_merge(lists: list[tuple[float, list[dict]]]) -> list[dict]:
+    """Rank-based fusion of per-source candidate lists (already sorted best first; weights break ties between sources):
+    no source can push the others out of a cut, and their score scales never meet."""
+    fused: dict[str, tuple[float, dict]] = {}
+    for w, items in lists:
+        for r, x in enumerate(items, 1):
+            prev, first = fused.get(x["tag"], (0.0, x))
+            fused[x["tag"]] = (prev + w / (RRF_K + r), first)
+    return [x for _, x in sorted(fused.values(), key=lambda t: -t[0])]
+
+
+def tag_readings(cat: Catalog, ix: ThematicIndex, pool: list[dict]) -> list[dict] | None:
+    """Different readings of an ambiguous concept. The tags of one meaning move together in the real genome (0.4-0.9
+    correlation) and those of different meanings do not (about 0 +- 0.1), so the theme tags of `pool` are clustered
+    (average linkage, distance 1 - Pearson r over real-genome films) and cut at READING_CUT. A group counts if it has
+    >= 2 tags or its tag is in the pool's top READING_TOP; >= 2 groups that are really apart (mean r between them
+    < READING_MAX_BETWEEN) are readings. None when the concept reads one way."""
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import squareform
+
+    cand = [x for x in pool if x.get("kind", "theme") == "theme"]
+    if len(cand) < 3:
+        return None
+    js = [ix.tags.index(x["tag"]) for x in cand]
+    real = np.flatnonzero(ix.genome_real)
+    if len(real) < 50:
+        return None
+    X = ix.G[np.ix_(real, js)].astype(np.float32)
+    corr = np.nan_to_num(np.corrcoef(X, rowvar=False))
+    np.fill_diagonal(corr, 1.0)
+    labels = fcluster(linkage(squareform(np.clip(1.0 - corr, 0.0, 2.0), checks=False), method="average"), READING_CUT, criterion="distance")
+    groups = [np.flatnonzero(labels == g) for g in np.unique(labels)]
+    groups = [g for g in groups if len(g) >= 2 or g[0] < READING_TOP]
+    if len(groups) < 2:
+        return None
+    groups.sort(key=lambda g: int(g.min()))
+    groups = groups[:MAX_READINGS]
+    for a in range(len(groups)):
+        for b in range(a + 1, len(groups)):
+            if float(corr[np.ix_(groups[a], groups[b])].mean()) >= READING_MAX_BETWEEN:
+                return None
+    votes = _votes_arr(cat)[real]
+    well_known = votes >= np.percentile(votes, 75)
+    out = []
+    for g in groups:
+        score = X[:, g].mean(axis=1)
+        score = np.where(well_known, score, -np.inf)
+        top = np.argsort(-score, kind="stable")[:READING_EXAMPLES]
+        out.append({"tags": [cand[i]["tag"] for i in g][:READING_TAGS],
+                    "examples": [_title_year(cat, int(real[i])) for i in top if np.isfinite(score[i])]})
+    return out
+
+
 def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIND_TAGS_K) -> list[dict]:
-    """Candidate genome tags for each free-text concept (embedding of the tag name + text match). They are only
-    candidates: embeddings alone confuse ("doppelganger" -> glbt), so the LLM picks. Person tags are never offered."""
+    """Candidate genome tags for each free-text concept: text matches, TMDB-keyword bridges and embedding neighbours,
+    fused by rank so that none hides the others. They are only candidates (embeddings alone confuse "doppelganger" ->
+    glbt): the LLM picks. Person tags are never offered. A concept whose candidates split into unrelated groups of tags
+    also returns `readings`."""
     concepts = [c.strip() for c in concepts if c and c.strip()]
     if not concepts or not ix.tags:
         return [{"concept": c, "candidates": [], "hint": NO_TAG_HINT} for c in concepts]
@@ -751,6 +814,8 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
     meta = np.array([tag_category(ix, t, cat) == "meta" for t in ix.tags])
     out = []
     kx = keyword_index(cat)
+    info = lambda t: tag_info(ix, t) or {}
+    pool_n = max(k, READING_POOL)
     for c, q in zip(concepts, qv):
         cos = emb @ q
         text = np.array([_text_match(c, t, ix.aliases) for t in ix.tags], dtype=np.float32)
@@ -760,32 +825,33 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
         best = float(cos[emb_ok].max()) if emb_ok.any() else 0.0
         emb_ok &= cos >= best - FIND_TAGS_WINDOW
         ok = (~meta & (text > 0)) | emb_ok
-        cands = []
+        by_src: dict[str, list[dict]] = {"text": [], "embedding": [], "tmdb": []}
         for j in np.argsort(-score):
-            if len(cands) >= k:
-                break
-            if not ok[j]:
-                continue
-            info = tag_info(ix, ix.tags[j]) or {}
-            cands.append({"tag": ix.tags[j], "n_real": info.get("n_real", 0), "kind": info.get("kind", "theme"),
-                          "reliable_on_imputed": info.get("reliable_on_imputed", True), "score": round(float(score[j]), 3),
-                          "match": "text" if text[j] > 0 else "embedding", "examples": tag_examples(cat, ix, int(j))})
-        entry = {"concept": c, "candidates": cands}
+            if ok[j] and len(by_src["text" if text[j] > 0 else "embedding"]) < pool_n:
+                info_j = info(ix.tags[j])
+                by_src["text" if text[j] > 0 else "embedding"].append({
+                    "tag": ix.tags[j], "n_real": info_j.get("n_real", 0), "kind": info_j.get("kind", "theme"),
+                    "reliable_on_imputed": info_j.get("reliable_on_imputed", True), "score": round(float(score[j]), 3),
+                    "match": "text" if text[j] > 0 else "embedding", "j": int(j)})
+        entry: dict = {}
         if kx is not None:  # TMDB keywords: bridge to genome tags the name alone does not reach
             kws = match_keywords(kx, cat, c, q, encode_texts)
             votes = _votes_arr(cat)
             entry["keywords"] = [{"keyword": kx.display[k_], "n_films": kx.n(k_),
                                   "examples": [_title_year(cat, i) for i in keyword_examples(kx, votes, k_)]} for k_ in kws]
-            have = {x["tag"] for x in cands}
-            bridged = [b for b in bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t)) if b["tag"] not in have]
-            info = lambda t: tag_info(ix, t) or {}
-            tm = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
-                   "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb",
-                   "examples": tag_examples(cat, ix, ix.tags.index(b["tag"]))}
-                  for b in bridged]
-            texts = [x for x in cands if x["match"] == "text"]
-            cands = (texts + tm + [x for x in cands if x["match"] != "text"])[:k]
-            entry["candidates"] = cands
+            bridged = bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t))
+            by_src["tmdb"] = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
+                               "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb",
+                               "j": ix.tags.index(b["tag"])} for b in bridged]
+        pool = _rrf_merge([(FIND_SRC_W["text"], by_src["text"]), (FIND_SRC_W["tmdb"], by_src["tmdb"]),
+                           (FIND_SRC_W["embedding"], by_src["embedding"])])[:pool_n]
+        readings = tag_readings(cat, ix, pool) if len(pool) >= 3 else None
+        cands = pool[:k]
+        for x in cands:
+            x["examples"] = tag_examples(cat, ix, x["j"])
+        for x in pool:
+            x.pop("j", None)
+        entry = {"concept": c, "candidates": cands, **({"readings": readings} if readings else {}), **entry}
         if not cands:
             entry["hint"] = NO_TAG_HINT if not entry.get("keywords") else NO_TAG_HINT + "; or filter with keywords"
         out.append(entry)

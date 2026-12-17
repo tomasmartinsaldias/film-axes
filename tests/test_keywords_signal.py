@@ -123,3 +123,71 @@ def test_find_tags_payload_five_concepts_is_small(monkeypatch):
     assert len(json.dumps(compact)) < 4000
     assert all(len(c["candidates"]) <= 5 and len(c.get("keywords", [])) <= 2 for c in compact["concepts"])
     assert all("(" not in e for c in compact["concepts"] for t in c["candidates"] for e in t["examples"])
+
+
+def _readings_fixture():
+    import polars as pl
+    import scipy.sparse as sp
+
+    from ml.engine.catalog import Catalog
+
+    n = 200
+    rng = np.random.default_rng(3)
+    a, b = rng.normal(size=n), rng.normal(size=n)  # two independent latent meanings
+    tags = ("gold ring", "gold coin", "gold bar", "gold rush", "gold fever", "gold digger", "silver cup", "silver plate", "silver spoon")
+    lat = [a, a, a, b, b, b, a, a, a]
+    g = np.stack([x + rng.normal(0, 0.3, n) for x in lat], axis=1).astype(np.float16)
+    df = pl.DataFrame({
+        "tconst": [f"tt{i}" for i in range(n)], "title": [f"F{i}" for i in range(n)], "year": [2000] * n, "genres": [["Drama"]] * n,
+        "director_names": [["D"]] * n, "average_rating": [7.0] * n, "num_votes": list(range(1000, 1000 + n)),
+        "original_title": [f"F{i}" for i in range(n)], "original_language": ["en"] * n, "overview": ["o"] * n,
+    }, schema_overrides={"average_rating": pl.Float32})
+    cat = Catalog(df=df, M=np.zeros((n, 7), np.float32), idx={f"tt{i}": i for i in range(n)},
+                  knn=__import__("scipy.sparse", fromlist=["x"]).csr_matrix((n, n), dtype=np.float32), lookup=pl.DataFrame(), D=np.zeros((n, 384), np.float16))
+    cat.cast_by_tconst, cat.data_dir = {}, None
+    ix = th.ThematicIndex(
+        tags=tags, G=g, genome_real=np.ones(n, bool), tag_reliability=np.ones(len(tags), np.float32),
+        P=np.zeros((n, 384), np.float32), P_mean=np.zeros(384, np.float32), plot_source="doc_minilm", R=None, R_mean=None,
+        has_review=np.zeros(n, bool), S=np.zeros((n, 64), np.float32), has_svd=np.zeros(n, bool),
+        reliable_on_imputed=np.ones(len(tags), bool), n_real=np.full(len(tags), 50, np.int32),
+        tag_kinds=("theme",) * len(tags), aliases={th._norm_tag(t): t for t in tags},
+    )
+    return cat, ix
+
+
+def test_readings_split_unrelated_tag_groups_and_leave_univocal_concepts_alone(monkeypatch):
+    _no_encoder(monkeypatch)
+    cat, ix = _readings_fixture()
+    gold, silver = th.find_tags(cat, ix, ["gold", "silver"])
+    assert len(gold["readings"]) == 2
+    assert {frozenset(r["tags"]) for r in gold["readings"]} == {
+        frozenset({"gold ring", "gold coin", "gold bar"}), frozenset({"gold rush", "gold fever", "gold digger"})}
+    assert all(len(r["examples"]) == 3 for r in gold["readings"])
+    assert "readings" not in silver  # one meaning: output unchanged
+    compact = ct.compact_tool_result("find_tags", {"concepts": [gold, silver]})
+    assert "readings" in compact["concepts"][0] and len(json.dumps(compact)) < 4000
+
+
+def test_find_tags_fuses_sources_by_rank_so_none_hides_the_others():
+    pool = th._rrf_merge([(th.FIND_SRC_W["text"], [{"tag": f"t{i}"} for i in range(5)]), (th.FIND_SRC_W["tmdb"], [{"tag": f"m{i}"} for i in range(5)]),
+                          (th.FIND_SRC_W["embedding"], [{"tag": f"e{i}"} for i in range(5)])])
+    assert [x["tag"] for x in pool[:3]] == ["t0", "m0", "e0"]  # the best of each source comes first, not all text first
+
+
+def test_readings_on_real_artifacts_ambiguous_vs_univocal():
+    import os
+    from pathlib import Path
+
+    import pytest
+
+    d = Path(os.getenv("DATA_DIR", "data/artifacts"))
+    if not (d / "genome_full.npz").exists() and not any(d.glob("genome*")):
+        pytest.skip("no real artifacts")
+    from ml.engine.catalog import load_catalog
+
+    cat = load_catalog(d)
+    ix = ct._thematic_index(cat)
+    if ix is None:
+        pytest.skip("no thematic index")
+    res = {r["concept"]: r for r in th.find_tags(cat, ix, ["identity", "war"])}
+    assert len(res["identity"].get("readings", [])) >= 2 and "readings" not in res["war"]
