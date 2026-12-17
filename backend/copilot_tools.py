@@ -200,6 +200,10 @@ def _extras_tconsts(cat: Catalog, *, collection: str | None, company: str | None
     return out
 
 
+def _join_notes(prev: str | None, new: str) -> str:
+    return f"{prev}; {new}" if prev else new
+
+
 def _runtime(row: dict[str, Any]) -> int | None:
     """Minutes, or None when the catalog has no runtime for the film."""
     rt = row.get("runtime_minutes")
@@ -386,11 +390,18 @@ def search_catalog_tool(
         work = work.filter(pl.col("year") >= int(year_min))
     if year_max is not None:
         work = work.filter(pl.col("year") <= int(year_max))
-    if (runtime_min is not None or runtime_max is not None) and "runtime_minutes" in work.columns:
-        if runtime_min is not None:
-            work = work.filter(pl.col("runtime_minutes") >= int(runtime_min))
-        if runtime_max is not None:
-            work = work.filter(pl.col("runtime_minutes") <= int(runtime_max))
+    runtime_note: str | None = None
+    if runtime_min is not None or runtime_max is not None:
+        if "runtime_minutes" not in work.columns:
+            runtime_note = "runtime filter unavailable: catalog has no runtime data"
+        else:
+            missing = int(work["runtime_minutes"].null_count())
+            if missing:
+                runtime_note = f"runtime filter: {missing} films without runtime excluded"
+            if runtime_min is not None:
+                work = work.filter(pl.col("runtime_minutes") >= int(runtime_min))
+            if runtime_max is not None:
+                work = work.filter(pl.col("runtime_minutes") <= int(runtime_max))
     if language:
         lang_clean = language.strip().lower()
         work = work.filter(pl.col("original_language").str.to_lowercase() == lang_clean)
@@ -467,15 +478,17 @@ def search_catalog_tool(
     tone = (tone or "").strip() or None
     seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
     extra: dict[str, Any] = {}
+    if runtime_note:
+        extra["note"] = runtime_note
     if seed_titles and not seeds:
         extra["unresolved_seeds"] = list(seed_titles)
     thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
     if thematic_asked and sort_by != "relevance":
-        extra["note"] = f"thematic params ignored: sort_by={sort_by} (use relevance)"
+        extra["note"] = _join_notes(extra.get("note"), f"thematic params ignored: sort_by={sort_by} (use relevance)")
     if thematic_asked and sort_by == "relevance":
         ix = _thematic_index(cat)
         if ix is None:
-            extra["note"] = "thematic params ignored: index unavailable"
+            extra["note"] = _join_notes(extra.get("note"), "thematic params ignored: index unavailable")
         else:
             if (seeds or tags) and (refine_tags or tone):  # "like X but more Y": themes of X first, modifiers inside
                 res = two_stage_search(
@@ -494,7 +507,7 @@ def search_catalog_tool(
             if res["results"]:
                 films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(refine_tags or [])])
                 return {"count": len(films), "channels_used": res["channels_used"], "films": films, **extra}
-            extra["note"] = "thematic search matched nothing: results are in metadata order"
+            extra["note"] = _join_notes(extra.get("note"), "thematic search matched nothing: results are in metadata order")
     theme_scores: np.ndarray | None = None
     if theme_query and theme_query.strip():
         all_scores = _hybrid_theme_scores(cat, theme_query.strip())
@@ -1011,10 +1024,12 @@ def _normalize_args(name: str, args: dict[str, Any]) -> tuple[dict[str, Any], li
     if known is None:
         return args, []
     by_fold = {k.lower(): k for k in known}
-    out: dict[str, Any] = {}
+    out: dict[str, Any] = {k: v for k, v in args.items() if k in known}  # exact names first: a typo never overrides them
     unknown: list[str] = []
     for key, value in args.items():
-        canonical = key if key in known else by_fold.get(str(key).lower())
+        if key in known:
+            continue
+        canonical = by_fold.get(str(key).lower())
         if canonical is None:
             unknown.append(str(key))
         else:

@@ -130,3 +130,39 @@ def test_runtime_filter_and_payload():
 def test_dossier_includes_runtime():
     cat = _cat()
     assert ct.film_dossier_tool(cat, tconst="tt0000002")["film"]["runtime"] == 130
+
+
+def test_exact_argument_wins_over_a_misspelled_duplicate():
+    cat = _cat()
+    res = ct.execute_copilot_tool(cat, "search_catalog", {"Limit": 3, "limit": 1})
+    assert res["count"] == 1
+    res = ct.execute_copilot_tool(cat, "search_catalog", {"limit": 1, "Limit": 3})
+    assert res["count"] == 1
+
+
+def test_runtime_filter_notes_missing_data_and_column():
+    cat = _cat()
+    res = ct.execute_copilot_tool(cat, "search_catalog", {"runtime_max": 200})
+    assert res["note"] == "runtime filter: 1 films without runtime excluded" and res["count"] == 3
+    assert "note" not in ct.execute_copilot_tool(cat, "search_catalog", {})
+    cat.df = cat.df.drop("runtime_minutes")
+    res = ct.execute_copilot_tool(cat, "search_catalog", {"runtime_min": 90})
+    assert res["note"].startswith("runtime filter unavailable") and res["count"] == 4
+
+
+def test_retry_after_not_finite_is_ignored():
+    for bad in ("nan", "inf", "-inf"):
+        assert cp._retry_delay(_http_error(429, {"retry-after": bad}), 0) <= 1.3 + (cp._RETRY_CAP_S if bad == "-inf" else 0)
+    assert 0.7 <= cp._retry_delay(_http_error(429, {"retry-after": "nan"}), 0) <= 1.3
+
+
+def test_empty_later_search_clears_previous_results(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("COPILOT_MODEL", "a")
+    monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "")
+    cat = _cat()
+    monkeypatch.setattr(cp, "catalog_filter_options", lambda c: (["Drama"], []))
+    call = lambda args: [{"functionCall": {"name": "search_catalog", "args": args}}]  # noqa: E731
+    _step(monkeypatch, [call({"limit": 2}), call({"year_min": 2999})] + [_http_error(503)] * 4)
+    res = asyncio.run(cp.run_copilot_agent([CopilotAgentMessage(role="user", content="x")], catalog=cat))
+    assert res.reply == cp._AGENT_FALLBACK_REPLY

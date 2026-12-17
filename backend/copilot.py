@@ -4,6 +4,7 @@ import asyncio
 import functools
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -78,9 +79,11 @@ def _retry_delay(exc: Exception, attempt: int) -> float:
     """Seconds to wait before retry number `attempt` (0-based): Retry-After if sent, else jittered exponential."""
     if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
         try:
-            return min(max(float(exc.response.headers.get("retry-after", "")), 0.0), _RETRY_CAP_S)
+            retry_after = float(exc.response.headers.get("retry-after", ""))
         except ValueError:
-            pass
+            retry_after = float("nan")
+        if math.isfinite(retry_after):
+            return min(max(retry_after, 0.0), _RETRY_CAP_S)
     return min(_RETRY_BASE_S * 2**attempt, _RETRY_CAP_S) * random.uniform(0.75, 1.25)
 
 
@@ -693,8 +696,8 @@ async def run_copilot_agent(
                     user=working_user,
                     base_filters=filters,
                 )
-                if fn_name == "search_catalog" and result.get("films"):
-                    last_found = result["films"]
+                if fn_name == "search_catalog":
+                    last_found = result.get("films") or []  # an empty later search must not resurrect old results
                 if fn_name == "log_watched_film" and result.get("logged"):
                     tc = str(result["tconst"])
                     rating_val = float(result["rating"])
