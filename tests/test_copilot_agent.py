@@ -313,7 +313,7 @@ def test_hydrate_film_citations_validates_against_catalog():
     assert "tt99999999" not in films
 
 
-def test_copilot_agent_injects_five_lane_imprint_and_exposes_recommender_tool(monkeypatch):
+def test_copilot_agent_has_no_imprint_and_exposes_thematic_tools(monkeypatch):
     from backend import copilot as copilot_mod
     from ml.engine.catalog import load_catalog
 
@@ -382,10 +382,8 @@ def test_copilot_agent_injects_five_lane_imprint_and_exposes_recommender_tool(mo
     assert resp.status_code == 200
     assert resp.json()["fallback"] is False
     prompt = captured["system_prompt"]
-    assert "Impronta de gusto del usuario" in prompt
-    assert "NO es un formato fijo" in prompt
-    assert "Afinidad directa con tu perfil" in prompt
-    assert sample_card.title in prompt
+    assert "Impronta de gusto" not in prompt
+    assert sample_card.title not in prompt
     decl_names = {d["name"] for d in captured["tools"][0]["functionDeclarations"]}
     assert {"search_catalog", "get_film_details", "find_tags", "film_dossier"} <= decl_names
     assert "recommend_for_user" not in decl_names
@@ -476,6 +474,25 @@ def test_copilot_agent_prompt_has_no_hyde_and_no_recommender_hint(monkeypatch):
     assert "HyDE" not in captured["system_prompt"]
     assert "recommend_for_user" not in captured["system_prompt"]
     assert captured["contents"] == [{"role": "user", "parts": [{"text": user_msg}]}]
+
+
+def test_agent_prompt_thematic_flow_and_grounded_why():
+    from backend.copilot import AGENT_ROLE_PROMPT as p
+
+    for needle in ("find_tags", "film_dossier", "refine_tags", "plot_description", "seed_titles", "exclude_tags", "unknown_tags"):
+        assert needle in p
+    assert "SOLO si ilustra el tema" in p
+    assert "atribuirle al usuario" in p
+    assert "según usuarios de MovieLens" in p
+    assert "temas estimados" in p  # only as a prohibition
+    for gone in ("recommend_for_user", "Letterboxd", "duelo", "zona óptima", "HyDE"):
+        assert gone not in p
+
+
+def test_agent_tool_rounds_cover_tags_search_retry_and_dossier():
+    from backend import copilot as copilot_mod
+
+    assert copilot_mod._MAX_TOOL_ROUNDS >= 5
 
 
 def test_log_watched_film_tool_and_agent_response(monkeypatch):
