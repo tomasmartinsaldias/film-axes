@@ -33,3 +33,16 @@ def test_cache_roundtrip(tmp_path):
     assert pv.load_cache(path) == {}
     pv.save_cache({"q1": {"text_es": "x", **GEN}}, path)
     assert pv.load_cache(path)["q1"]["motifs"] == ["obsession", "doubles"]
+
+
+def test_patch_injects_only_plot_channel_and_never_encodes():
+    plot_mean, tone_mean = np.zeros(2), np.zeros(2)
+    calls = []
+    patch = pv.PlotVectorPatch(lambda t, m: calls.append(t) or "ORIG", plot_mean)
+    assert patch("x", plot_mean) == "ORIG"  # inactive: passes through
+    patch.active, patch.vec = True, np.array([1.0, 0.0])
+    assert np.allclose(patch(" any text ", plot_mean), [1.0, 0.0])
+    assert patch("tone", tone_mean) == "ORIG"  # other channel untouched
+    patch.vec = None  # channel off: must not fall back to encoding
+    assert patch("x", plot_mean) is None
+    assert calls == ["x", "tone"]

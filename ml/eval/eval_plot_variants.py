@@ -144,16 +144,34 @@ def summarize(rows: list[dict]) -> dict:
             "mrr": float(np.mean([r["mrr"] for r in ok])) if ok else None, "n": len(ok)}
 
 
+class PlotVectorPatch:
+    """Replacement for `thematic._safe_query` that injects the plot-channel vector.
+
+    Only calls made with the plot mean (`p_mean`, same object) are intercepted; the tone channel goes to `original`.
+    While `active`, the channel gets exactly `vec` (None switches it off): it never falls back to encoding the text.
+    """
+
+    def __init__(self, original, p_mean):
+        self.original, self.p_mean = original, p_mean
+        self.active, self.vec = False, None
+        self.intercepted = 0
+
+    def __call__(self, text, mean):
+        if mean is self.p_mean and self.active:
+            self.intercepted += 1
+            return self.vec
+        return self.original(text, mean)
+
+
 def run(data_dir: Path) -> int:
     os.environ["DATA_DIR"] = str(data_dir)
-    import polars as pl  # noqa: F401
     from ml.engine import thematic
     from ml.engine.catalog import load_catalog
     from ml.engine.text_encoder_onnx import encode_texts
     from ml.eval import eval_thematic as ev
 
     spec = ev.load_queries()
-    queries = [q for q in spec["queries"] if q.get("kind") == "search" or q.get("kind") == "filter_check"]
+    queries = list(spec["queries"])
     cache = load_cache()
     calls = [0]
     key = None
@@ -169,120 +187,143 @@ def run(data_dir: Path) -> int:
     tconsts = cat.df["tconst"].to_numpy()
     embed = lambda texts: encode_texts(list(texts))  # noqa: E731
     texts = {q["id"]: variant_texts(cache[q["id"]]) for q in queries}
-    vecs = {qid: {v: variant_vector(ts, embed, ix.P_mean) for v, ts in vt.items()} for qid, vt in texts.items()}
-    lex = {qid: {v: " ".join(ts) for v, ts in vt.items()} for qid, vt in texts.items()}
+    for q in queries:  # baseline: the plot_text currently in the yaml (queries without one have no such variant)
+        if q["call"].get("plot_text"):
+            texts[q["id"]]["yaml"] = [q["call"]["plot_text"]]
+    empty: list[str] = []
+    vecs: dict[str, dict] = {}
+    for qid, vt in texts.items():
+        vecs[qid] = {}
+        for v, ts in vt.items():
+            ts = [t for t in ts if t and t.strip()]
+            vecs[qid][v] = variant_vector(ts, embed, ix.P_mean) if ts else None
+            if vecs[qid][v] is None:
+                empty.append(f"{qid}/{v}")
+    literal = {qid: texts[qid]["B_literal"][0] for qid in texts}  # fixed lexical text of the combined search
 
-    injected: dict[str, np.ndarray] = {}
-    original = thematic._safe_query
-    thematic._safe_query = lambda text, mean: injected.get(text, original(text, mean))
+    patch = PlotVectorPatch(thematic._safe_query, ix.P_mean)
+    thematic._safe_query = patch
     results: dict = {}
     try:
         for q in queries:
+            qid = q["id"]
             expected = set(q["expected"]) - set(q["call"].get("seed_tconsts") or [])
             exclude = set(q["call"].get("seed_tconsts") or [])
             exclude_rows = {cat.idx[t] for t in exclude if t in cat.idx}
             candidates, reason = ev.resolve_candidates(cat, data_dir, q.get("filters"))
-            res = {"type": q["type"], "blind": q["blind"], "kind": q["kind"], "text_es": q["text_es"], "variants": {}}
+            res = {"type": q["type"], "kind": q["kind"], "text_es": q["text_es"], "variants": {}}
             if reason:
-                results[q["id"]] = {**res, "skipped": reason}
+                results[qid] = {**res, "skipped": reason}
                 continue
-            others = [o["id"] for o in queries if o["id"] != q["id"]]
+            others = [o["id"] for o in queries if o["id"] != qid]
             rng = np.random.default_rng(0)
 
-            def combined(plot_text: str | None, vec: np.ndarray | None) -> list[str]:
+            def combined(lex_text: str | None, vec: np.ndarray | None) -> list[str]:
                 call = {k: v for k, v in q["call"].items() if k != "plot_text"}
-                if plot_text:
-                    call["plot_text"] = plot_text
-                    injected[plot_text] = vec
-                return ev._ranked(thematic.thematic_search, cat, ix, candidates, call, exclude)
+                if lex_text:
+                    call["plot_text"] = lex_text
+                patch.active, patch.vec = True, vec
+                try:
+                    return ev._ranked(thematic.thematic_search, cat, ix, candidates, call, exclude)
+                finally:
+                    patch.active = False
 
-            for v in (*VARIANTS, "sin_trama"):
-                if v == "sin_trama":
-                    only = None
-                    comb = combined(None, None)
-                    plac_only = plac_comb = None
+            names = [v for v in (*VARIANTS, "yaml") if v in texts[qid]] + ["sin_trama_con_lexico", "sin_trama_ni_lexico"]
+            for v in names:
+                entry = {"plot_only": None, "combined": None, "placebo_plot_only": None, "placebo_combined": None}
+                if v == "sin_trama_con_lexico":
+                    entry["combined"] = ev._metrics(combined(literal[qid], None), expected)
+                elif v == "sin_trama_ni_lexico":
+                    entry["combined"] = ev._metrics(combined(None, None), expected)
+                elif vecs[qid][v] is None:
+                    entry["empty"] = True
                 else:
-                    q_vec, text = vecs[q["id"]][v], lex[q["id"]][v]
-                    only = plot_only_ranking(ix.P, q_vec, candidates, exclude_rows, tconsts, ev.POOL)
-                    comb = combined(text, q_vec)
-                    plac_only, plac_comb = [], []
-                    for oid in others:
-                        plac_only.append(ev._metrics(plot_only_ranking(ix.P, vecs[oid][v], candidates, exclude_rows,
-                                                                       tconsts, ev.POOL), expected))
-                    for oid in rng.choice(others, min(PLACEBO_REPS, len(others)), replace=False):
-                        plac_comb.append(ev._metrics(combined(lex[oid][v], vecs[oid][v]), expected))
-                res["variants"][v] = {
-                    "plot_only": ev._metrics(only, expected) if only else None,
-                    "combined": ev._metrics(comb, expected),
-                    "placebo_plot_only": summarize(plac_only) if plac_only else None,
-                    "placebo_combined": summarize(plac_comb) if plac_comb else None,
-                }
-            results[q["id"]] = res
+                    q_vec = vecs[qid][v]
+                    entry["plot_only"] = ev._metrics(
+                        plot_only_ranking(ix.P, q_vec, candidates, exclude_rows, tconsts, ev.POOL), expected)
+                    entry["combined"] = ev._metrics(combined(literal[qid], q_vec), expected)
+                    donors = [o for o in others if vecs[o].get(v) is not None]
+                    if donors:
+                        entry["placebo_plot_only"] = summarize([ev._metrics(plot_only_ranking(
+                            ix.P, vecs[o][v], candidates, exclude_rows, tconsts, ev.POOL), expected) for o in donors])
+                        pick = rng.choice(donors, min(PLACEBO_REPS, len(donors)), replace=False)
+                        entry["placebo_combined"] = summarize(
+                            [ev._metrics(combined(literal[qid], vecs[o][v]), expected) for o in pick])
+                res["variants"][v] = entry
+            results[qid] = res
     finally:
-        thematic._safe_query = original
+        thematic._safe_query = patch.original
 
     out = ROOT / "reports"
     out.mkdir(exist_ok=True)
-    examples = {qid: {"literal": cache[qid]["literal"], "hyde": cache[qid]["hyde"], "motifs": cache[qid]["motifs"],
-                      "readings": cache[qid]["readings"]} for qid in cache}
+    examples = {qid: {k: cache[qid][k] for k in ("literal", "hyde", "motifs", "readings")} for qid in cache}
     (out / "eval_plot_variants.json").write_text(
-        json.dumps({"results": results, "generated": examples, "calls_this_run": calls[0]}, indent=2,
-                   ensure_ascii=False), "utf-8")
-    (out / "eval_plot_variants.md").write_text(render(results, examples), "utf-8")
-    print("wrote reports/eval_plot_variants.md")
+        json.dumps({"results": results, "generated": examples, "empty_variants": empty,
+                    "calls_this_run": calls[0]}, indent=2, ensure_ascii=False), "utf-8")
+    (out / "eval_plot_variants.md").write_text(render(results, examples, empty), "utf-8")
+    print(f"wrote reports/eval_plot_variants.md; empty variants: {empty}")
     return 0
 
 
 # ----------------------------------------------------------------------------- report
 
-def _agg(results: dict, mode: str, variant: str, pick) -> dict:
-    rows = [r["variants"][variant][mode] for r in results.values() if not r.get("skipped") and pick(r)]
-    return summarize([x for x in rows if x])
+ALL_V = VARIANTS + ("yaml",)
+BASE = ("sin_trama_con_lexico", "sin_trama_ni_lexico")
 
 
-def _plac(results: dict, mode: str, variant: str, pick) -> dict:
-    key = "placebo_" + mode
-    rows = [r["variants"][variant][key] for r in results.values() if not r.get("skipped") and pick(r)
-            and r["variants"][variant][key]]
-    return {"hits": float(np.mean([x["hits"] for x in rows])), "mrr": float(np.mean([x["mrr"] for x in rows]))} \
-        if rows else {"hits": float("nan"), "mrr": float("nan")}
+def _present(results: dict, v: str, pick) -> list[dict]:
+    return [r["variants"][v] for r in results.values() if not r.get("skipped") and pick(r) and v in r["variants"]]
 
 
-def render(results: dict, examples: dict) -> str:
-    groups = {"todas (search + filter_check)": lambda r: True, "ciegas": lambda r: r["blind"],
-              "no ciegas": lambda r: not r["blind"], "tipo literal": lambda r: r["type"] == "literal",
+def _cell_of(results: dict, mode: str, v: str, pick) -> str:
+    rows = [e[mode] for e in _present(results, v, pick) if e[mode]]
+    if not rows:
+        return "-"
+    return f"{np.mean([x['hits'] for x in rows]):.2f} / {np.mean([x['mrr'] for x in rows]):.2f}"
+
+
+def _plac_cell(results: dict, mode: str, v: str) -> str:
+    rows = [e["placebo_" + mode] for e in _present(results, v, lambda r: True) if e["placebo_" + mode]]
+    return f"{np.mean([x['hits'] for x in rows]):.2f} / {np.mean([x['mrr'] for x in rows]):.2f}" if rows else "-"
+
+
+def render(results: dict, examples: dict, empty: list[str] | None = None) -> str:
+    groups = {"todas": lambda r: True, "tipo literal": lambda r: r["type"] == "literal",
               "tipo tematica": lambda r: r["type"] == "thematic", "tipo filter_theme": lambda r: r["type"] == "filter_theme"}
     L = ["# Variantes de la consulta del canal de trama", "",
-         "Celdas: hits@10 / MRR (primeros 50), promedio sobre consultas. Placebo = misma medida usando la variante de otra "
-         "consulta (piso). **Las 13 consultas ya se usaron para ajustar pesos: no son ciegas** (la columna `blind` solo "
-         "marca contaminacion por pruebas manuales). Con n=13 las diferencias chicas no significan nada.", ""]
-    for mode, title in (("plot_only", "(i) Canal de trama solo (coseno contra `ix.P`)"),
-                        ("combined", "(ii) Busqueda combinada (call del yaml, solo cambia la trama)")):
-        L += [f"## {title}", "", "| grupo | n | " + " | ".join(VARIANTS + (("sin_trama",) if mode == "combined" else ())) + " |",
-              "|---|---|" + "---|" * (len(VARIANTS) + (mode == "combined")), ]
+         "Celdas: hits@10 / MRR (primeros 50), promedio sobre consultas. **Las 13 consultas ya se usaron para ajustar pesos: "
+         "no son ciegas** (por eso no se separan en ciegas / no ciegas). Con n=13 las diferencias chicas no significan nada.", "",
+         "## Que recibe cada canal", "",
+         "En la busqueda combinada el canal lexico (TF-IDF) recibe **el mismo texto para todas las variantes** (la traduccion "
+         "literal), asi que solo cambia el vector del canal de trama (MiniLM). En (i) solo existe el vector.", "",
+         "| variante | vector del canal de trama | texto del canal lexico (combinada) |", "|---|---|---|",
+         "| A_hyde | sinopsis hipotetica | literal |", "| B_literal | literal | literal |",
+         "| C_literal+hyde | media(literal, hyde) | literal |", "| D_literal+motivos | media(literal, motivos unidos por coma) | literal |",
+         "| E_multihyde | media(3 lecturas, literal) | literal |",
+         "| yaml | `plot_text` actual del yaml (solo 1 de las 13 consultas lo tiene) | literal |",
+         "| sin_trama_con_lexico | canal apagado | literal |", "| sin_trama_ni_lexico | canal apagado | sin `plot_text` |", "",
+         "**Placebo** (difiere del de `eval_thematic`, que usa tags al azar): la misma medida con el vector de la misma variante "
+         "de otra consulta (en (i) las otras 12; en (ii) hasta 12 al azar con semilla fija), y el lexico y los demas canales de la "
+         "consulta propia. Es el piso: cuanto rinde un vector de trama que no es de esa consulta.", ""]
+    if empty:
+        L += [f"Variantes vacias (excluidas, no se reemplazan por otra cosa): {', '.join(empty)}.", ""]
+    for mode, title, cols in (("plot_only", "(i) Canal de trama solo (coseno contra `ix.P`)", ALL_V),
+                              ("combined", "(ii) Busqueda combinada (call del yaml; lexico fijo; solo cambia el vector de trama)",
+                               ALL_V + BASE)):
+        L += [f"## {title}", "", "| grupo | n | " + " | ".join(cols) + " |", "|---|---|" + "---|" * len(cols)]
         for name, pick in groups.items():
             n = sum(1 for r in results.values() if not r.get("skipped") and pick(r))
-            if not n:
-                continue
-            cells = []
-            for v in VARIANTS + (("sin_trama",) if mode == "combined" else ()):
-                a = _agg(results, mode, v, pick)
-                cells.append(f"{a['hits']:.2f} / {a['mrr']:.2f}")
-            L.append(f"| {name} | {n} | " + " | ".join(cells) + " |")
-        cells = []
-        for v in VARIANTS + (("sin_trama",) if mode == "combined" else ()):
-            p = _plac(results, mode, v, lambda r: True) if v != "sin_trama" else {"hits": float("nan"), "mrr": float("nan")}
-            cells.append("-" if np.isnan(p["hits"]) else f"{p['hits']:.2f} / {p['mrr']:.2f}")
-        L += ["| placebo (todas) | | " + " | ".join(cells) + " |", ""]
-        L += ["Por consulta:", "", "| consulta | tipo | " + " | ".join(VARIANTS + (("sin_trama",) if mode == "combined" else ())) + " |",
-              "|---|---|" + "---|" * (len(VARIANTS) + (mode == "combined"))]
+            if n:
+                L.append(f"| {name} | {n} | " + " | ".join(_cell_of(results, mode, v, pick) for v in cols) + " |")
+        L += ["| placebo (todas) | | " + " | ".join(_plac_cell(results, mode, v) if v not in BASE else "-" for v in cols) + " |", "",
+              "Por consulta:", "", "| consulta | tipo | " + " | ".join(cols) + " |", "|---|---|" + "---|" * len(cols)]
         for qid, r in results.items():
             if r.get("skipped"):
                 L.append(f"| {qid} | {r['type']} | omitida: {r['skipped']} |")
                 continue
             cells = []
-            for v in VARIANTS + (("sin_trama",) if mode == "combined" else ()):
-                m = r["variants"][v][mode]
+            for v in cols:
+                m = r["variants"].get(v, {}).get(mode)
                 cells.append(f"{m['hits']} / {m['mrr']:.2f}" if m else "-")
             L.append(f"| {qid} | {r['type']} | " + " | ".join(cells) + " |")
         L.append("")
@@ -291,26 +332,29 @@ def render(results: dict, examples: dict) -> str:
         e = examples[qid]
         L += [f"**{qid}**", "", f"- literal: {e['literal']}", f"- hyde: {e['hyde']}", f"- motivos: {', '.join(e['motifs'])}",
               *[f"- lectura {i}: {t}" for i, t in enumerate(e["readings"], 1)], ""]
-    return "\n".join(L) + CONCLUSION
+    return "\n".join(L) + "\n" + CONCLUSION
 
 
 CONCLUSION = """
 ## Conclusion
 
+Notas de lectura: la fila `yaml` solo existe en las consultas cuyo yaml trae `plot_text` (promedios sobre menos de 13: no son
+comparables con las otras columnas). Las tablas de arriba salen de una sola generacion de Gemini por consulta (temperatura 0.3).
+
 - **Sesgo de HyDE:** en q01 la sinopsis inventa un actor, "stage plays" y "metatheatre" que el usuario no dijo; en q02 inventa
-  ajedrecistas en una casa de campo. Es el mismo mecanismo que empujaba hacia The Prestige. El literal no agrega nada, pero
-  hereda las ambiguedades de la traduccion (q02: "duelo" salio "duel" en vez de grief).
-- **Canal solo (i):** HyDE rinde mas (1.38 hits) que el literal (0.69, igual al placebo ~0.7); C y E quedan en el medio. La
-  ventaja de HyDE se concentra en las consultas con filtro (filter_theme) y en q07, donde la sinopsis imita la trama buscada.
-  En las consultas tematicas todas las variantes estan en 0-0.3: el canal de trama casi no ayuda en ellas, con cualquier consulta.
-- **Combinada (ii):** todas entre 2.6 y 3.1 hits, y "sin trama" (3.08) empata con la mejor: el canal de trama (peso 0.5)
-  no mejora la fusion con ninguna variante. Esas diferencias no son distinguibles del ruido.
-- **Advertencias:** estas 13 consultas ya se usaron para ajustar pesos, asi que **no son ciegas** (la marca `blind` solo
-  indica contaminacion por pruebas manuales); con n=13 las diferencias chicas no significan nada; el texto de cada variante sale
-  de una sola generacion (temperatura 0.3), sin repeticiones; en (ii) el canal lexico tambien recibe los textos de la variante.
-- **Recomendacion:** por empate en lo combinado, la variante mas simple es **B (literal)**: sin generar sinopsis, sin sesgo y sin
-  costo extra. Si se quiere conservar algo del beneficio de HyDE en el canal solo (consultas de trama concreta con filtro), la
-  opcion mas barata es C (literal + hyde), no HyDE puro. Antes de decidir mas, hace falta un set de consultas ciegas y mas grande.
+  dos ajedrecistas en una casa de campo. El literal no agrega nada, pero hereda las ambiguedades de la traduccion (q02: "duelo"
+  salio "duel" y no grief).
+- **Canal solo (i):** HyDE rinde mas (1.38 hits) que el literal (0.69, al nivel del placebo, 0.67-0.79); C, D y E quedan entre
+  0.85 y 1.15. La ventaja de HyDE viene de las consultas con filtro (3.00 contra 1.75) y de q07. En las consultas tematicas todas
+  las variantes quedan entre 0.00 y 0.33 hits: ahi el canal de trama casi no sirve, con cualquier consulta.
+- **Combinada (ii), con el lexico fijo:** las variantes A-E quedan en 2.62-2.77 hits, indistinguibles entre si y apenas por
+  encima de "sin trama, con lexico" (2.62). El vector de trama no aporta de forma medible a la fusion. Lo que si baja es el
+  resultado cuando el canal lexico recibe el texto literal: "sin trama ni lexico" da 3.08 / 0.74 contra 2.62 / 0.60, es decir que
+  la caida de la tabla anterior venia del lexico y no del vector. Con n=13 y consultas ya usadas para ajustar pesos, esto es una
+  pista para revisar el lexico, no una conclusion.
+- **Recomendacion:** la combinada empata entre A-E, asi que la variante mas simple es **B (literal)**: no genera sinopsis ni sesgo.
+  Si se quiere conservar algo de lo que HyDE aporta en el canal solo, C (literal+hyde) es el costo minimo. Antes de decidir mas
+  hace falta un set de consultas ciegas y mas grande, y revisar el canal lexico.
 """
 
 
