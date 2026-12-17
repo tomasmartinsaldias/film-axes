@@ -364,7 +364,7 @@ def test_assign_archetypes_reproduces_d189_calibration() -> None:
     candidates = [
         Path(os.getenv("DATA_DIR")) if os.getenv("DATA_DIR") else None,
         Path(__file__).resolve().parents[1] / "data" / "artifacts",
-        Path("C:/dev/austral/film-axes/data/artifacts"),
+        Path(__file__).resolve().parents[1] / "data" / "artifacts",
     ]
     data_dir = next((p for p in candidates if p is not None and (p / "archetypes_v2_model.npz").exists()), None)
     if data_dir is None:
@@ -512,7 +512,7 @@ def test_profile_view_v2_real_artifact() -> None:
     candidates = [
         Path(os.getenv("DATA_DIR")) if os.getenv("DATA_DIR") else None,
         Path(__file__).resolve().parents[1] / "data" / "artifacts",
-        Path("C:/dev/austral/film-axes/data/artifacts"),
+        Path(__file__).resolve().parents[1] / "data" / "artifacts",
     ]
     data_dir = next((p for p in candidates if p is not None and (p / "archetypes_v2_model.npz").exists()), None)
     if data_dir is None:
