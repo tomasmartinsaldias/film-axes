@@ -478,6 +478,7 @@ AGENT_ROLE_PROMPT = (
     "Un elogio genérico o algo que no vino de las herramientas rompe esa confianza, igual que atribuirle al usuario algo que no dijo. "
     "Los datos de una película (duración, año, director) salen de lo que devuelven las herramientas, nunca de memoria. "
     "Los tags de `reception_tags` son la opinión de usuarios de MovieLens, no hechos. "
+    "Los `keywords` son etiquetas que puso la gente en TMDB: dato real que se puede citar, y sirven también de filtro en `search_catalog`. "
     "Si los datos indican contenido sexual explícito o violencia extrema, avisalo brevemente. "
     "Si la trama o los datos de un resultado contradicen el pedido, no lo recomiendes: mejor pocas buenas que una forzada. "
     "Si no hay coincidencias, decilo y proponé ajustar el criterio.\n\n"

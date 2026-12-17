@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ml.engine.catalog import Catalog
+from ml.engine.keyword_bridge import bridge_tags, keyword_index, match_keywords, remember_bridge
 
 log = logging.getLogger(__name__)
 
@@ -707,6 +708,7 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
         emb, qv = np.zeros((len(ix.tags), 384), np.float32), np.zeros((len(concepts), 384), np.float32)
     meta = np.array([tag_category(ix, t, cat) == "meta" for t in ix.tags])
     out = []
+    kx = keyword_index(cat)
     for c, q in zip(concepts, qv):
         cos = emb @ q
         text = np.array([_text_match(c, t, ix.aliases) for t in ix.tags], dtype=np.float32)
@@ -727,8 +729,22 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
                           "reliable_on_imputed": info.get("reliable_on_imputed", True), "score": round(float(score[j]), 3),
                           "match": "text" if text[j] > 0 else "embedding"})
         entry = {"concept": c, "candidates": cands}
+        if kx is not None:  # TMDB keywords: bridge to genome tags the name alone does not reach
+            kws = match_keywords(kx, cat, c, q, encode_texts)
+            entry["keywords"] = [{"keyword": kx.display[k_], "n_films": kx.n(k_)} for k_ in kws]
+            have = {x["tag"] for x in cands}
+            bridged = [b for b in bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme") if b["tag"] not in have]
+            for b in bridged:
+                remember_bridge(kx, b["tag"], kws)
+            info = lambda t: tag_info(ix, t) or {}
+            tm = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
+                   "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb"}
+                  for b in bridged]
+            texts = [x for x in cands if x["match"] == "text"]
+            cands = (texts + tm + [x for x in cands if x["match"] != "text"])[:k]
+            entry["candidates"] = cands
         if not cands:
-            entry["hint"] = NO_TAG_HINT
+            entry["hint"] = NO_TAG_HINT if not entry.get("keywords") else NO_TAG_HINT + "; or filter with keywords"
         out.append(entry)
     return out
 
