@@ -200,6 +200,12 @@ def _extras_tconsts(cat: Catalog, *, collection: str | None, company: str | None
     return out
 
 
+def _runtime(row: dict[str, Any]) -> int | None:
+    """Minutes, or None when the catalog has no runtime for the film."""
+    rt = row.get("runtime_minutes")
+    return int(rt) if rt is not None else None
+
+
 def _film_dict(cat: Catalog, row: dict[str, Any]) -> dict[str, Any]:
     tc = str(row["tconst"])
     cast_list, _ = _row_cast(cat, tc, limit=5)
@@ -210,6 +216,7 @@ def _film_dict(cat: Catalog, row: dict[str, Any]) -> dict[str, Any]:
         "genres": list(row.get("genres") or []),
         "director_names": list(row.get("director_names") or []),
         "top_cast": cast_list,
+        "runtime": _runtime(row),
         "average_rating": round(float(row["average_rating"]), 1) if row.get("average_rating") is not None else None,
         "original_language": row.get("original_language"),
         "overview_short": _truncate(row.get("overview"), 190),
@@ -324,7 +331,8 @@ def film_dossier_tool(
     queries = [focus] if focus else [f"a story about {s['tag']}" for s in signature[:3]]
     return {
         "film": {"tconst": tc, "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None,
-                 "director_names": list(row.get("director_names") or []), "genres": list(row.get("genres") or [])},
+                 "director_names": list(row.get("director_names") or []), "genres": list(row.get("genres") or []),
+                 "runtime": _runtime(row)},
         "themes": signature,
         "meta": meta,
         "plot": plot,
@@ -359,6 +367,8 @@ def search_catalog_tool(
     seed_titles: list[str] | None = None,
     allow_obscure: bool = False,
     refine_tags: list[str] | None = None,
+    runtime_min: int | None = None,
+    runtime_max: int | None = None,
 ) -> dict[str, Any]:
     """Filter films (metadata, saga, studio), then rank by thematic channels when any thematic input is given."""
     plot = (plot_description or theme_query or "").strip() or None
@@ -376,6 +386,11 @@ def search_catalog_tool(
         work = work.filter(pl.col("year") >= int(year_min))
     if year_max is not None:
         work = work.filter(pl.col("year") <= int(year_max))
+    if (runtime_min is not None or runtime_max is not None) and "runtime_minutes" in work.columns:
+        if runtime_min is not None:
+            work = work.filter(pl.col("runtime_minutes") >= int(runtime_min))
+        if runtime_max is not None:
+            work = work.filter(pl.col("runtime_minutes") <= int(runtime_max))
     if language:
         lang_clean = language.strip().lower()
         work = work.filter(pl.col("original_language").str.to_lowercase() == lang_clean)
@@ -855,6 +870,8 @@ def gemini_tool_declarations(
         "keywords": _strs("Literal plot keywords in English."),
         "year_min": {"type": "INTEGER", "description": "Earliest release year."},
         "year_max": {"type": "INTEGER", "description": "Latest release year."},
+        "runtime_min": {"type": "INTEGER", "description": "Minimum duration in minutes."},
+        "runtime_max": {"type": "INTEGER", "description": "Maximum duration in minutes."},
         "language": _str("Original language, ISO 639-1."),
         "provider": _str("Streaming platform."),
         "allow_obscure": {"type": "BOOLEAN", "description": "True to stop demoting films with few votes."},
@@ -913,6 +930,7 @@ def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {
         "tconst": f["tconst"], "title": f["title"], "year": f.get("year"),
         "director_names": f.get("director_names") or [],
+        "runtime": f.get("runtime"),
         "overview_short": _truncate(f.get("overview_short"), LLM_OVERVIEW_CHARS),
     }
     ev = f.get("evidence")
@@ -972,8 +990,36 @@ def execute_copilot_tool(
     user: UserVector | None = None,
     base_filters: Filters | None = None,
 ) -> dict[str, Any]:
-    """Run a catalog tool and compact its result for the model (full payload with COPILOT_FULL_TOOL_PAYLOAD=1)."""
-    return compact_tool_result(name, _run_tool(cat, name, args, user=user, base_filters=base_filters))
+    """Run a catalog tool and compact its result for the model (full payload with COPILOT_FULL_TOOL_PAYLOAD=1).
+
+    Argument names are matched case-insensitively against the declaration; unknown ones are ignored and reported in `note`.
+    """
+    args, unknown = _normalize_args(name, args)
+    res = _run_tool(cat, name, args, user=user, base_filters=base_filters)
+    if unknown and isinstance(res, dict):
+        msg = f"unknown parameters ignored: {', '.join(unknown)}"
+        res = {**res, "note": f"{res['note']}; {msg}" if res.get("note") else msg}
+    return compact_tool_result(name, res)
+
+
+def _normalize_args(name: str, args: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Fix the case of argument names that match a declared parameter; return the rest as unknown."""
+    declared: dict[str, set[str]] = {
+        d["name"]: set(d["parameters"]["properties"]) for d in gemini_tool_declarations()[0]["functionDeclarations"]
+    }
+    known = declared.get(name)
+    if known is None:
+        return args, []
+    by_fold = {k.lower(): k for k in known}
+    out: dict[str, Any] = {}
+    unknown: list[str] = []
+    for key, value in args.items():
+        canonical = key if key in known else by_fold.get(str(key).lower())
+        if canonical is None:
+            unknown.append(str(key))
+        else:
+            out.setdefault(canonical, value)
+    return out, unknown
 
 
 def _run_tool(
@@ -1008,6 +1054,8 @@ def _run_tool(
             seed_titles=args.get("seed_titles"),
             allow_obscure=bool(args.get("allow_obscure")),
             refine_tags=args.get("refine_tags"),
+            runtime_min=args.get("runtime_min"),
+            runtime_max=args.get("runtime_max"),
         )
     if name == "find_tags":
         return find_tags_tool(cat, concepts=args.get("concepts"))
