@@ -142,3 +142,16 @@ def test_cut_fact_validates_and_respects_bounds(cat):
     assert "mean release year" in fact.values["candidates"][0]["changes"]["release_year"]
     empty = cut_fact(detect_cut(history[:50], cat), history[:50])
     assert empty.values["reason"] == "too_short" and empty.films == []
+
+
+@pytest.mark.parametrize("seed", [41, 105, 110, 117, 3, 7])
+def test_pelt_equals_brute_force_with_varying_min_size(seed):
+    # regression: pruning a candidate is only valid from t + min_size on (these seeds broke the naive rule)
+    rng = np.random.default_rng(1000 + seed)
+    m = int(rng.integers(3, 7))
+    n = int(rng.integers(3 * m, min(6 * m, 30) + 1))
+    X = rng.normal(size=(n, int(rng.integers(1, 4))))
+    for _ in range(rng.integers(0, 3)):
+        X[rng.integers(0, n):] += rng.normal(0, 1.5, size=X.shape[1])
+    for penalty in (0.5, 3.0, 10.0):
+        assert pelt(X, penalty, m) == brute_force(X, penalty, m)

@@ -64,18 +64,20 @@ def pelt(X: np.ndarray, penalty: float, min_size: int) -> list[int]:
     F = np.full(n + 1, np.inf)
     F[0] = 0.0
     last = np.zeros(n + 1, dtype=int)
-    live = [0]  # candidate last change points still worth considering
+    live = {0}  # candidate last change points still worth considering
+    pruned: dict[int, list[int]] = {}  # time from which each pruned candidate is dropped
     for t in range(min_size, n + 1):
-        cand = np.array([s for s in live if t - s >= min_size])
+        live.difference_update(pruned.pop(t, ()))
+        cand = np.array(sorted(s for s in live if t - s >= min_size))
         if cand.size == 0:
             continue
         vals = F[cand] + _cost(S, Q, cand, t)
         k = int(np.argmin(vals))
         F[t], last[t] = vals[k] + penalty, cand[k]
-        # prune candidates that can never be optimal again (K = 0 for this cost); the ones still too close
-        # to t to be evaluated stay in the set
-        live = [s for s in live if t - s < min_size] + [int(s) for s, v in zip(cand, vals) if v <= F[t]]
-        live.append(t)
+        # PELT pruning (K = 0 for this cost): s is dominated by t as last change point, but only for
+        # T >= t + min_size, where (t, T) is a valid segment; before that s must stay a candidate
+        pruned.setdefault(t + min_size, []).extend(int(s) for s, v in zip(cand, vals) if v > F[t])
+        live.add(t)
     cuts, t = [], n
     while t > 0:
         t = int(last[t])
