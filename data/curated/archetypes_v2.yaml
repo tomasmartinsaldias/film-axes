@@ -1,0 +1,46 @@
+# Draft names and descriptions for taste-profile archetypes v2 (k=8, D-189, D-197).
+# Names and descriptions are drafts for human review; cluster definitions and
+# assignments live in data/artifacts/archetypes_v2_model.npz (do not reorder a1..a8).
+# Motifs below exclude the 159 evaluative tags filtered in v2b (D-193/D-194).
+version: 2
+archetypes:
+  - id: a1
+    name: "Romántico de Comedia Clásica"
+    share: 0.1574
+    description: "Te encantan las historias de amor, los relatos familiares y los finales luminosos que te hacen sentir bien. Buscás el encanto de las comedias románticas y juveniles donde el optimismo y la ternura le ganan al tedio cotidiano."
+    motifs: ["chick flick", "cute!", "romantic", "wedding", "feel-good", "teen movie", "family", "women", "college", "children"]
+  - id: a2
+    name: "Buscador de Alucinaciones y Abismos"
+    share: 0.155
+    description: "Te fascinan los relatos de culto, independientes y existenciales atravesados por la obsesión y la psicología profunda. Buscás películas estilizadas e hipnóticas donde los personajes quedan atrapados en crímenes torcidos y dilemas mentales."
+    motifs: ["cult film", "existentialism", "indie", "independent film", "crime gone awry", "pornography", "stylish", "psychological", "obsession"]
+  - id: a3
+    name: "Devorador de Ciencia Ficción Clásica"
+    share: 0.1499
+    description: "Buscás grandes producciones espaciales, acción desmedida y efectos visuales grandilocuentes. Te fascinan las aventuras galácticas, los primeros contactos y los universos fantásticos llenos de peligro."
+    motifs: ["space opera", "big budget", "cloning", "action packed", "franchise", "effects", "aliens", "adventure", "first contact"]
+  - id: a4
+    name: "Explorador de Sombras Clásicas"
+    share: 0.135
+    description: "Te fascinan las historias de obsesiones humanas, traiciones y dilemas morales contadas con elegancia atemporal. Buscás relatos intensos de cine clásico, dramas de época e independientes donde la puesta en escena y los vínculos siempre ganan protagonismo."
+    motifs: ["crime gone awry", "adultery", "obsession", "based on a play", "independent film", "classic", "relationships", "black and white", "british", "costume drama", "1950s"]
+  - id: a5
+    name: "Seguidor de Grandes Franquicias"
+    share: 0.1349
+    description: "Disfrutás de las superproducciones cargadas de efectos visuales y universos de superhéroes. Buscás entretenimiento a gran escala donde la mitología de los personajes y la acción sean los protagonistas."
+    motifs: ["superheroes", "better than expected", "franchise", "big budget", "visuals", "mutants", "mythology", "pg-13", "plot holes"]
+  - id: a6
+    name: "Nostálgico del Blockbuster Noventoso"
+    share: 0.1183
+    description: "Disfrutás de las superproducciones de acción, conspiraciones y suspenso con despliegue de grandes presupuestos, con fuerte sesgo hacia películas de los 90. Te atrapan las tramas vertiginosas de rescates, servicios secretos, juicios y tecnología."
+    motifs: ["good action", "first contact", "internet", "conspiracy", "natural disaster", "courtroom", "secret service", "computers", "big budget", "fbi", "terrorism", "lone hero"]
+  - id: a7
+    name: "Buscador de Giros Mentales"
+    share: 0.1098
+    description: "Te atrapan los relatos intensos y veloces donde la realidad siempre tiene una trampa secreta. Buscás historias que desafíen tu lógica con inteligencia artificial, giros narrativos y futuros distópicos."
+    motifs: ["artificial intelligence", "twist", "fast paced", "philosophical", "dystopic future", "visually stunning", "violence", "plot holes"]
+  - id: a8
+    name: "Fanático del Cine de Acción"
+    share: 0.0397
+    description: "Buscás adrenalina pura, héroes solitarios y situaciones límite donde todo está en juego, con fuerte sesgo hacia películas de los 90. Disfrutás de las historias cargadas de explosiones, tiroteos, desastres naturales y grandes dosis de entretenimiento."
+    motifs: ["explosions", "divorce", "fbi", "dog", "natural disaster", "gunfight", "underdog", "terrorism", "lone hero", "sports", "love", "based on a play"]
