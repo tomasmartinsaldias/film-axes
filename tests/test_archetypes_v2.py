@@ -364,7 +364,7 @@ def test_assign_archetypes_reproduces_d189_calibration() -> None:
     candidates = [
         Path(os.getenv("DATA_DIR")) if os.getenv("DATA_DIR") else None,
         Path(__file__).resolve().parents[1] / "data" / "artifacts",
-        Path("C:/dev/austral/film-axes/data/artifacts"),
+        Path(__file__).resolve().parents[1] / "data" / "artifacts",
     ]
     data_dir = next((p for p in candidates if p is not None and (p / "archetypes_v2_model.npz").exists()), None)
     if data_dir is None:
@@ -414,3 +414,125 @@ def test_assign_archetypes_reproduces_d189_calibration() -> None:
     assert abs(top1_agree / len(kept) - float(ref["calibration"]["top1_agreement"])) <= 1e-3
     assert abs(top3_agree / len(kept) - float(ref["calibration"]["top3_agreement"])) <= 1e-3
     assert abs(float(np.mean(p_a_on_top_b)) - float(ref["calibration"]["mean_pA_on_topB"])) <= 1e-3
+
+
+def test_profile_view_v2_synthetic_and_fallbacks(synth_dir: Path) -> None:
+    import yaml
+    from contracts.schemas import ProfileView
+    from ml.engine.archetypes import profile_view
+    from ml.engine.letterboxd_parser import user_from_history
+
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+
+    items = [
+        HistoryItem(
+            tconst=cat.df["tconst"][i],
+            rating=4.5 if i % 2 == 0 else 2.5,
+            watched_date=date(2018 + i % 7, 1, 1 + i),
+            review=None,
+            liked=(i % 3 == 0),
+        )
+        for i in range(12)
+    ]
+    user = user_from_history(items, [], cat)
+
+    # Without archetypes_v2_model.npz -> smooth fallback to GMM (stub)
+    gmm_view = profile_view(user, cat, history=items)
+    assert isinstance(gmm_view, ProfileView)
+    assert gmm_view.archetype.id == "stub"
+
+    # Write synthetic archetypes_v2_model.npz into synth_dir
+    rng = np.random.default_rng(11)
+    n_tags = len(bank.tags)
+    pca_dims = 8
+    collab_dim = cat.svd.shape[1]
+    pca_comp = rng.normal(size=(pca_dims, n_tags))
+    pca_comp /= np.linalg.norm(pca_comp, axis=1, keepdims=True)
+    centroids = rng.normal(size=(8, pca_dims + collab_dim))
+    centroids /= np.linalg.norm(centroids, axis=1, keepdims=True)
+    np.savez(
+        synth_dir / "archetypes_v2_model.npz",
+        archetype_ids=np.array([f"a{i}" for i in range(1, 9)]),
+        centroids=centroids,
+        pca_components=pca_comp,
+        pca_mean=np.zeros(n_tags, dtype=np.float64),
+        motif_tags=np.array(bank.tags),
+        weight_motifs=np.array(0.40, dtype=np.float64),
+        weight_collab=np.array(0.60, dtype=np.float64),
+        temperature=np.array(0.1186, dtype=np.float64),
+    )
+
+    pv_hist = profile_view(user, cat, history=items)
+    assert isinstance(pv_hist, ProfileView)
+    assert set(pv_hist.archetype.membership.keys()) == {f"a{i}" for i in range(1, 9)}
+    assert sum(pv_hist.archetype.membership.values()) == pytest.approx(1.0, abs=1e-6)
+    assert pv_hist.archetype.id == max(pv_hist.archetype.membership, key=pv_hist.archetype.membership.__getitem__)
+
+    yaml_raw = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / "data" / "curated" / "archetypes_v2.yaml").read_text(encoding="utf-8")
+    )
+    by_id = {a["id"]: a for a in yaml_raw["archetypes"]}
+    assert pv_hist.archetype.name == by_id[pv_hist.archetype.id]["name"]
+    assert pv_hist.archetype.description == by_id[pv_hist.archetype.id]["description"]
+
+    # History assignment ignores recency (weights=1 even when watched_date spans years)
+    items_undated = [
+        HistoryItem(tconst=h.tconst, rating=h.rating, watched_date=None, review=None, liked=h.liked)
+        for h in items
+    ]
+    pv_undated = profile_view(user, cat, history=items_undated)
+    for aid in pv_hist.archetype.membership:
+        assert pv_hist.archetype.membership[aid] == pytest.approx(pv_undated.archetype.membership[aid], abs=1e-6)
+
+    # UserVector-only path (no history) also returns valid v2 ProfileView
+    pv_user = profile_view(user, cat)
+    assert isinstance(pv_user, ProfileView)
+    assert set(pv_user.archetype.membership.keys()) == {f"a{i}" for i in range(1, 9)}
+    assert sum(pv_user.archetype.membership.values()) == pytest.approx(1.0, abs=1e-6)
+
+    # Missing SVD factors -> fallback to GMM
+    cat_no_svd = load_catalog(synth_dir)
+    cat_no_svd.svd[:] = 0.0
+    assert profile_view(user, cat_no_svd, history=items).archetype.id == "stub"
+
+    # Missing genome_full.npz -> fallback to GMM
+    (synth_dir / "genome_full.npz").unlink()
+    cat_no_genome = load_catalog(synth_dir)
+    assert profile_view(user, cat_no_genome, history=items).archetype.id == "stub"
+
+
+def test_profile_view_v2_real_artifact() -> None:
+    import os
+    from contracts.schemas import ProfileView
+    from ml.engine.archetypes import profile_view
+    from ml.engine.letterboxd_parser import user_from_history
+
+    candidates = [
+        Path(os.getenv("DATA_DIR")) if os.getenv("DATA_DIR") else None,
+        Path(__file__).resolve().parents[1] / "data" / "artifacts",
+        Path(__file__).resolve().parents[1] / "data" / "artifacts",
+    ]
+    data_dir = next((p for p in candidates if p is not None and (p / "archetypes_v2_model.npz").exists()), None)
+    if data_dir is None:
+        pytest.skip("data/artifacts/archetypes_v2_model.npz not available")
+
+    cat = load_catalog(data_dir)
+    tconsts = cat.df.filter(cat.df["num_votes"] >= 50_000)["tconst"].head(30).to_list()
+    history = [
+        HistoryItem(
+            tconst=t,
+            rating=4.5 if i % 3 == 0 else 3.0,
+            watched_date=date(2021, 1, 1),
+            review=None,
+            liked=(i % 3 == 0),
+        )
+        for i, t in enumerate(tconsts)
+    ]
+    user = user_from_history(history, [], cat)
+
+    for pv in (profile_view(user, cat, history=history), profile_view(user, cat)):
+        assert isinstance(pv, ProfileView)
+        assert set(pv.archetype.membership.keys()) == {f"a{i}" for i in range(1, 9)}
+        assert sum(pv.archetype.membership.values()) == pytest.approx(1.0, abs=1e-6)

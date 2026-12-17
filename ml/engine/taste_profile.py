@@ -295,6 +295,7 @@ def taste_profile(
     cat: Catalog,
     *,
     genome: GenomeBank | None = None,
+    recency: bool = True,
 ) -> TasteProfile:
     """Compute the 4-layer taste profile for a user's history on `cat`."""
     user = user_from_history(items, [], cat)
@@ -303,7 +304,7 @@ def taste_profile(
     known = [h for h in items if h.tconst in cat.idx]
     rows = [cat.idx[h.tconst] for h in known]
     imdb = cat.df["average_rating"].to_numpy()[rows].astype(np.float64)
-    weights = _recency_weights(known)
+    weights = _recency_weights(known) if recency else np.ones(len(known), dtype=np.float64)
     delta = _residuals(known, imdb)
     signed = delta * weights
     denom = float(np.abs(signed).sum())

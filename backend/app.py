@@ -182,7 +182,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             user = await run_in_threadpool(user_from_history, history, watchlist, cat)
         except ValueError as exc:
             raise APIError(422, "not_enough_signal", str(exc)) from exc
-        result = profile_view(user, cat)
+        result = profile_view(user, cat, history=history)
         bg = request.app.state.review_background
         if bg:
             try:

@@ -429,7 +429,7 @@ def copilot_session_user(user: UserVector, delta: Vec7, ref_tconsts: list[str], 
     # (ratings={ref: 5.0}, anchors_pool=refs); si |delta|_max >= 0.25 pasa a source="coldstart", ratings={} para no arrastrar w2=0.80 del historial viejo
 
 # archetypes (en reranker_explainer.py o en un archetypes.py aparte)
-def profile_view(user: UserVector, cat: Catalog) -> ProfileView    # arquetipo + afinidad con críticos
+def profile_view(user: UserVector, cat: Catalog, history=None) -> ProfileView    # arquetipo + afinidad con críticos
 ```
 
 Reglas:
@@ -508,6 +508,9 @@ class DuelPair(BaseModel):
 
 class ArchetypeMatch(BaseModel):
     id: str; name: str; description: str; membership: dict[str, float]
+    # aclaración (D-214, sin cambio de esquema): `membership` contiene fracciones de los 8 arquetipos (suman 1.0);
+    # el frontend muestra siempre el top 3 y deriva "estimado" de `ProfileView.user.source == "coldstart"` (sin campo nuevo).
+    # Nota para Ian: mostrar siempre el top 3 (y "estimado" solo si `source == "coldstart"`); en a6 y a8 mostrar la época (cohorte MovieLens 1996-97, ver `data/curated/archetypes_v2.yaml`).
 
 class CriticMatch(BaseModel):
     slug: str; name: str; similarity: float; divergent_axis: str; u: Vec7
