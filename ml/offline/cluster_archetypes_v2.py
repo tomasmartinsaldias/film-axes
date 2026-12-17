@@ -1,4 +1,4 @@
-"""Offline clustering and definition package for taste-profile archetypes v2 (D-188, D-189).
+"""Offline clustering and definition package for taste-profile archetypes v2 (D-190, D-189).
 
 Clusters MovieLens train users (no hold-out, >= 10 ratings) in `motifs + collab` (0.40 / 0.60)
 with 32-dim PCA on motifs, selects k in [8, 14] by stability (ARI across 5 subsamples)
@@ -677,7 +677,7 @@ def _check_suspect_tags(
     bank: GenomeBank,
     people_records: list[dict] | None = None,
 ) -> dict:
-    """Check whether D-187 suspect tags are imputation artifacts (has_real vs imputed)."""
+    """Check whether D-188 suspect tags are imputation artifacts (has_real vs imputed)."""
     tag_idx = {t: i for i, t in enumerate(bank.tags)}
     has_real = bank.has_real if bank.has_real is not None else np.ones(cat.df.height, dtype=bool)
     out = {}
@@ -702,7 +702,7 @@ def _check_suspect_tags(
             "std_z_imputed": round(float(z_col[~has_real].std()), 4),
         }
 
-    # Check the 5 sample people from D-187 if available
+    # Check the 5 sample people from D-188 if available
     sample_slugs = {"amandathejedi", "fashionista69", "flanaganfilm", "tedsmovies", "weardjupiter"}
     people = [p for p in load_population(cat) if p.slug in sample_slugs]
     per_person = {}
