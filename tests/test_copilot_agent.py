@@ -476,22 +476,62 @@ def test_copilot_agent_prompt_has_no_hyde_and_no_recommender_hint(monkeypatch):
     assert captured["contents"] == [{"role": "user", "parts": [{"text": user_msg}]}]
 
 
-def test_agent_prompt_thematic_flow_and_grounded_why():
+def test_agent_prompt_is_short_general_and_has_no_test_cases():
     from backend.copilot import AGENT_ROLE_PROMPT as p
 
-    for needle in ("find_tags", "film_dossier", "refine_tags", "plot_description", "seed_titles", "exclude_tags", "unknown_tags"):
+    assert len(p) < 3000
+    for needle in ("find_tags", "film_dossier", "plot_description", "unknown_tags", "approximate", "[[film:", "reception_tags"):
         assert needle in p
-    assert "solo si ilustra el tema" in p
-    assert "atribuirle al usuario" in p
-    assert "seed_links.shared_tags" in p and "Buena:" in p and "Mala:" in p
-    for praise in ("obra maestra", "clásico absoluto", "cumbre", "inolvidable", "a la perfección", "fascinante", "joya"):
-        assert praise in p
-    assert "Mejor 2 buenas que 3" in p
-    assert "1 a 3 palabras" in p and "loss of a child" in p
-    assert "según usuarios de MovieLens" in p
-    assert "temas estimados" in p  # only as a prohibition
+    assert "atribuirle al usuario" in p and "pasaje" in p
+    low = p.lower()
+    for case in ("blade runner", "doppelganger", "amante", "grief", "las vegas", "star wars", "things we lost", "prestige", "ilusi"):
+        assert case not in low
     for gone in ("recommend_for_user", "Letterboxd", "duelo", "zona óptima", "HyDE"):
         assert gone not in p
+
+
+def test_tool_declarations_are_compact_and_carry_tool_specific_guidance():
+    import json
+
+    from backend.copilot_tools import gemini_tool_declarations
+
+    decls = gemini_tool_declarations()
+    assert len(json.dumps(decls, ensure_ascii=False)) < 5000
+    by_name = {d["name"]: d for d in decls[0]["functionDeclarations"]}
+    props = by_name["search_catalog"]["parameters"]["properties"]
+    assert "adding no motives" in props["plot_description"]["description"]
+    assert "find_tags" in props["tags"]["description"]
+    assert "1 to 3 words" in by_name["find_tags"]["parameters"]["properties"]["concepts"]["description"]
+    assert "motor de recomendación" not in json.dumps(decls, ensure_ascii=False)
+
+
+def test_search_payload_for_the_llm_is_compact():
+    import json
+
+    from backend.copilot_tools import compact_tool_result
+
+    films = [
+        {
+            "tconst": f"tt{i:07d}", "title": f"Film {i}", "year": 2000 + i, "genres": ["Drama"] * 3, "director_names": ["Dir"],
+            "top_cast": ["A", "B", "C", "D", "E"], "average_rating": 7.1, "original_language": "en", "overview_short": "x" * 190,
+            "evidence": {
+                "matched_tags": [{"tag": f"tag {j}", "pct": 99 - j, "z": 2.0, "real": True, "kind": "reception" if j == 5 else "theme"} for j in range(8)],
+                "seed_links": [{"seed": "tt1", "shared_tags": ["a", "b", "c", "d", "e"], "shared_people": ["P"]}],
+                "plot_similarity": 0.5, "tone_similarity": 0.4, "lexical_similarity": None, "genome_imputed": False,
+            },
+            "channel_ranks": {"themes": 1, "plot": 2, "tone": None, "audience": 3, "lexical": 4},
+            "passages": [{"text": "p" * 400, "score": 0.9, "start": 1.0}, {"text": "q", "score": 0.5}] if i < 3 else [],
+        }
+        for i in range(6)
+    ]
+    out = compact_tool_result("search_catalog", {"count": 6, "channels_used": ["themes"], "films": films, "note": "n"})
+    assert len(json.dumps(out, ensure_ascii=False)) < 5000
+    f0 = out["films"][0]
+    assert f0["evidence"]["tags"] == ["tag 0", "tag 1", "tag 2", "tag 3", "tag 4"]
+    assert f0["evidence"]["reception_tags"] == ["tag 5"] and f0["evidence"]["shared_with_seed"] == ["a", "b", "c", "d"]
+    assert len(f0["passage"]) <= 200 and "passage" not in out["films"][3]
+    assert not {"channel_ranks", "genres", "top_cast", "average_rating", "original_language"} & set(f0)
+    assert out["note"] == "n" and "channels_used" not in out
 
 
 def test_agent_tool_rounds_cover_tags_search_retry_and_dossier():
