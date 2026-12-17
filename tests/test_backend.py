@@ -46,6 +46,7 @@ def test_health_and_meta_axes(client):
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
     assert health.json()["catalog_size"] >= 250
+    assert isinstance(health.json().get("boot_id"), str) and len(health.json()["boot_id"]) > 0
 
     axes_resp = client.get("/meta/axes")
     assert axes_resp.status_code == 200

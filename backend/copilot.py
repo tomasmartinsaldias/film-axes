@@ -4,17 +4,33 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from collections import OrderedDict, deque
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from weakref import WeakKeyDictionary
 
 import httpx
 import numpy as np
 from fastapi.concurrency import run_in_threadpool
 
 from backend.config import ROOT_DIR
-from backend.models import AxisMeta, CopilotChatResponse
+from backend.copilot_tools import (
+    execute_copilot_tool,
+    gemini_tool_declarations,
+    hyde_soft_search,
+    serialize_lanes_for_agent,
+    tool_status_message,
+)
+from backend.models import (
+    AxisMeta,
+    CopilotAgentMessage,
+    CopilotAgentResponse,
+    CopilotChatResponse,
+    LoggedFilmEntry,
+)
 from contracts.schemas import AXES, CopilotDelta, FilmCard, Filters, Lanes, UserVector
 from ml.engine.catalog import Catalog, expand_countries
 from ml.engine.copilot_session import (
@@ -394,6 +410,523 @@ async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s
         resp.raise_for_status()
         payload = resp.json()
     return _extract_candidate_text(payload)
+
+
+AGENT_ROLE_PROMPT = (
+    "Sos el Copiloto cinéfilo de film-axes. Conversás de forma natural, cercana y útil en español sobre cine.\n\n"
+    "Uso de herramientas (tools):\n"
+    "- NO uses ninguna herramienta si el usuario solo saluda, charla de cine en general o repregunta sobre algo ya respondido.\n"
+    "- Usá `search_catalog` cuando el usuario pida recomendaciones o buscar películas según lo que acaba de decir "
+    "(por género como Fantasía/Terror/Sci-Fi, actor, director, temática, época, idioma o plataforma), "
+    "para traer opciones concretas del catálogo que encajen con ese pedido puntual.\n"
+    "- Usá `get_film_details` ÚNICAMENTE cuando tengas certeza de que el usuario pregunta por una película en específico "
+    "(ej. de qué trata, quién actúa o qué onda tal título).\n"
+    "- Usá `log_watched_film` para guardar o actualizar en el perfil una película que el usuario ya vio, con su puntaje "
+    "de 0 a 5 estrellas (estilo Letterboxd, admite medias estrellas como 3.5) y una reseña si contó qué le pareció.\n"
+    "  * IMPORTANTE: NUNCA digas que guardaste o agregaste una película al perfil si no llamaste efectivamente a `log_watched_film` "
+    "y obtuviste `logged: true`. Si el usuario mencionó una referencia indirecta (ej. 'la anterior a esa'), primero resolvé el título "
+    "(o usá `search_catalog` si hace falta) y después llamá obligatoriamente a `log_watched_film` en ese mismo turno.\n"
+    "  * Equivalencia directa con escala sobre 10: si el usuario expresa la nota en /10 (o 'de 10'), tomala como sinónimo directo "
+    "del puntaje en estrellas dividiendo por 2 (ej. 1/10 = 0.5 estrellas o media estrella, 7/10 = 3.5 estrellas, 8/10 = 4 estrellas, "
+    "10/10 = 5 estrellas) y convertila a 0..5 al llamar a `log_watched_film`.\n"
+    "  * Si el usuario comenta una opinión sobre una película que vio pero le falta explícitamente la parte de las estrellas (y tampoco dio nota /10), "
+    "NO llames todavía a `log_watched_film`: en tu siguiente mensaje decile algo como '¿Cuántas estrellas le pondrías a esa película?' (de 0 a 5).\n"
+    "  * Cómo redactar `review`: escribí una reseña breve y elaborada que sintetice la opinión del usuario con tono natural/editorial "
+    "(no copies y pegues solo su mensaje literal). Opcionalmente podés citar alguna frase puntual del usuario entre comillas dentro de tu reseña. "
+    "Si la opinión y las estrellas llegaron en dos mensajes contiguos, combiná ambos para armar esa reseña y llamá a `log_watched_film`.\n\n"
+    "Cómo responder:\n"
+    "- Respondé siempre en español, de forma clara, concisa y humana.\n"
+    "- Nunca inventes títulos, repartos ni datos que no estén en los resultados cuando consultaste una tool. "
+    "Si no hubo coincidencias, decilo con naturalidad y proponé ajustar algún criterio.\n"
+    "- Cuando respondas por `get_film_details`, NO escupas los datos como una ficha técnica o una máquina: "
+    "hacé un simple overview narrativo y conversacional de la película (de qué va, quién la dirige o protagoniza y su tono). "
+    "Si la búsqueda devolvió más de una película con ese mismo título (por ejemplo una original y una remake), "
+    "mencioná brevemente ambas para que el usuario sepa cuál es cuál.\n"
+    "- No menciones nombres internos de herramientas, puntajes técnicos ni digas 'según el JSON'.\n"
+    "- Cuando menciones o recomiendes una película que apareció en los resultados de las herramientas (con su `tconst`), "
+    "citala usando exactamente el formato `[[film:<tconst>|<Título>]]` (por ejemplo: `[[film:tt0133093|The Matrix]]`), "
+    "sin agregar la palabra 'tconst' ni el código por fuera de ese formato. Si no tenés el `tconst` de una película "
+    "(por ejemplo una que nombrás de memoria en charla general), escribila normalmente sin corchetes.\n"
+    "- Podés variar entre dos estilos visuales según convenga a tu respuesta:\n"
+    "  1) Mención dentro de párrafos conversacionales (los pósters aparecen en galería a la derecha): ej. 'Si buscás ese clima, mirá [[film:tt0133093|The Matrix]]...'.\n"
+    "  2) Lista editorial con póster a la izquierda: cuando armes una lista de recomendaciones, empezá cada ítem directamente con la cita (ej. `- [[film:tt0111161|Sueño de fuga]] — Drama carcelario...`).\n"
+    "Variá entre ambos formatos para que las respuestas se sientan dinámicas y naturales."
+)
+
+_FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IGNORECASE)
+
+
+def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
+    """Validate [[film:tconst|title]] tokens against catalog and return hydrated FilmCard map."""
+    films: dict[str, FilmCard] = {}
+
+    def _replace(match: re.Match[str]) -> str:
+        tconst = match.group(1).lower()
+        label = match.group(2).strip()
+        if catalog is None:
+            return label
+        try:
+            card = catalog.card(tconst)
+        except KeyError:
+            return label
+        films[tconst] = card
+        return f"[[film:{tconst}|{label or card.title}]]"
+
+    cleaned = _FILM_REF_PATTERN.sub(_replace, reply)
+    return cleaned, films
+
+_AGENT_FALLBACK_REPLY = (
+    "En este momento no puedo conectarme al modelo de lenguaje del Copiloto. "
+    "Probá de nuevo en unos instantes."
+)
+_MAX_TOOL_ROUNDS = 4
+
+_LANE_IMPRINT_LABELS: tuple[tuple[str, str], ...] = (
+    ("optimal", "Afinidad directa con tu perfil"),
+    ("new_releases", "Estrenos recientes para vos"),
+    ("off_radar", "Joyas menos conocidas"),
+    ("stretch", "Un paso afuera de tu zona habitual"),
+    ("watchlist", "De tu watchlist, ordenadas para vos"),
+)
+
+
+def _format_imprint_section(catalog: Catalog, lanes: Lanes) -> str:
+    """Format the 5 recommendation lanes as a flexible taste imprint for the system prompt."""
+    serialized = serialize_lanes_for_agent(catalog, lanes, per_lane=5)
+    if not serialized:
+        return ""
+
+    blocks: list[str] = []
+    for key, label in _LANE_IMPRINT_LABELS:
+        items = serialized.get(key)
+        if not items:
+            continue
+        lines = [f"- {label}:"]
+        for it in items:
+            meta_parts: list[str] = []
+            if it.get("year"):
+                meta_parts.append(str(it["year"]))
+            if it.get("original_language"):
+                meta_parts.append(f"lang={it['original_language']}")
+            if it.get("countries"):
+                meta_parts.append(f"país={','.join(it['countries'])}")
+            if it.get("genres"):
+                meta_parts.append("/".join(it["genres"][:3]))
+            if it.get("directors"):
+                meta_parts.append(f"dir. {', '.join(it['directors'][:2])}")
+            if it.get("motifs"):
+                meta_parts.append(f"motivos: {', '.join(it['motifs'][:2])}")
+            elif it.get("similar_to"):
+                meta_parts.append(f"cerca de: {', '.join(it['similar_to'][:2])}")
+            meta = f" ({'; '.join(meta_parts)})" if meta_parts else ""
+            lines.append(f"  * [[film:{it['tconst']}|{it['title']}]]{meta}")
+        blocks.append("\n".join(lines))
+
+    if not blocks:
+        return ""
+
+    return (
+        "\n\nImpronta de gusto del usuario (raíz del motor de recomendación, dividida en 5 dimensiones):\n"
+        + "\n".join(blocks)
+        + "\n\nCómo usar esta impronta (SIN rigidez):\n"
+        "- Estas recomendaciones son tu brújula de partida para conocer qué suele encajar con el usuario; "
+        "NO es un formato fijo ni tenés que listar las 5 categorías ni recitarlas todas.\n"
+        "- En una charla normal, elegí con criterio solo 1 a 3 títulos pertinentes al momento o pedido del usuario, "
+        "mezclando dimensiones de forma natural y sin mencionar nombres internos de carriles ni puntajes.\n"
+        "- Prestá atención al idioma, país, géneros y motivos de cada película: si el usuario expresa rechazo por "
+        "un origen, idioma o estilo (por ejemplo 'odio las pelis coreanas' o 'no quiero algo tan lento'), "
+        "descartá de inmediato esas películas y cualquier propuesta de ese estilo aunque figuren en la impronta.\n"
+        "- Si el usuario pide recomendaciones con filtros nuevos (plataforma, duración, época, género, idioma/país, "
+        "temática) o quiere más variedad que la de esta base, usá `recommend_for_user` para re-ejecutar el motor."
+    )
+
+
+def _build_agent_system_prompt(
+    catalog: Catalog | None,
+    lanes: Lanes | None,
+    hyde_section: str = "",
+) -> str:
+    """Build the agent system prompt with optional 5-lane imprint and HyDE complement."""
+    prompt = AGENT_ROLE_PROMPT
+    if catalog is not None and lanes is not None:
+        prompt += _format_imprint_section(catalog, lanes)
+    if hyde_section:
+        prompt += hyde_section
+    return prompt
+
+
+_HYDE_SKIP_EXACT = {
+    "hola",
+    "buenas",
+    "gracias",
+    "ok",
+    "dale",
+    "genial",
+    "chau",
+    "adios",
+    "adiós",
+}
+
+_HYDE_REVIEW_PATTERN = re.compile(
+    r"(\b\d+(?:[.,]\d+)?\s*(?:/\s*10|/\s*5|estrellas?)\b|\buna estrella\b|\bmedia estrella\b|"
+    r"\ble\s+(?:pongo|puse|doy|di)\b|\bme\s+pareci[oó]\b|\bla\s+anterior\s+a\s+esa\b)",
+    re.IGNORECASE,
+)
+_HYDE_FACTUAL_PATTERN = re.compile(
+    r"^(?:de\s+qu[eé]\s+trata|qui[eé]n\s+(?:act[uú]a|dirige|protagoniza)|"
+    r"cu[aá]nto\s+dura|d[oó]nde\s+(?:la\s+)?(?:veo|ver)|sinopsis\s+de|reparto\s+de)\b",
+    re.IGNORECASE,
+)
+_HYDE_RECOMMEND_INTENT_PATTERN = re.compile(
+    r"\b(?:recomend|busco|quiero\s+ver|ganas\s+de\s+ver|algo\s+(?:como|parecido|tipo)|pel[ií]cula\s+(?:sobre|de|con))\b",
+    re.IGNORECASE,
+)
+
+_HYDE_CACHE: OrderedDict[str, str] = OrderedDict()
+_HYDE_CACHE_MAX = 128
+_HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    """Return a loop-scoped persistent httpx.AsyncClient with keep-alive pooling."""
+    loop = asyncio.get_running_loop()
+    client = _HTTP_CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+        _HTTP_CLIENTS[loop] = client
+    return client
+
+_HYDE_RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "hyde_text": {"type": "STRING"},
+        "soft_genres": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "soft_year_min": {"type": "INTEGER", "nullable": True},
+        "soft_year_max": {"type": "INTEGER", "nullable": True},
+        "soft_language": {"type": "STRING", "nullable": True},
+    },
+    "required": ["hyde_text"],
+}
+
+
+def _should_run_hyde(message: str) -> bool:
+    clean = " ".join((message or "").strip().lower().split())
+    if len(clean) < 12:
+        return False
+    if clean.strip("¡!¿?.,") in _HYDE_SKIP_EXACT:
+        return False
+    folded = clean.lstrip("¿¡").strip()
+    if _HYDE_FACTUAL_PATTERN.search(folded):
+        return False
+    if _HYDE_REVIEW_PATTERN.search(folded) and not _HYDE_RECOMMEND_INTENT_PATTERN.search(folded):
+        return False
+    return True
+
+
+async def _gemini_generate_hyde_json(prompt: str, api_key: str, model: str, timeout_s: float) -> dict:
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 256,
+            "responseMimeType": "application/json",
+            "responseSchema": _HYDE_RESPONSE_SCHEMA,
+        },
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    client = _get_http_client()
+    resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
+    resp.raise_for_status()
+    payload = resp.json()
+    return json.loads(_extract_candidate_text(payload))
+
+
+def _format_hyde_section(hyde_text: str, candidates: list[dict]) -> str:
+    lines = [
+        "\n\nComplemento HyDE del pedido actual (contexto suave, NO son filtros rígidos):",
+        f"- Lectura temática/sinopsis hipotética: {hyde_text}",
+    ]
+    if candidates:
+        lines.append("- Películas reales del catálogo pre-recuperadas por afinidad (sin descartar por etiquetas estrictas):")
+        for c in candidates:
+            year = c.get("year") or "?"
+            genres = ", ".join(c.get("genres") or []) or "sin género"
+            overview = c.get("overview_short") or ""
+            lines.append(f"  * [[film:{c['tconst']}|{c['title']}]] ({year}) [{genres}] — {overview}")
+        lines.append(
+            "Podés usar estas películas directamente como base (citándolas con `[[film:tconst|Título]]`) "
+            "o llamar a `search_catalog` / `get_film_details` si el usuario pidió un dato o restricción puntual."
+        )
+    return "\n".join(lines)
+
+
+async def _generate_hyde_complement(
+    message: str,
+    catalog: Catalog | None,
+    api_key: str,
+    model_chain: list[str],
+    timeout_s: float,
+    daily_budget: CopilotDailyBudget | None = None,
+    semaphore: asyncio.Semaphore | None = None,
+) -> str:
+    """Generate a pre-LLM HyDE rewrite and soft-scored catalog candidates; return '' on skip/failure."""
+    if catalog is None or not _should_run_hyde(message):
+        return ""
+
+    cache_key = " ".join((message or "").strip().lower().split())
+    cached = _HYDE_CACHE.get(cache_key)
+    if cached is not None:
+        _HYDE_CACHE.move_to_end(cache_key)
+        return cached
+
+    if daily_budget is not None and not daily_budget.consume(1):
+        return ""
+
+    available_genres, _ = catalog_filter_options(catalog)
+    prompt = (
+        "Expand the user's film request into a short HyDE-style hypothetical film synopsis in English "
+        "(1-2 sentences capturing plot motifs, tone, and atmosphere; NEVER invent film titles or actor names).\n"
+        f"Also extract optional soft hints (not strict filters): `soft_genres` ONLY from {available_genres}, "
+        "`soft_year_min`, `soft_year_max`, `soft_language` (ISO 639-1 lowercase, e.g. 'es', 'ja'), or null.\n\n"
+        f"USER REQUEST:\n{message.strip()}"
+    )
+    raw: dict | None = None
+    for idx, candidate_model in enumerate(model_chain):
+        try:
+            if semaphore is not None:
+                async with semaphore:
+                    raw = await _gemini_generate_hyde_json(prompt, api_key, candidate_model, min(timeout_s, 3.0))
+            else:
+                raw = await _gemini_generate_hyde_json(prompt, api_key, candidate_model, min(timeout_s, 3.0))
+            if isinstance(raw, dict) and str(raw.get("hyde_text") or "").strip():
+                break
+        except Exception as exc:
+            logger.debug("HyDE pre-rewrite skipped on %s (%s)", candidate_model, type(exc).__name__)
+            if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
+                break
+
+    if not isinstance(raw, dict):
+        return ""
+    hyde_text = str(raw.get("hyde_text") or "").strip()
+    if not hyde_text:
+        return ""
+
+    candidates = await run_in_threadpool(
+        hyde_soft_search,
+        catalog,
+        hyde_text=hyde_text,
+        soft_genres=raw.get("soft_genres") or None,
+        soft_year_min=raw.get("soft_year_min"),
+        soft_year_max=raw.get("soft_year_max"),
+        soft_language=raw.get("soft_language"),
+        limit=6,
+    )
+    formatted = _format_hyde_section(hyde_text, candidates)
+    _HYDE_CACHE[cache_key] = formatted
+    if len(_HYDE_CACHE) > _HYDE_CACHE_MAX:
+        _HYDE_CACHE.popitem(last=False)
+    return formatted
+
+
+def _extract_candidate_parts(payload: dict) -> list[dict]:
+    return list((payload.get("candidates") or [{}])[0].get("content", {}).get("parts", []))
+
+
+async def _gemini_generate_chat_step(
+    system_prompt: str,
+    contents: list[dict],
+    api_key: str,
+    model: str,
+    timeout_s: float,
+    tools: list[dict] | None = None,
+) -> list[dict]:
+    body: dict = {
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.6, "maxOutputTokens": 1024},
+    }
+    if tools:
+        body["tools"] = tools
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    client = _get_http_client()
+    resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
+    resp.raise_for_status()
+    payload = resp.json()
+    return _extract_candidate_parts(payload)
+
+
+async def _gemini_generate_chat(
+    system_prompt: str,
+    contents: list[dict],
+    api_key: str,
+    model: str,
+    timeout_s: float,
+) -> str:
+    parts = await _gemini_generate_chat_step(system_prompt, contents, api_key, model, timeout_s)
+    chunks = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
+    if not chunks and parts:
+        chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
+    return "".join(chunks).strip()
+
+
+async def _call_gemini_step(
+    system_prompt: str,
+    contents: list[dict],
+    api_key: str,
+    model_chain: list[str],
+    timeout_s: float,
+    tools: list[dict] | None,
+    semaphore: asyncio.Semaphore | None,
+) -> list[dict] | None:
+    for idx, candidate_model in enumerate(model_chain):
+        try:
+            if semaphore is not None:
+                async with semaphore:
+                    parts = await _gemini_generate_chat_step(
+                        system_prompt, contents, api_key, candidate_model, timeout_s, tools=tools
+                    )
+            else:
+                parts = await _gemini_generate_chat_step(
+                    system_prompt, contents, api_key, candidate_model, timeout_s, tools=tools
+                )
+            if parts:
+                return parts
+        except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", "")
+            logger.warning(
+                "Copilot agent failed on %s (%s %s)",
+                candidate_model,
+                type(exc).__name__,
+                status,
+            )
+            if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
+                break
+            await asyncio.sleep(0.3)
+    return None
+
+
+async def run_copilot_agent(
+    messages: list[CopilotAgentMessage],
+    catalog: Catalog | None = None,
+    user: UserVector | None = None,
+    filters: Filters | None = None,
+    lanes: Lanes | None = None,
+    daily_budget: CopilotDailyBudget | None = None,
+    semaphore: asyncio.Semaphore | None = None,
+    on_status: Callable[[str], Awaitable[None]] | None = None,
+) -> CopilotAgentResponse:
+    """Run a conversational turn with optional in-memory catalog & recommender function calling."""
+    model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-3.5-flash-lite"
+    timeout_s = float(_read_env_value("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
+    api_key = load_gemini_api_key()
+    if not api_key:
+        return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+
+    model_chain = _copilot_model_chain(model)
+    last_user_msg = next((m.content for m in reversed(messages) if m.role == "user"), "")
+    hyde_section = await _generate_hyde_complement(
+        last_user_msg,
+        catalog,
+        api_key,
+        model_chain,
+        timeout_s,
+        daily_budget=daily_budget,
+        semaphore=semaphore,
+    )
+    system_prompt = _build_agent_system_prompt(catalog, lanes, hyde_section=hyde_section)
+
+    contents: list[dict] = [
+        {
+            "role": "model" if msg.role == "assistant" else "user",
+            "parts": [{"text": msg.content}],
+        }
+        for msg in messages
+    ]
+
+    tools: list[dict] | None = None
+    if catalog is not None:
+        available_genres, _ = catalog_filter_options(catalog)
+        tools = gemini_tool_declarations(
+            available_genres,
+            include_recommender=(user is not None),
+        )
+    logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
+    working_user = user.model_copy(deep=True) if user is not None else None
+
+    for round_idx in range(_MAX_TOOL_ROUNDS + 1):
+        if daily_budget is not None and not daily_budget.consume(1):
+            logger.warning("Copilot agent daily LLM budget reached, returning fallback")
+            return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+
+        active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS) else None
+        parts = await _call_gemini_step(
+            system_prompt, contents, api_key, model_chain, timeout_s, active_tools, semaphore
+        )
+        if not parts:
+            break
+
+        fn_calls = [p["functionCall"] for p in parts if isinstance(p.get("functionCall"), dict)]
+        if fn_calls and catalog is not None and round_idx < _MAX_TOOL_ROUNDS:
+            contents.append({"role": "model", "parts": parts})
+            response_parts: list[dict] = []
+            for call in fn_calls:
+                fn_name = str(call.get("name") or "")
+                fn_args = dict(call.get("args") or {})
+                if on_status is not None:
+                    await on_status(tool_status_message(fn_name, fn_args))
+                result = await run_in_threadpool(
+                    execute_copilot_tool,
+                    catalog,
+                    fn_name,
+                    fn_args,
+                    user=working_user,
+                    base_filters=filters,
+                )
+                if fn_name == "log_watched_film" and result.get("logged"):
+                    tc = str(result["tconst"])
+                    rating_val = float(result["rating"])
+                    card = catalog.card(tc)
+                    logged_films_by_tconst[tc] = LoggedFilmEntry(
+                        tconst=tc,
+                        title=str(result.get("title") or card.title),
+                        year=result.get("year", card.year),
+                        rating=rating_val,
+                        review=result.get("review"),
+                        logged_at=result.get("logged_at"),
+                        film=card,
+                    )
+                    if working_user is not None:
+                        if tc not in working_user.seen:
+                            working_user.seen.append(tc)
+                        working_user.ratings[tc] = rating_val
+                response_parts.append(
+                    {
+                        "functionResponse": {
+                            "name": fn_name,
+                            "response": result,
+                        }
+                    }
+                )
+            contents.append({"role": "user", "parts": response_parts})
+            continue
+
+        chunks = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
+        if not chunks:
+            chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
+        reply = "".join(chunks).strip()
+        if reply:
+            clean_reply, cited_films = _hydrate_film_citations(reply, catalog)
+            return CopilotAgentResponse(
+                reply=clean_reply,
+                fallback=False,
+                films=cited_films,
+                logged_films=list(logged_films_by_tconst.values()),
+            )
+        break
+
+    return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
 
 
 _FALSE_MISSING_PATTERNS = (

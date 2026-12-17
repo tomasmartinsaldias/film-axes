@@ -163,7 +163,7 @@ export function RecommendationCard({
       {/* Top badges over image + top-right Guardar icon */}
       <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 pr-11">
         <span
-          className="border px-2 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-xs"
+          className="border px-2 py-0.5 text-[11px] font-semibold tabular-nums"
           style={{
             backgroundColor: "var(--color-media-pill-bg)",
             borderColor: "var(--color-media-pill-border)",
@@ -175,7 +175,7 @@ export function RecommendationCard({
         </span>
         {lesserKnown && (
           <span
-            className="border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-xs"
+            className="border px-2 py-0.5 text-[10px] font-semibold"
             style={{
               backgroundColor: "var(--color-media-pill-bg)",
               borderColor: "var(--color-accent)",
@@ -199,7 +199,7 @@ export function RecommendationCard({
           }
           aria-pressed={inWishlist}
           title={inWishlist ? "En Mi lista (quitar)" : "Quiero ver (guardar en Mi lista)"}
-          className="pointer-events-auto absolute top-3 right-3 z-30 inline-flex h-8 w-8 items-center justify-center border backdrop-blur-xs transition-all hover:opacity-95"
+          className="pointer-events-auto absolute top-3 right-3 z-30 inline-flex h-8 w-8 items-center justify-center border transition-all hover:opacity-95"
           style={{
             backgroundColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-bg)",
             borderColor: inWishlist ? "var(--color-accent)" : "var(--color-media-pill-border)",
@@ -368,7 +368,7 @@ export function RecommendationCard({
               onClick={() => onLikeFilm(film)}
               aria-label={`Me gustó ${film.title}`}
               title="Ya la vi y me gustó"
-              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-semibold backdrop-blur-xs transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-semibold transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               style={{
                 backgroundColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-bg)",
                 borderColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-border)",
@@ -388,7 +388,7 @@ export function RecommendationCard({
               onClick={() => onDislikeFilm(film)}
               aria-label={`No me interesa ${film.title}`}
               title="No me interesa"
-              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-medium backdrop-blur-xs transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-medium transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               style={{
                 backgroundColor: "var(--color-media-pill-bg)",
                 borderColor: isDisliked ? "var(--color-accent)" : "var(--color-media-pill-border)",
@@ -406,7 +406,7 @@ export function RecommendationCard({
             aria-expanded={mobileExpanded}
             aria-label={mobileExpanded ? `Ocultar detalle de ${film.title}` : `Más info de ${film.title}`}
             onClick={() => setMobileExpanded((prev) => !prev)}
-            className="ml-auto inline-flex h-8 w-8 items-center justify-center border backdrop-blur-xs sm:hidden"
+            className="ml-auto inline-flex h-8 w-8 items-center justify-center border sm:hidden"
             style={{
               backgroundColor: "var(--color-media-pill-bg)",
               borderColor: "var(--color-media-pill-border)",

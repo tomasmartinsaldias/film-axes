@@ -178,6 +178,30 @@ export interface CopilotChatResponse {
   fallback: boolean;
 }
 
+export interface LoggedFilmEntry {
+  tconst: string;
+  title: string;
+  year?: number | null;
+  rating: number;
+  review?: string | null;
+  logged_at?: string | null;
+  film?: FilmCard | null;
+}
+
+export interface CopilotAgentMessage {
+  role: "user" | "assistant";
+  content: string;
+  films?: Record<string, FilmCard>;
+  loggedFilms?: LoggedFilmEntry[];
+}
+
+export interface CopilotAgentResponse {
+  reply: string;
+  fallback: boolean;
+  films?: Record<string, FilmCard>;
+  logged_films?: LoggedFilmEntry[];
+}
+
 export interface FilterOptions {
   genres: string[];
   providers: string[];

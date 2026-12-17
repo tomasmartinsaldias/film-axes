@@ -35,6 +35,7 @@ interface FilmDetailModalProps {
   card: RecommendationCard;
   userVector: Vec7;
   axesMeta: AxisMeta[];
+  variant?: "modal" | "drawer";
   onClose: () => void;
   onMarkSeen: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
@@ -70,6 +71,7 @@ export function FilmDetailModal({
   card,
   userVector,
   axesMeta,
+  variant = "modal",
   onClose,
   onMarkSeen,
   onLikeFilm,
@@ -168,9 +170,15 @@ export function FilmDetailModal({
   const isShowingTrailer = Boolean(showTrailer && detail?.trailer_key);
   const savedInWishlist = isInWishlist ? isInWishlist(film.tconst) : false;
 
+  const isDrawer = variant === "drawer";
+
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center p-0 md:items-center md:p-4"
+      className={
+        isDrawer
+          ? "fixed inset-0 z-[60] flex items-stretch justify-end p-0"
+          : "fixed inset-0 z-[60] flex items-end justify-center p-0 md:items-center md:p-4"
+      }
       style={{ backgroundColor: "rgba(0, 0, 0, 0.78)" }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -181,7 +189,11 @@ export function FilmDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="film-detail-title"
-        className="h-[100dvh] max-h-[100dvh] w-screen max-w-none overflow-y-auto md:h-auto md:max-h-[92dvh] md:w-full md:max-w-4xl md:border md:rounded-[var(--radius-lg)]"
+        className={
+          isDrawer
+            ? "h-[100dvh] max-h-[100dvh] w-screen max-w-none overflow-y-auto md:w-full md:max-w-xl md:border-l"
+            : "h-[100dvh] max-h-[100dvh] w-screen max-w-none overflow-y-auto md:h-auto md:max-h-[92dvh] md:w-full md:max-w-4xl md:border md:rounded-[var(--radius-lg)]"
+        }
         style={{
           backgroundColor: "var(--color-surface)",
           borderColor: "var(--color-border)",

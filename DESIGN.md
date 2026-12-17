@@ -78,3 +78,11 @@ Todas las tipografías (`@fontsource-variable/fraunces`, `@fontsource-variable/p
 | `CopilotDrawer` | Panel lateral "Copiloto" desde el navbar con chips editables/eliminables antes de aplicar resultados, hasta 6 cards clickeables para abrir ficha encima (`FilmDetailModal`), banner honesto en fallback determinista y síntesis narrativa con grounding. |
 | `SurpriseModal` | Modal "Sorprendeme" tipo streaming con sinopsis, proveedores, póster/título clickeables, botón *Ver ficha*, *Otra sorpresa*, *Ya la vi*, *Me gustó* y *No me interesa*, modos *Algo para mí* y *Sacame de mi zona*, exclusión de ya mostradas y manejo de `404 no_candidates`. |
 | `PilotPanel` | Panel oculto activado solo con `?pilot=1` para registrar métricas del piloto (§7.4) y descargar `pilot.csv` y `pilot_vectors.csv` sin PII. |
+
+## Pendiente para Rol 3 (Frontend — `/perfil`)
+
+- **Estrellas y reseñas cargadas por el Copiloto:** la tool `log_watched_film` del Copiloto (`CopilotChatView`) ya persiste automáticamente cada película vista en `localStorage`:
+  - `film-axes:profile`: agrega el `tconst` a `user.seen` y el puntaje `0..5` (en pasos de `0.5`) a `user.ratings`.
+  - `film-axes:feedback-history`: agrega la entrada en `FeedbackEntry` para que aparezca en **Películas vistas y feedback** dentro de `IdentityCard`.
+  - `film-axes:film-reviews` (`loadFilmReviews()` en `frontend/src/lib/storage.ts`): guarda `Record<string, LoggedFilmEntry[]>` indexado por `tconst` con `{ tconst, title, year, rating, review, logged_at, film }`, permitiendo múltiples reseñas fechadas de una misma película en distintos momentos.
+- **Qué falta conectar en `IdentityCard` (`/perfil`):** leer `loadFilmReviews()` para mostrar visualmente las estrellas (`0..5`), la fecha (`logged_at`) y el historial de reseñas de cada película cargada desde el chat. Hoy el perfil muestra la película en la lista de vistas/feedback, pero todavía no renderiza las estrellas ni las reseñas.

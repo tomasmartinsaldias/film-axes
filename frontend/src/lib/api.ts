@@ -3,6 +3,8 @@ import type {
   BayesState,
   ColdStartAnswer,
   ColdStartStepResponse,
+  CopilotAgentMessage,
+  CopilotAgentResponse,
   CopilotChatResponse,
   FilmDetail,
   FilmSearchResult,
@@ -58,6 +60,16 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   return parsed as T;
+}
+
+export interface HealthResponse {
+  status: string;
+  catalog_size: number;
+  boot_id?: string;
+}
+
+export function getHealth(): Promise<HealthResponse> {
+  return requestJson<HealthResponse>("/health");
 }
 
 export function getAxesMeta(): Promise<AxisMeta[]> {
@@ -149,4 +161,115 @@ export function copilotChat(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user, message, filters }),
   });
+}
+
+export function copilotAgent(
+  messages: CopilotAgentMessage[],
+  user?: UserVector | null,
+  lanes?: Lanes | null,
+): Promise<CopilotAgentResponse> {
+  const wireMessages = messages.map(({ role, content }) => ({ role, content }));
+  const payload: { messages: typeof wireMessages; user?: UserVector; lanes?: Lanes } = {
+    messages: wireMessages,
+  };
+  if (user) {
+    payload.user = user;
+  }
+  if (lanes) {
+    payload.lanes = lanes;
+  }
+  return requestJson<CopilotAgentResponse>("/copilot/agent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function copilotAgentStream(
+  messages: CopilotAgentMessage[],
+  onStatus?: (message: string) => void,
+  user?: UserVector | null,
+  lanes?: Lanes | null,
+): Promise<CopilotAgentResponse> {
+  const wireMessages = messages.map(({ role, content }) => ({ role, content }));
+  const payload: { messages: typeof wireMessages; user?: UserVector; lanes?: Lanes } = {
+    messages: wireMessages,
+  };
+  if (user) {
+    payload.user = user;
+  }
+  if (lanes) {
+    payload.lanes = lanes;
+  }
+  const url = `${getApiBaseUrl()}/copilot/agent/stream`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    let parsed: { detail?: string; error?: string; message?: string } | null = null;
+    try {
+      parsed = text ? (JSON.parse(text) as { detail?: string; error?: string; message?: string }) : null;
+    } catch {
+      parsed = null;
+    }
+    throw new ApiClientError(
+      response.status,
+      parsed?.error || "request_failed",
+      parsed?.detail || parsed?.message || response.statusText || "Request failed",
+    );
+  }
+
+  if (!response.body) {
+    return copilotAgent(messages, user, lanes);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResult: CopilotAgentResponse | null = null;
+
+  const processBlock = (block: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    const rawData = dataLines.join("\n");
+    if (!rawData) return;
+    const parsed = JSON.parse(rawData) as Record<string, unknown>;
+    if (eventName === "status" && typeof parsed.message === "string") {
+      onStatus?.(parsed.message);
+    } else if (eventName === "done") {
+      finalResult = parsed as unknown as CopilotAgentResponse;
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: !done });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        if (part.trim()) processBlock(part);
+      }
+    }
+    if (done) {
+      if (buffer.trim()) processBlock(buffer);
+      break;
+    }
+  }
+
+  if (!finalResult) {
+    throw new ApiClientError(500, "stream_incomplete", "No se recibió respuesta del Copiloto.");
+  }
+  return finalResult;
 }
