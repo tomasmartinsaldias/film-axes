@@ -579,7 +579,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `GET /auth/me` | Header `Authorization: Bearer <token>` | `{username: str, state: dict, updated_at: str}` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** opcional: verifica sesión y trae el estado sincronizado |
 | `PUT /auth/state` | Header `Authorization: Bearer <token>`, `{state: dict}` | `{username: str, updated_at: str}` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** opcional: persiste el estado del usuario (límite 512 KB, `413 state_too_large` si excede) |
 
-Errores: `422` para validación (Pydantic), `401` si falta o falla la sesión, `404` si el `tconst` no existe, `409 username_taken` si el usuario ya existe, `413` si el zip pesa más de 20 MB o el estado de cuenta supera 512 KB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1), `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`. (Los códigos `401`, `409`, `413` y `422 not_enough_signal` eran de endpoints retirados por el pivot al copiloto, D-231.)
 
 ---
 
