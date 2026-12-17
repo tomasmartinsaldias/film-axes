@@ -191,3 +191,32 @@ def test_readings_on_real_artifacts_ambiguous_vs_univocal():
         pytest.skip("no thematic index")
     res = {r["concept"]: r for r in th.find_tags(cat, ix, ["identity", "war"])}
     assert len(res["identity"].get("readings", [])) >= 2 and "readings" not in res["war"]
+
+
+def test_stems_thread_safe():
+    """Concurrent tool calls share the stemmer cache: a shared snowball instance raised IndexError."""
+    import random
+    import string
+    import threading
+
+    from ml.engine.keyword_bridge import _stem
+
+    rng = random.Random(0)
+    words = ["".join(rng.choice(string.ascii_lowercase) for _ in range(rng.randint(3, 12))) for _ in range(20000)]
+    errors: list[Exception] = []
+
+    def run():
+        for w in words:
+            try:
+                _stem(w)
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+                return
+
+    _stem.cache_clear()
+    threads = [threading.Thread(target=run) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors

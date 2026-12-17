@@ -34,12 +34,15 @@ _LOCK = threading.Lock()
 _WORD = re.compile(r"[a-z0-9]+")
 
 
-_STEMMER = snowballstemmer.stemmer("english")
+_STEMMERS = threading.local()  # a snowballstemmer instance keeps state between calls: sharing it across threads raises IndexError
 
 
 @lru_cache(maxsize=100_000)
 def _stem(word: str) -> str:
-    return _STEMMER.stemWord(word)
+    st = getattr(_STEMMERS, "english", None)
+    if st is None:
+        st = _STEMMERS.english = snowballstemmer.stemmer("english")
+    return st.stemWord(word)
 
 
 def stems(text: str) -> list[str]:
