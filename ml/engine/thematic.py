@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ml.engine.catalog import Catalog
-from ml.engine.keyword_bridge import _vocab_embeddings, bridge_tags, is_place, keyword_examples, keyword_index, keyword_scores, match_keywords, stems, tag_keyword_map
+from ml.engine.keyword_bridge import _vocab_embeddings, norm_kw, bridge_tags, is_place, keyword_examples, keyword_index, keyword_scores, match_keywords, stems, tag_keyword_map
 
 log = logging.getLogger(__name__)
 
@@ -775,6 +775,9 @@ READING_EXAMPLES = 3
 # Concepts without a tag ("double", "doppelganger") top out around 0.55, real neighbours reach 0.6-0.9; the window is twice
 # the old 0.15 cosine window because CSLS has twice the slope.
 FIND_TAGS_MIN_CSLS = 0.4  # safety floor for embedding candidates (it was 0.55: "illusion" lost its neighbours at 0.52)...
+KW_EXACT_MIN_FILMS = 20  # the concept IS a TMDB keyword carried by at least this many films...
+SEMANTIC_STRONG_CSLS = 0.6  # ...and the encoder offers nothing solid for its name (no text match, best CSLS below this): the meaning
+                            # lives in the keyword (doppelganger: 57 films, best CSLS ~0.55), so its bridge weighs as much as the embedding
 FIND_TAGS_WINDOW = 0.3  # ...the real cut is relative: within this of the best embedding-only candidate of the concept
 BRIDGE_MIN_CSLS = 0.0  # a TMDB-bridged tag also needs some semantic closeness to the concept: co-occurrence is not meaning
                        # (betrayal -> guns, hitman at -0.2; good bridges: vengeance 0.79, caper 0.29, con men 0.41)
@@ -985,12 +988,18 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
             votes = _votes_arr(cat)
             entry["keywords"] = [{"keyword": kx.display[k_], "n_films": kx.n(k_),
                                   "examples": [_title_year(cat, i) for i in keyword_examples(kx, votes, k_)]} for k_ in kws]
+            name_kw = norm_kw(c)
+            sem = csls[~meta & ~place & ~thin & (text == 0)]
+            keyword_is_concept = (name_kw in kws and kx.n(name_kw) >= KW_EXACT_MIN_FILMS and not (text > 0).any()
+                                  and (not len(sem) or float(sem.max()) < SEMANTIC_STRONG_CSLS))
+            min_csls = -np.inf if keyword_is_concept else BRIDGE_MIN_CSLS  # a name the encoder does not know says nothing about its bridge
             bridged = bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t) and not thin[ix.tags.index(t)]
-                                 and csls[ix.tags.index(t)] >= BRIDGE_MIN_CSLS)
+                                 and csls[ix.tags.index(t)] >= min_csls)
             by_src["tmdb"] = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
                                "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb",
                                "j": ix.tags.index(b["tag"])} for b in bridged]
-        pool = _rrf_merge([(FIND_SRC_W["text"], by_src["text"]), (FIND_SRC_W["tmdb"], by_src["tmdb"]),
+        w_tmdb = FIND_SRC_W["embedding"] if kx is not None and keyword_is_concept else FIND_SRC_W["tmdb"]
+        pool = _rrf_merge([(FIND_SRC_W["text"], by_src["text"]), (w_tmdb, by_src["tmdb"]),
                            (FIND_SRC_W["embedding"], by_src["embedding"])])[:pool_n]
         readings = tag_readings(cat, ix, pool) if len(pool) >= 3 else None
         cands = pool[:k]
