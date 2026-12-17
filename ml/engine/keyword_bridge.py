@@ -11,10 +11,12 @@ import os
 import re
 import threading
 import unicodedata
+from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+import snowballstemmer
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +25,7 @@ BRIDGE_MIN_LIFT = 0.5  # mean z of the group minus the catalog mean
 BRIDGE_MIN_T = 3.0  # lift * sqrt(n): a small group needs a bigger lift
 BRIDGE_TAGS = 6
 BRIDGE_KEYWORDS = 3
+TAG_TEXT_KEYWORDS = 3  # keywords with the highest lift added to a tag name when it is embedded
 EMB_MIN_FILMS = 5  # keywords with fewer films are not embedded
 EMB_MIN_COS = 0.72
 SPECIFIC_MIN_FILMS = 3  # a keyword on fewer films is noise
@@ -30,6 +33,23 @@ EMB_CACHE = "keyword_minilm.npz"
 EMB_MODEL = "review_encoder.onnx"  # MiniLM export in data/artifacts/models; a different encoder invalidates the cache
 _LOCK = threading.Lock()
 _WORD = re.compile(r"[a-z0-9]+")
+
+
+_STEMMERS = threading.local()  # a snowballstemmer instance keeps state between calls: sharing it across threads raises IndexError
+
+
+@lru_cache(maxsize=100_000)
+def _stem(word: str) -> str:
+    st = getattr(_STEMMERS, "english", None)
+    if st is None:
+        st = _STEMMERS.english = snowballstemmer.stemmer("english")
+    return st.stemWord(word)
+
+
+def stems(text: str) -> list[str]:
+    """Snowball (English) stems of the words of `text`, in order: "superheroes" and "superhero" meet, "journey" and
+    "journalism" do not."""
+    return [_stem(w) for w in re.findall(r"[a-z0-9]+", norm_kw(text)) if len(w) >= 2]
 
 
 def norm_kw(text: str) -> str:
@@ -64,6 +84,8 @@ class KeywordIndex:
     emb_vocab: list[str] = field(default_factory=list)
     emb: np.ndarray | None = None
     tag_map: dict[str, frozenset] | None = None  # genome tag -> keywords enriched in it; read-only once published
+    tag_top: dict[str, list[str]] | None = None  # genome tag -> its TMDB keywords with the highest lift (display spelling)
+    examples_cache: dict[str, list[int]] = field(default_factory=dict)  # keyword -> rows of its most voted films
 
     def n(self, kw: str) -> int:
         return len(self.rows.get(kw, ()))
@@ -192,14 +214,17 @@ def tag_keyword_map(kx: KeywordIndex, ix, cat, is_theme) -> dict[str, frozenset]
     if kx.tag_map is not None:
         return kx.tag_map
     out: dict[str, set[str]] = {}
+    lifts: dict[str, list[tuple[float, str]]] = {}
     for kw, rows in kx.rows.items():
         if len(rows) >= BRIDGE_MIN_FILMS and ix.genome_real[rows].sum() >= BRIDGE_MIN_FILMS:
             for b in bridge_tags(kx, ix, cat, [kw], is_theme):
                 out.setdefault(b["tag"], set()).add(kw)
+                lifts.setdefault(b["tag"], []).append((b["lift"], kw))
     done = {t: frozenset(v) for t, v in out.items()}
+    top = {t: [kx.display[kw] for _, kw in sorted(v, key=lambda x: (-x[0], x[1]))[:TAG_TEXT_KEYWORDS]] for t, v in lifts.items()}
     with _LOCK:
         if kx.tag_map is None:
-            kx.tag_map = done
+            kx.tag_map, kx.tag_top = done, top
         return kx.tag_map
 
 
@@ -226,3 +251,25 @@ def wanted_for(tag_map: dict[str, frozenset] | None, tags: list[str] | None, key
     for t in tags or []:
         out += sorted((tag_map or {}).get(t, ()))
     return out
+
+
+def keyword_scores(kx: KeywordIndex, n: int, wanted: list[str]) -> np.ndarray:
+    """(n,) per catalog row: how many of the `wanted` keywords the film has (OR), plus a small IDF bonus so that, among
+    films with the same count, the one sharing the rarer keywords comes first. 0 = none."""
+    score = np.zeros(n, dtype=np.float32)
+    for w in dict.fromkeys(x for x in (norm_kw(k) for k in wanted or []) if x):
+        hit = [r for kw, r in kx.rows.items() if kw == w or f" {w} " in f" {kw} "]
+        if not hit:
+            continue
+        rows = np.unique(np.concatenate(hit))
+        score[rows] += 1.0 + 0.01 * float(np.log(n / max(len(rows), 1)))  # idf <= ~10: the bonus never outweighs a whole keyword
+    return score
+
+
+def keyword_examples(kx: KeywordIndex, votes: np.ndarray, kw: str, k: int = 3) -> list[int]:
+    """Catalog rows of the k most voted films carrying the (normalized) keyword; cached per keyword."""
+    cache = kx.examples_cache
+    if kw not in cache:
+        rows = kx.rows.get(kw, np.zeros(0, np.int64))
+        cache[kw] = [int(i) for i in rows[np.argsort(-votes[rows], kind="stable")[:k]]]
+    return cache[kw]

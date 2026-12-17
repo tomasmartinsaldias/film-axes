@@ -109,9 +109,9 @@ def test_failure_without_results_keeps_the_generic_fallback(monkeypatch):
 def test_argument_names_are_normalised_and_unknown_ones_reported():
     cat = _cat()
     res = ct.execute_copilot_tool(cat, "search_catalog", {"Genres": ["Drama"], "Limit": 1, "bogus": 1, "other": 2})
-    assert res["count"] == 1 and res["note"] == "unknown parameters ignored: bogus, other"
+    assert res["count"] == 1 and res["note"].endswith("unknown parameters ignored: bogus, other")
     clean = ct.execute_copilot_tool(cat, "search_catalog", {"genres": ["Drama"]})
-    assert "note" not in clean
+    assert "unknown" not in clean.get("note", "")  # a plain call reports no ignored parameters
 
 
 def test_runtime_filter_and_payload():
@@ -143,7 +143,7 @@ def test_exact_argument_wins_over_a_misspelled_duplicate():
 def test_runtime_filter_notes_missing_data_and_column():
     cat = _cat()
     res = ct.execute_copilot_tool(cat, "search_catalog", {"runtime_max": 200})
-    assert res["note"] == "runtime filter: 1 films without runtime excluded" and res["count"] == 3
+    assert res["note"].startswith("runtime filter: 1 films without runtime excluded") and res["count"] == 3
     assert "note" not in ct.execute_copilot_tool(cat, "search_catalog", {})
     cat.df = cat.df.drop("runtime_minutes")
     res = ct.execute_copilot_tool(cat, "search_catalog", {"runtime_min": 90})
@@ -174,3 +174,12 @@ def test_citations_wrapped_in_inline_code_are_unwrapped():
     out, films = cp._hydrate_film_citations(text, cat)
     assert out == "Mirá [[film:tt0000001|Film 1]] y [[film:tt0000002|Film 2]], no `código`."
     assert set(films) == {"tt0000001", "tt0000002"}
+
+
+def test_non_film_marks_become_plain_text():
+    """The model sometimes copies the film mark for tags or keywords; the UI only knows [[film:...]]."""
+    from backend.copilot import _hydrate_film_citations
+
+    text, films = _hydrate_film_citations("Cae en la [[tag:corruption|corrupción]] y el [[keyword:corrupt politician|poder]].", None)
+    assert text == "Cae en la corrupción y el poder."
+    assert films == {}

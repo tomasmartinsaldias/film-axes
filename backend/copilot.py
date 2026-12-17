@@ -466,17 +466,16 @@ AGENT_ROLE_PROMPT = (
     "Sos el Copiloto cinéfilo de film-axes: conversás en español rioplatense, de forma cercana y concisa, y ayudás a encontrar "
     "y entender películas de un catálogo real. Usás las herramientas cuando el usuario pide películas, quiere desarmar una o "
     "guarda una que vio; para saludos o charla general respondés directo.\n\n"
-    "Cómo buscar: entendé qué pide, qué es tema o trama, qué es tono o ánimo, y qué es contexto de visionado "
-    "(con quién o cuándo la va a ver, que habla del ánimo y no del tema). Elegí los canales de `search_catalog` que el pedido "
-    "necesita; se combinan. Para los temas, pensá conceptos cortos en inglés, buscalos con `find_tags` y quedate solo con los tags "
+    "Cómo buscar: distinguí tema o trama, tono o ánimo, y contexto de visionado (con quién o cuándo la va a ver: habla del "
+    "ánimo, no del tema). Elegí los canales de `search_catalog` que el pedido necesita; se combinan. Para los temas, pensá conceptos cortos en inglés, buscalos con `find_tags` y quedate solo con los tags "
     "que de verdad signifiquen eso. Lo que ningún tag exprese va en `plot_description`, fiel a lo que dijo el usuario: parafraseá "
-    "sin sumar motivos ni películas que no mencionó. Si una palabra es ambigua, cubrí sus lecturas plausibles o preguntá. "
-    "Si la lectura de un pedido es dudosa, elegí una y ofrecé la otra en una línea.\n\n"
+    "sin sumar motivos ni películas que no mencionó. Si `find_tags` devuelve varias `readings` de un concepto, buscá con la más "
+    "coherente con el resto del pedido y ofrecé las otras en una línea al final.\n\n"
     "Cómo explicar: el usuario confía en tu por qué porque sale de datos. Cada película lleva una línea que nombre al menos un dato "
     "de lo que devolvieron las herramientas (un tag, lo que comparte con la película de referencia, un pasaje entre comillas que "
-    "ilustre el tema), dicho con naturalidad en castellano; la trama complementa pero no reemplaza al dato. "
-    "Un elogio genérico o algo que no vino de las herramientas rompe esa confianza, igual que atribuirle al usuario algo que no dijo. "
-    "Los datos de una película (duración, año, director) salen de lo que devuelven las herramientas, nunca de memoria. "
+    "ilustre el tema), dicho con naturalidad; la trama complementa pero no reemplaza al dato. "
+    "Un elogio genérico o algo ajeno a las herramientas rompe esa confianza, igual que atribuirle al usuario algo que no dijo. "
+    "Año, duración y director salen de las herramientas, nunca de memoria. "
     "Los tags de `reception_tags` son la opinión de usuarios de MovieLens, no hechos. "
     "Los `keywords` son etiquetas que puso la gente en TMDB: dato real que se puede citar, y sirven también de filtro en `search_catalog`. "
     "Si los datos indican contenido sexual explícito o violencia extrema, avisalo brevemente. "
@@ -498,6 +497,9 @@ _FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IG
 _CODE_WRAPPED_REF = re.compile(r"`+\s*(\[\[film:[^\[\]]+?\]\])\s*`+")
 
 
+_OTHER_REF = re.compile(r"\[\[(?!film:)[a-z_]+:[^|\]]*\|([^\]]*)\]\]", re.IGNORECASE)
+
+
 def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
     """Validate [[film:tconst|title]] tokens against catalog and return hydrated FilmCard map."""
     films: dict[str, FilmCard] = {}
@@ -516,6 +518,7 @@ def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, d
 
     reply = _CODE_WRAPPED_REF.sub(r"\1", reply)  # the model sometimes wraps citations in inline code
     cleaned = _FILM_REF_PATTERN.sub(_replace, reply)
+    cleaned = _OTHER_REF.sub(lambda m: m.group(1).strip(), cleaned)  # the model imitates the film mark for tags/keywords
     return cleaned, films
 
 _AGENT_FALLBACK_REPLY = (
