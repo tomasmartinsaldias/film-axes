@@ -1,6 +1,6 @@
 """Build the agent's offline artifacts (plots, franchise/companies, RT embeddings, plot embeddings).
 
-    python -m ml.offline.build_agent_artifacts --only plots,extras,rt,plot_minilm --data-dir data/artifacts
+    python -m ml.offline.build_agent_artifacts --only plots,extras,cast,rt,plot_minilm --data-dir data/artifacts
 
 Reads data/cache/wiki.sqlite, data/cache/tmdb.sqlite and data/cache/rt_full/minilm_agg.npz (all local, no network).
 plot_minilm encodes only the plot text and checkpoints per chunk, so it can resume.
@@ -81,6 +81,22 @@ def build_extras(data_dir: Path, tmdb_db: Path) -> pl.DataFrame:
     return pl.DataFrame(rows, schema={"tconst": pl.Utf8, "collection": pl.Utf8, "companies": pl.List(pl.Utf8)})
 
 
+def build_cast(data_dir: Path, tmdb_db: Path, top: int = 10) -> pl.DataFrame:
+    """cast_top.parquet in the schema catalog.py reads: tconst, top_cast (by TMDb order), tagline."""
+    tmdb = sqlite3.connect(tmdb_db)
+    rows = []
+    wanted = set(_catalog_tconsts(data_dir))
+    for tconst, raw in tmdb.execute("SELECT tconst, payload FROM tmdb_movies WHERE status='ok'"):
+        if tconst not in wanted or not raw:
+            continue
+        payload = json.loads(raw)
+        cast = sorted(((payload.get("credits") or {}).get("cast") or []), key=lambda c: c.get("order", 999))
+        names = [c["name"] for c in cast if c.get("name")][:top]
+        tagline = (payload.get("tagline") or "").strip() or None
+        rows.append({"tconst": tconst, "top_cast": names, "tagline": tagline})
+    return pl.DataFrame(rows, schema={"tconst": pl.String, "top_cast": pl.List(pl.String), "tagline": pl.String})
+
+
 def build_rt(data_dir: Path, rt_npz: Path) -> int:
     tconsts = _catalog_tconsts(data_dir)
     base = pl.read_parquet(data_dir / "catalog_base.parquet", columns=["tconst"])["tconst"].to_list()
@@ -118,7 +134,7 @@ def build_plot_minilm(data_dir: Path) -> int:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--only", default="plots,extras,rt,plot_minilm")
+    p.add_argument("--only", default="plots,extras,cast,rt,plot_minilm")
     p.add_argument("--data-dir", type=Path, default=Path(os.getenv("DATA_DIR") or ROOT / "data" / "artifacts"))
     p.add_argument("--cache-dir", type=Path, default=CACHE)
     a = p.parse_args()
@@ -133,6 +149,10 @@ def main() -> None:
         df = build_extras(d, c / "tmdb.sqlite")
         df.write_parquet(d / "film_extras.parquet")
         print("film_extras", df.height, "collection:", int(df["collection"].is_not_null().sum()))
+    if "cast" in steps:
+        df = build_cast(d, c / "tmdb.sqlite")
+        df.write_parquet(d / "cast_top.parquet")
+        print("cast_top", df.height, "with cast:", int((df["top_cast"].list.len() > 0).sum()))
     if "rt" in steps:
         print("rt_minilm_agg", build_rt(d, c / "rt_full" / "minilm_agg.npz"))
     if "plot_minilm" in steps:
