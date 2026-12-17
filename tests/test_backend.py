@@ -525,6 +525,7 @@ def test_copilot_falls_back_to_secondary_model_on_503(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("COPILOT_MODEL", "gemini-3.5-flash-lite")
     monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "gemini-3.1-flash-lite")
+    monkeypatch.setattr(copilot_mod, "_MAX_RETRIES", 0)  # the retry policy has its own tests
 
     tried_models: list[str] = []
 

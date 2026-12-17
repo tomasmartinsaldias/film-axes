@@ -4,7 +4,9 @@ import asyncio
 import functools
 import json
 import logging
+import math
 import os
+import random
 import re
 import time
 from collections import OrderedDict, deque
@@ -51,6 +53,10 @@ _DELTA_CACHE_LIMIT = 128
 _NARRATIVE_CACHE_LIMIT = 128
 _MAX_TRACKED_IPS = 2048
 _TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
+COPILOT_RETRY_BUDGET_S = float(os.getenv("COPILOT_RETRY_BUDGET_S", "20.0"))
+_MAX_RETRIES = 3  # retries per model, after the first attempt
+_RETRY_BASE_S = 1.0  # backoff 1s, 2s, 4s (+-25% jitter)
+_RETRY_CAP_S = 8.0  # also caps a server-provided Retry-After
 
 
 def _copilot_model_chain(primary: str) -> list[str]:
@@ -67,6 +73,43 @@ def _is_transient_llm_error(exc: Exception) -> bool:
         status = exc.response.status_code if exc.response is not None else None
         return status in _TRANSIENT_HTTP_STATUSES
     return False
+
+
+def _retry_delay(exc: Exception, attempt: int) -> float:
+    """Seconds to wait before retry number `attempt` (0-based): Retry-After if sent, else jittered exponential."""
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+        try:
+            retry_after = float(exc.response.headers.get("retry-after", ""))
+        except ValueError:
+            retry_after = float("nan")
+        if math.isfinite(retry_after):
+            return min(max(retry_after, 0.0), _RETRY_CAP_S)
+    return min(_RETRY_BASE_S * 2**attempt, _RETRY_CAP_S) * random.uniform(0.75, 1.25)
+
+
+async def _retry_transient(call: Callable[[], Awaitable], deadline: float):
+    """Await call(); on a transient error retry the same call with backoff while the deadline allows. Re-raises otherwise.
+
+    Retries do not touch the daily budget: it is charged once per step by the caller, and a failed attempt generated nothing.
+    """
+    attempt = 0
+    while True:
+        try:
+            return await call()
+        except Exception as exc:
+            if not _is_transient_llm_error(exc) or attempt >= _MAX_RETRIES:
+                raise
+            delay = _retry_delay(exc, attempt)
+            if time.monotonic() + delay >= deadline:
+                raise
+            logger.warning("Transient LLM error (%s), retry %d in %.1fs", type(exc).__name__, attempt + 1, delay)
+            await asyncio.sleep(delay)
+            attempt += 1
+
+
+def _retry_deadline() -> float:
+    budget = float(_read_env_value("COPILOT_RETRY_BUDGET_S", str(COPILOT_RETRY_BUDGET_S)))
+    return time.monotonic() + budget
 
 
 def _extract_candidate_text(payload: dict) -> str:
@@ -433,6 +476,7 @@ AGENT_ROLE_PROMPT = (
     "de lo que devolvieron las herramientas (un tag, lo que comparte con la película de referencia, un pasaje entre comillas que "
     "ilustre el tema), dicho con naturalidad en castellano; la trama complementa pero no reemplaza al dato. "
     "Un elogio genérico o algo que no vino de las herramientas rompe esa confianza, igual que atribuirle al usuario algo que no dijo. "
+    "Los datos de una película (duración, año, director) salen de lo que devuelven las herramientas, nunca de memoria. "
     "Los tags de `reception_tags` son la opinión de usuarios de MovieLens, no hechos. "
     "Si los datos indican contenido sexual explícito o violencia extrema, avisalo brevemente. "
     "Si la trama o los datos de un resultado contradicen el pedido, no lo recomiendes: mejor pocas buenas que una forzada. "
@@ -448,6 +492,9 @@ AGENT_ROLE_PROMPT = (
 )
 
 _FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IGNORECASE)
+
+
+_CODE_WRAPPED_REF = re.compile(r"`+\s*(\[\[film:[^\[\]]+?\]\])\s*`+")
 
 
 def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
@@ -466,6 +513,7 @@ def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, d
         films[tconst] = card
         return f"[[film:{tconst}|{label or card.title}]]"
 
+    reply = _CODE_WRAPPED_REF.sub(r"\1", reply)  # the model sometimes wraps citations in inline code
     cleaned = _FILM_REF_PATTERN.sub(_replace, reply)
     return cleaned, films
 
@@ -474,6 +522,22 @@ _AGENT_FALLBACK_REPLY = (
     "Probá de nuevo en unos instantes."
 )
 _MAX_TOOL_ROUNDS = 5
+_DEGRADED_INTRO = "No pude terminar de redactar la respuesta; estas son las películas que encontré:"
+
+
+def _degraded_reply(found: list[dict]) -> str | None:
+    """Deterministic answer from the last successful search, so a failed step does not throw the work away."""
+    lines = [f"- [[film:{f['tconst']}|{str(f['title']).replace('|', ' ').replace(']', ')').replace('[', '(')}]]"
+             + (f" ({f['year']})" if f.get("year") else "") for f in found if f.get("tconst") and f.get("title")]
+    return f"{_DEGRADED_INTRO}\n" + "\n".join(lines) if lines else None
+
+
+def _agent_failure(found: list[dict], catalog: Catalog | None, logged: list[LoggedFilmEntry]) -> CopilotAgentResponse:
+    degraded = _degraded_reply(found)
+    if degraded is None:
+        return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+    reply, films = _hydrate_film_citations(degraded, catalog)
+    return CopilotAgentResponse(reply=reply, fallback=True, films=films, logged_films=logged)
 
 
 def _build_agent_system_prompt(
@@ -549,27 +613,22 @@ async def _call_gemini_step(
     tools: list[dict] | None,
     semaphore: asyncio.Semaphore | None,
 ) -> list[dict] | None:
+    deadline = _retry_deadline()
     for idx, candidate_model in enumerate(model_chain):
+
+        async def attempt(model: str = candidate_model) -> list[dict]:
+            if semaphore is None:
+                return await _gemini_generate_chat_step(system_prompt, contents, api_key, model, timeout_s, tools=tools)
+            async with semaphore:  # released while backing off
+                return await _gemini_generate_chat_step(system_prompt, contents, api_key, model, timeout_s, tools=tools)
+
         try:
-            if semaphore is not None:
-                async with semaphore:
-                    parts = await _gemini_generate_chat_step(
-                        system_prompt, contents, api_key, candidate_model, timeout_s, tools=tools
-                    )
-            else:
-                parts = await _gemini_generate_chat_step(
-                    system_prompt, contents, api_key, candidate_model, timeout_s, tools=tools
-                )
+            parts = await _retry_transient(attempt, deadline)
             if parts:
                 return parts
         except Exception as exc:
             status = getattr(getattr(exc, "response", None), "status_code", "")
-            logger.warning(
-                "Copilot agent failed on %s (%s %s)",
-                candidate_model,
-                type(exc).__name__,
-                status,
-            )
+            logger.warning("Copilot agent failed on %s (%s %s)", candidate_model, type(exc).__name__, status)
             if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
                 break
             await asyncio.sleep(0.3)
@@ -610,11 +669,12 @@ async def run_copilot_agent(
         tools = gemini_tool_declarations(available_genres)
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
+    last_found: list[dict] = []  # films of the last successful search_catalog
 
     for round_idx in range(_MAX_TOOL_ROUNDS + 1):
         if daily_budget is not None and not daily_budget.consume(1):
             logger.warning("Copilot agent daily LLM budget reached, returning fallback")
-            return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+            return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
 
         active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS) else None
         parts = await _call_gemini_step(
@@ -640,6 +700,8 @@ async def run_copilot_agent(
                     user=working_user,
                     base_filters=filters,
                 )
+                if fn_name == "search_catalog":
+                    last_found = result.get("films") or []  # an empty later search must not resurrect old results
                 if fn_name == "log_watched_film" and result.get("logged"):
                     tc = str(result["tconst"])
                     rating_val = float(result["rating"])
@@ -682,7 +744,7 @@ async def run_copilot_agent(
             )
         break
 
-    return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+    return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
 
 
 _FALSE_MISSING_PATTERNS = (
@@ -850,17 +912,17 @@ async def run_copilot_chat(
             copilot_delta = None
         else:
             prompt = _build_delta_prompt(message, axes_meta, valid_genres, valid_providers)
+            deadline = _retry_deadline()
             for idx, candidate_model in enumerate(model_chain):
+
+                async def attempt_json(model: str = candidate_model) -> str:
+                    if semaphore is None:
+                        return await _gemini_generate_json(prompt, api_key, model, timeout_s)
+                    async with semaphore:
+                        return await _gemini_generate_json(prompt, api_key, model, timeout_s)
+
                 try:
-                    if semaphore is not None:
-                        async with semaphore:
-                            raw_json = await _gemini_generate_json(
-                                prompt, api_key, candidate_model, timeout_s
-                            )
-                    else:
-                        raw_json = await _gemini_generate_json(
-                            prompt, api_key, candidate_model, timeout_s
-                        )
+                    raw_json = await _retry_transient(attempt_json, deadline)
                     copilot_delta = _parse_copilot_delta(raw_json)
                     if delta_cache is not None:
                         delta_cache[cache_key] = copilot_delta
@@ -966,17 +1028,17 @@ async def run_copilot_chat(
             logger.warning("Copilot daily LLM budget reached on Step 2, using deterministic summary")
         else:
             narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
+            deadline = _retry_deadline()
             for idx, candidate_model in enumerate(model_chain):
+
+                async def attempt_text(model: str = candidate_model) -> str:
+                    if semaphore is None:
+                        return await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
+                    async with semaphore:
+                        return await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
+
                 try:
-                    if semaphore is not None:
-                        async with semaphore:
-                            text = await _gemini_generate_text(
-                                narrative_prompt, api_key, candidate_model, timeout_s
-                            )
-                    else:
-                        text = await _gemini_generate_text(
-                            narrative_prompt, api_key, candidate_model, timeout_s
-                        )
+                    text = await _retry_transient(attempt_text, deadline)
                     if text:
                         lowered = text.lower()
                         if references and any(pat in lowered for pat in _FALSE_MISSING_PATTERNS):

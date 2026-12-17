@@ -112,6 +112,7 @@ def test_copilot_agent_falls_back_to_secondary_model_and_handles_total_failure(m
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("COPILOT_MODEL", "gemini-primary")
     monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "gemini-secondary")
+    monkeypatch.setattr(copilot_mod, "_retry_delay", lambda exc, attempt: 0.0)
 
     calls: list[str] = []
 
@@ -143,7 +144,7 @@ def test_copilot_agent_falls_back_to_secondary_model_and_handles_total_failure(m
         assert ok.status_code == 200
         assert ok.json()["fallback"] is False
         assert "Blade Runner" in ok.json()["reply"]
-        assert calls == ["gemini-primary", "gemini-secondary"]
+        assert calls == ["gemini-primary"] * (1 + copilot_mod._MAX_RETRIES) + ["gemini-secondary"]
 
         async def always_down(*_args, **_kwargs):
             req = httpx.Request("POST", "https://example.test")
