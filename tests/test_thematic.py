@@ -16,6 +16,7 @@ from ml.engine.thematic import (
     build_thematic_index,
     explain_pair,
     film_signature,
+    tag_info,
     tag_vocabulary,
     thematic_search,
     votes_damping,
@@ -95,9 +96,11 @@ def test_reliability_and_real_flags_from_genome_full(world, tmp_path):
         oof_pearson=np.array([0.9, 0.2, 0.5, 0.7, 0.1, 0.6, 0.99], np.float32),
     )
     ix2 = build_thematic_index(world, tmp_path)
-    assert np.allclose(ix2.tag_reliability, [0.9, 0.2, 0.5, 0.7, 0.1, 0.6])
+    assert ix2.tags == (*TAGS, "extra")  # the vocabulary is the whole genome_full, not cat.genome_tags
+    assert np.allclose(ix2.tag_reliability, [0.9, 0.2, 0.5, 0.7, 0.1, 0.6, 0.99])
     assert ix2.genome_real[-1] and not ix2.genome_real[0]
-    assert tag_vocabulary(ix2, 0.5) == ["surreal", "grief", "robots", "war"]
+    assert tag_vocabulary(ix2, 0.5) == ["surreal", "grief", "robots", "war", "extra"]
+    assert ix2.reliable_on_imputed.tolist() == [True, False, True, True, False, True, True]
 
 
 def test_reviews_aligned_by_tconst_and_min_count(world, tmp_path):
@@ -216,7 +219,8 @@ def test_votes_damping_and_obscure(world, ix):
 def test_signature_and_explain_pair(world, ix):
     sig = film_signature(world, ix, "tt0000003", k=3)
     assert sig[0] == {"tag": "surreal", "z": 5.0, "real": True}
-    assert film_signature(world, ix, "tt0000045", k=1)[0]["real"] is False
+    assert film_signature(world, ix, "tt0000045", k=1) == []  # imputed film: no evidence
+    assert film_signature(world, ix, "tt0000045", k=1, include_imputed=True)[0]["real"] is False
     ex = explain_pair(world, ix, "tt0000003", "tt0000007")
     assert ex["shared_tags"][0]["tag"] == "surreal"
     assert ex["tone_similarity"] is None
@@ -268,3 +272,53 @@ def test_encoder_failure_turns_channel_off(world, ix, monkeypatch):
     res = thematic_search(world, ix, plot_text="a train heist", tags=["surreal"], tone_text="bleak")
     assert res["channels_used"] == ["themes"]
     assert thematic_search(world, ix, plot_text="a train heist")["results"] == []
+
+
+def _full_genome_world(world, tmp_path, oof):
+    """genome_full with aliases and raw values: film 45 is imputed, films 3 and 7 are real."""
+    rng = np.random.default_rng(5)
+    tags = ["super hero", "super-hero", "alter ego", "oscar"]
+    vals = rng.uniform(0, 0.2, size=(N, 4)).astype(np.float32)
+    vals[:20, 1] = 0.9  # "super-hero" has more real films than "super hero"
+    vals[3, 2], vals[7, 2], vals[45, 2] = 0.9, 0.8, 0.95
+    vals[45, 0] = 0.0
+    np.savez(tmp_path / "genome_full.npz", tconst=np.array(list(world.idx)), tags=np.array(tags), values=vals,
+             has_real=np.array([i < 40 for i in range(N)]), oof_pearson=np.array(oof, np.float32))
+    return build_thematic_index(world, tmp_path)
+
+
+def test_aliases_dedupe_and_resolve(world, tmp_path):
+    ixf = _full_genome_world(world, tmp_path, [0.8, 0.8, 0.8, 0.8])
+    assert ixf.tags == ("super-hero", "alter ego", "oscar")  # canonical = more real films
+    assert tag_vocabulary(ixf) == ["super-hero", "alter ego", "oscar"]
+    res = thematic_search(world, ixf, tags=["super hero", "Super_Hero", "Alter Ego"])
+    assert res["unknown_tags"] == []
+    assert tag_info(ixf, "super hero")["tag"] == "super-hero"
+    assert tag_info(ixf, "nope") is None
+
+
+def test_tag_info_kind_and_reliability(world, tmp_path):
+    ixf = _full_genome_world(world, tmp_path, [0.8, 0.8, 0.3, 0.9])
+    assert tag_info(ixf, "oscar") == {"tag": "oscar", "kind": "reception", "reliable_on_imputed": True, "n_real": 0}
+    info = tag_info(ixf, "alter ego")
+    assert info["kind"] == "theme" and info["reliable_on_imputed"] is False and info["n_real"] == 2
+    assert tag_info(ixf, "super hero")["n_real"] == 20
+
+
+def test_unreliable_tag_zero_on_imputed_but_not_real(world, tmp_path):
+    bad = _full_genome_world(world, tmp_path, [0.8, 0.8, 0.3, 0.9])  # "alter ego" not reliable on imputed
+    ids = [r["tconst"] for r in thematic_search(world, bad, tags=["alter ego"], limit=50)["results"]]
+    assert ids[:2] == ["tt0000003", "tt0000007"] and "tt0000045" not in ids
+    good = _full_genome_world(world, tmp_path, [0.8, 0.8, 0.9, 0.9])
+    res = thematic_search(world, good, tags=["alter ego"], limit=50)["results"]
+    imp = [r for r in res if r["tconst"] == "tt0000045"]
+    assert imp, "reliable tag still ranks imputed films"
+    assert imp[0]["evidence"]["genome_imputed"] is True and imp[0]["evidence"]["matched_tags"] == []
+    real = [r for r in res if r["tconst"] == "tt0000003"][0]
+    assert real["evidence"]["matched_tags"][0]["tag"] == "alter ego"
+
+
+def test_imputed_film_has_no_shared_tags(world, tmp_path):
+    ixf = _full_genome_world(world, tmp_path, [0.8, 0.8, 0.9, 0.9])
+    assert explain_pair(world, ixf, "tt0000003", "tt0000007")["shared_tags"][0]["tag"] == "alter ego"
+    assert explain_pair(world, ixf, "tt0000003", "tt0000045")["shared_tags"] == []
