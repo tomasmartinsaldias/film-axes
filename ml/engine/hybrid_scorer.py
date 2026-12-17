@@ -61,12 +61,21 @@ def svd_inputs(user: UserVector, cat: Catalog) -> tuple[np.ndarray, np.ndarray]:
     return np.array(rows, dtype=int), np.array(values, dtype=np.float32)
 
 
+def svd_user_vector(user: UserVector, cat: Catalog) -> np.ndarray | None:
+    """(64,) SVD64 latent user vector via fold-in; None when there are no inputs."""
+    rows, values = svd_inputs(user, cat)
+    if not len(rows):
+        return None
+    return (values @ cat.svd[rows]).astype(np.float32)
+
+
 def collaborative(user: UserVector, cat: Catalog) -> np.ndarray | None:
     """(N,) SVD collaborative signal in [-1, 1]; None when there are no inputs or no recommendable signal."""
     rows, values = svd_inputs(user, cat)
     if not len(rows):
         return None
-    s = (cat.svd @ (values @ cat.svd[rows])).astype(np.float64)
+    u_svd = (values @ cat.svd[rows]).astype(np.float64)
+    s = (cat.svd @ u_svd).astype(np.float64)
     cand = cat.df["num_votes"].to_numpy() >= MIN_VOTES
     cand[rows] = False  # the input films themselves are never recommended by their own signal (as item-KNN)
     s[rows] = 0.0

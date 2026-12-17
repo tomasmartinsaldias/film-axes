@@ -145,6 +145,7 @@ class Catalog:
     cast_top: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CAST_SCHEMA))
     svd: np.ndarray | None = None  # (N, 64) float32, df row order
     subs: np.ndarray | None = None  # (N, 64) float32 L2-normalized, df row order
+    data_dir: Path | None = None
     genome_tags: tuple[str, ...] = ()
     genome_z: np.ndarray | None = None  # (N, K) float16, separately z-scored real vs imputed
 
@@ -498,6 +499,7 @@ def load_catalog(data_dir: Path) -> Catalog:
         subs=_load_subs(data_dir, idx),
         lookup=pl.DataFrame(schema=_LOOKUP_SCHEMA),
         D=np.zeros((df.height, 384), dtype=np.float16),
+        data_dir=data_dir,
     )
     if (path := data_dir / "title_lookup.parquet").exists():
         cat.lookup = pl.read_parquet(path)

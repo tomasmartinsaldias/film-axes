@@ -9,9 +9,10 @@ import numpy as np
 import polars as pl
 from scipy.stats import rankdata
 
-from contracts.schemas import AXES, Explanation, FilmCard, Filters, Lanes, RecommendationCard, ReleaseNote, UserVector
+from contracts.schemas import AXES, Explanation, FilmCard, Filters, HistoryItem, Lanes, RecommendationCard, ReleaseNote, UserVector
 from ml.engine.catalog import CREW_ROLES, Catalog, expand_countries
 from ml.engine.copilot_session import normalize_title
+from ml.engine.taste_profile import get_genome_bank, motif_similarity, motif_vector
 from ml.engine.hybrid_scorer import (
     ALIGNED,
     MIN_VOTES,
@@ -56,6 +57,8 @@ NOVELTY_WEIGHT = 0.05  # bonus for decades and genres the person barely watched
 OFF_RADAR_BINS = 10  # log(num_votes) quantile bins for symmetric percentile scaling (D-166)
 OFF_RADAR_MIN_BIN = 5  # minimum films per bin to compute within-bin percentile
 OFF_RADAR_WEIGHTS = {"base": 0.20, "svd": 0.55, "subs": 0.25}  # D-165, D-166
+OFF_RADAR_MOTIFS_WEIGHT = 0.05  # D-191, D-192 (#120)
+NEW_RELEASES_MOTIFS_WEIGHT = 0.0  # D-191, D-192: did not pass double gate on hits_nr
 COLDSTART_OFF_RADAR_MIN_VOTES = 20_000  # D-167
 
 MMR_LAMBDA = 0.7  # relevance against similarity to the films already picked
@@ -412,13 +415,44 @@ def _off_radar(user: UserVector, cat: Catalog, mask: np.ndarray) -> tuple[np.nda
                 avail_sub = candidates & cat.has_sub
                 p_sub = _bin_percentile(raw_sub, candidates, log_votes, sub_pool=avail_sub)
 
+    p_motifs = np.zeros(len(votes), dtype=np.float64)
+    has_motifs = False
+    if OFF_RADAR_MOTIFS_WEIGHT > 0.0:
+        bank = get_genome_bank(cat)
+        if bank is not None and len(bank.tags) > 0:
+            seen_items = [
+                HistoryItem(
+                    tconst=t,
+                    rating=user.ratings.get(t),
+                    watched_date=None,
+                    review=None,
+                    logged_date=None,
+                )
+                for t in dict.fromkeys(user.seen)
+                if t in cat.idx
+            ]
+            if seen_items:
+                u_motifs = motif_vector(seen_items, cat, genome=bank)
+                if float(np.linalg.norm(u_motifs)) > 1e-12:
+                    raw_motifs = motif_similarity(u_motifs, bank).astype(np.float64)
+                    p_motifs = _bin_percentile(raw_motifs, candidates, log_votes)
+                    has_motifs = True
+
     w = OFF_RADAR_WEIGHTS
+    w_m = OFF_RADAR_MOTIFS_WEIGHT if has_motifs else 0.0
+    scale = 1.0 - w_m
     num = (
-        w["base"] * p_base
-        + w["svd"] * np.where(avail_svd, p_svd, 0.0)
-        + w["subs"] * np.where(avail_sub, p_sub, 0.0)
+        scale * w["base"] * p_base
+        + scale * w["svd"] * np.where(avail_svd, p_svd, 0.0)
+        + scale * w["subs"] * np.where(avail_sub, p_sub, 0.0)
+        + w_m * p_motifs
     )
-    den = w["base"] + w["svd"] * avail_svd.astype(np.float64) + w["subs"] * avail_sub.astype(np.float64)
+    den = (
+        scale * w["base"]
+        + scale * w["svd"] * avail_svd.astype(np.float64)
+        + scale * w["subs"] * avail_sub.astype(np.float64)
+        + w_m
+    )
     key = np.where(candidates, num / den, 0.0)
     return candidates, key
 
