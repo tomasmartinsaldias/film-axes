@@ -2,8 +2,6 @@ import { ApiClientError, copilotAgentStream, getHealth } from "@/lib/api";
 import {
   applyLoggedFilmsToProfile,
   loadCopilotChatSession,
-  loadLanes,
-  loadProfileView,
   saveCopilotChatSession,
   undoLoggedFilmFromProfile,
 } from "@/lib/storage";
@@ -138,16 +136,11 @@ export async function sendCopilotMessage(rawText: string): Promise<boolean> {
   persistMessages(nextMessages, state.bootId);
 
   try {
-    const savedUser = loadProfileView()?.user ?? null;
-    const savedLanes = loadLanes();
     const onStatus = (nextStatus: string) => {
       setState((prev) => ({ ...prev, statusText: nextStatus }));
     };
 
-    const res =
-      savedUser || savedLanes
-        ? await copilotAgentStream(nextMessages, onStatus, savedUser, savedLanes)
-        : await copilotAgentStream(nextMessages, onStatus);
+    const res = await copilotAgentStream(nextMessages, onStatus);
 
     const loggedFilms = res.logged_films?.length ? res.logged_films : undefined;
     if (loggedFilms) {

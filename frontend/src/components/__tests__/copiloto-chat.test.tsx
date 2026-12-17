@@ -446,26 +446,9 @@ describe("CopilotChatView", () => {
     secondMount.unmount();
   });
 
-  it("persists logged films to profile and opens review modal from banner", async () => {
-    window.localStorage.setItem(
-      "film-axes:profile",
-      JSON.stringify({
-        user: {
-          u: [0, 0, 0, 0, 0, 0, 0],
-          source: "coldstart",
-          ratings: {},
-          seen: [],
-          watchlist: [],
-          anchors_pool: [],
-        },
-        archetype: { name: "Test", description: "Test" },
-        nearest_critics: [],
-        axis_examples: {},
-      }),
-    );
-
+  it("persists logged films and opens review modal from banner", async () => {
     vi.spyOn(api, "copilotAgentStream").mockResolvedValueOnce({
-      reply: "Listo, la guardé en tu perfil.",
+      reply: "Listo, guardé tu reseña.",
       fallback: false,
       logged_films: [
         {
@@ -496,16 +479,12 @@ describe("CopilotChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/El agente agregó a tu Perfil/i)).toBeInTheDocument();
+      expect(screen.getByText(/El agente guardó tu reseña de/i)).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Ver Reseña" })).toBeInTheDocument();
 
-    const storedProfile = JSON.parse(window.localStorage.getItem("film-axes:profile") || "{}");
-    expect(storedProfile.user.seen).toContain("tt0133093");
-    expect(storedProfile.user.ratings.tt0133093).toBe(4.5);
-
-    const storedFeedback = JSON.parse(window.localStorage.getItem("film-axes:feedback-history") || "[]");
-    expect(storedFeedback.some((item: { tconst: string; status: string }) => item.tconst === "tt0133093" && item.status === "like")).toBe(true);
+    const storedReviews = JSON.parse(window.localStorage.getItem("film-axes:film-reviews") || "{}");
+    expect(storedReviews.tt0133093[0].rating).toBe(4.5);
 
     fireEvent.click(screen.getByRole("button", { name: "Ver Reseña" }));
     expect(screen.getByRole("dialog", { name: /Reseña de The Matrix/i })).toBeInTheDocument();
@@ -515,12 +494,8 @@ describe("CopilotChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cerrar reseña" }));
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
 
-    expect(screen.queryByText(/El agente agregó a tu Perfil/i)).not.toBeInTheDocument();
-    const updatedProfile = JSON.parse(window.localStorage.getItem("film-axes:profile") || "{}");
-    expect(updatedProfile.user.seen).not.toContain("tt0133093");
-    expect(updatedProfile.user.ratings.tt0133093).toBeUndefined();
+    expect(screen.queryByText(/El agente guardó tu reseña de/i)).not.toBeInTheDocument();
     expect(window.localStorage.getItem("film-axes:film-reviews")).toBeNull();
-    expect(window.localStorage.getItem("film-axes:feedback-history")).toBeNull();
   });
 
   it("completes in-flight request while unmounted and shows response when returning", async () => {

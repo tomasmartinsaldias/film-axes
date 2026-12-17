@@ -1,5 +1,13 @@
-import { AppShell } from "@/components/AppShell";
+"use client";
+
+import { AppHeader } from "@/components/AppHeader";
+import { CopilotChatView } from "@/components/CopilotChatView";
 
 export default function HomePage() {
-  return <AppShell initialRoute="landing" />;
+  return (
+    <div className="min-h-screen w-full" style={{ backgroundColor: "var(--color-background)" }}>
+      <AppHeader />
+      <CopilotChatView />
+    </div>
+  );
 }
