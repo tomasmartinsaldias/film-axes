@@ -835,15 +835,7 @@ async def run_copilot_agent(
 
     model_chain = _copilot_model_chain(model)
     last_user_msg = next((m.content for m in reversed(messages) if m.role == "user"), "")
-    hyde_section = await _generate_hyde_complement(
-        last_user_msg,
-        catalog,
-        api_key,
-        model_chain,
-        timeout_s,
-        daily_budget=daily_budget,
-        semaphore=semaphore,
-    )
+    hyde_section = ""  # HyDE pre-step off: the agent now calls find_tags / film_dossier itself (kept for reference)
     system_prompt = _build_agent_system_prompt(catalog, lanes, hyde_section=hyde_section)
 
     contents: list[dict] = [
@@ -857,10 +849,7 @@ async def run_copilot_agent(
     tools: list[dict] | None = None
     if catalog is not None:
         available_genres, _ = catalog_filter_options(catalog)
-        tools = gemini_tool_declarations(
-            available_genres,
-            include_recommender=(user is not None),
-        )
+        tools = gemini_tool_declarations(available_genres)
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
 

@@ -387,7 +387,8 @@ def test_copilot_agent_injects_five_lane_imprint_and_exposes_recommender_tool(mo
     assert "Afinidad directa con tu perfil" in prompt
     assert sample_card.title in prompt
     decl_names = {d["name"] for d in captured["tools"][0]["functionDeclarations"]}
-    assert {"search_catalog", "get_film_details", "recommend_for_user"} <= decl_names
+    assert {"search_catalog", "get_film_details", "find_tags", "film_dossier"} <= decl_names
+    assert "recommend_for_user" not in decl_names
 
 
 def test_copilot_agent_executes_recommend_for_user_tool(monkeypatch):
@@ -452,7 +453,7 @@ def test_copilot_agent_executes_recommend_for_user_tool(monkeypatch):
     assert seen_tool_response["total"] >= 1
 
 
-def test_copilot_agent_injects_hyde_complement_and_keeps_prompt(monkeypatch):
+def test_copilot_agent_does_not_run_hyde_prestep(monkeypatch):
     from backend import copilot as copilot_mod
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
@@ -492,8 +493,8 @@ def test_copilot_agent_injects_hyde_complement_and_keeps_prompt(monkeypatch):
 
     assert resp.status_code == 200
     assert resp.json()["fallback"] is False
-    assert "Complemento HyDE del pedido actual" in captured["system_prompt"]
-    assert "space rebellion galaxy empire mentor destiny" in captured["system_prompt"]
+    assert "Complemento HyDE del pedido actual" not in captured["system_prompt"]
+    assert "space rebellion galaxy empire mentor destiny" not in captured["system_prompt"]
     assert "[[film:tt" in captured["system_prompt"]
     assert captured["contents"] == [{"role": "user", "parts": [{"text": user_msg}]}]
 

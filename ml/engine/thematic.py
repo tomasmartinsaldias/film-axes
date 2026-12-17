@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,6 +59,7 @@ class ThematicIndex:
     tag_kinds: tuple[str, ...] = ()  # (K,) "theme" | "reception" (MovieLens users' opinions, not facts)
     aliases: dict[str, str] = field(default_factory=dict)  # normalized name -> canonical tag
     col_sorted: dict = field(default_factory=dict, repr=False)  # lazy: tag column -> sorted z of real-genome films
+    tag_emb: np.ndarray | None = field(default=None, repr=False)  # lazy: (K, 384) L2 MiniLM embeddings of the tag names
 
 
 def encode_texts(texts: list[str]) -> np.ndarray:
@@ -609,3 +611,69 @@ def two_stage_search(
         "channels_used": ["themes"] + [c for c in stage2["channels_used"] if c != "themes"] if stage2["channels_used"] else ["themes"],
         "unknown_tags": unknown, "results": stage2["results"], "base_tags": base,
     }
+
+
+FIND_TAGS_K = 8
+FIND_TAGS_MIN_COS = 0.35  # below this a tag is a candidate only through a text match: better no candidates than a forced one
+_TAG_EMB_LOCK = threading.Lock()
+
+
+def _tag_embeddings(ix: ThematicIndex) -> np.ndarray:
+    with _TAG_EMB_LOCK:
+        if ix.tag_emb is None:
+            ix.tag_emb = _l2(np.asarray(encode_texts(list(ix.tags)), dtype=np.float32))
+        return ix.tag_emb
+
+
+def _text_match(concept: str, tag: str, aliases: dict[str, str]) -> float:
+    """0..1: exact name/alias 1.0, one contains the other 0.6, a shared word (same 5-letter stem) 0.4."""
+    c, t = _norm_tag(concept), _norm_tag(tag)
+    if not c or not t:
+        return 0.0
+    if c == t or aliases.get(c) == tag:
+        return 1.0
+    if min(len(c), len(t)) >= 4 and (c in t or t in c):
+        return 0.6
+    stems = lambda txt: {w[:5] for w in re.findall(r"[a-z0-9]+", txt.lower()) if len(w) >= 4}
+    return 0.4 if stems(concept) & stems(tag) else 0.0
+
+
+def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIND_TAGS_K) -> list[dict]:
+    """Candidate genome tags for each free-text concept (embedding of the tag name + text match). They are only
+    candidates: embeddings alone confuse ("doppelganger" -> glbt), so the LLM picks. Person tags are never offered."""
+    concepts = [c.strip() for c in concepts if c and c.strip()]
+    if not concepts or not ix.tags:
+        return [{"concept": c, "candidates": []} for c in concepts]
+    emb = _tag_embeddings(ix)
+    try:
+        qv = _l2(np.asarray(encode_texts(concepts), dtype=np.float32))
+    except (OSError, ImportError, FileNotFoundError):
+        log.warning("text encoder unavailable: find_tags uses text matches only", exc_info=True)
+        qv = np.zeros((len(concepts), emb.shape[1]), np.float32)
+    person = np.array([is_person_tag(cat, t) for t in ix.tags])
+    out = []
+    for c, q in zip(concepts, qv):
+        cos = emb @ q
+        text = np.array([_text_match(c, t, ix.aliases) for t in ix.tags], dtype=np.float32)
+        score = cos + 0.5 * text
+        ok = ~person & ((cos >= FIND_TAGS_MIN_COS) | (text > 0))
+        cands = []
+        for j in np.argsort(-score):
+            if len(cands) >= k:
+                break
+            if not ok[j]:
+                continue
+            info = tag_info(ix, ix.tags[j]) or {}
+            cands.append({"tag": ix.tags[j], "n_real": info.get("n_real", 0), "kind": info.get("kind", "theme"),
+                          "reliable_on_imputed": info.get("reliable_on_imputed", True), "score": round(float(score[j]), 3)})
+        out.append({"concept": c, "candidates": cands})
+    return out
+
+
+def audience_neighbors(ix: ThematicIndex, i: int, k: int = 5) -> list[int]:
+    """Rows closest to film `i` in SVD (audience) space, itself excluded; [] if the film has no SVD."""
+    if not ix.has_svd[i]:
+        return []
+    s = ix.S @ ix.S[i]
+    s[~ix.has_svd] = -1.0
+    return [int(j) for j in np.argsort(-s) if j != i and s[j] > -1.0][:k]

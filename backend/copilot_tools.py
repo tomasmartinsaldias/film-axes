@@ -14,11 +14,21 @@ import polars as pl
 from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
-from ml.engine.film_extras import load_extras
+from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
-from ml.engine.thematic import ThematicIndex, build_thematic_index, tag_info, thematic_search, two_stage_search
+from ml.engine.thematic import (
+    ThematicIndex,
+    audience_neighbors,
+    build_thematic_index,
+    film_signature,
+    find_tags,
+    is_person_tag,
+    tag_info,
+    thematic_search,
+    two_stage_search,
+)
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +37,9 @@ _SUBS_LOCK = threading.Lock()  # subs_passages keeps a module cache that is not 
 MAX_PASSAGE_QUERIES = 4  # plot_description + a few matched tags
 PASSAGE_MIN_SCORE = 0.45  # below this the best window is usually random lines
 MAX_PASSAGES = 4  # best passages kept per film
+DOSSIER_SIGNATURE_K = 12
+DOSSIER_PLOT_CHARS = 1200
+DOSSIER_NEIGHBORS = 5
 PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
 
 
@@ -102,6 +115,10 @@ def tool_status_message(tool_name: str, args: dict[str, Any]) -> str:
         return "Buscando la película en el catálogo..."
     if tool_name == "search_catalog":
         return "Hurgando en la base de datos..."
+    if tool_name == "find_tags":
+        return "Buscando los temas más cercanos..."
+    if tool_name == "film_dossier":
+        return "Armando el dossier de la película..."
     if tool_name == "recommend_for_user":
         return "Recalculando recomendaciones según tu perfil..."
     if tool_name == "log_watched_film":
@@ -305,6 +322,71 @@ def _thematic_films(
             film["passages"] = []
         films.append(film)
     return films
+
+
+def _plots(cat: Catalog) -> dict[str, dict]:
+    with _LOCK:
+        cached = getattr(cat, "_agent_plots", None)
+        if cached is None:
+            cached = load_plots(cat.data_dir) if cat.data_dir is not None else {}
+            cat._agent_plots = cached
+        return cached
+
+
+def find_tags_tool(cat: Catalog, *, concepts: list[str] | None) -> dict[str, Any]:
+    """Real genome tags that could express each concept; the agent picks, nothing is forced."""
+    ix = _thematic_index(cat)
+    clean = [str(c) for c in (concepts or []) if str(c).strip()][:8]
+    if ix is None or not clean:
+        return {"concepts": [{"concept": c, "candidates": []} for c in clean], "error": None if clean else "no concepts"}
+    return {"concepts": find_tags(cat, ix, clean)}
+
+
+def _neighbor(cat: Catalog, i: int) -> dict[str, Any]:
+    row = cat.df.row(i, named=True)
+    return {"tconst": str(row["tconst"]), "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None}
+
+
+def film_dossier_tool(
+    cat: Catalog, *, title: str | None = None, tconst: str | None = None, focus: str | None = None
+) -> dict[str, Any]:
+    """What a film is about, from real data: genome signature, plot, subtitle passages, thematic and audience neighbours."""
+    alternatives: list[dict[str, Any]] = []
+    if tconst and tconst in cat.idx:
+        tc = tconst
+    else:
+        found = get_film_details_tool(cat, title=title or "")["films"] if (title or "").strip() else []
+        if not found:
+            return {"error": f"film not found: {title or tconst}"}
+        tc = found[0]["tconst"]  # sorted by votes: the best-known film with that title
+        alternatives = [_neighbor(cat, cat.idx[f["tconst"]]) for f in found[1:4]]
+    i = cat.idx[tc]
+    row = cat.df.row(i, named=True)
+    ix = _thematic_index(cat)
+    signature: list[dict[str, Any]] = []
+    themes: list[dict[str, Any]] = []
+    audience: list[dict[str, Any]] = []
+    if ix is not None:
+        sig = [s for s in film_signature(cat, ix, tc, k=DOSSIER_SIGNATURE_K * 2) if not is_person_tag(cat, s["tag"])]
+        signature = [{"tag": s["tag"], "pct": s["pct"]} for s in sig[:DOSSIER_SIGNATURE_K]]
+        if signature:  # imputed films have no real signature, so no thematic neighbours either
+            res = thematic_search(cat, ix, tags=[s["tag"] for s in signature[:8]], limit=DOSSIER_NEIGHBORS + 1)
+            themes = [_neighbor(cat, cat.idx[r["tconst"]]) for r in res["results"] if r["tconst"] != tc][:DOSSIER_NEIGHBORS]
+        audience = [_neighbor(cat, j) for j in audience_neighbors(ix, i, DOSSIER_NEIGHBORS)]
+    extra = _plots(cat).get(tc) or {}
+    plot = str(extra.get("plot") or row.get("overview") or "")[:DOSSIER_PLOT_CHARS]
+    focus = (focus or "").strip()
+    queries = [focus] if focus else [f"a story about {s['tag']}" for s in signature[:3]]
+    return {
+        "film": {"tconst": tc, "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None,
+                 "director_names": list(row.get("director_names") or []), "genres": list(row.get("genres") or [])},
+        "signature": signature,
+        "plot": plot,
+        "themes_text": extra.get("themes_text"),
+        "passages": _passages(tc, queries),
+        "neighbors": {"themes": themes, "audience": audience},
+        "alternatives": alternatives,
+    }
 
 
 def search_catalog_tool(
@@ -799,10 +881,8 @@ def log_watched_film_tool(
 
 def gemini_tool_declarations(
     available_genres: list[str] | None = None,
-    *,
-    include_recommender: bool = False,
 ) -> list[dict[str, Any]]:
-    """Build Gemini functionDeclarations for catalog tools (and recommender when user profile exists)."""
+    """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genre_hint = (
         f" Géneros válidos en el catálogo: {', '.join(available_genres)}."
         if available_genres
@@ -974,66 +1054,52 @@ def gemini_tool_declarations(
         },
     ]
 
-    if include_recommender:
-        declarations.append(
-            {
-                "name": "recommend_for_user",
-                "description": (
-                    "Re-ejecuta el motor de recomendación personalizado del usuario con filtros nuevos "
-                    "o pidiendo más opciones (k más alto). Usala cuando el usuario pida recomendaciones "
-                    "para su perfil con restricciones nuevas (plataforma, duración, época, género incluido "
-                    "o excluido, idioma/país deseado, temática) o cuando pida más variedad/joyas ocultas "
-                    "que las que ya tenés en tu contexto base."
-                ),
-                "parameters": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "genres_include": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Géneros en inglés que deben estar presentes." + genre_hint,
-                        },
-                        "genres_exclude": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Géneros en inglés a excluir." + genre_hint,
-                        },
-                        "year_min": {"type": "INTEGER", "description": "Año mínimo de estreno."},
-                        "year_max": {"type": "INTEGER", "description": "Año máximo de estreno."},
-                        "runtime_min": {"type": "INTEGER", "description": "Duración mínima en minutos."},
-                        "runtime_max": {"type": "INTEGER", "description": "Duración máxima en minutos."},
-                        "providers": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Plataformas de streaming (ej. 'Netflix', 'MUBI', 'Max').",
-                        },
-                        "languages": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Códigos ISO 639-1 de idioma original deseado (ej. 'es', 'fr', 'en').",
-                        },
-                        "countries": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Códigos ISO 3166-1 alpha-2 de país deseado (ej. 'AR', 'FR', 'US').",
-                        },
-                        "directors": {
-                            "type": "ARRAY",
-                            "items": {"type": "STRING"},
-                            "description": "Nombres de directores deseados.",
-                        },
-                        "theme": {
-                            "type": "STRING",
-                            "description": "Temática o atmósfera buscada en texto libre.",
-                        },
-                        "k": {
-                            "type": "INTEGER",
-                            "description": "Cantidad por carril (entre 1 y 12, por defecto 6).",
-                        },
+    declarations.append(
+        {
+            "name": "find_tags",
+            "description": (
+                "Maps free-text concepts (e.g. 'doppelganger', 'loneliness in the city') to the real MovieLens Genome tags "
+                "of the catalog. Call it BEFORE using `tags`, `refine_tags` or `exclude_tags` in search_catalog: those only "
+                "accept exact tag names. Returns about 8 candidate tags per concept with n_real (films that really have the "
+                "tag), kind ('reception' = users' opinion, not a fact) and reliable_on_imputed. The candidates are only "
+                "suggestions: pick the ones that truly mean what the user wants, and if none fits, do not force one; "
+                "describe the idea with plot_description or tone instead."
+            ),
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "concepts": {
+                        "type": "ARRAY",
+                        "items": {"type": "STRING"},
+                        "description": "Up to 8 short concepts or themes in English.",
                     },
                 },
-            }
-        )
+                "required": ["concepts"],
+            },
+        }
+    )
+    declarations.append(
+        {
+            "name": "film_dossier",
+            "description": (
+                "Real data about ONE film to explain what it is really about or to break it down: its Genome tag signature "
+                "(top 5% only), plot, subtitle passages, and similar films by theme and by audience. Use it for 'what is X "
+                "really about', 'break down X', 'why does X feel like Y', or to understand a reference film before searching "
+                "for similar ones. If the title is ambiguous it picks the best-known film and lists `alternatives`."
+            ),
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "title": {"type": "STRING", "description": "Film title (original or Spanish)."},
+                    "tconst": {"type": "STRING", "description": "IMDb id, if you already have it (tt...)."},
+                    "focus": {
+                        "type": "STRING",
+                        "description": "Optional aspect to look for in the dialogue, in English (e.g. 'what makes a human').",
+                    },
+                },
+            },
+        }
+    )
 
     return [{"functionDeclarations": declarations}]
 
@@ -1071,6 +1137,10 @@ def execute_copilot_tool(
             allow_obscure=bool(args.get("allow_obscure")),
             refine_tags=args.get("refine_tags"),
         )
+    if name == "find_tags":
+        return find_tags_tool(cat, concepts=args.get("concepts"))
+    if name == "film_dossier":
+        return film_dossier_tool(cat, title=args.get("title"), tconst=args.get("tconst"), focus=args.get("focus"))
     if name == "get_film_details":
         return get_film_details_tool(
             cat,
