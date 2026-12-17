@@ -197,7 +197,7 @@ def _e4(cur, prev, cat, feats, rng, n_boot) -> list[EvidenceFact]:
                 d = _boot(rng, oh, lambda a, axis: a.mean(axis=axis), n_boot) - bs
                 lo, hi = np.percentile(d, [2.5, 97.5], axis=0)
                 sig = [DECADES[k] for k in range(6) if lo[k] > 0 or hi[k] < 0]
-                out.append(_fact("E4.choice.decade", "taste", {
+                out.append(_fact("E4.choice.decade", "choice", {
                     "buckets": list(DECADES), "user": [_r(x) for x in _decade_shares(c)], "catalog": [_r(x) for x in bs],
                     "diff": [_r(x) for x in _decade_shares(c) - bs], "diff_ci": [[_r(a), _r(b)] for a, b in zip(lo, hi)],
                     "significant": bool(sig), "significant_buckets": sig, "baseline_n": int(base.sum())}, len(c), _recent(cur_c)))
@@ -214,7 +214,7 @@ def _e4(cur, prev, cat, feats, rng, n_boot) -> list[EvidenceFact]:
                      "diff": _r(fn(c) - fn(b)), "significant": _excludes_zero(ci), "baseline_n": int(base.sum())}
                 if name == "language" and ok("lang"):
                     v["top_languages_user"], v["top_languages_catalog"] = _top_langs(feats["lang"][rc]), _top_langs(feats["lang"][base])
-                out.append(_fact(f"E4.choice.{name}", "taste", v, len(c), _recent(cur_c), ci))
+                out.append(_fact(f"E4.choice.{name}", "choice", v, len(c), _recent(cur_c), ci))
     return out
 
 
@@ -395,10 +395,13 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     rng = np.random.default_rng(seed)
     if extras is None:
         extras = load_extras(cat.data_dir) if cat.data_dir else pl.DataFrame(schema={"tconst": pl.Utf8, "collection": pl.Utf8})
-    recs = [{"tconst": h.tconst, "rating": h.rating, "date": h.watched_date or h.logged_date, "review": h.review,
-             "liked": h.liked, "rewatch": h.rewatch, "tags": h.tags, "row": cat.idx.get(h.tconst)} for h in history]
-    if as_of is not None:
-        recs = [r for r in recs if r["date"] is None or r["date"] <= as_of]
+    # Only diary dates place a film in time: logged_date of a film without a diary entry is usually a bulk
+    # back-fill day (measured 17/12: 20-75% of each export, up to ~150 films on one day), not a viewing.
+    recs = [{"tconst": h.tconst, "rating": h.rating, "date": h.watched_date, "known": h.watched_date or h.logged_date,
+             "review": h.review, "liked": h.liked, "rewatch": h.rewatch, "tags": h.tags, "row": cat.idx.get(h.tconst)}
+            for h in history]
+    if as_of is not None:  # time machine: keep what the profile already held at as_of
+        recs = [r for r in recs if r["known"] is None or r["known"] <= as_of]
         watchlist = [w for w in watchlist if w.added is not None and w.added <= as_of]
     dated = [r for r in recs if r["date"]]
     ref = as_of or max((r["date"] for r in dated), default=None)
@@ -414,11 +417,11 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     feats = _catalog_features(cat, extras)
 
     rule = "cut" if cut is not None else "fallback_18m"
-    summary = {"n_history": len(recs), "n_dated": len(dated), "n_rated": sum(r["rating"] is not None for r in recs),
+    summary = {"n_history": len(recs), "n_dated": len(dated), "n_without_diary_date": len(recs) - len(dated), "n_rated": sum(r["rating"] is not None for r in recs),
                "n_reviews": sum(len((r["review"] or "").strip()) >= 100 for r in recs), "stage_rule": rule,
                "stage_start": start.isoformat() if start else None, "n_current": len(cur), "n_previous": len(prev),
                "ref_date": ref.isoformat() if ref else None}
-    facts = [_fact("E0.summary", "cut", summary, len(recs), [])]
+    facts = [_fact("E0.summary", "summary", summary, len(recs), [])]
     facts += _e1(cur, prev_cmp, rng, n_boot)
     facts += _e3(cur)
     facts += _e4(cur, prev_cmp, cat, feats, rng, n_boot)

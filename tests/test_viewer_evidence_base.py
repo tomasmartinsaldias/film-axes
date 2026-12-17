@@ -194,3 +194,13 @@ def test_large_random_history_within_contract(cat):
     ev = run(h, wl, cat=cat)
     assert len(ev.facts) <= 120
     ViewerEvidence.model_validate_json(ev.model_dump_json())
+
+
+def test_logged_only_films_do_not_enter_stages_but_respect_time_machine(cat):
+    diary = [HistoryItem(f"tt{i:07d}", 4.0, D0 + timedelta(days=i), None) for i in range(12)]
+    backfill = [HistoryItem(f"tt{i:07d}", 2.0, None, None, logged_date=D0 + timedelta(days=11)) for i in range(12, 40)]
+    ev = run(diary + backfill, cat=cat)
+    s = next(f for f in ev.facts if f.id == "E0.summary").values
+    assert s["n_current"] == 12 and s["n_without_diary_date"] == 28 and s["n_history"] == 40
+    early = run(diary + backfill, cat=cat, as_of=D0 + timedelta(days=5))
+    assert next(f for f in early.facts if f.id == "E0.summary").values["n_history"] == 6
