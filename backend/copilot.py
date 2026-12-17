@@ -494,6 +494,9 @@ AGENT_ROLE_PROMPT = (
 _FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IGNORECASE)
 
 
+_CODE_WRAPPED_REF = re.compile(r"`+\s*(\[\[film:[^\[\]]+?\]\])\s*`+")
+
+
 def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
     """Validate [[film:tconst|title]] tokens against catalog and return hydrated FilmCard map."""
     films: dict[str, FilmCard] = {}
@@ -510,6 +513,7 @@ def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, d
         films[tconst] = card
         return f"[[film:{tconst}|{label or card.title}]]"
 
+    reply = _CODE_WRAPPED_REF.sub(r"\1", reply)  # the model sometimes wraps citations in inline code
     cleaned = _FILM_REF_PATTERN.sub(_replace, reply)
     return cleaned, films
 

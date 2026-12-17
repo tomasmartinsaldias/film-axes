@@ -166,3 +166,11 @@ def test_empty_later_search_clears_previous_results(monkeypatch):
     _step(monkeypatch, [call({"limit": 2}), call({"year_min": 2999})] + [_http_error(503)] * 4)
     res = asyncio.run(cp.run_copilot_agent([CopilotAgentMessage(role="user", content="x")], catalog=cat))
     assert res.reply == cp._AGENT_FALLBACK_REPLY
+
+
+def test_citations_wrapped_in_inline_code_are_unwrapped():
+    cat = _cat()
+    text = "Mirá `[[film:tt0000001|Film 1]]` y ``[[film:tt0000002|Film 2]]``, no `código`."
+    out, films = cp._hydrate_film_citations(text, cat)
+    assert out == "Mirá [[film:tt0000001|Film 1]] y [[film:tt0000002|Film 2]], no `código`."
+    assert set(films) == {"tt0000001", "tt0000002"}
