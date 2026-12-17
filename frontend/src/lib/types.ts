@@ -65,6 +65,7 @@ export interface Filters {
   languages?: string[];
   countries?: string[];
   directors?: string[];
+  actors?: string[];
   theme?: string | null;
 }
 
@@ -234,4 +235,58 @@ export interface ImportLetterboxdResponse {
   unmatched: number;
   unmatched_sample: string[];
   unmatched_watchlist: string[];
+}
+
+export interface AccountMetrics {
+  likedCount: number;
+  dislikedCount: number;
+  seenCount: number;
+  wishlistCount: number;
+  duelsAnswered: number;
+  descubriteReviewed: number;
+  copilotQueries: number;
+  surprisesOpened: number;
+  filmDetailsOpened: number;
+  lastActiveAt: string;
+}
+
+export interface AccountStatePayload {
+  profile?: ProfileView | null;
+  lastBayesState?: BayesState | null;
+  coldStartSession?: { state: BayesState; duel: DuelPair | null } | null;
+  importStats?: ImportStatsSummary | null;
+  unmatchedWatchlist?: string[];
+  feedbackHistory?: unknown[];
+  wishlistFilms?: FilmCard[];
+  descubriteSeen?: string[];
+  coldStartFavorites?: FilmCard[];
+  likedTconsts?: string[];
+  dislikedTconsts?: string[];
+  seenTconsts?: string[];
+  wishlistTconsts?: string[];
+  metrics?: AccountMetrics;
+  theme?: string | null;
+}
+
+export interface AuthSession {
+  token: string;
+  username: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  username: string;
+  state: AccountStatePayload;
+  updated_at: string;
+}
+
+export interface AuthMeResponse {
+  username: string;
+  state: AccountStatePayload;
+  updated_at: string;
+}
+
+export interface AuthStateUpdateResponse {
+  username: string;
+  updated_at: string;
 }

@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.pytest_cache
+__pycache__
+*.pyc
+frontend
+Advertisement
+docs-presentacion
+reports
+data/raw
+data/cache
+data/eval
+data/artifacts
+run_platform.bat

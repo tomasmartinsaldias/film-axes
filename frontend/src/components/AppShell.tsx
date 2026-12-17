@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { AccountModal } from "@/components/AccountModal";
 import { BinaryDuelCard } from "@/components/BinaryDuelCard";
 import { ColdStartFavoritesStep } from "@/components/ColdStartFavoritesStep";
 import { DiscoveryCardDeck } from "@/components/DiscoveryCardDeck";
@@ -26,6 +27,8 @@ import { WishlistDrawer } from "@/components/WishlistDrawer";
 import { ZipDropzone } from "@/components/ZipDropzone";
 import {
   ApiClientError,
+  authMe,
+  authSaveState,
   coldStartStep,
   getAxesMeta,
   getFilterOptions,
@@ -43,11 +46,17 @@ import {
   applyFilmFeedback,
   calibrateBayesForDescubrite,
   capAxisStep,
+  toggleFilmFeedback,
   type FeedbackEntry,
   type FilmFeedbackKind,
 } from "@/lib/feedback";
 import {
   appendDescubriteSeen,
+  applyAccountStateToLocal,
+  extractAccountSetsAndMetrics,
+  exportLocalAccountState,
+  loadActivityCounters,
+  loadAuthSession,
   loadColdStartFavorites,
   loadColdStartSession,
   loadDescubriteSeen,
@@ -57,6 +66,8 @@ import {
   loadProfileView,
   loadUnmatchedWatchlist,
   loadWishlistFilms,
+  saveActivityCounters,
+  saveAuthSession,
   saveColdStartFavorites,
   saveColdStartSession,
   saveDescubriteSeen,
@@ -69,10 +80,14 @@ import {
   saveWishlistFilms,
   toggleWishlistEntry,
   upsertFeedbackEntry,
+  type ActivityCounters,
 } from "@/lib/storage";
 import { useIsMobile } from "@/lib/useIsMobile";
 import {
   AXES,
+  type AccountStatePayload,
+  type AuthResponse,
+  type AuthSession,
   type AxisMeta,
   type BayesState,
   type DuelChoice,
@@ -132,6 +147,7 @@ function hasActiveFilters(filters: Filters): boolean {
       (filters.languages && filters.languages.length > 0) ||
       (filters.countries && filters.countries.length > 0) ||
       (filters.directors && filters.directors.length > 0) ||
+      (filters.actors && filters.actors.length > 0) ||
       (filters.theme && filters.theme.trim()),
   );
 }
@@ -176,6 +192,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<Filters>({});
   const [themeDraft, setThemeDraft] = useState("");
+  const [actorDraft, setActorDraft] = useState("");
   const [lanes, setLanes] = useState<Lanes | null>(null);
   const [railsBusy, setRailsBusy] = useState(false);
   const [railsError, setRailsError] = useState<string | null>(null);
@@ -207,6 +224,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">;
     notice?: string;
   } | null>(null);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [activityCounters, setActivityCounters] = useState<ActivityCounters>({
+    copilotQueries: 0,
+    surprisesOpened: 0,
+    filmDetailsOpened: 0,
+  });
+  const skipNextSyncRef = useRef(false);
   const isMobile = useIsMobile();
   const profileRef = useRef<ProfileView | null>(profile);
   profileRef.current = profile;
@@ -357,11 +383,98 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     [completeColdStart, navigate],
   );
 
+  const bumpActivity = useCallback((key: keyof ActivityCounters) => {
+    setActivityCounters((prev) => {
+      const next = { ...prev, [key]: (prev[key] ?? 0) + 1 };
+      saveActivityCounters(next);
+      return next;
+    });
+  }, []);
+
+  const openDetailCard = useCallback(
+    (card: RecommendationCard) => {
+      setSelectedCard(card);
+      bumpActivity("filmDetailsOpened");
+    },
+    [bumpActivity],
+  );
+
+  const openSurpriseModal = useCallback(() => {
+    setSurpriseOpen(true);
+    bumpActivity("surprisesOpened");
+  }, [bumpActivity]);
+
+  const hydrateFromAccountState = useCallback(
+    (state: AccountStatePayload) => {
+      skipNextSyncRef.current = true;
+      applyAccountStateToLocal(state);
+      const nextFeedback = Array.isArray(state.feedbackHistory)
+        ? (state.feedbackHistory as FeedbackEntry[])
+        : [];
+      const nextWishlist = Array.isArray(state.wishlistFilms) ? state.wishlistFilms : [];
+      const nextSeen = Array.isArray(state.descubriteSeen) ? state.descubriteSeen : [];
+      const nextFavs = Array.isArray(state.coldStartFavorites) ? state.coldStartFavorites : [];
+      const nextUnmatched = Array.isArray(state.unmatchedWatchlist)
+        ? state.unmatchedWatchlist
+        : [];
+
+      setFeedbackHistory(nextFeedback);
+      setWishlistFilms(nextWishlist);
+      setDescubriteSeenIds(nextSeen);
+      setColdStartFavorites(nextFavs);
+      coldStartFavoritesRef.current = nextFavs;
+      setLastBayesState(state.lastBayesState ?? null);
+      setImportStats(state.importStats ?? null);
+      setUnmatchedWatchlist(nextUnmatched);
+      if (state.metrics) {
+        setActivityCounters({
+          copilotQueries: state.metrics.copilotQueries ?? 0,
+          surprisesOpened: state.metrics.surprisesOpened ?? 0,
+          filmDetailsOpened: state.metrics.filmDetailsOpened ?? 0,
+        });
+      }
+      if (state.coldStartSession?.duel) {
+        setBayesState(state.coldStartSession.state);
+        setDuel(state.coldStartSession.duel);
+      }
+
+      if (state.profile) {
+        saveLanes(null);
+        setLanes(null);
+        setProfile(state.profile);
+        setRailsRefreshNonce((n) => n + 1);
+        navigate("explore", true);
+      }
+    },
+    [navigate],
+  );
+
   useEffect(() => {
     void loadMeta();
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       setPilotEnabled(params.get("pilot") === "1");
+    }
+
+    setActivityCounters(loadActivityCounters());
+
+    const savedAuth = loadAuthSession();
+    if (savedAuth) {
+      setAuthSession(savedAuth);
+      authMe(savedAuth.token)
+        .then((me) => {
+          setSyncStatus("saved");
+          if (me.state && (me.state.profile || me.state.feedbackHistory?.length || me.state.wishlistFilms?.length)) {
+            hydrateFromAccountState(me.state);
+          }
+        })
+        .catch((err) => {
+          if (err instanceof ApiClientError && err.status === 401) {
+            saveAuthSession(null);
+            setAuthSession(null);
+            setSyncStatus("idle");
+          }
+        });
     }
 
     const savedProfile = loadProfileView();
@@ -403,7 +516,94 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     ) {
       navigate("landing", true);
     }
-  }, [initialRoute, loadMeta, navigate]);
+  }, [initialRoute, loadMeta, navigate, hydrateFromAccountState]);
+
+  const accountDerived = useMemo(
+    () =>
+      extractAccountSetsAndMetrics({
+        profile,
+        lastBayesState,
+        feedbackHistory,
+        wishlistFilms,
+        descubriteSeen: descubriteSeenIds,
+        counters: activityCounters,
+      }),
+    [profile, lastBayesState, feedbackHistory, wishlistFilms, descubriteSeenIds, activityCounters],
+  );
+
+  const currentAccountPayload = useMemo<AccountStatePayload>(
+    () => ({
+      profile,
+      lastBayesState,
+      importStats,
+      unmatchedWatchlist,
+      feedbackHistory,
+      wishlistFilms,
+      descubriteSeen: descubriteSeenIds,
+      coldStartFavorites,
+      likedTconsts: accountDerived.likedTconsts,
+      dislikedTconsts: accountDerived.dislikedTconsts,
+      seenTconsts: accountDerived.seenTconsts,
+      wishlistTconsts: accountDerived.wishlistTconsts,
+      metrics: accountDerived.metrics,
+    }),
+    [
+      profile,
+      lastBayesState,
+      importStats,
+      unmatchedWatchlist,
+      feedbackHistory,
+      wishlistFilms,
+      descubriteSeenIds,
+      coldStartFavorites,
+      accountDerived,
+    ],
+  );
+
+  useEffect(() => {
+    if (!authSession) return;
+    if (skipNextSyncRef.current) {
+      skipNextSyncRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSyncStatus("saving");
+      authSaveState(authSession.token, exportLocalAccountState())
+        .then(() => setSyncStatus("saved"))
+        .catch(() => setSyncStatus("error"));
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [authSession, currentAccountPayload]);
+
+  const handleAuthSuccess = (resp: AuthResponse, mode: "login" | "register") => {
+    const nextSession: AuthSession = { token: resp.token, username: resp.username };
+    saveAuthSession(nextSession);
+    setAuthSession(nextSession);
+    setSyncStatus("saved");
+
+    if (mode === "login" && resp.state?.profile) {
+      hydrateFromAccountState(resp.state);
+    } else if (!resp.state?.profile && profile) {
+      setSyncStatus("saving");
+      authSaveState(resp.token, exportLocalAccountState())
+        .then(() => setSyncStatus("saved"))
+        .catch(() => setSyncStatus("error"));
+    }
+  };
+
+  const handleLogout = () => {
+    saveAuthSession(null);
+    setAuthSession(null);
+    setSyncStatus("idle");
+  };
+
+  const handleManualSync = () => {
+    if (!authSession) return;
+    setSyncStatus("saving");
+    authSaveState(authSession.token, exportLocalAccountState())
+      .then(() => setSyncStatus("saved"))
+      .catch(() => setSyncStatus("error"));
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -953,24 +1153,20 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const handleFilmFeedback = async (
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
     kind: FilmFeedbackKind,
-    options?: { markSeen?: boolean; silent?: boolean },
+    options?: { markSeen?: boolean; silent?: boolean; allowToggleOff?: boolean },
   ) => {
     if (!profile) return;
-    const updatedUser = applyFilmFeedback(profile.user, film, kind, {
+    const result = toggleFilmFeedback(profile.user, feedbackHistory, film, kind, {
       markSeen: options?.markSeen ?? true,
+      allowToggleOff: options?.allowToggleOff ?? true,
     });
-    const nextHistory = upsertFeedbackEntry(feedbackHistory, {
-      tconst: film.tconst,
-      title: film.title,
-      year: film.year,
-      m: film.m,
-      status: kind,
-    });
+    const updatedUser = result.user;
+    const nextHistory = result.history;
     setFeedbackHistory(nextHistory);
-    saveFeedbackHistory(nextHistory);
+    saveFeedbackHistory(nextHistory.length > 0 ? nextHistory : null);
 
-    // If marked as disliked or seen, remove from Mi lista cleanly.
-    if (kind === "dislike" || options?.markSeen !== false) {
+    // If newly marked as disliked or seen, remove from Mi lista cleanly.
+    if (result.action === "applied" && (kind === "dislike" || options?.markSeen !== false)) {
       const nextWishlist = wishlistFilms.filter((w) => w.tconst !== film.tconst);
       if (nextWishlist.length !== wishlistFilms.length) {
         setWishlistFilms(nextWishlist);
@@ -983,13 +1179,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     saveProfileView(optimisticProfile);
     setLanesDirty(true);
     if (!options?.silent && route !== "descubrite") {
-      setFeedbackPrompt({
-        film,
-        notice:
-          kind === "like"
+      const notice =
+        result.action === "reverted"
+          ? kind === "like"
+            ? `Quitamos «Me gustó» de «${film.title}»`
+            : `Quitamos «No me interesa» de «${film.title}»`
+          : kind === "like"
             ? `Ajustamos tu algoritmo: más como «${film.title}»`
-            : `Ajustamos tu algoritmo: menos como «${film.title}»`,
-      });
+            : `Ajustamos tu algoritmo: menos como «${film.title}»`;
+      setFeedbackPrompt({ film, notice });
     }
 
     try {
@@ -1031,6 +1229,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           year: found.year,
           m: found.m,
           status: "seen",
+          wasSeenBefore: true,
         });
         setFeedbackHistory(nextHistory);
         saveFeedbackHistory(nextHistory);
@@ -1251,6 +1450,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const resetFilters = () => {
     setFilters({});
     setThemeDraft("");
+    setActorDraft("");
   };
 
   const selectTab = (tab: AppNavTab) => {
@@ -1292,10 +1492,11 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   );
 
   const openCopilotPage = useCallback(() => {
+    bumpActivity("copilotQueries");
     if (typeof window !== "undefined") {
       window.location.assign("/copiloto");
     }
-  }, []);
+  }, [bumpActivity]);
 
   const openFilmModalFromFilm = (film: FilmCard) => {
     const existing = [
@@ -1308,7 +1509,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     ].find((c) => c.film.tconst === film.tconst);
 
     if (existing) {
-      setSelectedCard(existing);
+      openDetailCard(existing);
       return;
     }
 
@@ -1321,7 +1522,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     AXES.forEach((key, idx) => {
       contributions[key] = total > 0 ? Math.round((raw[idx] / total) * 100) : 0;
     });
-    setSelectedCard({
+    openDetailCard({
       film,
       score: 0,
       explanation: {
@@ -1345,11 +1546,13 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         hasActiveFilters={hasActiveFilters(filters)}
         onToggleFilters={() => setFiltersOpen((o) => !o)}
         onOpenCopilot={openCopilotPage}
-        onOpenSurprise={() => setSurpriseOpen(true)}
+        onOpenSurprise={openSurpriseModal}
         wishlistCount={combinedWishlist.length}
         onOpenWishlist={() => setWishlistOpen(true)}
         hideOnMobile={route === "onboarding" || route === "descubrite"}
         onSelectSearchFilm={openFilmModalFromFilm}
+        username={authSession?.username ?? null}
+        onOpenAccount={() => setAccountOpen(true)}
       />
 
       {route === "explore" && profile && filtersOpen && (
@@ -1400,7 +1603,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <label className="space-y-1 text-xs">
                 <span style={{ color: "var(--color-text-muted)" }}>Tema o trama</span>
                 <div className="flex gap-1.5">
@@ -1431,6 +1634,51 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     onClick={() =>
                       setFilters((prev) => ({ ...prev, theme: themeDraft.trim() || null }))
                     }
+                    className="shrink-0 border px-2.5 py-1.5 text-xs font-medium"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Buscar
+                  </button>
+                </div>
+              </label>
+
+              <label className="space-y-1 text-xs">
+                <span style={{ color: "var(--color-text-muted)" }}>Actor / Actriz</span>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={actorDraft}
+                    onChange={(e) => setActorDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const clean = actorDraft.trim();
+                        setFilters((prev) => ({
+                          ...prev,
+                          actors: clean ? [clean] : [],
+                        }));
+                      }
+                    }}
+                    placeholder="Ej. Ricardo Darín..."
+                    className="w-full border px-2.5 py-1.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = actorDraft.trim();
+                      setFilters((prev) => ({ ...prev, actors: clean ? [clean] : [] }));
+                    }}
                     className="shrink-0 border px-2.5 py-1.5 text-xs font-medium"
                     style={{
                       backgroundColor: "var(--color-surface-raised)",
@@ -1756,6 +2004,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                 onImportNew={() => navigate("import")}
                 feedbackHistory={feedbackHistory}
                 onFeedbackFilm={(film, kind) => void handleFilmFeedback(film, kind)}
+                metrics={accountDerived.metrics}
+                wishlistFilms={combinedWishlist}
+                onOpenFilm={openFilmModalFromFilm}
+                onRemoveWishlist={handleRemoveWishlist}
               />
             </div>
           )}
@@ -1770,11 +2022,19 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                   isInWishlist={(id) => wishlistIds.has(id)}
                   onLike={(film, watched) => {
                     markDescubriteConsumed(film.tconst);
-                    void handleFilmFeedback(film, "like", { markSeen: watched, silent: true });
+                    void handleFilmFeedback(film, "like", {
+                      markSeen: watched,
+                      silent: true,
+                      allowToggleOff: false,
+                    });
                   }}
                   onDislike={(film) => {
                     markDescubriteConsumed(film.tconst);
-                    void handleFilmFeedback(film, "dislike", { markSeen: true, silent: true });
+                    void handleFilmFeedback(film, "dislike", {
+                      markSeen: true,
+                      silent: true,
+                      allowToggleOff: false,
+                    });
                   }}
                   onToggleWishlist={handleToggleWishlist}
                   onSkip={(tconst) => {
@@ -1883,11 +2143,12 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                 <StreamingHero
                   card={heroCard}
                   axesMeta={axesMeta}
-                  onOpenDetail={setSelectedCard}
+                  onOpenDetail={openDetailCard}
                   onOpenTrailerFeed={() => navigate("descubrite")}
                   onMarkSeen={handleMarkSeen}
                   onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                   onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+                  feedbackStatus={feedbackMap[heroCard.film.tconst]}
                   inWishlist={wishlistIds.has(heroCard.film.tconst)}
                   onToggleWishlist={handleToggleWishlist}
                 />
@@ -1921,7 +2182,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     subtitle="Máxima afinidad directa con tu perfil, calibrada al nivel de exposición de lo que solés ver."
                     items={displayedLanes.optimal}
                     axesMeta={axesMeta}
-                    onSelectCard={setSelectedCard}
+                    onSelectCard={openDetailCard}
                     laneKey="optimal"
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
@@ -1939,7 +2200,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       subtitle="Películas de 2023 en adelante combinando familiaridad con tu equipo favorito y perfil."
                       items={displayedLanes.new_releases ?? []}
                       axesMeta={axesMeta}
-                      onSelectCard={setSelectedCard}
+                      onSelectCard={openDetailCard}
                       laneKey="new_releases"
                       onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                       onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
@@ -1956,7 +2217,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     subtitle="Obras menos masivas que tu mediana habitual, en décadas y géneros que exploraste menos."
                     items={displayedLanes.off_radar}
                     axesMeta={axesMeta}
-                    onSelectCard={setSelectedCard}
+                    onSelectCard={openDetailCard}
                     laneKey="off_radar"
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
@@ -1973,7 +2234,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                     subtitle="Comparten dos rasgos fuertes con vos y contradicen al menos uno a propósito, sin bajar la vara."
                     items={displayedLanes.stretch}
                     axesMeta={axesMeta}
-                    onSelectCard={setSelectedCard}
+                    onSelectCard={openDetailCard}
                     laneKey="stretch"
                     onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                     onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
@@ -1991,7 +2252,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
                       subtitle="Tus pendientes priorizados por afinidad y por lo que agregaste más recientemente."
                       items={displayedLanes.watchlist}
                       axesMeta={axesMeta}
-                      onSelectCard={setSelectedCard}
+                      onSelectCard={openDetailCard}
                       laneKey="watchlist"
                       onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
                       onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
@@ -2018,7 +2279,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             activeTab={activeTab}
             onSelectTab={selectTab}
             onOpenCopilot={openCopilotPage}
-            onOpenSurprise={() => setSurpriseOpen(true)}
+            onOpenSurprise={openSurpriseModal}
           />
         </div>
       )}
@@ -2053,7 +2314,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
             axesMeta={axesMeta}
             onClose={() => setSurpriseOpen(false)}
             onMarkSeen={handleMarkSeen}
-            onOpenDetail={(card) => setSelectedCard(card)}
+            onOpenDetail={(card) => openDetailCard(card)}
             onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
             onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
             isInWishlist={(id) => wishlistIds.has(id)}
@@ -2084,6 +2345,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           onMarkSeen={handleMarkSeen}
           onLikeFilm={(film) => void handleFilmFeedback(film, "like")}
           onDislikeFilm={(film) => void handleFilmFeedback(film, "dislike")}
+          getFeedbackStatus={(id) => feedbackMap[id]}
           isInWishlist={(id) => wishlistIds.has(id)}
           onToggleWishlist={handleToggleWishlist}
         />
@@ -2175,6 +2437,16 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
           </button>
         </div>
       )}
+      <AccountModal
+        open={accountOpen}
+        username={authSession?.username ?? null}
+        syncStatus={syncStatus}
+        localState={currentAccountPayload}
+        onClose={() => setAccountOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+        onLogout={handleLogout}
+        onManualSync={handleManualSync}
+      />
     </div>
   );
 }

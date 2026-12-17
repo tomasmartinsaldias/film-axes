@@ -74,6 +74,9 @@ export function mergeWithBaseFilters(base: Filters, extra: Filters): Filters {
   const directors = Array.from(
     new Set([...(base.directors ?? []), ...(extra.directors ?? [])]),
   );
+  const actors = Array.from(
+    new Set([...(base.actors ?? []), ...(extra.actors ?? [])]),
+  );
   return {
     runtime_min: extra.runtime_min ?? base.runtime_min ?? null,
     runtime_max: extra.runtime_max ?? base.runtime_max ?? null,
@@ -85,6 +88,7 @@ export function mergeWithBaseFilters(base: Filters, extra: Filters): Filters {
     languages,
     countries,
     directors,
+    actors,
     theme: extra.theme ?? base.theme ?? null,
   };
 }

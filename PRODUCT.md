@@ -29,7 +29,7 @@ Que el espectador encuentre qué ver por **sensibilidad** y no por popularidad o
 - **Explicabilidad siempre visible:** ninguna recomendación aparece sin su motivo (ejes que más aportan y películas ancla).
 - **Ejes en `[-1, 1]`:** las barras nacen de un `0` central, con etiquetas en ambos polos. Los dos polos son igualmente válidos: ningún color debe sugerir que uno es "bueno" y el otro "malo". Nada de gráficos radar (doc 6 §6.2).
 - **El LLM no inventa títulos:** la UI solo muestra películas que vienen del backend.
-- **Stateless:** el perfil vive en `localStorage`; no hay login.
+- **Invitado por defecto + cuenta opcional:** la app funciona sin login desde `localStorage`, y quien quiera puede crear una cuenta simple (usuario + contraseña) para guardar y sincronizar su perfil.
 - **Idioma:** castellano rioplatense ("elegí", "mirá"), tuteo con voseo.
 - **Proyector:** contraste alto y tipografía legible a distancia.
 

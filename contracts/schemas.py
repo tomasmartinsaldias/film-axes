@@ -57,6 +57,7 @@ class Filters(BaseModel):
     languages: list[str] = []  # ISO 639-1 lowercase, OR over original_language
     countries: list[str] = []  # ISO 3166-1 alpha-2 uppercase or macro-regions, OR over countries
     directors: list[str] = []  # director names, OR by normalized tokens over director_names
+    actors: list[str] = []  # actor names, OR over resolved filmography or catalog cast_names
     theme: str | None = None  # free-text plot or theme
 
 

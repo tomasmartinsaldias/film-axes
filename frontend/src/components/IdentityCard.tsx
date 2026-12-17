@@ -1,9 +1,9 @@
 "use client";
 
-import { Heart, MessageSquareQuote, RotateCcw, Sliders, Smartphone, ThumbsDown, Upload, Users } from "lucide-react";
+import { Bookmark, Heart, MessageSquareQuote, RotateCcw, Sliders, Smartphone, ThumbsDown, Trash2, Upload, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { FeedbackEntry, FilmFeedbackKind } from "@/lib/feedback";
-import type { AxisMeta, BayesState, CriticMatch, FilmCard, ImportStatsSummary, ProfileView } from "@/lib/types";
+import type { AccountMetrics, AxisMeta, BayesState, CriticMatch, FilmCard, ImportStatsSummary, ProfileView } from "@/lib/types";
 import { DivergingBarChart } from "./DivergingBarChart";
 
 interface IdentityCardProps {
@@ -20,6 +20,10 @@ interface IdentityCardProps {
     film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
     kind: FilmFeedbackKind,
   ) => void;
+  metrics?: AccountMetrics | null;
+  wishlistFilms?: FilmCard[];
+  onOpenFilm?: (film: FilmCard) => void;
+  onRemoveWishlist?: (tconst: string) => void;
 }
 
 function computeConfidenceBands(bayesState?: BayesState | null): Array<[number, number]> | null {
@@ -63,9 +67,18 @@ export function IdentityCard({
   busy = false,
   feedbackHistory = [],
   onFeedbackFilm,
+  metrics = null,
+  wishlistFilms = [],
+  onOpenFilm,
+  onRemoveWishlist,
 }: IdentityCardProps) {
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [verticalMode, setVerticalMode] = useState(false);
+  const [feedbackFilter, setFeedbackFilter] = useState<"all" | "like" | "dislike" | "seen">("all");
+
+  const filteredFeedback = feedbackHistory.filter((entry) =>
+    feedbackFilter === "all" ? true : entry.status === feedbackFilter,
+  );
 
   const selectedCritic: CriticMatch | null =
     profile.critics.find((c) => c.slug === selectedSlug) ?? null;
@@ -303,21 +316,177 @@ export function IdentityCard({
               </div>
             )}
 
-            {feedbackHistory.length > 0 && onFeedbackFilm && (
+            {metrics && (
+              <div className="space-y-2 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                <h2
+                  className="text-sm font-semibold"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Tu actividad y métricas
+                </h2>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  {[
+                    { label: "Me gustó", value: metrics.likedCount },
+                    { label: "No me interesa", value: metrics.dislikedCount },
+                    { label: "Vistas", value: metrics.seenCount },
+                    { label: "Para ver luego", value: metrics.wishlistCount },
+                    { label: "Duelos", value: metrics.duelsAnswered },
+                    { label: "Copiloto", value: metrics.copilotQueries },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="border px-2.5 py-2"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      <p className="text-base font-semibold tabular-nums" style={{ color: "var(--color-text)" }}>
+                        {stat.value}
+                      </p>
+                      <p className="text-[10px]" style={{ color: "var(--color-text-muted)" }}>
+                        {stat.label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {wishlistFilms.length > 0 && (
               <div className="space-y-2 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
                 <div className="flex items-center justify-between gap-2">
+                  <h2
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold"
+                    style={{ fontFamily: "var(--font-display)" }}
+                  >
+                    <Bookmark className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                    Para ver luego
+                  </h2>
+                  <span className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                    {wishlistFilms.length} guardadas
+                  </span>
+                </div>
+                <ul className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                  {wishlistFilms.map((film) => (
+                    <li
+                      key={`wish-${film.tconst}`}
+                      className="flex items-center justify-between gap-2 border px-2.5 py-1.5 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-background)",
+                        borderColor: "var(--color-border)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      {onOpenFilm ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenFilm(film)}
+                          className="min-w-0 flex-1 truncate text-left hover:underline"
+                          style={{ color: "var(--color-text)" }}
+                        >
+                          {film.title}{" "}
+                          <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                            ({film.year})
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate" style={{ color: "var(--color-text)" }}>
+                          {film.title}{" "}
+                          <span className="tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                            ({film.year})
+                          </span>
+                        </span>
+                      )}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {onFeedbackFilm && (
+                          <button
+                            type="button"
+                            onClick={() => onFeedbackFilm(film, "like")}
+                            aria-label={`Me gustó ${film.title}`}
+                            className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: "var(--color-surface)",
+                              borderColor: "var(--color-border)",
+                              color: "var(--color-text)",
+                              borderRadius: "var(--radius-sm)",
+                            }}
+                          >
+                            <Heart className="h-3 w-3" />
+                            Me gustó
+                          </button>
+                        )}
+                        {onRemoveWishlist && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveWishlist(film.tconst)}
+                            aria-label={`Quitar ${film.title} de Para ver luego`}
+                            className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: "var(--color-surface)",
+                              borderColor: "var(--color-border)",
+                              color: "var(--color-text-muted)",
+                              borderRadius: "var(--radius-sm)",
+                            }}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Quitar
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {feedbackHistory.length > 0 && onFeedbackFilm && (
+              <div className="space-y-2 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2
                     className="text-sm font-semibold"
                     style={{ fontFamily: "var(--font-display)" }}
                   >
                     Películas vistas y feedback
                   </h2>
-                  <span className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                    Ajusta tus recomendaciones
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar historial">
+                    {(
+                      [
+                        { id: "all", label: "Todas" },
+                        { id: "like", label: "Me gustó" },
+                        { id: "dislike", label: "No me interesa" },
+                        { id: "seen", label: "Vistas" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = feedbackFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setFeedbackFilter(opt.id)}
+                          className="border px-2 py-0.5 text-[11px] font-medium transition-colors"
+                          style={{
+                            backgroundColor: active ? "var(--color-accent)" : "var(--color-surface)",
+                            borderColor: active ? "var(--color-accent)" : "var(--color-border)",
+                            color: active ? "var(--color-accent-contrast)" : "var(--color-text-muted)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                  {feedbackHistory.map((entry) => {
+                {filteredFeedback.length === 0 ? (
+                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                    No hay películas en esta categoría todavía.
+                  </p>
+                ) : (
+                  <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                    {filteredFeedback.map((entry) => {
                     const liked = entry.status === "like";
                     const disliked = entry.status === "dislike";
                     return (
@@ -341,6 +510,7 @@ export function IdentityCard({
                             type="button"
                             aria-label={`Me gustó ${entry.title}`}
                             aria-pressed={liked}
+                            title={liked ? "Quitar «Me gustó»" : "Marcar que me gustó"}
                             onClick={() => onFeedbackFilm(entry, "like")}
                             className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium transition-colors"
                             style={{
@@ -357,6 +527,7 @@ export function IdentityCard({
                             type="button"
                             aria-label={`No me interesa ${entry.title}`}
                             aria-pressed={disliked}
+                            title={disliked ? "Quitar «No me interesa»" : "Marcar que no me interesa"}
                             onClick={() => onFeedbackFilm(entry, "dislike")}
                             className="inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium transition-colors"
                             style={{
@@ -373,7 +544,8 @@ export function IdentityCard({
                       </li>
                     );
                   })}
-                </ul>
+                  </ul>
+                )}
               </div>
             )}
           </div>

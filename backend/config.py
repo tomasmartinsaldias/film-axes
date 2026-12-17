@@ -19,3 +19,10 @@ CORS_ORIGINS = [
 
 MAX_ZIP_BYTES = 20 * 1024 * 1024
 MIN_IMPORT_SIGNAL = 10
+
+USERS_DB_PATH = Path(os.getenv("USERS_DB_PATH", ROOT_DIR / "data" / "cache" / "users.db"))
+AUTH_SECRET_FILE = ROOT_DIR / "data" / "cache" / ".auth_secret"
+AUTH_TOKEN_TTL_SECONDS = int(os.getenv("AUTH_TOKEN_TTL_SECONDS", str(30 * 86400)))
+MAX_USER_STATE_BYTES = 512 * 1024
+TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL", "").strip()
+TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "").strip()

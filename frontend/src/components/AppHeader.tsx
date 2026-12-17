@@ -10,6 +10,7 @@ import {
   Search,
   Shuffle,
   User,
+  UserCheck,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +57,8 @@ interface AppHeaderProps {
   onCopilotClear?: () => void;
   onSelectSearchFilm?: (film: FilmCard) => void;
   onFindSimilarFromSearch?: (film: FilmCard) => void;
+  username?: string | null;
+  onOpenAccount?: () => void;
 }
 
 export function AppHeader({
@@ -79,6 +82,8 @@ export function AppHeader({
   onCopilotClear,
   onSelectSearchFilm,
   onFindSimilarFromSearch,
+  username = null,
+  onOpenAccount,
 }: AppHeaderProps) {
   const { theme, setThemeId } = useTheme();
   const [copilotFocused, setCopilotFocused] = useState(false);
@@ -235,7 +240,7 @@ export function AppHeader({
                 onBlur={() => window.setTimeout(() => setCopilotFocused(false), 140)}
                 onChange={(e) => onCopilotQueryChange?.(e.target.value)}
                 aria-label="Pedir al Copiloto"
-                placeholder="Buscá una película o preguntale al Copiloto..."
+                placeholder="Buscá película, actor o pedile al Copiloto..."
                 className="min-w-0 flex-1 bg-transparent text-xs outline-none"
                 style={{ color: "var(--color-text)" }}
               />
@@ -326,8 +331,9 @@ export function AppHeader({
                                       className="ml-1.5 text-[11px]"
                                       style={{ color: "var(--color-text-muted)" }}
                                     >
-                                      {item.matched_alias === "Por similitud"
-                                        ? "· Por similitud"
+                                      {item.matched_alias === "Por similitud" ||
+                                      item.matched_alias.startsWith("Con ")
+                                        ? `· ${item.matched_alias}`
                                         : `· «${item.matched_alias}»`}
                                     </span>
                                   )}
@@ -565,6 +571,29 @@ export function AppHeader({
                 )}
               </div>
             </>
+          )}
+
+          {onOpenAccount && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              aria-label={username ? `Cuenta de ${username}` : "Abrir cuenta o iniciar sesión"}
+              title={username ? `Sesión iniciada como @${username}` : "Guardar tu perfil con una cuenta"}
+              className="inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: username ? "var(--color-surface-raised)" : "transparent",
+                borderColor: username ? "var(--color-accent)" : "var(--color-border)",
+                color: "var(--color-text)",
+                borderRadius: "var(--radius-md)",
+              }}
+            >
+              {username ? (
+                <UserCheck className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+              ) : (
+                <User className="h-3.5 w-3.5" style={{ color: "var(--color-text-muted)" }} />
+              )}
+              <span className="max-w-[96px] truncate">{username ? `@${username}` : "Cuenta"}</span>
+            </button>
           )}
 
           <div

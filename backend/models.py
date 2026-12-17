@@ -1,6 +1,6 @@
 """HTTP request/response wrappers built on top of contracts.schemas."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -144,3 +144,36 @@ class FilmDetail(FilmCard):
     watch_link: str | None = None
     providers: list[WatchProviderLink] = []
     similar_films: list[FilmCard] = []
+
+
+class AuthRegisterRequest(BaseModel):
+    username: str
+    password: str
+    state: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuthLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class AuthResponse(BaseModel):
+    token: str
+    username: str
+    state: dict[str, Any]
+    updated_at: str
+
+
+class AuthMeResponse(BaseModel):
+    username: str
+    state: dict[str, Any]
+    updated_at: str
+
+
+class AuthStateUpdateRequest(BaseModel):
+    state: dict[str, Any]
+
+
+class AuthStateUpdateResponse(BaseModel):
+    username: str
+    updated_at: str
