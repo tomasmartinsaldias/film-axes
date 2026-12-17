@@ -611,7 +611,7 @@ const AssistantMessage = memo(function AssistantMessage({
             {msg.loggedFilms.map((entry) => (
               <div key={entry.tconst} className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>
-                  El agente agregó a tu Perfil{" "}
+                  El agente guardó tu reseña de{" "}
                   <strong className="font-semibold">{entry.title}</strong>,
                 </span>
                 <button

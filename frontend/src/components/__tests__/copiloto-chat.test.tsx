@@ -448,7 +448,7 @@ describe("CopilotChatView", () => {
 
   it("persists logged films and opens review modal from banner", async () => {
     vi.spyOn(api, "copilotAgentStream").mockResolvedValueOnce({
-      reply: "Listo, la guardé en tu perfil.",
+      reply: "Listo, guardé tu reseña.",
       fallback: false,
       logged_films: [
         {
@@ -479,7 +479,7 @@ describe("CopilotChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/El agente agregó a tu Perfil/i)).toBeInTheDocument();
+      expect(screen.getByText(/El agente guardó tu reseña de/i)).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Ver Reseña" })).toBeInTheDocument();
 
@@ -494,7 +494,7 @@ describe("CopilotChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cerrar reseña" }));
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
 
-    expect(screen.queryByText(/El agente agregó a tu Perfil/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/El agente guardó tu reseña de/i)).not.toBeInTheDocument();
     expect(window.localStorage.getItem("film-axes:film-reviews")).toBeNull();
   });
 
