@@ -63,7 +63,7 @@ def test_bridge_returns_enriched_theme_tags_only(monkeypatch):
     _no_encoder(monkeypatch)
     cat, ix = _cat(), _ix()
     res = th.find_tags(cat, ix, ["doppelganger"])[0]  # no accent, no genome tag with that name
-    assert res["keywords"] == [{"keyword": "Doppelgänger", "n_films": 13}]
+    assert [{k: v for k, v in x.items() if k != "examples"} for x in res["keywords"]] == [{"keyword": "Doppelgänger", "n_films": 13}]
     tm = [c for c in res["candidates"] if c["match"] == "tmdb"]
     assert [c["tag"] for c in tm] == ["mistaken identity"]  # person (c.s. lewis) and reception tags are not themes
     assert tm[0]["score"] > 1.0 and "hint" not in res
@@ -164,4 +164,4 @@ def test_dossier_keywords_capped_and_find_tags_payload(monkeypatch):
     assert d["keywords"] == ["shared by three", "based on novel or book"] and len(d["keywords"]) <= ct.DOSSIER_KEYWORDS
     compact = ct.compact_tool_result("find_tags", {"concepts": th.find_tags(cat, ix, ["doppelganger"])})
     c = compact["concepts"][0]
-    assert c["keywords"][0]["keyword"] == "Doppelgänger" and set(c["candidates"][0]) == {"tag", "match"}
+    assert c["keywords"][0]["keyword"] == "Doppelgänger" and set(c["candidates"][0]) == {"tag", "match", "examples"}

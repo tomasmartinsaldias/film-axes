@@ -356,6 +356,24 @@ def film_dossier_tool(
     }
 
 
+NARROW_FILMS = 10  # fewer films than this after the deterministic filters: warn the agent
+
+
+def _narrow_note(total: int, steps: list[tuple[str, int]]) -> str | None:
+    """Warn when the filters leave fewer than NARROW_FILMS films; names the filter that empties the set or cuts most."""
+    if not steps or steps[-1][1] >= NARROW_FILMS:
+        return None
+    left, names = steps[-1][1], ", ".join(n for n, _ in steps)
+    prev, drops = total, []
+    for name, h in steps:
+        drops.append((prev - h, name, h))
+        prev = h
+    if left == 0:
+        culprit = next(name for _, name, h in drops if h == 0)
+        return f"no film matches the filters ({names}); the {culprit} filter leaves none: relax it"
+    return f"only {left} films match the filters ({names}); consider relaxing {max(drops)[1]}"
+
+
 def search_catalog_tool(
     cat: Catalog,
     *,
@@ -393,11 +411,14 @@ def search_catalog_tool(
 
     # Track original row indices for theme_lexical_similarity alignment.
     work = df.with_row_index("_row_idx")
+    steps: list[tuple[str, int]] = []  # (filter, films left after it): to warn when the filters leave too few
 
     if year_min is not None:
         work = work.filter(pl.col("year") >= int(year_min))
     if year_max is not None:
         work = work.filter(pl.col("year") <= int(year_max))
+    if year_min is not None or year_max is not None:
+        steps.append(("year", work.height))
     runtime_note: str | None = None
     if runtime_min is not None or runtime_max is not None:
         if "runtime_minutes" not in work.columns:
@@ -410,9 +431,11 @@ def search_catalog_tool(
                 work = work.filter(pl.col("runtime_minutes") >= int(runtime_min))
             if runtime_max is not None:
                 work = work.filter(pl.col("runtime_minutes") <= int(runtime_max))
+            steps.append(("runtime", work.height))
     if language:
         lang_clean = language.strip().lower()
         work = work.filter(pl.col("original_language").str.to_lowercase() == lang_clean)
+        steps.append(("language", work.height))
     if genres:
         wanted_genres = {_fold_text(g) for g in genres if g and g.strip()}
         if wanted_genres:
@@ -424,6 +447,7 @@ def search_catalog_tool(
                     return_dtype=pl.Boolean,
                 )
             )
+        steps.append(("genres", work.height))
     if director and director.strip():
         dir_needle = _fold_text(director)
         work = work.filter(
@@ -434,6 +458,7 @@ def search_catalog_tool(
                 return_dtype=pl.Boolean,
             )
         )
+        steps.append(("director", work.height))
     if provider and provider.strip():
         prov_needle = _fold_text(provider)
         work = work.filter(
@@ -444,12 +469,14 @@ def search_catalog_tool(
                 return_dtype=pl.Boolean,
             )
         )
-    if keywords:
+        steps.append(("provider", work.height))
+    thematic_entry = bool(plot or tags or exclude_tags or (tone or "").strip() or seed_titles or refine_tags)
+    if keywords and not thematic_entry:  # with thematic input keywords are a ranking signal instead (see thematic_search)
         kw_needles = [_fold_text(k) for k in keywords if k and k.strip()]
         if kw_needles:
             work = work.filter(
                 pl.struct(["tmdb_keywords", "overview", "title"]).map_elements(
-                    lambda s: all(
+                    lambda s: any(
                         any(n in _fold_text(str(k)) for k in (s["tmdb_keywords"] or []))
                         or n in _fold_text(str(s["overview"] or ""))
                         or n in _fold_text(str(s["title"] or ""))
@@ -458,6 +485,7 @@ def search_catalog_tool(
                     return_dtype=pl.Boolean,
                 )
             )
+            steps.append(("keywords", work.height))
     if actor and actor.strip():
         actor_needle = _fold_text(actor)
         cast_map = cat.cast_by_tconst
@@ -468,6 +496,7 @@ def search_catalog_tool(
                 if any(actor_needle in _fold_text(n) for n in names)
             ]
             work = work.filter(pl.col("tconst").is_in(matching_tconsts))
+            steps.append(("actor", work.height))
         else:
             return {"count": 0, "films": [], "note": "No cast index loaded."}
 
@@ -476,9 +505,11 @@ def search_catalog_tool(
         if not extra_ids:
             return {"count": 0, "films": [], "note": "No film matches that collection/company (or film_extras is missing)."}
         work = work.filter(pl.col("tconst").is_in(extra_ids))
+        steps.append(("collection/company", work.height))
 
+    narrow = _narrow_note(df.height, steps)
     if work.is_empty():
-        return {"count": 0, "films": []}
+        return {"count": 0, "films": [], **({"note": narrow} if narrow else {})}
 
     # Score / sort in RAM.
     row_indices = work["_row_idx"].to_numpy()
@@ -488,6 +519,8 @@ def search_catalog_tool(
     extra: dict[str, Any] = {}
     if runtime_note:
         extra["note"] = runtime_note
+    if narrow:
+        extra["note"] = _join_notes(extra.get("note"), narrow)
     if seed_titles and not seeds:
         extra["unresolved_seeds"] = list(seed_titles)
     thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
@@ -501,14 +534,14 @@ def search_catalog_tool(
             if (seeds or tags) and (refine_tags or tone):  # "like X but more Y": themes of X first, modifiers inside
                 res = two_stage_search(
                     cat, ix, seed_tconsts=seeds, base_tags=tags, refine_tags=refine_tags, tone_text=tone, plot_text=plot,
-                    exclude_tags=exclude_tags, candidates=row_indices, limit=capped_limit,
+                    exclude_tags=exclude_tags, candidates=row_indices, keywords=keywords, limit=capped_limit,
                 )
                 if res.get("base_tags"):
                     extra["base_tags"] = res["base_tags"]
             else:
                 res = thematic_search(
                     cat, ix, candidates=row_indices, plot_text=plot, tags=([*(tags or []), *(refine_tags or [])] or None),
-                    exclude_tags=exclude_tags, tone_text=tone, seed_tconsts=seeds, allow_obscure=allow_obscure, limit=capped_limit,
+                    exclude_tags=exclude_tags, tone_text=tone, seed_tconsts=seeds, keywords=keywords, allow_obscure=allow_obscure, limit=capped_limit,
                 )
             if res["unknown_tags"]:
                 extra["unknown_tags"] = res["unknown_tags"]
@@ -892,7 +925,8 @@ def gemini_tool_declarations(
         "collection": _str("Franchise or saga."),
         "company": _str("Production company."),
         "genres": _strs(genres),
-        "keywords": _strs("TMDB keywords the film must have: those find_tags returns, or literal terms in English."),
+        "keywords": _strs("TMDB keywords, those find_tags returns or literal English terms. With tags, plot_description, tone or seed_titles they "
+                          "only rank (films with more of them come first); alone they filter (any one is enough)."),
         "year_min": {"type": "INTEGER", "description": "Earliest release year."},
         "year_max": {"type": "INTEGER", "description": "Latest release year."},
         "runtime_min": {"type": "INTEGER", "description": "Minimum duration in minutes."},
@@ -913,7 +947,8 @@ def gemini_tool_declarations(
         {
             "name": "find_tags",
             "description": "Real genome tags for concepts. Call before using tags, exclude_tags or refine_tags. Candidates are suggestions "
-                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> describe it in plot_description.",
+                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> describe it in plot_description. "
+                           "`examples` show what each tag or keyword means in this catalog: choose the candidates whose examples match what the user asked.",
             "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
                            "required": ["concepts"]},
         },
@@ -949,6 +984,7 @@ LLM_PASSAGE_CHARS = 200
 LLM_MAX_TAGS = 5
 LLM_MAX_SHARED = 4
 LLM_MAX_KEYWORDS = 4
+LLM_MAX_EXAMPLES = 3
 LLM_DEFAULT_LIMIT = 6
 
 
@@ -993,8 +1029,9 @@ def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
     if name == "find_tags" and "concepts" in res:
         out = dict(res)
         out["concepts"] = [
-            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"]} for t in c["candidates"]],
-             **({"keywords": c["keywords"]} if c.get("keywords") else {}),
+            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"], "examples": t.get("examples", [])[:LLM_MAX_EXAMPLES]}
+                                              for t in c["candidates"]],
+             **({"keywords": [{**k, "examples": k.get("examples", [])[:LLM_MAX_EXAMPLES]} for k in c["keywords"]]} if c.get("keywords") else {}),
              **({"hint": c["hint"]} if c.get("hint") else {})}
             for c in res["concepts"]
         ]

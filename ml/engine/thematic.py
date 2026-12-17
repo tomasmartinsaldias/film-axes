@@ -17,13 +17,13 @@ from pathlib import Path
 import numpy as np
 
 from ml.engine.catalog import Catalog
-from ml.engine.keyword_bridge import bridge_tags, is_place, keyword_index, match_keywords
+from ml.engine.keyword_bridge import bridge_tags, is_place, keyword_examples, keyword_index, keyword_scores, match_keywords
 
 log = logging.getLogger(__name__)
 
-CHANNELS = ("plot", "lexical", "themes", "tone", "audience")
+CHANNELS = ("plot", "lexical", "themes", "tone", "audience", "keywords")
 # RRF weights from the automatic channel evaluation (#167): plot is weak, audience is a different notion of "similar"
-DEFAULT_WEIGHTS = {"themes": 1.0, "lexical": 1.0, "tone": 1.0, "plot": 0.5, "audience": 0.7}
+DEFAULT_WEIGHTS = {"themes": 1.0, "lexical": 1.0, "tone": 1.0, "plot": 0.5, "audience": 0.7, "keywords": 1.0}
 SEED_TAGS_K = 8  # top tags of the seeds' real genome signature added to the themes query
 RRF_K = 60
 REVIEW_MIN_COUNT = 3  # critic reviews needed before a film's mean review embedding is trusted
@@ -62,6 +62,7 @@ class ThematicIndex:
     col_sorted: dict = field(default_factory=dict, repr=False)  # lazy: tag column -> sorted z of real-genome films
     meta_tags: frozenset | None = field(default=None, repr=False)  # lazy: normalized tags that are not themes
     tag_emb: np.ndarray | None = field(default=None, repr=False)  # lazy: (K, 384) L2 MiniLM embeddings of the tag names
+    tag_examples: np.ndarray | None = field(default=None, repr=False)  # lazy: (K, 3) catalog rows, -1 = none
 
 
 def encode_texts(texts: list[str]) -> np.ndarray:
@@ -384,6 +385,7 @@ def thematic_search(
     exclude_tags: list[str] | None = None,
     tone_text: str | None = None,
     seed_tconsts: list[str] | None = None,
+    keywords: list[str] | None = None,
     allow_obscure: bool = False,
     limit: int = 10,
     weights: dict[str, float] | None = None,
@@ -468,6 +470,13 @@ def thematic_search(
             valid = in_cand & ix.has_svd
             valid[seed_rows] = False
             ranks["audience"] = _rank(s, valid)
+
+    kx = keyword_index(cat) if keywords else None
+    if kx is not None:  # keywords are a signal here, not a filter: a wrong guess only lowers a film, it never removes it
+        sk = keyword_scores(kx, n, keywords)
+        if (sk[in_cand] > 0).any():
+            sims["keywords"] = sk
+            ranks["keywords"] = _rank(sk, in_cand & (sk > 0))
 
     used = [c for c in CHANNELS if c in ranks]
     if not used and not neg_j:
@@ -632,6 +641,7 @@ def two_stage_search(
     plot_text: str | None = None,
     exclude_tags: list[str] | None = None,
     candidates: np.ndarray | None = None,
+    keywords: list[str] | None = None,
     limit: int = 10,
 ) -> dict:
     """"Like X but more Y": stage 1 keeps the films sharing X's real themes (themes channel only); stage 2 re-ranks
@@ -646,7 +656,7 @@ def two_stage_search(
     base_ev = {r["tconst"]: r["evidence"]["matched_tags"] for r in stage1["results"]}
     stage2 = thematic_search(
         cat, ix, candidates=rows, tags=refine_tags, exclude_tags=exclude_tags, tone_text=tone_text,
-        plot_text=plot_text, allow_obscure=True, limit=limit,
+        plot_text=plot_text, keywords=keywords, allow_obscure=True, limit=limit,
     )
     if not stage2["results"]:  # modifiers matched nothing: keep the "like X" order
         stage2 = {**stage2, "results": stage1["results"][:limit], "channels_used": []}
@@ -694,6 +704,37 @@ def _text_match(concept: str, tag: str, aliases: dict[str, str]) -> float:
     return 0.4 if stems(concept) & stems(tag) else 0.0
 
 
+def _title_year(cat: Catalog, i: int) -> str:
+    y = cat.df["year"][i]
+    return f"{cat.df['title'][i]} ({int(y)})" if y is not None else str(cat.df["title"][i])
+
+
+def _votes_arr(cat: Catalog) -> np.ndarray:
+    return cat.df["num_votes"].fill_null(0).to_numpy().astype(np.float64) if "num_votes" in cat.df.columns else np.zeros(cat.df.height)
+
+
+def tag_examples(cat: Catalog, ix: ThematicIndex, j: int, k: int = 3) -> list[str]:
+    """Titles that show what a genome tag means here: the highest-z real-genome films among the well-known ones
+    (votes >= p75 of real-genome films). Computed once for all tags."""
+    with _TAG_EMB_LOCK:
+        ex = ix.tag_examples
+    if ex is None:
+        votes = _votes_arr(cat)
+        real = np.flatnonzero(ix.genome_real)
+        pool = real[votes[real] >= np.percentile(votes[real], 75)] if len(real) else real
+        ex = np.full((len(ix.tags), 3), -1, dtype=np.int64)
+        if len(pool):
+            sub = ix.G[pool].astype(np.float32)
+            kk = min(3, len(pool))
+            top = np.argpartition(-sub, kk - 1, axis=0)[:kk]  # (kk, K)
+            for c in range(len(ix.tags)):
+                order = top[np.argsort(-sub[top[:, c], c], kind="stable"), c]
+                ex[c, :kk] = pool[order]
+        with _TAG_EMB_LOCK:
+            ix.tag_examples = ex
+    return [_title_year(cat, int(i)) for i in ex[j][:k] if i >= 0]
+
+
 def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIND_TAGS_K) -> list[dict]:
     """Candidate genome tags for each free-text concept (embedding of the tag name + text match). They are only
     candidates: embeddings alone confuse ("doppelganger" -> glbt), so the LLM picks. Person tags are never offered."""
@@ -727,16 +768,19 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
             info = tag_info(ix, ix.tags[j]) or {}
             cands.append({"tag": ix.tags[j], "n_real": info.get("n_real", 0), "kind": info.get("kind", "theme"),
                           "reliable_on_imputed": info.get("reliable_on_imputed", True), "score": round(float(score[j]), 3),
-                          "match": "text" if text[j] > 0 else "embedding"})
+                          "match": "text" if text[j] > 0 else "embedding", "examples": tag_examples(cat, ix, int(j))})
         entry = {"concept": c, "candidates": cands}
         if kx is not None:  # TMDB keywords: bridge to genome tags the name alone does not reach
             kws = match_keywords(kx, cat, c, q, encode_texts)
-            entry["keywords"] = [{"keyword": kx.display[k_], "n_films": kx.n(k_)} for k_ in kws]
+            votes = _votes_arr(cat)
+            entry["keywords"] = [{"keyword": kx.display[k_], "n_films": kx.n(k_),
+                                  "examples": [_title_year(cat, i) for i in keyword_examples(kx, votes, k_)]} for k_ in kws]
             have = {x["tag"] for x in cands}
             bridged = [b for b in bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t)) if b["tag"] not in have]
             info = lambda t: tag_info(ix, t) or {}
             tm = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
-                   "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb"}
+                   "reliable_on_imputed": info(b["tag"]).get("reliable_on_imputed", True), "score": b["lift"], "match": "tmdb",
+                   "examples": tag_examples(cat, ix, ix.tags.index(b["tag"]))}
                   for b in bridged]
             texts = [x for x in cands if x["match"] == "text"]
             cands = (texts + tm + [x for x in cands if x["match"] != "text"])[:k]

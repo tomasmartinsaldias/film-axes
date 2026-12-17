@@ -109,9 +109,9 @@ def test_failure_without_results_keeps_the_generic_fallback(monkeypatch):
 def test_argument_names_are_normalised_and_unknown_ones_reported():
     cat = _cat()
     res = ct.execute_copilot_tool(cat, "search_catalog", {"Genres": ["Drama"], "Limit": 1, "bogus": 1, "other": 2})
-    assert res["count"] == 1 and res["note"] == "unknown parameters ignored: bogus, other"
+    assert res["count"] == 1 and res["note"].endswith("unknown parameters ignored: bogus, other")
     clean = ct.execute_copilot_tool(cat, "search_catalog", {"genres": ["Drama"]})
-    assert "note" not in clean
+    assert "note" not in {k: v for k, v in clean.items() if k != "note"} and "unknown" not in clean.get("note", "")
 
 
 def test_runtime_filter_and_payload():
@@ -143,7 +143,7 @@ def test_exact_argument_wins_over_a_misspelled_duplicate():
 def test_runtime_filter_notes_missing_data_and_column():
     cat = _cat()
     res = ct.execute_copilot_tool(cat, "search_catalog", {"runtime_max": 200})
-    assert res["note"] == "runtime filter: 1 films without runtime excluded" and res["count"] == 3
+    assert res["note"].startswith("runtime filter: 1 films without runtime excluded") and res["count"] == 3
     assert "note" not in ct.execute_copilot_tool(cat, "search_catalog", {})
     cat.df = cat.df.drop("runtime_minutes")
     res = ct.execute_copilot_tool(cat, "search_catalog", {"runtime_min": 90})

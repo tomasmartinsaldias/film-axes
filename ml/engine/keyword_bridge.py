@@ -226,3 +226,25 @@ def wanted_for(tag_map: dict[str, frozenset] | None, tags: list[str] | None, key
     for t in tags or []:
         out += sorted((tag_map or {}).get(t, ()))
     return out
+
+
+def keyword_scores(kx: KeywordIndex, n: int, wanted: list[str]) -> np.ndarray:
+    """(n,) per catalog row: how many of the `wanted` keywords the film has (OR), plus a small IDF bonus so that, among
+    films with the same count, the one sharing the rarer keywords comes first. 0 = none."""
+    score = np.zeros(n, dtype=np.float32)
+    for w in dict.fromkeys(x for x in (norm_kw(k) for k in wanted or []) if x):
+        hit = [r for kw, r in kx.rows.items() if kw == w or f" {w} " in f" {kw} "]
+        if not hit:
+            continue
+        rows = np.unique(np.concatenate(hit))
+        score[rows] += 1.0 + 0.01 * float(np.log(n / max(len(rows), 1)))  # idf <= ~10: the bonus never outweighs a whole keyword
+    return score
+
+
+def keyword_examples(kx: KeywordIndex, votes: np.ndarray, kw: str, k: int = 3) -> list[int]:
+    """Catalog rows of the k most voted films carrying the (normalized) keyword; cached per keyword."""
+    cache = kx.__dict__.setdefault("_examples", {})
+    if kw not in cache:
+        rows = kx.rows.get(kw, np.zeros(0, np.int64))
+        cache[kw] = [int(i) for i in rows[np.argsort(-votes[rows], kind="stable")[:k]]]
+    return cache[kw]
