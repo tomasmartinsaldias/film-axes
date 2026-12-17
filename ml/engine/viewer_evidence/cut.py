@@ -96,12 +96,24 @@ def _gain(S: np.ndarray, Q: np.ndarray, a: int, k: int, b: int) -> float:
     return float(_cost(S, Q, a, b) - _cost(S, Q, a, k) - _cost(S, Q, k, b))
 
 
-def _placebo_p(X: np.ndarray, k: int, min_size: int, n_perm: int, rng: np.random.Generator) -> float:
-    """Permutation p-value for the gain of splitting the span X at k (local index)."""
+PLACEBO_BLOCK = 10  # films per block: diaries have runs (marathons, festivals), so single films are not exchangeable
+
+
+def _block_orders(L: int, n_perm: int, rng: np.random.Generator, block: int) -> np.ndarray:
+    starts = np.arange(0, L, block)
+    out = np.empty((n_perm, L), dtype=int)
+    for i in range(n_perm):
+        out[i] = np.concatenate([np.arange(s, min(s + block, L)) for s in rng.permutation(starts)])
+    return out
+
+
+def _placebo_p(X: np.ndarray, k: int, min_size: int, n_perm: int, rng: np.random.Generator,
+               block: int = PLACEBO_BLOCK) -> float:
+    """Block-permutation p-value for the gain of splitting the span X at k (local index)."""
     L = len(X)
     S, Q = _cumsums(X)
     observed = _gain(S, Q, 0, k, L)
-    order = np.argsort(rng.random((n_perm, L)), axis=1)
+    order = _block_orders(L, n_perm, rng, block)
     Sp = np.concatenate([np.zeros((n_perm, 1, X.shape[1])), np.cumsum(X[order], axis=1)], axis=1)
     ks = np.arange(min_size, L - min_size + 1)
     left = Sp[:, ks, :]
@@ -138,6 +150,7 @@ def _raw_series(history: list[HistoryItem], cat: Catalog) -> tuple[list[int], di
         "rating": np.array([np.nan if history[p].rating is None else history[p].rating for p in order], float),
         "release_year": cat.df["year"].to_numpy()[ci].astype(float),
         "review_length": np.array([np.log1p(len(history[p].review or "")) for p in order], float),
+        # one point per film at its latest diary date: "rewatch" = share of those last viewings that were rewatches
         "rewatch": np.array([float(history[p].rewatch) for p in order]),
         "vote_percentile": ranks / max(len(order) - 1, 1),
         "rated": np.array([float(history[p].rating is not None) for p in order]),
@@ -159,6 +172,11 @@ def _standardize(raw: dict[str, np.ndarray]) -> tuple[list[str], np.ndarray]:
         used.append(name)
         cols.append(z)
     return used, (np.column_stack(cols) if cols else np.zeros((len(raw["rating"]), 0)))
+
+
+def _rated_both_sides(rating: np.ndarray, a: int, k: int, b: int) -> bool:
+    """Missing ratings are imputed with the mean: a long unrated run must not vote as a taste change."""
+    return bool((~np.isnan(rating[a:k])).mean() >= _MIN_COVERAGE and (~np.isnan(rating[k:b])).mean() >= _MIN_COVERAGE)
 
 
 def _means(v: np.ndarray) -> float | None:
@@ -200,7 +218,8 @@ def detect_cut(
         bounds = [0, *cuts, n]
         for i, k in enumerate(cuts):
             a, b = bounds[i], bounds[i + 2]
-            agreeing = [name for name in names if any(abs(c - k) <= agree_window for c in univariate[name])]
+            agreeing = [name for name in names if any(abs(c - k) <= agree_window for c in univariate[name])
+                        and (name != "rating" or _rated_both_sides(raw["rating"], a, k, b))]
             p = _placebo_p(Xg[a:b], k - a, min_size, n_perm, rng)
             candidates.append({
                 "type": group,

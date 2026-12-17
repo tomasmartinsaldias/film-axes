@@ -34,8 +34,6 @@ def make_history(cat, rng, n, *, cut=None, year_drop=0, rating_shift=0.0, review
     chosen = []
     for i in range(n):
         late = cut is not None and i >= cut
-        want = (rng.random() < 0.5)  # placeholder to keep rng use identical across stages
-        del want
         mask = (years <= 1990) if (late and year_drop) else ((years >= 2000) if (cut is not None and year_drop) else np.ones(N_CATALOG, bool))
         j = next(j for j in pool if mask[j] and j not in chosen)
         chosen.append(int(j))
@@ -170,6 +168,22 @@ def test_stopping_to_rate_and_write_is_a_habit_cut_that_does_not_move_the_stage(
     assert fact.values["habit_cuts"] and fact.values["candidates"][0]["type"] == "habit"
 
 
-def test_planted_taste_cut_is_typed_taste_or_both(cat):
+def test_planted_taste_cut_is_typed_taste(cat):
     result = detect_cut(make_history(cat, np.random.default_rng(1), 300, cut=150, year_drop=1, rating_shift=0.7), cat)
     assert [c for c in result.candidates if c["accepted"]][-1]["type"] == "taste"
+
+
+def test_block_placebo_is_not_fooled_by_autocorrelated_noise():
+    from ml.engine.viewer_evidence.cut import _placebo_p
+    rejections = 0
+    for s in range(40):
+        rng = np.random.default_rng(500 + s)
+        e = rng.normal(size=(300, 2))
+        X = np.zeros_like(e)
+        for t in range(1, 300):  # AR(1), phi = 0.5: runs, no change point
+            X[t] = 0.5 * X[t - 1] + e[t]
+        S = np.cumsum(X, axis=0)
+        gains = [((S[k - 1] ** 2).sum() / k + ((S[-1] - S[k - 1]) ** 2).sum() / (300 - k)) for k in range(40, 261)]
+        k = 40 + int(np.argmax(gains))  # best split, as PELT would propose
+        rejections += _placebo_p(X, k, 40, 200, rng) < 0.05
+    assert rejections <= 10  # a film-level permutation rejects most of these
