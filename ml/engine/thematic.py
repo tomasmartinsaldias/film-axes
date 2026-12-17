@@ -7,8 +7,10 @@ All the maths of the channels lives here; the backend only validates and seriali
 
 from __future__ import annotations
 
+import json
 import logging
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -25,13 +27,18 @@ VOTES_MIN_FACTOR = 0.35
 SHARED_TAG_MIN_Z = 0.5
 EXCLUDE_Z = 1.0  # a film with a (reliability-weighted) z above this in an excluded tag is filtered out
 MAX_MATCHED_TAGS = 5
+THEME_Z_CLIP = 16.0  # catalog clips at 8, which ties dozens of films on sparse tags (e.g. time loop); 16 keeps their order
+TIE_BREAK_WEIGHT = 1e-2  # popularity tie-break inside the themes channel (z-sums differ by far more)
+THEME_IMPUTED_MIN_R = 0.5  # a tag is used on imputed films only if its out-of-fold Pearson r reaches this
+REAL_TAG_MIN_VALUE = 0.5  # raw genome value from which a real film counts as "having" the tag (n_real, dedupe)
+_CURATED_TAGS = Path(__file__).resolve().parents[2] / "data" / "curated" / "genome_theme_tags.json"
 _RT_FALLBACK = ("cache", "rt_full", "minilm_agg.npz")
 
 
 @dataclass
 class ThematicIndex:
-    tags: tuple[str, ...]
-    G: np.ndarray  # (N, K) float16 z-scores == cat.genome_z
+    tags: tuple[str, ...]  # canonical names (near-duplicates removed); all genome_full tags when the artifact exists
+    G: np.ndarray  # (N, K) float16 z-scores (real and imputed groups standardized separately)
     genome_real: np.ndarray  # (N,) bool
     tag_reliability: np.ndarray  # (K,) float32 in [0, 1]
     P: np.ndarray  # (N, 384) float32 centered + L2 plot channel
@@ -42,6 +49,10 @@ class ThematicIndex:
     has_review: np.ndarray  # (N,) bool
     S: np.ndarray  # (N, 64) float32 L2 svd; zero rows = no data
     has_svd: np.ndarray  # (N,) bool
+    reliable_on_imputed: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=bool))  # (K,) oof_pearson >= 0.5
+    n_real: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int32))  # (K,) real films with value >= 0.5
+    tag_kinds: tuple[str, ...] = ()  # (K,) "theme" | "reception" (MovieLens users' opinions, not facts)
+    aliases: dict[str, str] = field(default_factory=dict)  # normalized name -> canonical tag
 
 
 def encode_texts(texts: list[str]) -> np.ndarray:
@@ -116,33 +127,96 @@ def _load_reviews(cat: Catalog, data_dir: Path) -> np.ndarray | None:
     return None
 
 
+def _norm_tag(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def _reception_tags() -> set[str]:
+    """Tags that are MovieLens users' opinions (rule b of the curated list), not facts about the film."""
+    try:
+        d = json.loads(_CURATED_TAGS.read_text("utf-8"))
+        return {_norm_tag(t) for t in d["dropped_samples"]["rule_b_all"]}
+    except Exception:  # missing/odd file: nothing is flagged
+        log.warning("could not read %s", _CURATED_TAGS, exc_info=True)
+        return set()
+
+
+def _zscore_groups(vals: np.ndarray, real: np.ndarray, loaded: np.ndarray) -> np.ndarray:
+    """Standardize real and imputed films separately (same rule as catalog._load_genome_theme)."""
+    z = np.zeros_like(vals, dtype=np.float32)
+    real_grp, imp_grp = loaded & real, loaded & ~real
+    groups = (real_grp, imp_grp) if real_grp.sum() >= 2 and imp_grp.sum() >= 2 else (loaded,)
+    for grp in groups:
+        if not grp.any():
+            continue
+        sub = vals[grp]
+        z[grp] = np.clip((sub - sub.mean(axis=0, keepdims=True)) / np.maximum(sub.std(axis=0, keepdims=True), 1e-6), -THEME_Z_CLIP, THEME_Z_CLIP)
+    return z
+
+
+def _load_full_genome(cat: Catalog, data_dir: Path):
+    """Read every genome_full tag, dedupe near-duplicates. Returns None when the artifact is missing/unreadable."""
+    path = data_dir / "genome_full.npz"
+    if not path.exists():
+        return None
+    n = cat.df.height
+    try:
+        with np.load(path, allow_pickle=False) as g:
+            raw_tags = [str(t) for t in g["tags"].tolist()]
+            vals_raw = g["values"].astype(np.float32)
+            g_tconst = g["tconst"].tolist()
+            has_real_raw = np.asarray(g["has_real"], dtype=bool)
+            oof = g["oof_pearson"].astype(np.float32) if "oof_pearson" in g.files else np.ones(len(raw_tags), np.float32)
+    except Exception:
+        log.warning("could not read %s", path, exc_info=True)
+        return None
+    vals, loaded = _reindex(cat.idx, n, g_tconst, vals_raw)
+    real_a, _ = _reindex(cat.idx, n, g_tconst, has_real_raw)
+    real = real_a & loaded
+    n_real_all = (vals[real] >= REAL_TAG_MIN_VALUE).sum(axis=0).astype(np.int32)
+    # dedupe: same normalized name -> keep the tag with more real films above the threshold
+    groups: dict[str, list[int]] = {}
+    for j, t in enumerate(raw_tags):
+        groups.setdefault(_norm_tag(t), []).append(j)
+    keep, aliases = [], {}
+    for norm, js in groups.items():
+        best = max(js, key=lambda j: (n_real_all[j], -j))
+        keep.append(best)
+        aliases[norm] = raw_tags[best]
+    keep.sort()
+    z = _zscore_groups(vals[:, keep], real, loaded)
+    return {
+        "tags": tuple(raw_tags[j] for j in keep), "G": z.astype(np.float16), "real": real,
+        "oof": np.nan_to_num(oof[keep], nan=0.0), "n_real": n_real_all[keep], "aliases": aliases,
+    }
+
+
 def build_thematic_index(cat: Catalog, data_dir: Path) -> ThematicIndex:
     data_dir = Path(data_dir)
     n = cat.df.height
-    tags = tuple(cat.genome_tags)
-    G = cat.genome_z if cat.genome_z is not None else np.zeros((n, 0), dtype=np.float16)
-
-    real = (
-        cat.df["has_genome"].fill_null(False).to_numpy().astype(bool)
-        if "has_genome" in cat.df.columns
-        else np.zeros(n, dtype=bool)
-    )
-    rel = np.ones(len(tags), dtype=np.float32)
-    gpath = data_dir / "genome_full.npz"
-    if gpath.exists() and tags:
-        try:
-            with np.load(gpath, allow_pickle=False) as g:
-                g_tconst, g_real = g["tconst"].tolist(), np.asarray(g["has_real"], dtype=bool)
-                real_aligned, found = _reindex(cat.idx, n, g_tconst, g_real)
-                new_real = np.where(found, real_aligned, False)
-                new_rel = rel
-                if "oof_pearson" in g.files:
-                    by_name = dict(zip((str(t) for t in g["tags"].tolist()), g["oof_pearson"].astype(np.float32).tolist()))
-                    new_rel = np.array([by_name.get(t, 1.0) for t in tags], dtype=np.float32)
-            real, rel = new_real, new_rel
-        except Exception:  # corrupted artifact: keep the defaults (has_genome column, reliability 1.0)
-            log.warning("could not read %s", gpath, exc_info=True)
+    full = _load_full_genome(cat, data_dir)
+    if full is not None:
+        tags, G, real = full["tags"], full["G"], full["real"]
+        oof = full["oof"]
+        rel = oof
+        reliable = oof >= THEME_IMPUTED_MIN_R
+        n_real = full["n_real"]
+        aliases = full["aliases"]
+    else:  # no genome_full: fall back to the catalog's curated matrix (reliability unknown -> 1.0)
+        tags = tuple(cat.genome_tags)
+        G = cat.genome_z if cat.genome_z is not None else np.zeros((n, 0), dtype=np.float16)
+        real = (
+            cat.df["has_genome"].fill_null(False).to_numpy().astype(bool)
+            if "has_genome" in cat.df.columns
+            else np.zeros(n, dtype=bool)
+        )
+        rel = np.ones(len(tags), dtype=np.float32)
+        reliable = np.ones(len(tags), dtype=bool)
+        n_real = np.zeros(len(tags), dtype=np.int32)
+        aliases = {_norm_tag(t): t for t in tags}
     rel = np.clip(np.nan_to_num(rel, nan=1.0), 0.0, 1.0).astype(np.float32)
+    reception = _reception_tags()
+    kinds = tuple("reception" if _norm_tag(t) in reception else "theme" for t in tags)
 
     P_raw, plot_source = _load_plot(cat, data_dir)
     P, P_mean, _ = _center(P_raw)
@@ -157,10 +231,35 @@ def build_thematic_index(cat: Catalog, data_dir: Path) -> ThematicIndex:
     return ThematicIndex(
         tags=tags, G=G, genome_real=real, tag_reliability=rel, P=P, P_mean=P_mean, plot_source=plot_source,
         R=R, R_mean=R_mean, has_review=has_review, S=S, has_svd=np.linalg.norm(S, axis=1) > 0,
+        reliable_on_imputed=reliable, n_real=n_real, tag_kinds=kinds, aliases=aliases,
     )
 
 
+def resolve_tag(ix: ThematicIndex, name: str) -> int | None:
+    """Column of `name` (canonical or alias, case/punctuation-insensitive), or None."""
+    for j, t in enumerate(ix.tags):
+        if t == name:
+            return j
+    canon = ix.aliases.get(_norm_tag(name))
+    return ix.tags.index(canon) if canon in ix.tags else None
+
+
+def tag_info(ix: ThematicIndex, tag: str) -> dict | None:
+    """Metadata of a tag (alias accepted); None if unknown. kind "reception" = users' opinion, not a fact."""
+    j = resolve_tag(ix, tag)
+    if j is None:
+        return None
+    return {
+        "tag": ix.tags[j],
+        "kind": ix.tag_kinds[j] if j < len(ix.tag_kinds) else "theme",
+        "reliable_on_imputed": bool(ix.reliable_on_imputed[j]) if j < len(ix.reliable_on_imputed) else True,
+        "n_real": int(ix.n_real[j]) if j < len(ix.n_real) else 0,
+    }
+
+
 def tag_vocabulary(ix: ThematicIndex, min_reliability: float = 0.0) -> list[str]:
+    """Canonical tag names. `min_reliability` filters by oof_pearson; it only matters for imputed films (real films
+    use every tag), so the default 0.0 keeps the whole vocabulary."""
     return [t for t, r in zip(ix.tags, ix.tag_reliability) if r >= min_reliability]
 
 
@@ -210,7 +309,7 @@ def _people(cat: Catalog, tconst: str) -> set[str]:
 def explain_pair(cat: Catalog, ix: ThematicIndex, a: str, b: str, k: int = 5) -> dict:
     ia, ib = cat.idx[a], cat.idx[b]
     shared: list[dict] = []
-    if ix.G.shape[1]:
+    if ix.G.shape[1] and ix.genome_real[ia] and ix.genome_real[ib]:  # shared tags only from real genome data
         za, zb = ix.G[ia].astype(np.float32), ix.G[ib].astype(np.float32)
         m = np.minimum(za, zb)
         for j in np.argsort(-m)[:k]:
@@ -226,13 +325,20 @@ def explain_pair(cat: Catalog, ix: ThematicIndex, a: str, b: str, k: int = 5) ->
     }
 
 
-def film_signature(cat: Catalog, ix: ThematicIndex, tconst: str, k: int = 10) -> list[dict]:
+def _imputed_mask(ix: ThematicIndex) -> np.ndarray:
+    return ix.reliable_on_imputed.astype(np.float32) if len(ix.reliable_on_imputed) == len(ix.tags) else np.ones(len(ix.tags), np.float32)
+
+
+def film_signature(cat: Catalog, ix: ThematicIndex, tconst: str, k: int = 10, include_imputed: bool = False) -> list[dict]:
     i = cat.idx[tconst]
     if not ix.G.shape[1]:
         return []
-    z = ix.G[i].astype(np.float32)
     real = bool(ix.genome_real[i])
-    weight = z if real else z * ix.tag_reliability  # imputed tags rank by how trustworthy the tag is
+    if not real and not include_imputed:
+        return []  # a signature is evidence: imputed films have none
+    z = ix.G[i].astype(np.float32)
+    # imputed tags rank by how trustworthy the tag is; unreliable ones are dropped
+    weight = z if real else z * ix.tag_reliability * _imputed_mask(ix)
     return [{"tag": ix.tags[j], "z": round(float(z[j]), 3), "real": real} for j in np.argsort(-weight)[:k]]
 
 
@@ -251,13 +357,13 @@ def thematic_search(
 ) -> dict:
     n = cat.df.height
     cand = np.arange(n) if candidates is None else np.asarray(candidates, dtype=np.int64)
-    tag_pos = {t: j for j, t in enumerate(ix.tags)}
+    imp_mask = _imputed_mask(ix)
     unknown: list[str] = []
 
     def resolve(names: list[str] | None) -> list[int]:
         out: list[int] = []
         for name in names or []:
-            j = tag_pos.get(name)
+            j = resolve_tag(ix, name)
             if j is None:
                 if name not in unknown:
                     unknown.append(name)
@@ -284,17 +390,19 @@ def thematic_search(
 
     excluded = np.zeros(n, dtype=bool)
     if neg_j:
-        w_all = np.where(ix.genome_real[:, None], 1.0, ix.tag_reliability[None, :])[:, neg_j]
+        w_all = np.where(ix.genome_real[:, None], 1.0, (ix.tag_reliability * imp_mask)[None, :])[:, neg_j]
         excluded = (ix.G[:, neg_j].astype(np.float32) * w_all).max(axis=1) > EXCLUDE_Z
     if pos_j:
-        rel = ix.tag_reliability
+        rel = ix.tag_reliability * imp_mask  # a non-reliable tag contributes 0 on imputed films
         w = np.where(ix.genome_real[:, None], 1.0, rel[None, :]).astype(np.float32)  # (N, K)
         s = np.zeros(n, dtype=np.float32)
         for js, sign in ((pos_j, 1.0), (neg_j, -1.0)):
             if js:
                 s += sign * (ix.G[:, js].astype(np.float32) * w[:, js]).sum(axis=1)
         sims["themes"] = s
-        ranks["themes"] = _rank(s, in_cand & (s > 0))
+        # z-scores of sparse tags saturate at the clip (ties among dozens of films): break ties by popularity
+        pop = np.log1p(cat.df["num_votes"].fill_null(0).to_numpy().astype(np.float32)) if "num_votes" in cat.df.columns else np.zeros(n, np.float32)
+        ranks["themes"] = _rank(s + TIE_BREAK_WEIGHT * pop / max(float(pop.max()), 1e-9), in_cand & (s > 0))
 
     if tone_text and tone_text.strip() and ix.R is not None and ix.R_mean is not None and ix.has_review.any():
         q = _safe_query(tone_text.strip(), ix.R_mean)
@@ -341,7 +449,7 @@ def thematic_search(
         i = int(i)
         tconst = str(cat.df["tconst"][i])
         matched = []
-        if pos_j:
+        if pos_j and ix.genome_real[i]:  # evidence is real data only: imputed films show no matched tags
             z = ix.G[i, pos_j].astype(np.float32)
             for jj in np.argsort(-z)[:MAX_MATCHED_TAGS]:
                 if z[jj] > 0:
