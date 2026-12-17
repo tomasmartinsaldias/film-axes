@@ -1,0 +1,233 @@
+# Pre-registered queries for the thematic search (A4). DRAFT: Tomas reviews before any run.
+#
+# Each query:
+#   id, type (thematic | literal | filter_theme), text_es (what the user would type),
+#   query_en (fixed English rendering of text_es, used ONLY by the "current path" baseline so no LLM is needed),
+#   call  (arguments of thematic_search as the LLM would produce them; fixed by hand to isolate the search from the LLM;
+#          tag names must exist in data/curated/genome_theme_tags.json),
+#   filters (optional; deterministic pre-filters applied by the eval to build `candidates`):
+#          actor | director | collection | company | year_min | year_max | genre
+#   expected (5-10 acceptable tconsts, real rows of catalog_7axes.parquet; not tuned to any channel),
+#   note (why these are acceptable).
+# Seeds in `call.seed_tconsts` are never counted as hits.
+status: draft
+version: 1
+queries:
+  - id: q01_dobles_ilusion_obsesion
+    type: thematic
+    text_es: "peliculas sobre dobles, perseguir lo ilusorio, ficcion y realidad"
+    query_en: "films about doubles, chasing the illusory, fiction and reality"
+    call:
+      tags: [obsession, identity, dreamlike, surreal]
+    expected:
+      - tt0052357  # Vertigo
+      - tt0166924  # Mulholland Drive
+      - tt0060827  # Persona
+      - tt0116922  # Lost Highway
+      - tt2316411  # Enemy
+      - tt0156887  # Perfect Blue
+      - tt0259711  # Vanilla Sky
+      - tt0125659  # Open Your Eyes
+      - tt0947798  # Black Swan
+      - tt1825157  # The Double
+    note: "Identity split / obsession / illusion; the user's own manual test (17/12)."
+
+  - id: q02_duelo_silencioso
+    type: thematic
+    text_es: "una pelicula sobre un duelo callado, contenido, sin dramatismo"
+    query_en: "a quiet, restrained film about grief without melodrama"
+    call:
+      tags: [sad, emotional, depression, death, slow]
+      tone_text: "quiet, restrained, devastating, intimate portrait of loss"
+    expected:
+      - tt4034228  # Manchester by the Sea
+      - tt0935075  # Rabbit Hole
+      - tt6265828  # A Ghost Story
+      - tt0108394  # Three Colors: Blue
+      - tt0081283  # Ordinary People
+      - tt0208990  # The Son's Room
+      - tt1087578  # Still Walking
+    note: "Grief after a death in the family, understated register."
+
+  - id: q03_paranoia_institucional
+    type: thematic
+    text_es: "paranoia institucional, conspiraciones y vigilancia"
+    query_en: "institutional paranoia, conspiracies and surveillance"
+    call:
+      tags: [paranoia, conspiracy, surveillance, political]
+    expected:
+      - tt0071360  # The Conversation
+      - tt0071970  # The Parallax View
+      - tt0073802  # Three Days of the Condor
+      - tt0120660  # Enemy of the State
+      - tt0465538  # Michael Clayton
+      - tt0102138  # JFK
+      - tt0365737  # Syriana
+      - tt0074119  # All the President's Men
+    note: "70s paranoia thrillers plus corporate/state conspiracy films."
+
+  - id: q04_ia_y_amor
+    type: thematic
+    text_es: "inteligencia artificial y amor, soledad"
+    query_en: "artificial intelligence and love, loneliness"
+    call:
+      tags: [artificial intelligence, love, robots, loneliness]
+    expected:
+      - tt1798709  # Her
+      - tt0470752  # Ex Machina
+      - tt1856101  # Blade Runner 2049
+      - tt0212720  # A.I. Artificial Intelligence
+      - tt13087796  # I'm Your Man
+      - tt4978710  # Marjorie Prime
+    note: "Intimacy with artificial beings."
+
+  - id: q05_realidad_simulada
+    type: thematic
+    text_es: "peliculas donde la realidad resulta ser una simulacion o una construccion"
+    query_en: "films where reality turns out to be a simulation or a construction"
+    call:
+      plot_text: "A man slowly discovers that the world he lives in is a simulation built to deceive him"
+      tags: [virtual reality, mindfuck, dreams, identity]
+    expected:
+      - tt0133093  # The Matrix
+      - tt0118929  # Dark City
+      - tt0120382  # The Truman Show
+      - tt0120907  # eXistenZ
+      - tt0259711  # Vanilla Sky
+      - tt0125659  # Open Your Eyes
+      - tt1375666  # Inception
+      - tt0100802  # Total Recall (1990)
+      - tt0243017  # Waking Life
+    note: "Constructed or simulated realities."
+
+  - id: q06_atraco_tren
+    type: literal
+    text_es: "un atraco a un tren"
+    query_en: "a train heist"
+    call:
+      plot_text: "A gang of criminals plans and carries out a robbery of a moving train carrying money or gold"
+      tags: [heist, train]
+    expected:
+      - tt0072251  # The Taking of Pelham One Two Three (1974)
+      - tt1111422  # The Taking of Pelham 123 (2009)
+      - tt0079240  # The Great Train Robbery (1978)
+      - tt0065214  # The Wild Bunch
+      - tt0064115  # Butch Cassidy and the Sundance Kid
+      - tt0113845  # Money Train
+    note: "Plots with a train robbery/hijacking as a central or opening set piece."
+
+  - id: q07_hombre_ama_ia
+    type: literal
+    text_es: "un hombre solitario se enamora de una inteligencia artificial"
+    query_en: "a lonely man falls in love with an artificial intelligence"
+    call:
+      plot_text: "A lonely man falls in love with an AI operating system"
+    expected:
+      - tt1798709  # Her
+      - tt0470752  # Ex Machina
+      - tt13087796  # I'm Your Man
+      - tt0092746  # Cherry 2000
+      - tt0182789  # Bicentennial Man
+      - tt0090305  # Weird Science
+      - tt13130024  # Simulant
+    note: "Man-machine romance as the premise; same family as q04 but literal channel."
+
+  - id: q08_bucle_temporal
+    type: literal
+    text_es: "alguien queda atrapado reviviendo el mismo dia una y otra vez"
+    query_en: "someone trapped reliving the same day over and over"
+    call:
+      plot_text: "A man is trapped in a time loop and relives the same day over and over until he changes"
+      tags: [time travel]
+    expected:
+      - tt0107048  # Groundhog Day
+      - tt1631867  # Edge of Tomorrow
+      - tt9484998  # Palm Springs
+      - tt5308322  # Happy Death Day
+      - tt8155288  # Happy Death Day 2U
+      - tt0945513  # Source Code
+      - tt1187064  # Triangle (2009)
+    note: "Time-loop premise."
+
+  - id: q09_nic_cage_identidad
+    type: filter_theme
+    text_es: "algo con Nicolas Cage sobre identidad"
+    query_en: "something with Nicolas Cage about identity"
+    filters: {actor: "Nicolas Cage"}
+    call:
+      tags: [identity, psychology, mental illness]
+    expected:
+      - tt0268126  # Adaptation.
+      - tt0119094  # Face/Off
+      - tt0098577  # Vampire's Kiss
+      - tt0325805  # Matchstick Men
+      - tt0384680  # The Weather Man
+      - tt0086969  # Birdy
+      - tt11003218  # Pig
+    note: "Cage films where identity / self-image is central. Needs cast data (cast_top.parquet)."
+
+  - id: q10_star_wars_rebelion
+    type: filter_theme
+    text_es: "de Star Wars, la que mas trate de rebelion contra un imperio"
+    query_en: "from Star Wars, the one most about rebellion against an empire"
+    filters: {collection: "Star Wars"}
+    call:
+      tags: [rebellion, epic, good versus evil]
+    expected:
+      - tt0076759  # A New Hope
+      - tt0080684  # The Empire Strikes Back
+      - tt0086190  # Return of the Jedi
+      - tt3748528  # Rogue One
+      - tt0121766  # Revenge of the Sith
+    note: "Needs film_extras.parquet (A3); skipped if absent."
+
+  - id: q11_marvel_cosmica_humor
+    type: filter_theme
+    text_es: "alguna de Marvel, espacial y con humor"
+    query_en: "some Marvel film, set in space and funny"
+    filters: {company: "Marvel Studios"}
+    call:
+      tags: [humorous, space, aliens]
+    expected:
+      - tt2015381  # Guardians of the Galaxy
+      - tt3896198  # Guardians Vol. 2
+      - tt6791350  # Guardians Vol. 3
+      - tt3501632  # Thor: Ragnarok
+      - tt10648342  # Thor: Love and Thunder
+      - tt0478970  # Ant-Man
+      - tt5095030  # Ant-Man and the Wasp
+    note: "Needs film_extras.parquet (A3); skipped if absent."
+
+  - id: q12_lynch_onirico
+    type: filter_theme
+    text_es: "de David Lynch, lo mas onirico"
+    query_en: "by David Lynch, the most dreamlike"
+    filters: {director: "David Lynch"}
+    call:
+      tags: [dreamlike, surreal, atmospheric]
+    expected:
+      - tt0166924  # Mulholland Drive
+      - tt0116922  # Lost Highway
+      - tt0090756  # Blue Velvet
+      - tt0074486  # Eraserhead
+      - tt0460829  # Inland Empire
+      - tt0100935  # Wild at Heart
+      - tt0105665  # Twin Peaks: Fire Walk with Me
+    note: "Deterministic director filter; checks the ordering inside a small candidate set."
+
+  - id: q13_como_enemy
+    type: thematic
+    text_es: "algo parecido a Enemy"
+    query_en: "something like Enemy"
+    call:
+      seed_tconsts: [tt2316411]
+    expected:
+      - tt1441395  # Under the Skin
+      - tt5715874  # The Killing of a Sacred Deer
+      - tt0947798  # Black Swan
+      - tt0060827  # Persona
+      - tt1825157  # The Double
+      - tt0156887  # Perfect Blue
+      - tt0116922  # Lost Highway
+      - tt0166924  # Mulholland Drive
+    note: "Audience (SVD) channel: 'if you liked X'. Seed excluded from hits."
