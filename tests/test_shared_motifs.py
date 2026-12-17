@@ -1,15 +1,12 @@
 """Tests for D-168: Explanation.shared_motifs and copilot narrative grounding."""
 
-import json
 import re
 
 import numpy as np
 import polars as pl
 import scipy.sparse as sp
 
-from backend.copilot import _build_narrative_prompt
-from backend.models import AxisMeta
-from contracts.schemas import AXES, Explanation, FilmCard, Lanes, RecommendationCard, UserVector
+from contracts.schemas import UserVector
 from ml.engine.catalog import Catalog, is_motif_keyword
 from ml.engine.reranker_explainer import MAX_SHARED_CREDIT_MOTIFS, MAX_SHARED_MOTIFS, _shared_motifs, explain
 
@@ -211,23 +208,3 @@ def test_edge_cases_and_explain_populates_shared_motifs():
     assert exp.shared_motifs == ["Dirección de Bong Joon Ho", "class divide"]
 
 
-def test_copilot_narrative_prompt_includes_shared_motifs_and_grounding_rule():
-    cat = _make_catalog([{"tconst": "tt01", "title": "Memories of Murder", "overview": "Two detectives investigate."}])
-    card = RecommendationCard(
-        film=cat.card("tt01"),
-        score=0.9,
-        explanation=Explanation(
-            contributions={a: 100.0 / 7 for a in AXES},
-            anchors=[],
-            consensus_deviation=False,
-            contrasts=[],
-            shared_motifs=["Dirección de Bong Joon Ho", "small town"],
-        ),
-    )
-    lanes = Lanes(optimal=[card], off_radar=[], stretch=[])
-    axes_meta = [AxisMeta(key=a, pos_label=f"{a}+", neg_label=f"{a}-") for a in AXES]
-    prompt = _build_narrative_prompt("algo policial", lanes, [], cat, axes_meta)
-
-    assert "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`), anclas (`anchors`) y motivos compartidos (`shared_motifs`) provistos." in prompt
-    films_json = json.loads(prompt.split("FILMS: ", 1)[1])
-    assert films_json[0]["shared_motifs"] == ["Dirección de Bong Joon Ho", "small town"]

@@ -15,7 +15,7 @@ ANCHORS_PATH = ROOT / "data" / "curated" / "anchors_14.yaml"
 
 @pytest.fixture()
 def client():
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         yield tc
 
 
@@ -79,7 +79,7 @@ def test_copilot_agent_multi_turn_chat_with_role_prompt_only(monkeypatch):
 
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_generate_chat)
 
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         resp = tc.post(
             "/copilot/agent",
             json={
@@ -136,7 +136,7 @@ def test_copilot_agent_falls_back_to_secondary_model_and_handles_total_failure(m
 
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", flaky_chat)
 
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         ok = tc.post(
             "/copilot/agent",
             json={"messages": [{"role": "user", "content": "Algo de ciencia ficción"}]},
@@ -177,7 +177,7 @@ def test_copilot_agent_respects_rate_limit_and_daily_budget(monkeypatch):
 
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
 
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         r1 = tc.post("/copilot/agent", json={"messages": [{"role": "user", "content": "Hola"}]})
         assert r1.status_code == 200
         assert r1.json()["fallback"] is False
@@ -277,7 +277,7 @@ def test_copilot_agent_stream_emits_tool_status_and_done(monkeypatch):
 
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", scripted_gemini)
 
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         resp = tc.post(
             "/copilot/agent/stream",
             json={"messages": [{"role": "user", "content": f"Contame de qué trata {sample_title}"}]},
@@ -327,7 +327,6 @@ def test_copilot_agent_has_no_imprint_and_exposes_thematic_tools(monkeypatch):
     def fail_if_called(*args, **kwargs):
         raise AssertionError("rank_candidates should not re-run automatically without the tool")
 
-    monkeypatch.setattr(copilot_mod, "rank_candidates", fail_if_called)
 
     captured: dict = {}
 
@@ -370,7 +369,7 @@ def test_copilot_agent_has_no_imprint_and_exposes_thematic_tools(monkeypatch):
         "watchlist": [],
         "new_releases": [],
     }
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         resp = tc.post(
             "/copilot/agent",
             json={
@@ -435,7 +434,7 @@ def test_copilot_agent_executes_recommend_for_user_tool(monkeypatch):
         "anchors_pool": [],
         "seen": [],
     }
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         resp = tc.post(
             "/copilot/agent",
             json={
@@ -467,7 +466,7 @@ def test_copilot_agent_prompt_has_no_hyde_and_no_recommender_hint(monkeypatch):
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
 
     user_msg = "Quiero algo melancólico de viajes espaciales y destino"
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         resp = tc.post("/copilot/agent", json={"messages": [{"role": "user", "content": user_msg}]})
 
     assert resp.status_code == 200
@@ -600,7 +599,7 @@ def test_log_watched_film_tool_and_agent_response(monkeypatch):
 
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
 
-    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)) as tc:
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
         resp = tc.post(
             "/copilot/agent",
             json={

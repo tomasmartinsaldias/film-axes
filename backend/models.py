@@ -5,12 +5,10 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from contracts.schemas import (
-    CopilotDelta,
     FilmCard,
     Filters,
     Lanes,
     UserVector,
-    Vec7,
 )
 
 
@@ -18,26 +16,6 @@ class AxisMeta(BaseModel):
     key: str
     pos_label: str
     neg_label: str
-
-
-class FilterOptionsResponse(BaseModel):
-    genres: list[str]
-    providers: list[str]
-
-
-class CopilotChatRequest(BaseModel):
-    user: UserVector
-    message: str = Field(min_length=1, max_length=600)
-    filters: Filters | None = None
-
-
-class CopilotChatResponse(BaseModel):
-    copilot: CopilotDelta
-    references: list[FilmCard]
-    u_session: Vec7
-    lanes: Lanes
-    narrative: str
-    fallback: bool
 
 
 class CopilotAgentMessage(BaseModel):
@@ -80,11 +58,6 @@ class CopilotAgentResponse(BaseModel):
 class WatchProviderLink(BaseModel):
     name: str
     url: str
-
-
-class FilmSearchResult(BaseModel):
-    film: FilmCard
-    matched_alias: str | None = None
 
 
 class FilmDetail(FilmCard):
