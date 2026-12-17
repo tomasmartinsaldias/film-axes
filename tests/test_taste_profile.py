@@ -217,3 +217,33 @@ def test_top_motifs_dedup_synonyms_and_judgment_r2_filter(synth_dir: Path) -> No
     assert "teen" in top
     assert "teens" not in top
     assert "sequel" in top
+
+
+def test_taste_profile_recency_flag(synth_dir: Path) -> None:
+    cat = load_catalog(synth_dir)
+    bank = load_genome_bank(synth_dir, cat)
+    assert bank is not None
+
+    items_dated = _sample_history()
+    items_undated = [
+        HistoryItem(
+            tconst=h.tconst,
+            rating=h.rating,
+            watched_date=None,
+            review=h.review,
+            liked=h.liked,
+            logged_date=h.logged_date,
+        )
+        for h in items_dated
+    ]
+
+    p_default = taste_profile(items_dated, cat, genome=bank)
+    p_rec_true = taste_profile(items_dated, cat, genome=bank, recency=True)
+    np.testing.assert_allclose(p_default.motifs, p_rec_true.motifs)
+    np.testing.assert_allclose(p_default.context, p_rec_true.context)
+
+    p_no_rec_dated = taste_profile(items_dated, cat, genome=bank, recency=False)
+    p_no_rec_undated = taste_profile(items_undated, cat, genome=bank, recency=False)
+    np.testing.assert_allclose(p_no_rec_dated.motifs, p_no_rec_undated.motifs)
+    np.testing.assert_allclose(p_no_rec_dated.context, p_no_rec_undated.context)
+    assert not np.allclose(p_default.motifs, p_no_rec_dated.motifs)

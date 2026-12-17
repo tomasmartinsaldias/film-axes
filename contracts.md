@@ -508,6 +508,9 @@ class DuelPair(BaseModel):
 
 class ArchetypeMatch(BaseModel):
     id: str; name: str; description: str; membership: dict[str, float]
+    # aclaración (D-214, sin cambio de esquema): `membership` contiene fracciones de los 8 arquetipos (suman 1.0);
+    # el frontend muestra siempre el top 3 y deriva "estimado" de `ProfileView.user.source == "coldstart"` (sin campo nuevo).
+    # Nota para Ian: mostrar siempre el top 3 como "estimado"; en a6 y a8 mostrar la época (cohorte MovieLens 1996-97, ver `data/curated/archetypes_v2.yaml`).
 
 class CriticMatch(BaseModel):
     slug: str; name: str; similarity: float; divergent_axis: str; u: Vec7
