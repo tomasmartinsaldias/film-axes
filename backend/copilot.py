@@ -1,7 +1,6 @@
 """Bounded conversational copilot over deterministic engine ranking (doc 5 §5.2)."""
 
 import asyncio
-import functools
 import json
 import logging
 import math
@@ -16,10 +15,8 @@ from pathlib import Path
 from weakref import WeakKeyDictionary
 
 import httpx
-import numpy as np
 from fastapi.concurrency import run_in_threadpool
 
-from backend.actors import resolve_actors_tconsts
 from backend.config import ROOT_DIR
 from backend.copilot_tools import (
     execute_copilot_tool,
@@ -30,19 +27,10 @@ from backend.models import (
     AxisMeta,
     CopilotAgentMessage,
     CopilotAgentResponse,
-    CopilotChatResponse,
     LoggedFilmEntry,
 )
-from contracts.schemas import AXES, CopilotDelta, FilmCard, Filters, Lanes, UserVector
+from contracts.schemas import FilmCard, Filters, Lanes, UserVector
 from ml.engine.catalog import Catalog, expand_countries
-from ml.engine.copilot_session import (
-    copilot_session_user,
-    normalize_title,
-    resolve_titles,
-    search_titles,
-    session_vector,
-)
-from ml.engine.reranker_explainer import rank_candidates
 
 logger = logging.getLogger(__name__)
 
@@ -277,24 +265,6 @@ def catalog_filter_options(cat: Catalog) -> tuple[list[str], list[str]]:
     return sorted(genres), sorted(providers)
 
 
-def catalog_geo_options(cat: Catalog) -> tuple[list[str], list[str]]:
-    """Return sorted unique ISO language and country codes present in the catalog."""
-    languages: set[str] = set()
-    if "original_language" in cat.df.columns:
-        for lang in cat.df["original_language"].to_list():
-            if isinstance(lang, str) and lang.strip():
-                languages.add(lang.strip().lower())
-
-    countries: set[str] = set()
-    if "countries" in cat.df.columns:
-        for row in cat.df["countries"].to_list():
-            for c in row or []:
-                if isinstance(c, str) and c.strip():
-                    countries.add(c.strip().upper())
-
-    return sorted(languages), sorted(countries)
-
-
 def sanitize_filters(
     filters: Filters | None,
     valid_genres: list[str],
@@ -418,17 +388,6 @@ def _build_delta_prompt(
         "3) `reference_titles`: exact film titles named by the user as references (including Spanish or original titles as written, plus the English title if known).\n\n"
         f"USER REQUEST:\n{message.strip()}"
     )
-
-
-def _parse_copilot_delta(raw_json: dict) -> CopilotDelta:
-    raw_delta = raw_json.get("delta") or [0.0] * 7
-    if len(raw_delta) != len(AXES):
-        raise ValueError(f"Expected 7 delta values, got {len(raw_delta)}")
-    clamped_delta = [float(np.clip(float(x), -1.0, 1.0)) for x in raw_delta]
-    raw_filters = raw_json.get("filters") or {}
-    filters = Filters.model_validate(raw_filters)
-    refs = [str(t).strip() for t in (raw_json.get("reference_titles") or []) if str(t).strip()]
-    return CopilotDelta(delta=clamped_delta, filters=filters, reference_titles=refs)
 
 
 async def _gemini_generate_json(prompt: str, api_key: str, model: str, timeout_s: float) -> dict:
@@ -762,326 +721,3 @@ _FALSE_MISSING_PATTERNS = (
     "no figura en el catalogo",
     "no contamos con",
 )
-
-
-def _resolve_exact_message_reference(message: str, cat: Catalog) -> list[str]:
-    clean = message.strip()
-    if not clean:
-        return []
-    direct = resolve_titles([clean], cat)
-    if direct:
-        return direct
-    q_norm = normalize_title(clean)
-    if len(q_norm) < 2:
-        return []
-    matches = search_titles(clean, cat, limit=1, allow_fuzzy=False, allow_semantic=False)
-    if not matches:
-        return []
-    tc, alias = matches[0]
-    card = cat.card(tc)
-    if q_norm == normalize_title(card.title) or (alias is not None and q_norm == alias):
-        return [tc]
-    return []
-
-
-def _pick_grounded_cards(lanes: Lanes, limit: int = 4) -> list:
-    cards = list(lanes.optimal[:limit])
-    if len(cards) < limit:
-        seen_ids = {c.film.tconst for c in cards}
-        for extra in [*lanes.off_radar, *(lanes.new_releases or []), *lanes.stretch]:
-            if extra.film.tconst not in seen_ids:
-                cards.append(extra)
-                seen_ids.add(extra.film.tconst)
-                if len(cards) >= limit:
-                    break
-    return cards
-
-
-def _deterministic_narrative(
-    lanes: Lanes,
-    references: list[FilmCard],
-    filters: Filters,
-    axes_meta: list[AxisMeta],
-    fallback: bool,
-) -> str:
-    cards = _pick_grounded_cards(lanes, limit=3)
-    if not cards:
-        if fallback:
-            return (
-                "No pudimos consultar el modelo de lenguaje ahora, y con los filtros actuales no quedaron "
-                "películas disponibles. Probá aflojando algún filtro."
-            )
-        return "No encontramos películas que cumplan todos esos filtros juntos. Probá sacando algún chip arriba."
-
-    labels = {m.key: m for m in axes_meta}
-    titles = ", ".join(f"{c.film.title} ({c.film.year})" for c in cards)
-    top_axes = sorted(cards[0].explanation.contributions.items(), key=lambda kv: -kv[1])[:2]
-    axis_hints = []
-    for key, pct in top_axes:
-        if pct > 5 and key in labels:
-            idx = AXES.index(key)
-            pole = labels[key].pos_label if cards[0].film.m[idx] >= 0 else labels[key].neg_label
-            axis_hints.append(pole.lower())
-
-    if fallback:
-        prefix = "Modo determinista (el copiloto no está disponible ahora): "
-    elif references:
-        ref_names = ", ".join(f"{r.title} ({r.year})" for r in references)
-        prefix = f"Encontramos {ref_names} en el catálogo y armamos estas recomendaciones afines: "
-    elif filters.theme:
-        prefix = f"Buscando alrededor de «{filters.theme}»: "
-    elif filters.actors:
-        prefix = f"Con {', '.join(filters.actors)}: "
-    else:
-        prefix = "Según tu perfil y el ajuste de la sesión: "
-
-    reason = f" Conectan por su tono de {' y '.join(axis_hints)}." if axis_hints else ""
-    return f"{prefix}te proponemos {titles}.{reason}"
-
-
-def _build_narrative_prompt(
-    message: str,
-    lanes: Lanes,
-    references: list[FilmCard],
-    cat: Catalog,
-    axes_meta: list[AxisMeta],
-) -> str:
-    cards = _pick_grounded_cards(lanes, limit=4)
-    labels = {m.key: m for m in axes_meta}
-    items = []
-    for card in cards:
-        row_idx = cat.idx.get(card.film.tconst)
-        overview = ""
-        if row_idx is not None and "overview" in cat.df.columns:
-            overview = str(cat.df["overview"][row_idx] or "")[:220]
-        top_axes = [
-            f"{labels[k].pos_label if card.film.m[AXES.index(k)] >= 0 else labels[k].neg_label} ({pct:.0f}%)"
-            for k, pct in sorted(card.explanation.contributions.items(), key=lambda kv: -kv[1])[:3]
-            if pct > 0 and k in labels
-        ]
-        anchors = [a.title for a in card.explanation.anchors]
-        items.append({
-            "title": card.film.title,
-            "year": card.film.year,
-            "directors": card.film.director_names,
-            "genres": card.film.genres,
-            "overview": overview,
-            "top_axes": top_axes,
-            "anchors": anchors,
-            "shared_motifs": card.explanation.shared_motifs,
-        })
-    ref_titles = [f"{r.title} ({r.year})" for r in references]
-    return (
-        "Escribí una respuesta breve (2 o 3 oraciones) en castellano rioplatense (voseo) presentando las "
-        "películas recomendadas.\n"
-        "REGLAS ESTRICTAS:\n"
-        "- Las películas listadas en `REFERENCIAS RESUELTAS` SÍ EXISTEN en el catálogo: el motor ya las encontró y las usó como punto de partida para recomendar títulos afines en `FILMS`. NUNCA digas que una película de `REFERENCIAS RESUELTAS` no está disponible o falta en el catálogo.\n"
-        "- Podés nombrar las películas de `REFERENCIAS RESUELTAS` como punto de partida y ÚNICAMENTE títulos presentes en `FILMS` como recomendaciones (nunca inventes películas ni datos).\n"
-        "- Apoyate solo en la sinopsis (`overview`), ejes (`top_axes`), anclas (`anchors`) y motivos compartidos (`shared_motifs`) provistos.\n"
-        "- Tono directo, editorial y claro, sin emojis.\n\n"
-        f"PEDIDO DEL USUARIO: {message.strip()}\n"
-        f"REFERENCIAS RESUELTAS: {json.dumps(ref_titles, ensure_ascii=False)}\n"
-        f"FILMS: {json.dumps(items, ensure_ascii=False)}"
-    )
-
-
-async def run_copilot_chat(
-    user: UserVector,
-    message: str,
-    base_filters: Filters | None,
-    cat: Catalog,
-    axes_meta: list[AxisMeta],
-    valid_genres: list[str],
-    valid_providers: list[str],
-    delta_cache: OrderedDict[tuple[str, str], CopilotDelta] | None = None,
-    narrative_cache: OrderedDict[tuple[str, tuple[str, ...], str], str] | None = None,
-    daily_budget: CopilotDailyBudget | None = None,
-    semaphore: asyncio.Semaphore | None = None,
-    actor_cache: OrderedDict[str, tuple[str | None, frozenset[str]]] | None = None,
-) -> CopilotChatResponse:
-    """Execute bounded single-turn copilot with strict deterministic fallback and token guards."""
-    model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-3.5-flash-lite"
-    timeout_s = float(_read_env_value("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
-    api_key = load_gemini_api_key()
-    cache_key = (message.strip().lower(), model)
-
-    copilot_delta: CopilotDelta | None = None
-    model_chain = _copilot_model_chain(model)
-    if delta_cache is not None and cache_key in delta_cache:
-        copilot_delta = delta_cache[cache_key]
-        delta_cache.move_to_end(cache_key)
-    elif api_key:
-        if daily_budget is not None and not daily_budget.consume(1):
-            logger.warning("Copilot daily LLM budget reached, falling back to deterministic lanes")
-            copilot_delta = None
-        else:
-            prompt = _build_delta_prompt(message, axes_meta, valid_genres, valid_providers)
-            deadline = _retry_deadline()
-            for idx, candidate_model in enumerate(model_chain):
-
-                async def attempt_json(model: str = candidate_model) -> str:
-                    if semaphore is None:
-                        return await _gemini_generate_json(prompt, api_key, model, timeout_s)
-                    async with semaphore:
-                        return await _gemini_generate_json(prompt, api_key, model, timeout_s)
-
-                try:
-                    raw_json = await _retry_transient(attempt_json, deadline)
-                    copilot_delta = _parse_copilot_delta(raw_json)
-                    if delta_cache is not None:
-                        delta_cache[cache_key] = copilot_delta
-                        while len(delta_cache) > _DELTA_CACHE_LIMIT:
-                            delta_cache.popitem(last=False)
-                    break
-                except Exception as exc:
-                    status = getattr(getattr(exc, "response", None), "status_code", "")
-                    logger.warning(
-                        "Copilot Step 1 failed on %s (%s %s)",
-                        candidate_model,
-                        type(exc).__name__,
-                        status,
-                    )
-                    if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
-                        copilot_delta = None
-                        break
-                    await asyncio.sleep(0.3)
-
-    valid_languages, valid_countries = catalog_geo_options(cat)
-    if copilot_delta is None:
-        clean_base = sanitize_filters(
-            base_filters,
-            valid_genres,
-            valid_providers,
-            valid_languages=valid_languages,
-            valid_countries=valid_countries,
-        )
-        ref_tconsts = _resolve_exact_message_reference(message, cat)
-        references = [cat.card(t) for t in ref_tconsts]
-        fallback_delta = CopilotDelta(
-            delta=[0.0] * 7,
-            filters=clean_base,
-            reference_titles=[r.title for r in references],
-        )
-        session_user = (
-            copilot_session_user(user, fallback_delta.delta, ref_tconsts, cat)
-            if ref_tconsts
-            else user
-        )
-        u_session = list(session_user.u)
-        actor_tconsts = (
-            await resolve_actors_tconsts(clean_base.actors, cat, actor_cache)
-            if clean_base.actors
-            else None
-        )
-        lanes = await run_in_threadpool(
-            functools.partial(rank_candidates, session_user, cat, clean_base, 10, actor_tconsts=actor_tconsts)
-        )
-        narrative = _deterministic_narrative(lanes, references, clean_base, axes_meta, fallback=True)
-        return CopilotChatResponse(
-            copilot=fallback_delta,
-            references=references,
-            u_session=u_session,
-            lanes=lanes,
-            narrative=narrative,
-            fallback=True,
-        )
-
-    sanitized_copilot = CopilotDelta(
-        delta=copilot_delta.delta,
-        filters=sanitize_filters(
-            copilot_delta.filters,
-            valid_genres,
-            valid_providers,
-            valid_languages=valid_languages,
-            valid_countries=valid_countries,
-        ),
-        reference_titles=copilot_delta.reference_titles,
-    )
-    merged_filters = merge_filters(
-        base_filters,
-        sanitized_copilot.filters,
-        valid_genres,
-        valid_providers,
-        valid_languages=valid_languages,
-        valid_countries=valid_countries,
-    )
-
-    ref_tconsts = resolve_titles(sanitized_copilot.reference_titles, cat)
-    if not ref_tconsts:
-        ref_tconsts = _resolve_exact_message_reference(message, cat)
-    references = [cat.card(t) for t in ref_tconsts]
-    session_user = copilot_session_user(user, sanitized_copilot.delta, ref_tconsts, cat)
-    u_session = list(session_user.u)
-    actor_tconsts = (
-        await resolve_actors_tconsts(merged_filters.actors, cat, actor_cache)
-        if merged_filters.actors
-        else None
-    )
-    lanes = await run_in_threadpool(
-        functools.partial(rank_candidates, session_user, cat, merged_filters, 10, actor_tconsts=actor_tconsts)
-    )
-
-    narrative: str | None = None
-    grounded_cards = _pick_grounded_cards(lanes, limit=4)
-    narrative_key = (message.strip().lower(), tuple(c.film.tconst for c in grounded_cards), model)
-    if narrative_cache is not None and narrative_key in narrative_cache:
-        narrative = narrative_cache[narrative_key]
-        narrative_cache.move_to_end(narrative_key)
-    elif api_key and grounded_cards:
-        if daily_budget is not None and not daily_budget.consume(1):
-            logger.warning("Copilot daily LLM budget reached on Step 2, using deterministic summary")
-        else:
-            narrative_prompt = _build_narrative_prompt(message, lanes, references, cat, axes_meta)
-            deadline = _retry_deadline()
-            for idx, candidate_model in enumerate(model_chain):
-
-                async def attempt_text(model: str = candidate_model) -> str:
-                    if semaphore is None:
-                        return await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
-                    async with semaphore:
-                        return await _gemini_generate_text(narrative_prompt, api_key, model, timeout_s)
-
-                try:
-                    text = await _retry_transient(attempt_text, deadline)
-                    if text:
-                        lowered = text.lower()
-                        if references and any(pat in lowered for pat in _FALSE_MISSING_PATTERNS):
-                            logger.warning(
-                                "Discarded hallucinated missing-film narrative from %s for refs=%s",
-                                candidate_model,
-                                [r.tconst for r in references],
-                            )
-                            break
-                        narrative = text
-                        if narrative_cache is not None:
-                            narrative_cache[narrative_key] = narrative
-                            while len(narrative_cache) > _NARRATIVE_CACHE_LIMIT:
-                                narrative_cache.popitem(last=False)
-                        break
-                except Exception as exc:
-                    status = getattr(getattr(exc, "response", None), "status_code", "")
-                    logger.warning(
-                        "Copilot narrative generation failed on %s (%s %s)",
-                        candidate_model,
-                        type(exc).__name__,
-                        status,
-                    )
-                    if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
-                        break
-                    await asyncio.sleep(0.3)
-
-    if not narrative:
-        narrative = _deterministic_narrative(lanes, references, merged_filters, axes_meta, fallback=False)
-
-    return CopilotChatResponse(
-        copilot=CopilotDelta(
-            delta=sanitized_copilot.delta,
-            filters=merged_filters,
-            reference_titles=sanitized_copilot.reference_titles,
-        ),
-        references=references,
-        u_session=u_session,
-        lanes=lanes,
-        narrative=narrative,
-        fallback=False,
-    )
