@@ -21,3 +21,9 @@ def make_export():
         return buffer.getvalue()
 
     return build
+
+
+@pytest.fixture(autouse=True)
+def _no_copilot_prewarm(monkeypatch):
+    """The app warms the copilot caches in a background thread at startup; tests do not need it."""
+    monkeypatch.setenv("COPILOT_PREWARM", "0")

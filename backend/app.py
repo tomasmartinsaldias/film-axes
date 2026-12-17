@@ -5,6 +5,7 @@ import functools
 import json
 import logging
 import os
+import threading
 import uuid
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -27,6 +28,7 @@ from backend.copilot import (
     run_copilot_agent,
     run_copilot_chat,
 )
+from backend.copilot_tools import execute_copilot_tool
 from backend.errors import APIError, register_exception_handlers
 from backend.media import enrich_film_media
 from backend.models import (
@@ -109,6 +111,17 @@ def _require_auth_username(request: Request) -> str:
     return username
 
 
+def _prewarm_copilot_tools(cat: Catalog) -> None:
+    """Build the copilot's lazy caches (thematic index, encoders, tag and keyword embeddings) in the background,
+    so the first user does not wait 7-10 s on find_tags and the first search."""
+    try:
+        execute_copilot_tool(cat, "find_tags", {"concepts": ["loneliness"]})
+        execute_copilot_tool(cat, "search_catalog", {"tags": ["loneliness"], "limit": 1})
+        logger.info("copilot tools prewarmed")
+    except Exception:  # noqa: BLE001 - warming is best effort; the first request builds what is missing
+        logger.warning("copilot prewarm failed", exc_info=True)
+
+
 def create_app(
     data_dir: Path | None = None,
     anchors_path: Path | None = None,
@@ -124,6 +137,8 @@ def create_app(
     async def lifespan(application: FastAPI):
         cat = load_catalog(resolved_data_dir)
         application.state.catalog = cat
+        if _env_int("COPILOT_PREWARM", 1):  # off in tests (conftest): it loads encoders and builds the thematic caches
+            threading.Thread(target=_prewarm_copilot_tools, args=(cat,), name="copilot-prewarm", daemon=True).start()
         application.state.axes_meta = _load_axes_meta(resolved_anchors_path)
         application.state.review_background = load_background(resolved_data_dir)
         genres, providers = catalog_filter_options(cat)

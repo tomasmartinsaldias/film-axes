@@ -951,3 +951,19 @@ def test_film_search_actor_fallback_and_wikidata_cache(client, monkeypatch):
     label2, tcs2 = asyncio.run(actors_mod.resolve_actor_filmography("ricardo darin", cat, cache))
     assert (label2, tcs2) == ("Ricardo Darín", {"tt0060959"})
     assert calls["count"] == 2
+
+
+def test_prewarm_runs_tools_and_swallows_errors(monkeypatch):
+    """Startup warming calls find_tags and search_catalog, and a failure never reaches the app."""
+    import backend.app as app_module
+
+    calls = []
+    monkeypatch.setattr(app_module, "execute_copilot_tool", lambda cat, name, args: calls.append(name))
+    app_module._prewarm_copilot_tools(object())
+    assert calls == ["find_tags", "search_catalog"]
+
+    def boom(*_a, **_k):
+        raise RuntimeError("no artifacts")
+
+    monkeypatch.setattr(app_module, "execute_copilot_tool", boom)
+    app_module._prewarm_copilot_tools(object())  # must not raise
