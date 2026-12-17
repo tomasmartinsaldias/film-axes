@@ -967,3 +967,17 @@ def test_prewarm_runs_tools_and_swallows_errors(monkeypatch):
 
     monkeypatch.setattr(app_module, "execute_copilot_tool", boom)
     app_module._prewarm_copilot_tools(object())  # must not raise
+
+
+def test_prewarm_flag_zero_starts_no_thread(monkeypatch):
+    """COPILOT_PREWARM=0 (set for every test in conftest) keeps the warming thread off."""
+    import threading
+
+    import backend.app as app_module
+
+    started = []
+    monkeypatch.setattr(app_module, "_prewarm_copilot_tools", lambda cat: started.append(cat))
+    with TestClient(create_app(data_dir=MOCKS_DIR, anchors_path=ANCHORS_PATH)):
+        pass
+    assert started == []
+    assert not [t for t in threading.enumerate() if t.name == "copilot-prewarm"]

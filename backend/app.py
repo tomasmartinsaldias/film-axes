@@ -137,7 +137,7 @@ def create_app(
     async def lifespan(application: FastAPI):
         cat = load_catalog(resolved_data_dir)
         application.state.catalog = cat
-        if _env_int("COPILOT_PREWARM", 1):  # off in tests (conftest): it loads encoders and builds the thematic caches
+        if _env_int("COPILOT_PREWARM", 1, minimum=0):  # off in tests (conftest): it loads encoders and builds the thematic caches
             threading.Thread(target=_prewarm_copilot_tools, args=(cat,), name="copilot-prewarm", daemon=True).start()
         application.state.axes_meta = _load_axes_meta(resolved_anchors_path)
         application.state.review_background = load_background(resolved_data_dir)
