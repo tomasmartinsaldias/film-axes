@@ -67,7 +67,7 @@ def test_theme_query_alias_candidates_and_passages_top3_only(monkeypatch):
     calls.clear(); asked.clear()
     res = ct.search_catalog_tool(_cat(), plot_description="x", tags=["oscar"], limit=6)
     assert [bool(f["passages"]) for f in res["films"]] == [True] * 3 + [False] * 3
-    assert asked[0][1] == ["x", "oscar"]
+    assert asked[0][1] == ["x", "a story about oscar"]
 
 
 def test_passages_failure_is_empty(monkeypatch):
@@ -75,6 +75,22 @@ def test_passages_failure_is_empty(monkeypatch):
     monkeypatch.setattr(ct, "top_passages", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no subs")))
     res = ct.search_catalog_tool(_cat(), tags=["oscar"], limit=2)
     assert all(f["passages"] == [] for f in res["films"])
+
+
+def test_passages_threshold_and_dedup(monkeypatch):
+    found = [{"text": "same", "score": 0.6}, {"text": "same", "score": 0.5}, {"text": "weak", "score": 0.3},
+             {"text": "other", "score": 0.47}]
+    monkeypatch.setattr(ct, "top_passages", lambda *a, **k: found)
+    assert [p["text"] for p in ct._passages("tt0", ["q"])] == ["same", "other"]
+    monkeypatch.setattr(ct, "top_passages", lambda *a, **k: [{"text": "weak", "score": 0.3}])
+    assert ct._passages("tt0", ["q"]) == []
+
+
+def test_ignored_thematic_params_are_reported(monkeypatch):
+    res = ct.search_catalog_tool(_cat(), tags=["oscar"], sort_by="popularity")
+    assert "ignored" in res["note"] and res["count"] > 0
+    monkeypatch.setattr(ct, "_thematic_index", lambda cat: None)
+    assert "index unavailable" in ct.search_catalog_tool(_cat(), tone="dark")["note"]
 
 
 def test_degrades_when_index_fails(monkeypatch):

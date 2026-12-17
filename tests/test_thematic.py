@@ -220,7 +220,7 @@ def test_votes_damping_and_obscure(world, ix):
 
 def test_signature_and_explain_pair(world, ix):
     sig = film_signature(world, ix, "tt0000003", k=3)
-    assert sig[0] == {"tag": "surreal", "z": 5.0, "real": True}
+    assert sig[0] == {"tag": "surreal", "z": 5.0, "real": True, "pct": 0.975}
     assert film_signature(world, ix, "tt0000045", k=1) == []  # imputed film: no evidence
     assert film_signature(world, ix, "tt0000045", k=1, include_imputed=True)[0]["real"] is False
     ex = explain_pair(world, ix, "tt0000003", "tt0000007")
@@ -368,13 +368,13 @@ def test_two_stage_keeps_seed_themes_and_reranks_by_modifiers(world, ix, tmp_pat
     from ml.engine.thematic import is_person_tag, seed_theme_tags, two_stage_search
 
     ix.G[:, :] = -1.0
-    ix.G[0, 0] = 9.0  # seed: "surreal"
-    ix.G[[10, 11, 12], 0] = [8.0, 7.0, 6.0]  # share the seed's theme
-    ix.G[[11, 12], 2] = 5.0  # "grief" modifier on two of them
-    ix.G[20, 2] = 9.0  # strongest "grief" film, but not the seed's theme
+    ix.G[0, 0] = 3.0  # seed: "surreal"
+    ix.G[[10, 11, 12], 0] = [2.0, 9.0, 8.0]  # share the seed's theme (11, 12 in the top 5%)
+    ix.G[[11, 12], 2] = [5.0, 4.0]  # "grief" modifier on two of them
+    ix.G[20, 2] = 3.0  # a "grief" film that is not the seed's theme
     ix.genome_real[:] = True
     assert seed_theme_tags(world, ix, ["tt0000000"]) == ["surreal"]
-    assert is_person_tag(world, "philip k. dick") and not is_person_tag(world, "surreal")
+    assert is_person_tag(world, "c.s. lewis") and not is_person_tag(world, "surreal")
     res = two_stage_search(world, ix, seed_tconsts=["tt0000000"], refine_tags=["grief"], limit=3)
     ids = [r["tconst"] for r in res["results"]]
     assert "tt0000020" not in ids and "tt0000000" not in ids  # X's themes are a hard base; seed excluded
@@ -382,3 +382,25 @@ def test_two_stage_keeps_seed_themes_and_reranks_by_modifiers(world, ix, tmp_pat
     tags = [m["tag"] for m in res["results"][0]["evidence"]["matched_tags"]]
     assert "surreal" in tags and "grief" in tags
     assert res["base_tags"] == ["surreal"]
+
+
+def test_person_tag_rule(world):
+    from ml.engine.thematic import is_person_tag
+
+    world.df = world.df.with_columns(pl.Series("director_names", [["Philip K. Dick"]] + [["D"]] * (N - 1)))
+    assert is_person_tag(world, "c.s. lewis") and is_person_tag(world, "philip k. dick")
+    assert not is_person_tag(world, "world war ii") and not is_person_tag(world, "a.i.")
+
+
+def test_evidence_percentile_threshold(world, ix):
+    from ml.engine.thematic import tag_percentile
+
+    ix.G[:, 0] = 0.0
+    ix.G[1, 0], ix.G[2, 0], ix.G[3, 0] = 1.0, 2.0, 5.0  # real films 0..39: only the top 2 reach p95
+    assert tag_percentile(ix, 3, 0) >= 0.95 and tag_percentile(ix, 1, 0) < 0.95
+    res = thematic_search(world, ix, tags=["surreal"], allow_obscure=True, limit=5)
+    shown = {r["tconst"]: r["evidence"]["matched_tags"] for r in res["results"]}
+    assert shown["tt0000003"] and shown["tt0000003"][0]["pct"] >= 0.95
+    assert not shown.get("tt0000001", [])
+    ix.G[3, 0] = 5.0
+    assert all(s["pct_a"] >= 0.95 and s["pct_b"] >= 0.95 for s in explain_pair(world, ix, "tt0000003", "tt0000002")["shared_tags"])

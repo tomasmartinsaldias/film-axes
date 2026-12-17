@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 _LOCK = threading.Lock()  # guards the lazy per-catalog caches below
 _SUBS_LOCK = threading.Lock()  # subs_passages keeps a module cache that is not thread-safe
 MAX_PASSAGE_QUERIES = 4  # plot_description + a few matched tags
+PASSAGE_MIN_SCORE = 0.45  # below this the best window is usually random lines
 MAX_PASSAGES = 4  # best passages kept per film
 PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
 
@@ -276,7 +277,12 @@ def _passages(tconst: str, queries: list[str]) -> list[dict[str, Any]]:
     except Exception:
         log.warning("passages unavailable for %s", tconst, exc_info=True)
         return []
-    return sorted(found, key=lambda p: -p["score"])[:MAX_PASSAGES]
+    out, seen = [], set()
+    for p in sorted(found, key=lambda p: -p["score"]):
+        if p["score"] >= PASSAGE_MIN_SCORE and p["text"] not in seen:  # the same window often wins for several queries
+            seen.add(p["text"])
+            out.append(p)
+    return out[:MAX_PASSAGES]
 
 
 def _thematic_films(
@@ -293,7 +299,7 @@ def _thematic_films(
         film["evidence"] = ev
         film["channel_ranks"] = r["channel_ranks"]
         if rank < PASSAGE_FILMS:
-            tag_qs = [m["tag"] for m in ev["matched_tags"]] or requested_tags
+            tag_qs = [f"a story about {t}" for t in ([m["tag"] for m in ev["matched_tags"]] or requested_tags)]
             film["passages"] = _passages(r["tconst"], ([plot] if plot else []) + tag_qs)
         else:
             film["passages"] = []
@@ -419,9 +425,14 @@ def search_catalog_tool(
     extra: dict[str, Any] = {}
     if seed_titles and not seeds:
         extra["unresolved_seeds"] = list(seed_titles)
-    if (plot or tags or exclude_tags or tone or seeds or refine_tags) and sort_by == "relevance":
+    thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
+    if thematic_asked and sort_by != "relevance":
+        extra["note"] = f"thematic params ignored: sort_by={sort_by} (use relevance)"
+    if thematic_asked and sort_by == "relevance":
         ix = _thematic_index(cat)
-        if ix is not None:
+        if ix is None:
+            extra["note"] = "thematic params ignored: index unavailable"
+        else:
             if (seeds or tags) and (refine_tags or tone):  # "like X but more Y": themes of X first, modifiers inside
                 res = two_stage_search(
                     cat, ix, seed_tconsts=seeds, base_tags=tags, refine_tags=refine_tags, tone_text=tone, plot_text=plot,
@@ -439,6 +450,7 @@ def search_catalog_tool(
             if res["results"]:
                 films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(refine_tags or [])])
                 return {"count": len(films), "channels_used": res["channels_used"], "films": films, **extra}
+            extra["note"] = "thematic search matched nothing: results are in metadata order"
     theme_scores: np.ndarray | None = None
     if theme_query and theme_query.strip():
         all_scores = _hybrid_theme_scores(cat, theme_query.strip())

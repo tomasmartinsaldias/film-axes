@@ -30,6 +30,7 @@ VOTES_MIN_FACTOR = 0.35
 SHARED_TAG_MIN_Z = 0.5
 EXCLUDE_Z = 1.0  # a film with a (reliability-weighted) z above this in an excluded tag is filtered out
 MAX_MATCHED_TAGS = 5
+EVIDENCE_MIN_PCT = 0.95  # a tag is shown as evidence only if the film is in the top 5% of real-genome films for it
 THEME_Z_CLIP = 16.0  # catalog clips at 8, which ties dozens of films on sparse tags (e.g. time loop); 16 keeps their order
 TIE_BREAK_WEIGHT = 1e-2  # popularity tie-break inside the themes channel (z-sums differ by far more)
 THEME_IMPUTED_MIN_R = 0.5  # a tag is used on imputed films only if its out-of-fold Pearson r reaches this
@@ -56,6 +57,7 @@ class ThematicIndex:
     n_real: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int32))  # (K,) real films with value >= 0.5
     tag_kinds: tuple[str, ...] = ()  # (K,) "theme" | "reception" (MovieLens users' opinions, not facts)
     aliases: dict[str, str] = field(default_factory=dict)  # normalized name -> canonical tag
+    col_sorted: dict = field(default_factory=dict, repr=False)  # lazy: tag column -> sorted z of real-genome films
 
 
 def encode_texts(texts: list[str]) -> np.ndarray:
@@ -260,6 +262,17 @@ def tag_info(ix: ThematicIndex, tag: str) -> dict | None:
     }
 
 
+def tag_percentile(ix: ThematicIndex, i: int, j: int) -> float:
+    """Share of real-genome films with a lower z than film `i` in tag column `j` (1.0 = the film has the most)."""
+    col = ix.col_sorted.get(j)
+    if col is None:
+        col = np.sort(ix.G[ix.genome_real, j].astype(np.float32))
+        ix.col_sorted[j] = col
+    if not len(col):
+        return 0.0
+    return float(np.searchsorted(col, float(ix.G[i, j]), side="left")) / len(col)
+
+
 def tag_vocabulary(ix: ThematicIndex, min_reliability: float = 0.0) -> list[str]:
     """Canonical tag names. `min_reliability` filters by oof_pearson; it only matters for imputed films (real films
     use every tag), so the default 0.0 keeps the whole vocabulary."""
@@ -315,9 +328,13 @@ def explain_pair(cat: Catalog, ix: ThematicIndex, a: str, b: str, k: int = 5) ->
     if ix.G.shape[1] and ix.genome_real[ia] and ix.genome_real[ib]:  # shared tags only from real genome data
         za, zb = ix.G[ia].astype(np.float32), ix.G[ib].astype(np.float32)
         m = np.minimum(za, zb)
-        for j in np.argsort(-m)[:k]:
-            if m[j] >= SHARED_TAG_MIN_Z:
-                shared.append({"tag": ix.tags[j], "z_a": round(float(za[j]), 3), "z_b": round(float(zb[j]), 3)})
+        for j in np.argsort(-m)[: k * 6]:
+            if m[j] < SHARED_TAG_MIN_Z or len(shared) >= k:
+                break
+            pa, pb = tag_percentile(ix, ia, int(j)), tag_percentile(ix, ib, int(j))
+            if min(pa, pb) >= EVIDENCE_MIN_PCT:  # both films are in the top 5% of the tag
+                shared.append({"tag": ix.tags[j], "z_a": round(float(za[j]), 3), "z_b": round(float(zb[j]), 3),
+                               "pct_a": round(pa, 3), "pct_b": round(pb, 3)})
     tone = None
     if ix.R is not None and ix.has_review[ia] and ix.has_review[ib]:
         tone = round(float(ix.R[ia] @ ix.R[ib]), 4)
@@ -342,7 +359,15 @@ def film_signature(cat: Catalog, ix: ThematicIndex, tconst: str, k: int = 10, in
     z = ix.G[i].astype(np.float32)
     # imputed tags rank by how trustworthy the tag is; unreliable ones are dropped
     weight = z if real else z * ix.tag_reliability * _imputed_mask(ix)
-    return [{"tag": ix.tags[j], "z": round(float(z[j]), 3), "real": real} for j in np.argsort(-weight)[:k]]
+    out = []
+    for j in np.argsort(-weight):
+        if len(out) >= k:
+            break
+        pct = tag_percentile(ix, i, int(j)) if real else None
+        if real and pct < EVIDENCE_MIN_PCT:
+            continue
+        out.append({"tag": ix.tags[j], "z": round(float(z[j]), 3), "real": real, "pct": round(pct, 3) if pct is not None else None})
+    return out
 
 
 def thematic_search(
@@ -469,9 +494,12 @@ def thematic_search(
         matched = []
         if pos_j and ix.genome_real[i]:  # evidence is real data only: imputed films show no matched tags
             z = ix.G[i, pos_j].astype(np.float32)
-            for jj in np.argsort(-z)[:MAX_MATCHED_TAGS]:
-                if z[jj] > 0:
-                    matched.append({"tag": ix.tags[pos_j[jj]], "z": round(float(z[jj]), 3), "real": bool(ix.genome_real[i])})
+            for jj in np.flatnonzero(z > 0):
+                pct = tag_percentile(ix, i, pos_j[jj])
+                if pct >= EVIDENCE_MIN_PCT:
+                    matched.append({"tag": ix.tags[pos_j[jj]], "z": round(float(z[jj]), 3), "pct": round(pct, 3), "real": True})
+            matched.sort(key=lambda m: (-m["pct"], -m["z"]))
+            matched = matched[:MAX_MATCHED_TAGS]
         links = []
         for st in seeds:
             ex = explain_pair(cat, ix, st, tconst)
@@ -516,9 +544,10 @@ def _person_names(cat: Catalog) -> set[str]:
 
 def is_person_tag(cat: Catalog, tag: str) -> bool:
     """Genome tags that name a person (actor, director, author): they say who made it, not what it is about."""
-    if _INITIALS.search(tag):  # "philip k. dick", "c.s. lewis"
-        return True
-    return " " in tag.strip() and _norm_tag(tag) in _person_names(cat)
+    t = tag.strip()
+    if " " not in t:  # "a.i." and one-word tags are not names
+        return False
+    return len(_INITIALS.findall(t)) >= 2 or _norm_tag(t) in _person_names(cat)  # "c.s. lewis" / a name in the catalog
 
 
 def seed_theme_tags(cat: Catalog, ix: ThematicIndex, tconsts: list[str], k: int = 12) -> list[str]:
