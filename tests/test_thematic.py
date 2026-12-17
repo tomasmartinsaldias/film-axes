@@ -194,12 +194,14 @@ def test_tone_only_adds(world, tmp_path, monkeypatch):
 
 def test_seeds_audience_and_exclusion(world, ix):
     res = thematic_search(world, ix, seed_tconsts=["tt0000000"], limit=5)
-    assert res["channels_used"] == ["audience"]
+    assert "audience" in res["channels_used"]
     ids = [r["tconst"] for r in res["results"]]
     assert "tt0000000" not in ids
-    assert ids[:2] == ["tt0000001", "tt0000002"]
+    by_aud = {r["tconst"]: r["channel_ranks"]["audience"] for r in res["results"]}
+    assert by_aud.get("tt0000001") == 1 and by_aud.get("tt0000002") == 2
     # directors shared by films 0..4 show up as shared_people in seed_links
-    assert res["results"][0]["evidence"]["seed_links"][0]["shared_people"] == ["Dir A"]
+    r1 = next(r for r in res["results"] if r["tconst"] == "tt0000001")
+    assert r1["evidence"]["seed_links"][0]["shared_people"] == ["Dir A"]
     assert thematic_search(world, ix, seed_tconsts=["tt9999999"])["results"] == []
     # a seed without svd data switches the channel off
     assert thematic_search(world, ix, seed_tconsts=["tt0000049"])["channels_used"] == []
@@ -218,7 +220,7 @@ def test_votes_damping_and_obscure(world, ix):
 
 def test_signature_and_explain_pair(world, ix):
     sig = film_signature(world, ix, "tt0000003", k=3)
-    assert sig[0] == {"tag": "surreal", "z": 5.0, "real": True}
+    assert sig[0] == {"tag": "surreal", "z": 5.0, "real": True, "pct": 0.975}
     assert film_signature(world, ix, "tt0000045", k=1) == []  # imputed film: no evidence
     assert film_signature(world, ix, "tt0000045", k=1, include_imputed=True)[0]["real"] is False
     ex = explain_pair(world, ix, "tt0000003", "tt0000007")
@@ -322,3 +324,83 @@ def test_imputed_film_has_no_shared_tags(world, tmp_path):
     ixf = _full_genome_world(world, tmp_path, [0.8, 0.8, 0.9, 0.9])
     assert explain_pair(world, ixf, "tt0000003", "tt0000007")["shared_tags"][0]["tag"] == "alter ego"
     assert explain_pair(world, ixf, "tt0000003", "tt0000045")["shared_tags"] == []
+
+
+def test_lexical_channel_and_weights(world, ix, fake_encoder, monkeypatch):
+    lex = np.zeros(N, np.float32)
+    lex[[10, 11, 12]] = [3.0, 2.0, 1.0]
+    monkeypatch.setattr(world, "theme_lexical_similarity", lambda q: lex, raising=False)
+    res = thematic_search(world, ix, plot_text="film20 anything", limit=10)
+    assert "lexical" in res["channels_used"]
+    assert res["results"][0]["channel_ranks"]["lexical"] is not None
+    # film 10 is the lexical winner; film 20 the plot winner. Weights decide who is first.
+    only_lex = thematic_search(world, ix, plot_text="film20 x", weights={"plot": 0.0, "lexical": 1.0}, limit=3)
+    only_plot = thematic_search(world, ix, plot_text="film20 x", weights={"plot": 1.0, "lexical": 0.0}, limit=3)
+    assert only_lex["results"][0]["tconst"] == "tt0000010"
+    assert only_plot["results"][0]["tconst"] == "tt0000020"
+
+
+def test_seed_genome_feeds_themes_and_is_excluded(world, ix):
+    res = thematic_search(world, ix, seed_tconsts=["tt0000003"], limit=5)  # film 3 is the top "surreal" film
+    assert "themes" in res["channels_used"] and "audience" in res["channels_used"]
+    ids = [r["tconst"] for r in res["results"]]
+    assert "tt0000003" not in ids
+    assert any(m["tag"] == "surreal" for r in res["results"] for m in r["evidence"]["matched_tags"])
+
+
+def test_theme_clip_keeps_order_up_to_16(world, ix):
+    ix.G[3, 0], ix.G[7, 0] = 15.0, 12.0  # above the old clip of 8
+    res = thematic_search(world, ix, tags=["surreal"], limit=3)
+    assert [r["tconst"] for r in res["results"]][:2] == ["tt0000003", "tt0000007"]
+
+
+def test_theme_ties_break_by_popularity(world, ix):
+    ix.G[:, 0] = 0.0
+    ix.G[[20, 21], 0] = 5.0  # tied z
+    world.df = world.df.with_columns(
+        pl.when(pl.col("tconst") == "tt0000021").then(900_000).otherwise(pl.col("num_votes")).alias("num_votes")
+    )
+    res = thematic_search(world, ix, tags=["surreal"], allow_obscure=True, limit=2)
+    assert [r["tconst"] for r in res["results"]] == ["tt0000021", "tt0000020"]
+
+
+def test_two_stage_keeps_seed_themes_and_reranks_by_modifiers(world, ix, tmp_path):
+    from ml.engine.thematic import is_person_tag, seed_theme_tags, two_stage_search
+
+    ix.G[:, :] = -1.0
+    ix.G[0, 0] = 3.0  # seed: "surreal"
+    ix.G[[10, 11, 12], 0] = [2.0, 9.0, 8.0]  # share the seed's theme (11, 12 in the top 5%)
+    ix.G[[11, 12], 2] = [5.0, 4.0]  # "grief" modifier on two of them
+    ix.G[20, 2] = 3.0  # a "grief" film that is not the seed's theme
+    ix.genome_real[:] = True
+    assert seed_theme_tags(world, ix, ["tt0000000"]) == ["surreal"]
+    assert is_person_tag(world, "c.s. lewis") and not is_person_tag(world, "surreal")
+    res = two_stage_search(world, ix, seed_tconsts=["tt0000000"], refine_tags=["grief"], limit=3)
+    ids = [r["tconst"] for r in res["results"]]
+    assert "tt0000020" not in ids and "tt0000000" not in ids  # X's themes are a hard base; seed excluded
+    assert ids[0] in ("tt0000011", "tt0000012")  # modifiers re-rank inside the base
+    tags = [m["tag"] for m in res["results"][0]["evidence"]["matched_tags"]]
+    assert "surreal" in tags and "grief" in tags
+    assert res["base_tags"] == ["surreal"]
+
+
+def test_person_tag_rule(world):
+    from ml.engine.thematic import is_person_tag
+
+    world.df = world.df.with_columns(pl.Series("director_names", [["Philip K. Dick"]] + [["D"]] * (N - 1)))
+    assert is_person_tag(world, "c.s. lewis") and is_person_tag(world, "philip k. dick")
+    assert not is_person_tag(world, "world war ii") and not is_person_tag(world, "a.i.")
+
+
+def test_evidence_percentile_threshold(world, ix):
+    from ml.engine.thematic import tag_percentile
+
+    ix.G[:, 0] = 0.0
+    ix.G[1, 0], ix.G[2, 0], ix.G[3, 0] = 1.0, 2.0, 5.0  # real films 0..39: only the top 2 reach p95
+    assert tag_percentile(ix, 3, 0) >= 0.95 and tag_percentile(ix, 1, 0) < 0.95
+    res = thematic_search(world, ix, tags=["surreal"], allow_obscure=True, limit=5)
+    shown = {r["tconst"]: r["evidence"]["matched_tags"] for r in res["results"]}
+    assert shown["tt0000003"] and shown["tt0000003"][0]["pct"] >= 0.95
+    assert not shown.get("tt0000001", [])
+    ix.G[3, 0] = 5.0
+    assert all(s["pct_a"] >= 0.95 and s["pct_b"] >= 0.95 for s in explain_pair(world, ix, "tt0000003", "tt0000002")["shared_tags"])

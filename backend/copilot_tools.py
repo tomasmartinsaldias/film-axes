@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import threading
 import unicodedata
 from datetime import datetime, timezone
 from typing import Any
@@ -11,9 +13,21 @@ import polars as pl
 
 from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
-from ml.engine.copilot_session import normalize_title, search_titles
+from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
+from ml.engine.film_extras import load_extras
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
+from ml.engine.subs_passages import top_passages
+from ml.engine.thematic import ThematicIndex, build_thematic_index, tag_info, thematic_search, two_stage_search
+
+log = logging.getLogger(__name__)
+
+_LOCK = threading.Lock()  # guards the lazy per-catalog caches below
+_SUBS_LOCK = threading.Lock()  # subs_passages keeps a module cache that is not thread-safe
+MAX_PASSAGE_QUERIES = 4  # plot_description + a few matched tags
+PASSAGE_MIN_SCORE = 0.45  # below this the best window is usually random lines
+MAX_PASSAGES = 4  # best passages kept per film
+PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
 
 
 def _fold_text(text: str) -> str:
@@ -196,6 +210,103 @@ def hyde_soft_search(
     return films
 
 
+def _thematic_index(cat: Catalog) -> ThematicIndex | None:
+    """ThematicIndex built once per catalog (lazy). None when it cannot be built: search degrades to the metadata path."""
+    with _LOCK:
+        cached = getattr(cat, "_agent_thematic_ix", None)
+        if cached is None:
+            try:
+                if cat.data_dir is None:
+                    raise ValueError("catalog has no data_dir")
+                cached = build_thematic_index(cat, cat.data_dir)
+            except Exception:
+                log.warning("thematic index unavailable: search falls back to the metadata path", exc_info=True)
+                cached = False
+            cat._agent_thematic_ix = cached
+        return cached or None
+
+
+def _extras(cat: Catalog) -> pl.DataFrame:
+    with _LOCK:
+        cached = getattr(cat, "_agent_extras", None)
+        if cached is None:
+            cached = load_extras(cat.data_dir) if cat.data_dir is not None else pl.DataFrame()
+            cat._agent_extras = cached
+        return cached
+
+
+def _extras_tconsts(cat: Catalog, *, collection: str | None, company: str | None) -> list[str]:
+    """tconsts whose collection / production companies contain the needles (case-insensitive substring)."""
+    ex = _extras(cat)
+    if ex.is_empty():
+        return []
+    col_n = _fold_text(collection) if collection and collection.strip() else None
+    com_n = _fold_text(company) if company and company.strip() else None
+    out = []
+    for tc, coll, comps in zip(ex["tconst"], ex["collection"], ex["companies"]):
+        if col_n and col_n not in _fold_text(str(coll or "")):
+            continue
+        if com_n and not any(com_n in _fold_text(str(c)) for c in (comps.to_list() if comps is not None else [])):
+            continue
+        out.append(str(tc))
+    return out
+
+
+def _film_dict(cat: Catalog, row: dict[str, Any]) -> dict[str, Any]:
+    tc = str(row["tconst"])
+    cast_list, _ = _row_cast(cat, tc, limit=5)
+    return {
+        "tconst": tc,
+        "title": row["title"],
+        "year": int(row["year"]) if row["year"] is not None else None,
+        "genres": list(row.get("genres") or []),
+        "director_names": list(row.get("director_names") or []),
+        "top_cast": cast_list,
+        "average_rating": round(float(row["average_rating"]), 1) if row.get("average_rating") is not None else None,
+        "original_language": row.get("original_language"),
+        "overview_short": _truncate(row.get("overview"), 190),
+    }
+
+
+def _passages(tconst: str, queries: list[str]) -> list[dict[str, Any]]:
+    if not queries:
+        return []
+    try:
+        with _SUBS_LOCK:
+            found = top_passages(tconst, queries[:MAX_PASSAGE_QUERIES], k=2)
+    except Exception:
+        log.warning("passages unavailable for %s", tconst, exc_info=True)
+        return []
+    out, seen = [], set()
+    for p in sorted(found, key=lambda p: -p["score"]):
+        if p["score"] >= PASSAGE_MIN_SCORE and p["text"] not in seen:  # the same window often wins for several queries
+            seen.add(p["text"])
+            out.append(p)
+    return out[:MAX_PASSAGES]
+
+
+def _thematic_films(
+    cat: Catalog, ix: ThematicIndex, res: dict[str, Any], *, plot: str | None, requested_tags: list[str]
+) -> list[dict[str, Any]]:
+    films = []
+    for rank, r in enumerate(res["results"]):
+        i = cat.idx[r["tconst"]]
+        film = _film_dict(cat, cat.df.row(i, named=True))
+        ev = dict(r["evidence"])
+        ev["matched_tags"] = [
+            {**m, "kind": (tag_info(ix, m["tag"]) or {}).get("kind", "theme")} for m in ev["matched_tags"]
+        ]
+        film["evidence"] = ev
+        film["channel_ranks"] = r["channel_ranks"]
+        if rank < PASSAGE_FILMS:
+            tag_qs = [f"a story about {t}" for t in ([m["tag"] for m in ev["matched_tags"]] or requested_tags)]
+            film["passages"] = _passages(r["tconst"], ([plot] if plot else []) + tag_qs)
+        else:
+            film["passages"] = []
+        films.append(film)
+    return films
+
+
 def search_catalog_tool(
     cat: Catalog,
     *,
@@ -210,8 +321,19 @@ def search_catalog_tool(
     provider: str | None = None,
     sort_by: str = "relevance",
     limit: int = 8,
+    collection: str | None = None,
+    company: str | None = None,
+    plot_description: str | None = None,
+    tags: list[str] | None = None,
+    exclude_tags: list[str] | None = None,
+    tone: str | None = None,
+    seed_titles: list[str] | None = None,
+    allow_obscure: bool = False,
+    refine_tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Filter and rank films from Catalog in RAM using conventional metadata + optional theme similarity."""
+    """Filter films (metadata, saga, studio), then rank by thematic channels when any thematic input is given."""
+    plot = (plot_description or theme_query or "").strip() or None
+    theme_query = plot
     capped_limit = max(1, min(15, int(limit or 8)))
     df = cat.df
 
@@ -286,11 +408,49 @@ def search_catalog_tool(
         else:
             return {"count": 0, "films": [], "note": "No cast index loaded."}
 
+    if (collection and collection.strip()) or (company and company.strip()):
+        extra_ids = _extras_tconsts(cat, collection=collection, company=company)
+        if not extra_ids:
+            return {"count": 0, "films": [], "note": "No film matches that collection/company (or film_extras is missing)."}
+        work = work.filter(pl.col("tconst").is_in(extra_ids))
+
     if work.is_empty():
         return {"count": 0, "films": []}
 
     # Score / sort in RAM.
     row_indices = work["_row_idx"].to_numpy()
+
+    tone = (tone or "").strip() or None
+    seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
+    extra: dict[str, Any] = {}
+    if seed_titles and not seeds:
+        extra["unresolved_seeds"] = list(seed_titles)
+    thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
+    if thematic_asked and sort_by != "relevance":
+        extra["note"] = f"thematic params ignored: sort_by={sort_by} (use relevance)"
+    if thematic_asked and sort_by == "relevance":
+        ix = _thematic_index(cat)
+        if ix is None:
+            extra["note"] = "thematic params ignored: index unavailable"
+        else:
+            if (seeds or tags) and (refine_tags or tone):  # "like X but more Y": themes of X first, modifiers inside
+                res = two_stage_search(
+                    cat, ix, seed_tconsts=seeds, base_tags=tags, refine_tags=refine_tags, tone_text=tone, plot_text=plot,
+                    exclude_tags=exclude_tags, candidates=row_indices, limit=capped_limit,
+                )
+                if res.get("base_tags"):
+                    extra["base_tags"] = res["base_tags"]
+            else:
+                res = thematic_search(
+                    cat, ix, candidates=row_indices, plot_text=plot, tags=([*(tags or []), *(refine_tags or [])] or None),
+                    exclude_tags=exclude_tags, tone_text=tone, seed_tconsts=seeds, allow_obscure=allow_obscure, limit=capped_limit,
+                )
+            if res["unknown_tags"]:
+                extra["unknown_tags"] = res["unknown_tags"]
+            if res["results"]:
+                films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(refine_tags or [])])
+                return {"count": len(films), "channels_used": res["channels_used"], "films": films, **extra}
+            extra["note"] = "thematic search matched nothing: results are in metadata order"
     theme_scores: np.ndarray | None = None
     if theme_query and theme_query.strip():
         all_scores = _hybrid_theme_scores(cat, theme_query.strip())
@@ -324,28 +484,9 @@ def search_catalog_tool(
         else:
             work = work.sort(["num_votes", "average_rating"], descending=[True, True])
 
-    top = work.head(capped_limit)
-    films: list[dict[str, Any]] = []
-    for row in top.iter_rows(named=True):
-        tc = str(row["tconst"])
-        cast_list, _ = _row_cast(cat, tc, limit=5)
-        films.append(
-            {
-                "tconst": tc,
-                "title": row["title"],
-                "year": int(row["year"]) if row["year"] is not None else None,
-                "genres": list(row.get("genres") or []),
-                "director_names": list(row.get("director_names") or []),
-                "top_cast": cast_list,
-                "average_rating": round(float(row["average_rating"]), 1)
-                if row.get("average_rating") is not None
-                else None,
-                "original_language": row.get("original_language"),
-                "overview_short": _truncate(row.get("overview"), 190),
-            }
-        )
+    films = [_film_dict(cat, row) for row in work.head(capped_limit).iter_rows(named=True)]
 
-    return {"count": len(films), "films": films}
+    return {"count": len(films), "films": films, **extra}
 
 
 def get_film_details_tool(
@@ -700,7 +841,47 @@ def gemini_tool_declarations(
                             },
                             "theme_query": {
                                 "type": "STRING",
-                                "description": "Descripción breve de la temática, atmósfera o trama buscada.",
+                                "description": "Alias of plot_description (kept for compatibility).",
+                            },
+                            "plot_description": {
+                                "type": "STRING",
+                                "description": "A rich, concrete synopsis of the film wanted (plot, setting, characters), written by you in English. Matched against plots, keywords and subtitle passages.",
+                            },
+                            "tags": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "MovieLens genome tag names (e.g. 'time loop', 'paranoia'). Unknown names come back in unknown_tags.",
+                            },
+                            "exclude_tags": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "MovieLens genome tag names to avoid.",
+                            },
+                            "tone": {
+                                "type": "STRING",
+                                "description": "Mood or tone wanted, in English (e.g. 'dark, violent', 'warm and melancholic'). Matched against critic reviews.",
+                            },
+                            "seed_titles": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "Films the user wants 'something like' (e.g. 'Enemy'). Excluded from results.",
+                            },
+                            "refine_tags": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "Modifiers for 'like X but more Y' (with seed_titles or tags): genome tags of the Y part. Results keep X's themes and are re-ranked by these and by tone.",
+                            },
+                            "collection": {
+                                "type": "STRING",
+                                "description": "Franchise or saga name filter (e.g. 'Star Wars').",
+                            },
+                            "company": {
+                                "type": "STRING",
+                                "description": "Production company filter (e.g. 'A24', 'Studio Ghibli').",
+                            },
+                            "allow_obscure": {
+                                "type": "BOOLEAN",
+                                "description": "True to stop demoting films with few votes (hidden gems).",
                             },
                             "year_min": {
                                 "type": "INTEGER",
@@ -880,6 +1061,15 @@ def execute_copilot_tool(
             provider=args.get("provider"),
             sort_by=args.get("sort_by") or "relevance",
             limit=args.get("limit") or 8,
+            collection=args.get("collection"),
+            company=args.get("company"),
+            plot_description=args.get("plot_description"),
+            tags=args.get("tags"),
+            exclude_tags=args.get("exclude_tags"),
+            tone=args.get("tone"),
+            seed_titles=args.get("seed_titles"),
+            allow_obscure=bool(args.get("allow_obscure")),
+            refine_tags=args.get("refine_tags"),
         )
     if name == "get_film_details":
         return get_film_details_tool(

@@ -19,7 +19,10 @@ from ml.engine.catalog import Catalog
 
 log = logging.getLogger(__name__)
 
-CHANNELS = ("plot", "themes", "tone", "audience")
+CHANNELS = ("plot", "lexical", "themes", "tone", "audience")
+# RRF weights from the automatic channel evaluation (#167): plot is weak, audience is a different notion of "similar"
+DEFAULT_WEIGHTS = {"themes": 1.0, "lexical": 1.0, "tone": 1.0, "plot": 0.5, "audience": 0.7}
+SEED_TAGS_K = 8  # top tags of the seeds' real genome signature added to the themes query
 RRF_K = 60
 REVIEW_MIN_COUNT = 3  # critic reviews needed before a film's mean review embedding is trusted
 VOTES_REF = 3000  # votes at which the obscurity damping stops
@@ -27,6 +30,7 @@ VOTES_MIN_FACTOR = 0.35
 SHARED_TAG_MIN_Z = 0.5
 EXCLUDE_Z = 1.0  # a film with a (reliability-weighted) z above this in an excluded tag is filtered out
 MAX_MATCHED_TAGS = 5
+EVIDENCE_MIN_PCT = 0.95  # a tag is shown as evidence only if the film is in the top 5% of real-genome films for it
 THEME_Z_CLIP = 16.0  # catalog clips at 8, which ties dozens of films on sparse tags (e.g. time loop); 16 keeps their order
 TIE_BREAK_WEIGHT = 1e-2  # popularity tie-break inside the themes channel (z-sums differ by far more)
 THEME_IMPUTED_MIN_R = 0.5  # a tag is used on imputed films only if its out-of-fold Pearson r reaches this
@@ -53,6 +57,7 @@ class ThematicIndex:
     n_real: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int32))  # (K,) real films with value >= 0.5
     tag_kinds: tuple[str, ...] = ()  # (K,) "theme" | "reception" (MovieLens users' opinions, not facts)
     aliases: dict[str, str] = field(default_factory=dict)  # normalized name -> canonical tag
+    col_sorted: dict = field(default_factory=dict, repr=False)  # lazy: tag column -> sorted z of real-genome films
 
 
 def encode_texts(texts: list[str]) -> np.ndarray:
@@ -257,6 +262,17 @@ def tag_info(ix: ThematicIndex, tag: str) -> dict | None:
     }
 
 
+def tag_percentile(ix: ThematicIndex, i: int, j: int) -> float:
+    """Share of real-genome films with a lower z than film `i` in tag column `j` (1.0 = the film has the most)."""
+    col = ix.col_sorted.get(j)
+    if col is None:
+        col = np.sort(ix.G[ix.genome_real, j].astype(np.float32))
+        ix.col_sorted[j] = col
+    if not len(col):
+        return 0.0
+    return float(np.searchsorted(col, float(ix.G[i, j]), side="left")) / len(col)
+
+
 def tag_vocabulary(ix: ThematicIndex, min_reliability: float = 0.0) -> list[str]:
     """Canonical tag names. `min_reliability` filters by oof_pearson; it only matters for imputed films (real films
     use every tag), so the default 0.0 keeps the whole vocabulary."""
@@ -312,9 +328,13 @@ def explain_pair(cat: Catalog, ix: ThematicIndex, a: str, b: str, k: int = 5) ->
     if ix.G.shape[1] and ix.genome_real[ia] and ix.genome_real[ib]:  # shared tags only from real genome data
         za, zb = ix.G[ia].astype(np.float32), ix.G[ib].astype(np.float32)
         m = np.minimum(za, zb)
-        for j in np.argsort(-m)[:k]:
-            if m[j] >= SHARED_TAG_MIN_Z:
-                shared.append({"tag": ix.tags[j], "z_a": round(float(za[j]), 3), "z_b": round(float(zb[j]), 3)})
+        for j in np.argsort(-m)[: k * 6]:
+            if m[j] < SHARED_TAG_MIN_Z or len(shared) >= k:
+                break
+            pa, pb = tag_percentile(ix, ia, int(j)), tag_percentile(ix, ib, int(j))
+            if min(pa, pb) >= EVIDENCE_MIN_PCT:  # both films are in the top 5% of the tag
+                shared.append({"tag": ix.tags[j], "z_a": round(float(za[j]), 3), "z_b": round(float(zb[j]), 3),
+                               "pct_a": round(pa, 3), "pct_b": round(pb, 3)})
     tone = None
     if ix.R is not None and ix.has_review[ia] and ix.has_review[ib]:
         tone = round(float(ix.R[ia] @ ix.R[ib]), 4)
@@ -339,7 +359,15 @@ def film_signature(cat: Catalog, ix: ThematicIndex, tconst: str, k: int = 10, in
     z = ix.G[i].astype(np.float32)
     # imputed tags rank by how trustworthy the tag is; unreliable ones are dropped
     weight = z if real else z * ix.tag_reliability * _imputed_mask(ix)
-    return [{"tag": ix.tags[j], "z": round(float(z[j]), 3), "real": real} for j in np.argsort(-weight)[:k]]
+    out = []
+    for j in np.argsort(-weight):
+        if len(out) >= k:
+            break
+        pct = tag_percentile(ix, i, int(j)) if real else None
+        if real and pct < EVIDENCE_MIN_PCT:
+            continue
+        out.append({"tag": ix.tags[j], "z": round(float(z[j]), 3), "real": real, "pct": round(pct, 3) if pct is not None else None})
+    return out
 
 
 def thematic_search(
@@ -354,8 +382,10 @@ def thematic_search(
     seed_tconsts: list[str] | None = None,
     allow_obscure: bool = False,
     limit: int = 10,
+    weights: dict[str, float] | None = None,
 ) -> dict:
     n = cat.df.height
+    w_ch = {**DEFAULT_WEIGHTS, **(weights or {})}
     cand = np.arange(n) if candidates is None else np.asarray(candidates, dtype=np.int64)
     imp_mask = _imputed_mask(ix)
     unknown: list[str] = []
@@ -374,6 +404,11 @@ def thematic_search(
     pos_j, neg_j = resolve(tags), resolve(exclude_tags)
     seeds = [t for t in dict.fromkeys(seed_tconsts or []) if t in cat.idx]
     seed_rows = [cat.idx[t] for t in seeds]
+    # "like X": the seeds' real genome signature is also a themes query (SVD alone finds the same audience, not the same themes)
+    for name in seed_theme_tags(cat, ix, seeds, k=SEED_TAGS_K):
+        j = resolve_tag(ix, name)
+        if j is not None and j not in pos_j and j not in neg_j:
+            pos_j.append(j)
 
     # per-channel full-length raw scores and rank arrays (0 = not ranked)
     sims: dict[str, np.ndarray] = {}
@@ -387,6 +422,14 @@ def thematic_search(
             s = ix.P @ q
             sims["plot"] = s
             ranks["plot"] = _rank(s, in_cand & (np.linalg.norm(ix.P, axis=1) > 0))
+        try:  # literal words of the synopsis against title, overview, keywords and plot (TF-IDF)
+            sl = np.asarray(cat.theme_lexical_similarity(plot_text.strip()), dtype=np.float32)
+        except Exception:
+            log.warning("lexical channel failed", exc_info=True)
+            sl = None
+        if sl is not None and sl.shape == (n,) and (sl[in_cand] > 0).any():
+            sims["lexical"] = sl
+            ranks["lexical"] = _rank(sl, in_cand & (sl > 0))
 
     excluded = np.zeros(n, dtype=bool)
     if neg_j:
@@ -430,8 +473,8 @@ def thematic_search(
         rrf = np.zeros(n, dtype=np.float32)
         for c in used:
             r = ranks[c]
-            rrf += np.where(r > 0, 1.0 / (RRF_K + r), 0.0)
-        score = rrf / (len(used) / (RRF_K + 1))  # 1.0 = first in every active channel
+            rrf += w_ch[c] * np.where(r > 0, 1.0 / (RRF_K + r), 0.0)
+        score = rrf / (sum(w_ch[c] for c in used) / (RRF_K + 1))  # 1.0 = first in every active channel
     else:  # only exclude_tags: order by popularity among the films that are not excluded
         votes = cat.df["num_votes"].fill_null(0).to_numpy().astype(np.float32) if "num_votes" in cat.df.columns else np.ones(n, np.float32)
         rrf = np.log1p(np.maximum(votes, 0.0))
@@ -451,9 +494,12 @@ def thematic_search(
         matched = []
         if pos_j and ix.genome_real[i]:  # evidence is real data only: imputed films show no matched tags
             z = ix.G[i, pos_j].astype(np.float32)
-            for jj in np.argsort(-z)[:MAX_MATCHED_TAGS]:
-                if z[jj] > 0:
-                    matched.append({"tag": ix.tags[pos_j[jj]], "z": round(float(z[jj]), 3), "real": bool(ix.genome_real[i])})
+            for jj in np.flatnonzero(z > 0):
+                pct = tag_percentile(ix, i, pos_j[jj])
+                if pct >= EVIDENCE_MIN_PCT:
+                    matched.append({"tag": ix.tags[pos_j[jj]], "z": round(float(z[jj]), 3), "pct": round(pct, 3), "real": True})
+            matched.sort(key=lambda m: (-m["pct"], -m["z"]))
+            matched = matched[:MAX_MATCHED_TAGS]
         links = []
         for st in seeds:
             ex = explain_pair(cat, ix, st, tconst)
@@ -470,9 +516,96 @@ def thematic_search(
             "evidence": {
                 "matched_tags": matched,
                 "plot_similarity": round(float(sims["plot"][i]), 4) if "plot" in sims and ranks["plot"][i] else None,
+                "lexical_similarity": round(float(sims["lexical"][i]), 4) if "lexical" in sims and ranks["lexical"][i] else None,
                 "tone_similarity": round(float(sims["tone"][i]), 4) if "tone" in sims and ranks["tone"][i] else None,
                 "seed_links": links,
                 "genome_imputed": bool("themes" in sims and not ix.genome_real[i]),
             },
         })
     return {"channels_used": used, "unknown_tags": unknown, "results": results}
+
+
+BASE_STAGE_N = 400  # candidates kept by the "like X" stage of the two-stage mode
+MAX_EVIDENCE_TAGS = 8
+_INITIALS = re.compile(r"\b\w\.")
+
+
+def _person_names(cat: Catalog) -> set[str]:
+    cached = getattr(cat, "_person_names_norm", None)
+    if cached is None:
+        cached = set()
+        for v in cat.df["director_names"].to_list() if "director_names" in cat.df.columns else []:
+            cached.update(_norm_tag(p) for p in (v or []))
+        for names, _ in cat.cast_by_tconst.values():
+            cached.update(_norm_tag(p) for p in names)
+        cat._person_names_norm = cached
+    return cached
+
+
+def is_person_tag(cat: Catalog, tag: str) -> bool:
+    """Genome tags that name a person (actor, director, author): they say who made it, not what it is about."""
+    t = tag.strip()
+    if " " not in t:  # "a.i." and one-word tags are not names
+        return False
+    return len(_INITIALS.findall(t)) >= 2 or _norm_tag(t) in _person_names(cat)  # "c.s. lewis" / a name in the catalog
+
+
+def seed_theme_tags(cat: Catalog, ix: ThematicIndex, tconsts: list[str], k: int = 12) -> list[str]:
+    """Top tags of the mean real-genome signature of the seeds (person tags dropped); [] if no seed has real genome."""
+    rows = [cat.idx[t] for t in dict.fromkeys(tconsts) if t in cat.idx and ix.G.shape[1] and ix.genome_real[cat.idx[t]]]
+    if not rows:
+        return []
+    zbar = ix.G[rows].astype(np.float32).mean(axis=0)
+    out: list[str] = []
+    for j in np.argsort(-zbar):
+        if zbar[j] < SHARED_TAG_MIN_Z or len(out) >= k:
+            break
+        if not is_person_tag(cat, ix.tags[j]):
+            out.append(ix.tags[j])
+    return out
+
+
+def two_stage_search(
+    cat: Catalog,
+    ix: ThematicIndex,
+    *,
+    seed_tconsts: list[str] | None = None,
+    base_tags: list[str] | None = None,
+    refine_tags: list[str] | None = None,
+    tone_text: str | None = None,
+    plot_text: str | None = None,
+    exclude_tags: list[str] | None = None,
+    candidates: np.ndarray | None = None,
+    limit: int = 10,
+) -> dict:
+    """"Like X but more Y": stage 1 keeps the films sharing X's real themes (themes channel only); stage 2 re-ranks
+    inside them by the modifiers (refine tags, tone, plot). A plain RRF would act as OR and lose X's themes."""
+    seeds = [t for t in dict.fromkeys(seed_tconsts or []) if t in cat.idx]
+    base = list(dict.fromkeys(seed_theme_tags(cat, ix, seeds) + list(base_tags or [])))
+    stage1 = thematic_search(cat, ix, candidates=candidates, tags=base, allow_obscure=True, limit=BASE_STAGE_N)
+    seed_rows = {cat.idx[t] for t in seeds}
+    rows = np.array([cat.idx[r["tconst"]] for r in stage1["results"] if cat.idx[r["tconst"]] not in seed_rows], dtype=np.int64)
+    if not len(rows):
+        return {"channels_used": [], "unknown_tags": stage1["unknown_tags"], "results": [], "base_tags": base}
+    base_ev = {r["tconst"]: r["evidence"]["matched_tags"] for r in stage1["results"]}
+    stage2 = thematic_search(
+        cat, ix, candidates=rows, tags=refine_tags, exclude_tags=exclude_tags, tone_text=tone_text,
+        plot_text=plot_text, allow_obscure=True, limit=limit,
+    )
+    if not stage2["results"]:  # modifiers matched nothing: keep the "like X" order
+        stage2 = {**stage2, "results": stage1["results"][:limit], "channels_used": []}
+    for r in stage2["results"]:
+        merged = {m["tag"]: m for m in base_ev.get(r["tconst"], [])}
+        for m in r["evidence"]["matched_tags"]:
+            merged.setdefault(m["tag"], m)
+        r["evidence"]["matched_tags"] = list(merged.values())[:MAX_EVIDENCE_TAGS]
+        r["evidence"]["seed_links"] = [
+            {"seed": st, "shared_tags": [t["tag"] for t in ex["shared_tags"]], "shared_people": ex["shared_people"]}
+            for st in seeds
+            if (ex := explain_pair(cat, ix, st, r["tconst"])) and (ex["shared_tags"] or ex["shared_people"])
+        ]
+    unknown = list(dict.fromkeys(stage1["unknown_tags"] + stage2["unknown_tags"]))
+    return {
+        "channels_used": ["themes"] + [c for c in stage2["channels_used"] if c != "themes"] if stage2["channels_used"] else ["themes"],
+        "unknown_tags": unknown, "results": stage2["results"], "base_tags": base,
+    }
