@@ -619,3 +619,50 @@ def test_log_watched_film_tool_and_agent_response(monkeypatch):
     assert body["logged_films"][0]["rating"] == 4.0
     assert body["logged_films"][0]["review"] == 'El usuario comentó: "Muy buena".'
     assert "¿Cuántas estrellas le pondrías a esa película?" in captured["system_prompt"]
+
+
+def test_copilot_agent_rate_limit_and_daily_budget(monkeypatch):
+    from backend import copilot as copilot_mod
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_RATE_LIMIT_PER_MIN", "2")
+    monkeypatch.setenv("COPILOT_RATE_LIMIT_PER_HOUR", "10")
+    monkeypatch.setenv("COPILOT_DAILY_LLM_LIMIT", "1")
+
+    calls = {"n": 0}
+
+    async def fake_generate_chat(system_prompt, contents, api_key, model, timeout_s, tools=None):
+        calls["n"] += 1
+        return [{"text": "Te sugiero algo contemplativo."}]
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_generate_chat)
+
+    def ask(local_client, text, ip):
+        return local_client.post(
+            "/copilot/agent",
+            json={"messages": [{"role": "user", "content": text}]},
+            headers={"x-forwarded-for": ip},
+        )
+
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as local_client:
+        r1 = ask(local_client, "cine contemplativo", "10.0.0.1")
+        assert r1.status_code == 200
+        assert r1.json()["fallback"] is False
+        assert calls["n"] == 1
+
+        # same IP, 2nd call within the minute is still allowed but the daily LLM budget (1) is spent -> fallback, no LLM call
+        r2 = ask(local_client, "otra consulta", "10.0.0.1")
+        assert r2.status_code == 200
+        assert r2.json()["fallback"] is True
+        assert calls["n"] == 1
+
+        # 3rd call from the same IP exceeds 2/min -> 429
+        r3 = ask(local_client, "una más", "10.0.0.1")
+        assert r3.status_code == 429
+        assert r3.json()["error"] == "rate_limited"
+
+        # a different IP is not rate limited (budget fallback applies, still no extra LLM call)
+        r4 = ask(local_client, "desde otra ip", "10.0.0.2")
+        assert r4.status_code == 200
+        assert r4.json()["fallback"] is True
+        assert calls["n"] == 1
