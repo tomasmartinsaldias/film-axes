@@ -24,7 +24,7 @@ from ml.engine.thematic import (
     build_thematic_index,
     film_signature,
     find_tags,
-    is_person_tag,
+    tag_category,
     tag_info,
     thematic_search,
     two_stage_search,
@@ -157,76 +157,6 @@ def _hybrid_theme_scores(cat: Catalog, query: str) -> np.ndarray:
     return np.zeros(cat.df.height, dtype=np.float32)
 
 
-def hyde_soft_search(
-    cat: Catalog,
-    *,
-    hyde_text: str,
-    soft_genres: list[str] | None = None,
-    soft_year_min: int | None = None,
-    soft_year_max: int | None = None,
-    soft_language: str | None = None,
-    limit: int = 8,
-) -> list[dict[str, Any]]:
-    """Retrieve top films via hybrid HyDE similarity using soft metadata bonuses instead of hard filters."""
-    df = cat.df
-    q = (hyde_text or "").strip()
-    if df.is_empty() or not q:
-        return []
-
-    base_rel = _hybrid_theme_scores(cat, q)
-    bonus = np.zeros(df.height, dtype=np.float32)
-
-    wanted_genres = {_fold_text(g) for g in (soft_genres or []) if g and g.strip()}
-    if wanted_genres and "genres" in df.columns:
-        genre_hits = df["genres"].map_elements(
-            lambda gs: bool(wanted_genres & {_fold_text(str(x)) for x in (gs if gs is not None else [])}),
-            return_dtype=pl.Boolean,
-        ).to_numpy()
-        bonus += genre_hits.astype(np.float32) * 0.12
-
-    if soft_language and soft_language.strip() and "original_language" in df.columns:
-        lang_clean = soft_language.strip().lower()
-        lang_hits = (df["original_language"].str.to_lowercase() == lang_clean).fill_null(False).to_numpy()
-        bonus += lang_hits.astype(np.float32) * 0.08
-
-    if (soft_year_min is not None or soft_year_max is not None) and "year" in df.columns:
-        years = df["year"].to_numpy()
-        valid = np.ones(df.height, dtype=bool)
-        if soft_year_min is not None:
-            valid &= years >= int(soft_year_min)
-        if soft_year_max is not None:
-            valid &= years <= int(soft_year_max)
-        bonus += valid.astype(np.float32) * 0.08
-
-    votes = np.log1p(np.maximum(0, df["num_votes"].to_numpy().astype(np.float32)))
-    ratings = df["average_rating"].fill_null(0.0).to_numpy().astype(np.float32)
-    combined = base_rel + bonus + votes * 0.02 + ratings * 0.015
-
-    capped = max(1, min(12, int(limit or 8)))
-    top_idx = np.argsort(-combined)[:capped]
-    top = df[top_idx.tolist()]
-    films: list[dict[str, Any]] = []
-    for row in top.iter_rows(named=True):
-        tc = str(row["tconst"])
-        cast_list, _ = _row_cast(cat, tc, limit=5)
-        films.append(
-            {
-                "tconst": tc,
-                "title": row["title"],
-                "year": int(row["year"]) if row["year"] is not None else None,
-                "genres": list(row.get("genres") or []),
-                "director_names": list(row.get("director_names") or []),
-                "top_cast": cast_list,
-                "average_rating": round(float(row["average_rating"]), 1)
-                if row.get("average_rating") is not None
-                else None,
-                "original_language": row.get("original_language"),
-                "overview_short": _truncate(row.get("overview"), 190),
-            }
-        )
-    return films
-
-
 def _thematic_index(cat: Catalog) -> ThematicIndex | None:
     """ThematicIndex built once per catalog (lazy). None when it cannot be built: search degrades to the metadata path."""
     with _LOCK:
@@ -342,6 +272,10 @@ def find_tags_tool(cat: Catalog, *, concepts: list[str] | None) -> dict[str, Any
     return {"concepts": find_tags(cat, ix, clean)}
 
 
+def _votes(cat: Catalog) -> np.ndarray:
+    return cat.df["num_votes"].fill_null(0).to_numpy() if "num_votes" in cat.df.columns else np.zeros(cat.df.height)
+
+
 def _neighbor(cat: Catalog, i: int) -> dict[str, Any]:
     row = cat.df.row(i, named=True)
     return {"tconst": str(row["tconst"]), "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None}
@@ -352,27 +286,37 @@ def film_dossier_tool(
 ) -> dict[str, Any]:
     """What a film is about, from real data: genome signature, plot, subtitle passages, thematic and audience neighbours."""
     alternatives: list[dict[str, Any]] = []
+    match = "exact"
     if tconst and tconst in cat.idx:
         tc = tconst
     else:
-        found = get_film_details_tool(cat, title=title or "")["films"] if (title or "").strip() else []
+        if not (title or "").strip():
+            return {"error": "title or tconst required"}
+        found = get_film_details_tool(cat, title=title)["films"]
         if not found:
             return {"error": f"film not found: {title or tconst}"}
         tc = found[0]["tconst"]  # sorted by votes: the best-known film with that title
+        q = normalize_title(title)
+        names = {normalize_title(str(found[0].get("title") or "")), normalize_title(str(found[0].get("original_title") or ""))}
+        aka = not cat.lookup.is_empty() and not cat.lookup.filter((pl.col("title_norm") == q) & (pl.col("tconst") == tc)).is_empty()
+        if q not in names and not aka:
+            match = "approximate"  # resolved by substring or typo tolerance: the LLM may want to confirm
         alternatives = [_neighbor(cat, cat.idx[f["tconst"]]) for f in found[1:4]]
     i = cat.idx[tc]
     row = cat.df.row(i, named=True)
     ix = _thematic_index(cat)
     signature: list[dict[str, Any]] = []
+    meta: list[dict[str, Any]] = []
     themes: list[dict[str, Any]] = []
     audience: list[dict[str, Any]] = []
     if ix is not None:
-        sig = [s for s in film_signature(cat, ix, tc, k=DOSSIER_SIGNATURE_K * 2) if not is_person_tag(cat, s["tag"])]
-        signature = [{"tag": s["tag"], "pct": s["pct"]} for s in sig[:DOSSIER_SIGNATURE_K]]
+        sig = film_signature(cat, ix, tc, k=DOSSIER_SIGNATURE_K * 3)
+        signature = [{"tag": s["tag"], "pct": s["pct"]} for s in sig if tag_category(ix, s["tag"], cat, row["title"]) == "theme"][:DOSSIER_SIGNATURE_K]
+        meta = [{"tag": s["tag"], "pct": s["pct"]} for s in sig if tag_category(ix, s["tag"], cat, row["title"]) == "meta"]
         if signature:  # imputed films have no real signature, so no thematic neighbours either
             res = thematic_search(cat, ix, tags=[s["tag"] for s in signature[:8]], limit=DOSSIER_NEIGHBORS + 1)
             themes = [_neighbor(cat, cat.idx[r["tconst"]]) for r in res["results"] if r["tconst"] != tc][:DOSSIER_NEIGHBORS]
-        audience = [_neighbor(cat, j) for j in audience_neighbors(ix, i, DOSSIER_NEIGHBORS)]
+        audience = [_neighbor(cat, j) for j in audience_neighbors(ix, i, DOSSIER_NEIGHBORS, _votes(cat))]
     extra = _plots(cat).get(tc) or {}
     plot = str(extra.get("plot") or row.get("overview") or "")[:DOSSIER_PLOT_CHARS]
     focus = (focus or "").strip()
@@ -380,11 +324,13 @@ def film_dossier_tool(
     return {
         "film": {"tconst": tc, "title": row["title"], "year": int(row["year"]) if row["year"] is not None else None,
                  "director_names": list(row.get("director_names") or []), "genres": list(row.get("genres") or [])},
-        "signature": signature,
+        "themes": signature,
+        "meta": meta,
         "plot": plot,
         "themes_text": extra.get("themes_text"),
         "passages": _passages(tc, queries),
         "neighbors": {"themes": themes, "audience": audience},
+        "match": match,
         "alternatives": alternatives,
     }
 
@@ -1062,8 +1008,8 @@ def gemini_tool_declarations(
                 "of the catalog. Call it BEFORE using `tags`, `refine_tags` or `exclude_tags` in search_catalog: those only "
                 "accept exact tag names. Returns about 8 candidate tags per concept with n_real (films that really have the "
                 "tag), kind ('reception' = users' opinion, not a fact) and reliable_on_imputed. The candidates are only "
-                "suggestions: pick the ones that truly mean what the user wants, and if none fits, do not force one; "
-                "describe the idea with plot_description or tone instead."
+                "suggestions (match 'text' is a name match, 'embedding' a semantic guess): pick the ones that truly mean what "
+                "the user wants. An empty list with a hint means no tag fits: describe the idea with plot_description or tone."
             ),
             "parameters": {
                 "type": "OBJECT",
@@ -1082,8 +1028,8 @@ def gemini_tool_declarations(
         {
             "name": "film_dossier",
             "description": (
-                "Real data about ONE film to explain what it is really about or to break it down: its Genome tag signature "
-                "(top 5% only), plot, subtitle passages, and similar films by theme and by audience. Use it for 'what is X "
+                "Real data about ONE film to explain what it is really about or to break it down: its Genome `themes` (top 5% only) and `meta` tags "
+                "(awards, people, franchise, users' reception: not themes), plot, subtitle passages, and similar films by theme and by audience. Use it for 'what is X "
                 "really about', 'break down X', 'why does X feel like Y', or to understand a reference film before searching "
                 "for similar ones. If the title is ambiguous it picks the best-known film and lists `alternatives`."
             ),
