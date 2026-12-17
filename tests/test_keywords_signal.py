@@ -220,3 +220,43 @@ def test_stems_thread_safe():
     for t in threads:
         t.join()
     assert not errors
+
+
+def test_single_tag_reading_needs_a_non_embedding_source():
+    cat, ix = _readings_fixture()
+    mk = lambda tag, m: {"tag": tag, "kind": "theme", "match": m}
+    pool = [mk("gold ring", "text"), mk("gold rush", "embedding"), mk("gold coin", "text"), mk("gold bar", "text")]
+    assert tag_readings_names(cat, ix, pool) is None  # the lone embedding-only group is not a reading
+    pool[1] = mk("gold rush", "tmdb")
+    assert tag_readings_names(cat, ix, pool) is not None
+
+
+def tag_readings_names(cat, ix, pool):
+    r = th.tag_readings(cat, ix, pool)
+    return None if r is None else [x["tags"] for x in r]
+
+
+def test_opinion_tags_are_receptions_and_studio_tags_need_exclusive_films():
+    cat, ix = _readings_fixture()
+    rating = np.linspace(1, 9, 200)
+    import polars as pl
+    cat.df = cat.df.with_columns(pl.Series("average_rating", rating).cast(pl.Float32))
+    G = np.stack([-rating + np.random.default_rng(0).normal(0, 0.5, 200), np.random.default_rng(1).normal(size=200)], axis=1)
+    assert list(th._quality_negative(cat, G, np.ones(200, bool))) == [True, False]
+    rows = np.arange(10)
+    only = ix.G.copy()
+    only[:, 0] = -1.0
+    only[rows, 0] = 3.0  # the tag marks exactly those films
+    ix.G = only
+    assert th._marks_group(ix, 0, rows, 5)
+    assert not th._marks_group(ix, 0, np.arange(10, 20), 5)  # other films mark it as much: an ordinary word, not a studio
+    assert not th._marks_group(ix, 0, rows[:3], 5)  # too few films to trust
+
+
+def test_tag_embedding_text_adds_the_tmdb_keywords_with_most_lift(monkeypatch):
+    _no_encoder(monkeypatch)
+    cat, ix = _cat(), _ix()
+    texts = th._tag_texts(cat, ix)
+    assert texts[0].startswith("mistaken identity: ") and "Doppelg" in texts[0]
+    assert texts[1] == "heist"  # no keyword enriched: name only
+    assert list(ix.tags)[0] == "mistaken identity"  # the displayed name is untouched

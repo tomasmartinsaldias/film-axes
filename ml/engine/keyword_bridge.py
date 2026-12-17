@@ -25,6 +25,7 @@ BRIDGE_MIN_LIFT = 0.5  # mean z of the group minus the catalog mean
 BRIDGE_MIN_T = 3.0  # lift * sqrt(n): a small group needs a bigger lift
 BRIDGE_TAGS = 6
 BRIDGE_KEYWORDS = 3
+TAG_TEXT_KEYWORDS = 3  # keywords with the highest lift added to a tag name when it is embedded
 EMB_MIN_FILMS = 5  # keywords with fewer films are not embedded
 EMB_MIN_COS = 0.72
 SPECIFIC_MIN_FILMS = 3  # a keyword on fewer films is noise
@@ -83,6 +84,7 @@ class KeywordIndex:
     emb_vocab: list[str] = field(default_factory=list)
     emb: np.ndarray | None = None
     tag_map: dict[str, frozenset] | None = None  # genome tag -> keywords enriched in it; read-only once published
+    tag_top: dict[str, list[str]] | None = None  # genome tag -> its TMDB keywords with the highest lift (display spelling)
     examples_cache: dict[str, list[int]] = field(default_factory=dict)  # keyword -> rows of its most voted films
 
     def n(self, kw: str) -> int:
@@ -212,14 +214,17 @@ def tag_keyword_map(kx: KeywordIndex, ix, cat, is_theme) -> dict[str, frozenset]
     if kx.tag_map is not None:
         return kx.tag_map
     out: dict[str, set[str]] = {}
+    lifts: dict[str, list[tuple[float, str]]] = {}
     for kw, rows in kx.rows.items():
         if len(rows) >= BRIDGE_MIN_FILMS and ix.genome_real[rows].sum() >= BRIDGE_MIN_FILMS:
             for b in bridge_tags(kx, ix, cat, [kw], is_theme):
                 out.setdefault(b["tag"], set()).add(kw)
+                lifts.setdefault(b["tag"], []).append((b["lift"], kw))
     done = {t: frozenset(v) for t, v in out.items()}
+    top = {t: [kx.display[kw] for _, kw in sorted(v, key=lambda x: (-x[0], x[1]))[:TAG_TEXT_KEYWORDS]] for t, v in lifts.items()}
     with _LOCK:
         if kx.tag_map is None:
-            kx.tag_map = done
+            kx.tag_map, kx.tag_top = done, top
         return kx.tag_map
 
 
