@@ -118,6 +118,7 @@ def is_motif_keyword(keyword: str) -> bool:
 
 _LOOKUP_SCHEMA = {"title_norm": pl.String, "year": pl.Int16, "tconst": pl.String, "source": pl.String}
 _CREW_SCHEMA = {"tconst": pl.String, "person": pl.String, "role": pl.String}
+_CAST_SCHEMA = {"tconst": pl.String, "top_cast": pl.List(pl.String), "tagline": pl.String}
 _BANK_SCHEMA = {
     "pair_id": pl.String,
     "target_axis": pl.String,
@@ -141,6 +142,7 @@ class Catalog:
     archetypes: dict | None = None
     pop_mean: np.ndarray | None = None
     crew_roles: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CREW_SCHEMA))
+    cast_top: pl.DataFrame = field(default_factory=lambda: pl.DataFrame(schema=_CAST_SCHEMA))
     svd: np.ndarray | None = None  # (N, 64) float32, df row order
     subs: np.ndarray | None = None  # (N, 64) float32 L2-normalized, df row order
     data_dir: Path | None = None
@@ -152,6 +154,20 @@ class Catalog:
             self.svd = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
         if self.subs is None:
             self.subs = np.zeros((self.df.height, SVD_FACTORS), dtype=np.float32)
+
+    @cached_property
+    def cast_by_tconst(self) -> dict[str, tuple[list[str], str | None]]:
+        """Map tconst -> (top_cast, tagline) from cast_top in RAM."""
+        if self.cast_top.is_empty():
+            return {}
+        out: dict[str, tuple[list[str], str | None]] = {}
+        has_tagline = "tagline" in self.cast_top.columns
+        for row in self.cast_top.iter_rows(named=True):
+            tc = str(row["tconst"])
+            cast_list = [str(n) for n in (row.get("top_cast") or []) if n]
+            tagline = str(row["tagline"]).strip() if has_tagline and row.get("tagline") else None
+            out[tc] = (cast_list, tagline or None)
+        return out
 
     @cached_property
     def genome_tag_embeddings(self) -> np.ndarray:
@@ -499,5 +515,7 @@ def load_catalog(data_dir: Path) -> Catalog:
         cat.archetypes = json.loads(path.read_text("utf-8"))
     if (path := data_dir / "crew_roles.parquet").exists():
         cat.crew_roles = pl.read_parquet(path)
+    if (path := data_dir / "cast_top.parquet").exists():
+        cat.cast_top = pl.read_parquet(path)
     cat.genome_tags, cat.genome_z = _load_genome_theme(data_dir, idx)
     return cat

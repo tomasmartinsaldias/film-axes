@@ -1,8 +1,10 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
 import asyncio
+import json
 import logging
 import os
+import uuid
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,6 +14,7 @@ import yaml
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
 from backend.copilot import (
@@ -19,6 +22,7 @@ from backend.copilot import (
     CopilotRateLimiter,
     _env_int,
     catalog_filter_options,
+    run_copilot_agent,
     run_copilot_chat,
 )
 from backend.errors import APIError, register_exception_handlers
@@ -27,6 +31,8 @@ from backend.models import (
     AxisMeta,
     ColdStartStepRequest,
     ColdStartStepResponse,
+    CopilotAgentRequest,
+    CopilotAgentResponse,
     CopilotChatRequest,
     CopilotChatResponse,
     FilmDetail,
@@ -95,6 +101,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             _env_int("COPILOT_MAX_CONCURRENT", 3)
         )
         application.state.media_cache = OrderedDict()
+        application.state.boot_id = uuid.uuid4().hex
         yield
 
     application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
@@ -109,7 +116,11 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
 
     @application.get("/health")
     def health(request: Request) -> dict[str, object]:
-        return {"status": "ok", "catalog_size": _catalog(request).df.height}
+        return {
+            "status": "ok",
+            "catalog_size": _catalog(request).df.height,
+            "boot_id": request.app.state.boot_id,
+        }
 
     @application.get("/meta/axes", response_model=list[AxisMeta])
     def get_axes_meta(request: Request) -> list[AxisMeta]:
@@ -205,8 +216,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     def recommend(req: RecommendRequest, request: Request) -> Lanes:
         return rank_candidates(req.user, _catalog(request), req.filters, k=req.k)
 
-    @application.post("/copilot/chat", response_model=CopilotChatResponse)
-    async def post_copilot_chat(req: CopilotChatRequest, request: Request) -> CopilotChatResponse:
+    def _enforce_copilot_rate_limit(request: Request) -> None:
         forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
         client_ip = forwarded or (request.client.host if request.client else "unknown")
         allowed, retry_after = request.app.state.copilot_limiter.check(client_ip)
@@ -216,6 +226,10 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
                 "rate_limited",
                 f"Hiciste demasiadas consultas al copiloto. Esperá {retry_after} segundos y probá de nuevo.",
             )
+
+    @application.post("/copilot/chat", response_model=CopilotChatResponse, deprecated=True)
+    async def post_copilot_chat(req: CopilotChatRequest, request: Request) -> CopilotChatResponse:
+        _enforce_copilot_rate_limit(request)
         opts: FilterOptionsResponse = request.app.state.filter_options
         return await run_copilot_chat(
             user=req.user,
@@ -229,6 +243,73 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             narrative_cache=request.app.state.copilot_narrative_cache,
             daily_budget=request.app.state.copilot_budget,
             semaphore=request.app.state.copilot_semaphore,
+        )
+
+    @application.post("/copilot/agent", response_model=CopilotAgentResponse)
+    async def post_copilot_agent(req: CopilotAgentRequest, request: Request) -> CopilotAgentResponse:
+        _enforce_copilot_rate_limit(request)
+        return await run_copilot_agent(
+            messages=req.messages,
+            catalog=_catalog(request),
+            user=req.user,
+            filters=req.filters,
+            lanes=req.lanes,
+            daily_budget=request.app.state.copilot_budget,
+            semaphore=request.app.state.copilot_semaphore,
+        )
+
+    @application.post("/copilot/agent/stream")
+    async def post_copilot_agent_stream(req: CopilotAgentRequest, request: Request) -> StreamingResponse:
+        _enforce_copilot_rate_limit(request)
+        cat = _catalog(request)
+        budget = request.app.state.copilot_budget
+        sem = request.app.state.copilot_semaphore
+
+        async def _event_stream():
+            queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()
+
+            async def _on_status(message: str) -> None:
+                await queue.put(("status", json.dumps({"message": message}, ensure_ascii=False)))
+
+            async def _runner() -> None:
+                try:
+                    res = await run_copilot_agent(
+                        messages=req.messages,
+                        catalog=cat,
+                        user=req.user,
+                        filters=req.filters,
+                        lanes=req.lanes,
+                        daily_budget=budget,
+                        semaphore=sem,
+                        on_status=_on_status,
+                    )
+                    await queue.put(("done", res.model_dump_json()))
+                except Exception as exc:
+                    logger.exception("Copilot agent stream failed: %s", exc)
+                    fallback = CopilotAgentResponse(
+                        reply="En este momento no puedo conectarme al modelo de lenguaje del Copiloto. Probá de nuevo en unos instantes.",
+                        fallback=True,
+                    )
+                    await queue.put(("done", fallback.model_dump_json()))
+                finally:
+                    await queue.put(None)
+
+            task = asyncio.create_task(_runner())
+            try:
+                while True:
+                    item = await queue.get()
+                    if item is None:
+                        break
+                    event_name, payload = item
+                    yield f"event: {event_name}\ndata: {payload}\n\n"
+            finally:
+                if not task.done():
+                    task.cancel()
+
+        return StreamingResponse(
+            _event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     @application.post("/surprise", response_model=RecommendationCard)

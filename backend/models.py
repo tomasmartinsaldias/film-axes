@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from contracts.schemas import (
     BayesState,
@@ -86,6 +86,43 @@ class CopilotChatResponse(BaseModel):
     lanes: Lanes
     narrative: str
     fallback: bool
+
+
+class CopilotAgentMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("content")
+    @classmethod
+    def _strip_non_empty(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("El mensaje no puede estar vacío.")
+        return cleaned
+
+
+class CopilotAgentRequest(BaseModel):
+    messages: list[CopilotAgentMessage] = Field(min_length=1, max_length=40)
+    user: UserVector | None = None
+    filters: Filters | None = None
+    lanes: Lanes | None = None
+
+
+class LoggedFilmEntry(BaseModel):
+    tconst: str
+    title: str
+    year: int | None = None
+    rating: float = Field(ge=0.0, le=5.0)
+    review: str | None = None
+    logged_at: str | None = None
+    film: FilmCard | None = None
+
+
+class CopilotAgentResponse(BaseModel):
+    reply: str
+    fallback: bool
+    films: dict[str, FilmCard] = Field(default_factory=dict)
+    logged_films: list[LoggedFilmEntry] = Field(default_factory=list)
 
 
 class WatchProviderLink(BaseModel):

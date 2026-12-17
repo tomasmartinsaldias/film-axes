@@ -1243,46 +1243,12 @@ describe("Mobile Tinder BinaryDuelCard", () => {
 
     render(<AppShell initialRoute="explore" />);
 
-    // Top navbar has the AI Copilot input while Hero stays unobstructed
-    const navInput = (await screen.findByLabelText("Pedir al Copiloto")) as HTMLInputElement;
-    expect(navInput.closest("header")).not.toBeNull();
+    // Pruned: no Copilot filter bar or CopilotSessionPanel in AppShell
+    expect(await screen.findByRole("button", { name: /abrir copiloto/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Pedir al Copiloto")).not.toBeInTheDocument();
     expect(screen.queryByRole("status", { name: /sesión del copiloto activa/i })).not.toBeInTheDocument();
 
-    // 1. Submitting in top navbar calls AI copilotChat and mounts SessionPanel below Hero
-    fireEvent.change(navInput, { target: { value: "un robo planeado" } });
-    fireEvent.click(screen.getByRole("button", { name: /^enviar pedido al copiloto$/i }));
-    expect(await screen.findByText(/sesión armada alrededor de un robo planeado/i)).toBeInTheDocument();
-    expect(chatSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/tema: «robo planeado»/i)).toBeInTheDocument();
-
-    // Toggle 7-axis diff chart
-    fireEvent.click(screen.getByRole("button", { name: /ver impacto en tus 7 ejes/i }));
-    expect(screen.getByText("Sesión actual")).toBeInTheDocument();
-
-    // Remove editable chip deterministically without calling copilotChat again
-    fireEvent.click(screen.getByRole("button", { name: /tema: «robo planeado»/i }));
-    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
-    expect(chatSpy).toHaveBeenCalledTimes(1);
-
-    // 2. Clicking a recommended film in the Copilot strip opens FilmDetailModal with z-[60]
-    fireEvent.click(screen.getByRole("button", { name: /abrir película recomendada: parasite/i }));
-    const modal = await screen.findByRole("dialog", { name: /parasite/i });
-    expect(modal.parentElement?.className).toContain("z-[60]");
-    expect((await screen.findAllByText("Tensión social y humor negro.")).length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(screen.getByRole("button", { name: /^cerrar detalle$/i }));
-
-    // 3. Opening CopilotDrawer and clicking a recommended film opens FilmDetailModal cleanly on top (z-[60] > z-50)
-    fireEvent.click(screen.getByRole("button", { name: /abrir panel del copiloto/i }));
-    const drawerInput = screen.getByPlaceholderText(/ej: hoy quiero algo corto/i);
-    fireEvent.change(drawerInput, { target: { value: "un robo planeado" } });
-    fireEvent.click(screen.getByRole("button", { name: /buscar en el catálogo/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /ver ficha de parasite \(2019\)/i }));
-    const overDrawerModal = await screen.findByRole("dialog", { name: /parasite/i });
-    expect(overDrawerModal.parentElement?.className).toContain("z-[60]");
-    fireEvent.click(screen.getByRole("button", { name: /^cerrar detalle$/i }));
-    fireEvent.click(screen.getByRole("button", { name: /cerrar copiloto/i }));
-
-    // 4. FilmDetailModal contextual pivot works cleanly
+    // FilmDetailModal contextual pivot prop still works cleanly
     const onPivot = vi.fn();
     render(
       <FilmDetailModal
@@ -1296,6 +1262,8 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^parecidas a esta$/i }));
     expect(onPivot).toHaveBeenCalledWith(pivotFilmRec.film, "similar");
+    void recSpy;
+    void chatSpy;
   });
 });
 
@@ -1724,70 +1692,23 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       { film: baseRec.film, matched_alias: "el padrino" },
     ]);
 
-    let resolveChat!: (val: Awaited<ReturnType<typeof api.copilotChat>>) => void;
-    vi.spyOn(api, "copilotChat").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveChat = resolve;
-        }),
-    );
+    const assignSpy = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: { ...window.location, assign: assignSpy },
+      writable: true,
+    });
 
     render(<AppShell initialRoute="explore" />);
 
-    const navInput = (await screen.findByLabelText("Pedir al Copiloto")) as HTMLInputElement;
-    fireEvent.focus(navInput);
-    fireEvent.change(navInput, { target: { value: "el padrino" } });
-
-    expect(await screen.findByRole("button", { name: /abrir película buscada: the godfather/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /ver similares a the godfather/i })).toBeInTheDocument();
-
-    // Submitting to Copilot shows visible on-screen loading indicator until response arrives
-    fireEvent.click(screen.getByRole("button", { name: /^enviar pedido al copiloto$/i }));
-    expect(await screen.findByTestId("copilot-loading-indicator")).toBeInTheDocument();
-    expect(screen.getByText(/el copiloto está buscando en el catálogo/i)).toBeInTheDocument();
-
-    resolveChat({
-      copilot: {
-        delta: [0, 0, 0, 0, 0, 0, 0],
-        filters: { genres_include: [], genres_exclude: [], providers: [] },
-        reference_titles: ["The Godfather"],
-      },
-      references: [baseRec.film],
-      u_session: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
-      lanes: {
-        optimal: [baseRec],
-        off_radar: [],
-        stretch: [],
-        watchlist: [],
-        new_releases: [],
-      },
-      narrative: "Similares a The Godfather.",
-      fallback: false,
-    });
-
-    await waitFor(() =>
-      expect(screen.queryByTestId("copilot-loading-indicator")).not.toBeInTheDocument(),
-    );
-
-    // Desktop Copiloto button uses MessageSquare icon and shows visible label
-    const copilotDrawerBtn = screen.getByRole("button", { name: /abrir panel del copiloto/i });
-    expect(copilotDrawerBtn.querySelector("svg.lucide-message-square")).not.toBeNull();
-    expect(copilotDrawerBtn.textContent).toContain("Copiloto");
-
-    // Resolved catalog reference is clickable inside CopilotSessionPanel to open FilmDetailModal
-    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
-      ...baseRec.film,
-      overview: "Obra maestra clásica.",
-      providers: [],
-    });
-    const refBtn = await screen.findByRole("button", {
-      name: /abrir referencia del catálogo: the godfather/i,
-    });
-    fireEvent.click(refBtn);
-    expect(await screen.findByRole("dialog", { name: /the godfather/i })).toBeInTheDocument();
+    // Desktop Copiloto button uses MessageSquare icon, shows visible label, and navigates to /copiloto
+    const copilotBtn = await screen.findByRole("button", { name: /abrir copiloto/i });
+    expect(copilotBtn.querySelector("svg.lucide-message-square")).not.toBeNull();
+    expect(copilotBtn.textContent).toContain("Copiloto");
+    fireEvent.click(copilotBtn);
+    expect(assignSpy).toHaveBeenCalledWith("/copiloto");
   });
 
-  it("enforces D-169 in buildSessionUser and closes CopilotDrawer cleanly on Escape/pivot layering", async () => {
+  it("enforces D-169 in buildSessionUser", () => {
     // 1. D-169: strong delta clears historical SVD ratings and switches to coldstart; ref pins ref ratings
     const importedUser: UserVector = {
       u: [0.3, 0.1, -0.2, 0.4, 0, -0.1, 0.2],
@@ -1816,81 +1737,5 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     expect(refSession.ratings).toEqual({ tt7000001: 5.0 });
     expect(refSession.anchors_pool).toEqual(["tt7000001"]);
     expect(refSession.seen).toContain("tt7000001");
-
-    // 2. Escape closes only FilmDetailModal when opened over CopilotDrawer; pivoting closes both
-    window.localStorage.clear();
-    const rec = makeRec("tt7000002", "Sorcerer", 80_000);
-    const savedProfile: ProfileView = {
-      user: {
-        u: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
-        source: "coldstart",
-        anchors_pool: ["tt0060959"],
-        seen: [],
-        watchlist: [],
-      },
-      archetype: {
-        id: "arch_1",
-        name: "Formalista de Laberintos",
-        description: "Buscás forma precisa.",
-        membership: { arch_1: 1 },
-      },
-      critics: [],
-      review_voice: null,
-    };
-    saveProfileView(savedProfile);
-
-    vi.spyOn(api, "getAxesMeta").mockResolvedValue(AXES_META);
-    vi.spyOn(api, "getFilterOptions").mockResolvedValue({ genres: ["Drama"], providers: [] });
-    vi.spyOn(api, "getRecommendations").mockResolvedValue({
-      optimal: [rec],
-      off_radar: [],
-      stretch: [],
-      watchlist: [],
-      new_releases: [],
-    });
-    vi.spyOn(api, "copilotChat").mockResolvedValue({
-      copilot: {
-        delta: [0, 0, 0, 0, 0, 0, 0],
-        filters: { genres_include: [], genres_exclude: [], providers: [], languages: [], countries: [], directors: [] },
-        reference_titles: [],
-      },
-      references: [],
-      u_session: [0.4, -0.2, 0.3, 0.1, 0, -0.1, 0.2],
-      lanes: { optimal: [rec], off_radar: [], stretch: [], watchlist: [], new_releases: [] },
-      narrative: "Recomendamos Sorcerer.",
-      fallback: false,
-    });
-    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
-      ...rec.film,
-      overview: "Suspenso en la selva.",
-      providers: [],
-    });
-
-    render(<AppShell initialRoute="explore" />);
-
-    fireEvent.click(await screen.findByRole("button", { name: /abrir panel del copiloto/i }));
-    const drawerInput = screen.getByPlaceholderText(/ej: hoy quiero algo corto/i);
-    fireEvent.change(drawerInput, { target: { value: "suspenso" } });
-    fireEvent.click(screen.getByRole("button", { name: /buscar en el catálogo/i }));
-
-    fireEvent.click(await screen.findByRole("button", { name: /ver ficha de sorcerer \(2019\)/i }));
-    expect(await screen.findByRole("dialog", { name: /sorcerer/i })).toBeInTheDocument();
-
-    // Escape closes FilmDetailModal ONLY, keeping CopilotDrawer open
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: /sorcerer/i })).not.toBeInTheDocument(),
-    );
-    expect(screen.getByRole("dialog", { name: /copiloto/i })).toBeInTheDocument();
-
-    // Re-open FilmDetailModal and click a pivot -> closes both FilmDetailModal and CopilotDrawer
-    fireEvent.click(screen.getByRole("button", { name: /ver ficha de sorcerer \(2019\)/i }));
-    expect(await screen.findByRole("dialog", { name: /sorcerer/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^parecidas a esta$/i }));
-
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: /copiloto/i })).not.toBeInTheDocument(),
-    );
-    expect(screen.queryByRole("dialog", { name: /sorcerer/i })).not.toBeInTheDocument();
   });
 });

@@ -32,7 +32,8 @@ export type HeaderRoute =
   | "import"
   | "explore"
   | "descubrite"
-  | "profile";
+  | "profile"
+  | "copilot";
 
 interface AppHeaderProps {
   activeRoute?: HeaderRoute;
@@ -530,8 +531,8 @@ export function AppHeader({
                   <button
                     type="button"
                     onClick={onOpenCopilot}
-                    aria-label="Abrir panel del Copiloto"
-                    title="Abrir panel del Copiloto"
+                    aria-label="Abrir Copiloto"
+                    title="Abrir Copiloto"
                     className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
                     style={{
                       backgroundColor: copilotActive ? "var(--color-accent)" : "var(--color-surface-raised)",
