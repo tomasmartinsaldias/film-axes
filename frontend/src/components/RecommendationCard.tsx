@@ -356,7 +356,7 @@ export function RecommendationCard({
         {/* Compact feedback actions: icon-only on mobile, concise pills on desktop hover */}
         <div
           className={`pointer-events-auto relative z-30 mt-2.5 flex items-center gap-1.5 transition-opacity duration-200 ${
-            mobileExpanded
+            mobileExpanded || isLiked || isDisliked
               ? "opacity-100"
               : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
           }`}
@@ -367,7 +367,7 @@ export function RecommendationCard({
               aria-pressed={isLiked}
               onClick={() => onLikeFilm(film)}
               aria-label={`Me gustó ${film.title}`}
-              title="Ya la vi y me gustó"
+              title={isLiked ? "Quitar «Me gustó»" : "Ya la vi y me gustó"}
               className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-semibold transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               style={{
                 backgroundColor: isLiked ? "var(--color-accent)" : "var(--color-media-pill-bg)",
@@ -387,10 +387,12 @@ export function RecommendationCard({
               aria-pressed={isDisliked}
               onClick={() => onDislikeFilm(film)}
               aria-label={`No me interesa ${film.title}`}
-              title="No me interesa"
+              title={isDisliked ? "Quitar «No me interesa»" : "No me interesa"}
               className="inline-flex h-8 w-8 items-center justify-center gap-1.5 border text-xs font-medium transition-opacity hover:opacity-90 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               style={{
-                backgroundColor: "var(--color-media-pill-bg)",
+                backgroundColor: isDisliked
+                  ? "color-mix(in srgb, var(--color-accent) 28%, var(--color-media-pill-bg))"
+                  : "var(--color-media-pill-bg)",
                 borderColor: isDisliked ? "var(--color-accent)" : "var(--color-media-pill-border)",
                 color: "var(--color-media-text)",
                 borderRadius: "var(--radius-sm)",

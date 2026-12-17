@@ -100,7 +100,36 @@ NEW_RELEASES_WEIGHTS = {  # D-145: percentiles within user's release candidates
 }
 
 
-def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
+def _match_people_column(names_col: list, raw_queries: list[str]) -> np.ndarray:
+    """Return boolean mask matching any normalized query token set against a list-of-names column."""
+    queries = [
+        set(toks)
+        for q in raw_queries
+        if isinstance(q, str) and (toks := normalize_title(q).split())
+    ]
+    if not queries:
+        return np.ones(len(names_col), dtype=bool)
+    return np.array(
+        [
+            any(
+                q_toks <= set(normalize_title(person).split())
+                for person in (names or [])
+                if isinstance(person, str)
+                for q_toks in queries
+            )
+            for names in names_col
+        ],
+        dtype=bool,
+    )
+
+
+def _mask(
+    user: UserVector,
+    cat: Catalog,
+    filters: Filters,
+    *,
+    actor_tconsts: set[str] | None = None,
+) -> np.ndarray:
     """Unseen films that pass the hard filters."""
     expr = ~pl.col("tconst").is_in(user.seen)
     if filters.runtime_min is not None:
@@ -129,25 +158,20 @@ def _mask(user: UserVector, cat: Catalog, filters: Filters) -> np.ndarray:
     out = cat.df.select(expr.fill_null(False)).to_series().to_numpy()
 
     if filters.directors and "director_names" in cat.df.columns:
-        queries = [
-            set(toks)
-            for q in filters.directors
-            if isinstance(q, str) and (toks := normalize_title(q).split())
-        ]
-        if queries:
-            dir_mask = np.array(
-                [
-                    any(
-                        q_toks <= set(normalize_title(d).split())
-                        for d in (names or [])
-                        if isinstance(d, str)
-                        for q_toks in queries
-                    )
-                    for names in cat.df["director_names"].to_list()
-                ],
-                dtype=bool,
-            )
-            out &= dir_mask
+        out &= _match_people_column(cat.df["director_names"].to_list(), filters.directors)
+
+    if filters.actors:
+        has_actor_query = any(
+            isinstance(q, str) and normalize_title(q).split()
+            for q in filters.actors
+        )
+        if has_actor_query or actor_tconsts:
+            actor_mask = np.zeros(cat.df.height, dtype=bool)
+            if actor_tconsts:
+                actor_mask |= cat.df["tconst"].is_in(list(actor_tconsts)).to_numpy()
+            if has_actor_query and "cast_names" in cat.df.columns:
+                actor_mask |= _match_people_column(cat.df["cast_names"].to_list(), filters.actors)
+            out &= actor_mask
     return out
 
 
@@ -921,9 +945,16 @@ def _optimal_eligible(cat: Catalog, exclude_new_releases: bool | None = None) ->
     return has_ml | (years >= NEW_RELEASES_MIN_YEAR)
 
 
-def rank_candidates(user: UserVector, cat: Catalog, filters: Filters | None = None, k: int = 10) -> Lanes:
+def rank_candidates(
+    user: UserVector,
+    cat: Catalog,
+    filters: Filters | None = None,
+    k: int = 10,
+    *,
+    actor_tconsts: set[str] | None = None,
+) -> Lanes:
     filters = filters or Filters()
-    mask = _mask(user, cat, filters)
+    mask = _mask(user, cat, filters, actor_tconsts=actor_tconsts)
     scores = score(user, cat)
     recommendable = _recommendable(cat)
     themed, themed_wide, theme_rel = _theme_retrieval(cat, filters, mask & recommendable)
@@ -1011,9 +1042,11 @@ def surprise(
     filters: Filters | None = None,
     seed: int | None = None,
     mode: Literal["affine", "stretch"] = "affine",
+    *,
+    actor_tconsts: set[str] | None = None,
 ) -> RecommendationCard | None:
     filters = filters or Filters()
-    mask = _mask(user, cat, filters) & _recommendable(cat)
+    mask = _mask(user, cat, filters, actor_tconsts=actor_tconsts) & _recommendable(cat)
     themed, themed_wide = _theme_masks(cat, filters, mask)
     scores = score(user, cat)
     if mode == "stretch":

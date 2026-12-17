@@ -473,6 +473,7 @@ class Filters(BaseModel):
     languages: list[str] = []           # O: ISO 639-1 lowercase sobre original_language (D-169)
     countries: list[str] = []           # O: ISO 3166-1 alpha-2 uppercase o macro-regiones sobre countries (D-169)
     directors: list[str] = []           # O: tokens normalizados sobre director_names (D-169)
+    actors: list[str] = []              # O: nombres de actores/actrices resueltos por filmografía o cast_names
     theme: str | None = None            # trama o tema en texto libre ("un robo planeado", "soledad en la ciudad"), §5
 
 @dataclass
@@ -571,10 +572,14 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /recommend` | `{user: UserVector, filters: Filters \| null, k: int = 10}` | `Lanes` | excluye `user.seen` |
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | `copilot_session_user(...)` (§5, D-169): calcula `u_session = session_vector(...)`, suma `refs` a `seen` y evita arrastrar `w2=0.80` del historial viejo cuando hay `refs` o `\|delta\|_max >= 0.25`. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los filtros desconocidos se descartan y los conflictos `genres_include` vs `genres_exclude` se resuelven a favor del pedido entrante. Si el LLM falla: `fallback = true`, `δ = 0`, intenta resolver el mensaje como título exacto (si coincide, devuelve `references` y aplica `copilot_session_user`; si no, `references = []`) y carriles deterministas (§8.4) |
 | `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros o ya mostradas). En `stretch` también si ninguna contradice el perfil: no se completa con películas afines (doc 4 §4.4). Por lo mismo, `Lanes.stretch` puede venir vacío en `/recommend`, y el front debe mostrar un aviso en ese caso |
-| `GET /films/search` | `?q={str}&limit={int=8}` | `[{film: FilmCard, matched_alias?: str \| null}]` | buscador por título principal, original o variante `aka` (castellano/internacional) vía `search_titles`; `q` de ≥ 2 chars normalizados (`limit` en `[1, 20]`) |
+| `GET /films/search` | `?q={str}&limit={int=8}` | `[{film: FilmCard, matched_alias?: str \| null}]` | buscador por título principal, original o variante `aka` (castellano/internacional) vía `search_titles` y fallback por filmografía de actor (`Con <Actor>`); `q` de ≥ 2 chars normalizados (`limit` en `[1, 20]`) |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` + `similar_films[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION`; `similar_films` devuelve hasta 6 `FilmCard` vía `similar_films(tconst, cat, k=6)` |
+| `POST /auth/register` | `{username: str, password: str, state: dict = {}}` | `{token: str, username: str, state: dict, updated_at: str}` | opcional (D-215): crea cuenta simple (`scrypt` + token HMAC) y guarda estado inicial del invitado. `409 username_taken` si ya existe |
+| `POST /auth/login` | `{username: str, password: str}` | `{token: str, username: str, state: dict, updated_at: str}` | opcional: valida credenciales y devuelve el último estado guardado. `401 invalid_credentials` si falla |
+| `GET /auth/me` | Header `Authorization: Bearer <token>` | `{username: str, state: dict, updated_at: str}` | opcional: verifica sesión y trae el estado sincronizado |
+| `PUT /auth/state` | Header `Authorization: Bearer <token>`, `{state: dict}` | `{username: str, updated_at: str}` | opcional: persiste el estado del usuario (límite 512 KB, `413 state_too_large` si excede) |
 
-Errores: `422` para validación (Pydantic), `404` si el `tconst` no existe, `413` si el zip pesa más de 20 MB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1), `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
+Errores: `422` para validación (Pydantic), `401` si falta o falla la sesión, `404` si el `tconst` no existe, `409 username_taken` si el usuario ya existe, `413` si el zip pesa más de 20 MB o el estado de cuenta supera 512 KB, `422 not_enough_signal` si el import tiene menos de 10 películas vistas reconocidas (doc 4 §4.1), `429 rate_limited` si se supera el límite por IP del copiloto. El cuerpo siempre tiene la forma `{"error": code, "detail": str}`.
 
 ---
 

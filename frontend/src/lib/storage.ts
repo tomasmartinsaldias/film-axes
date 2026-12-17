@@ -1,6 +1,9 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
 import type { FeedbackEntry } from "./feedback";
 import type {
+  AccountMetrics,
+  AccountStatePayload,
+  AuthSession,
   BayesState,
   CopilotAgentMessage,
   DuelPair,
@@ -25,11 +28,19 @@ const KEYS = {
   coldStartFavorites: "film-axes:coldstart-favorites",
   copilotChat: "film-axes:copilot-chat",
   filmReviews: "film-axes:film-reviews",
+  authSession: "film-axes:auth-session",
+  accountMetrics: "film-axes:account-metrics",
 } as const;
 
 export interface StoredCopilotChat {
   bootId: string | null;
   messages: CopilotAgentMessage[];
+}
+
+export interface ActivityCounters {
+  copilotQueries: number;
+  surprisesOpened: number;
+  filmDetailsOpened: number;
 }
 
 export interface StoredColdStart {
@@ -341,4 +352,167 @@ export function undoLoggedFilmFromProfile(tconst: string, loggedAt?: string | nu
       ratings: nextRatings,
     },
   });
+}
+
+export function loadAuthSession(): AuthSession | null {
+  const raw = readJson<AuthSession>(KEYS.authSession);
+  if (!raw || typeof raw.token !== "string" || typeof raw.username !== "string") {
+    return null;
+  }
+  return raw;
+}
+
+export function saveAuthSession(session: AuthSession | null): void {
+  writeJson(KEYS.authSession, session);
+}
+
+export function loadActivityCounters(): ActivityCounters {
+  const raw = readJson<Partial<ActivityCounters>>(KEYS.accountMetrics);
+  return {
+    copilotQueries: typeof raw?.copilotQueries === "number" ? raw.copilotQueries : 0,
+    surprisesOpened: typeof raw?.surprisesOpened === "number" ? raw.surprisesOpened : 0,
+    filmDetailsOpened: typeof raw?.filmDetailsOpened === "number" ? raw.filmDetailsOpened : 0,
+  };
+}
+
+export function saveActivityCounters(counters: ActivityCounters | null): void {
+  writeJson(KEYS.accountMetrics, counters);
+}
+
+export function extractAccountSetsAndMetrics(params: {
+  profile: ProfileView | null;
+  lastBayesState: BayesState | null;
+  feedbackHistory: FeedbackEntry[];
+  wishlistFilms: FilmCard[];
+  descubriteSeen: string[];
+  counters: ActivityCounters;
+}): {
+  likedTconsts: string[];
+  dislikedTconsts: string[];
+  seenTconsts: string[];
+  wishlistTconsts: string[];
+  metrics: AccountMetrics;
+} {
+  const { profile, lastBayesState, feedbackHistory, wishlistFilms, descubriteSeen, counters } =
+    params;
+  const likedSet = new Set<string>();
+  const dislikedSet = new Set<string>();
+  const seenSet = new Set<string>(profile?.user.seen ?? []);
+
+  for (const [tc, rating] of Object.entries(profile?.user.ratings ?? {})) {
+    if (rating >= 4.0) likedSet.add(tc);
+    else if (rating <= 1.5) dislikedSet.add(tc);
+    seenSet.add(tc);
+  }
+  for (const entry of feedbackHistory) {
+    seenSet.add(entry.tconst);
+    if (entry.status === "like") {
+      likedSet.add(entry.tconst);
+      dislikedSet.delete(entry.tconst);
+    } else if (entry.status === "dislike") {
+      dislikedSet.add(entry.tconst);
+      likedSet.delete(entry.tconst);
+    }
+  }
+
+  const wishlistSet = new Set<string>(wishlistFilms.map((f) => f.tconst));
+  for (const item of profile?.user.watchlist ?? []) {
+    if (item.tconst) wishlistSet.add(item.tconst);
+  }
+
+  return {
+    likedTconsts: Array.from(likedSet),
+    dislikedTconsts: Array.from(dislikedSet),
+    seenTconsts: Array.from(seenSet),
+    wishlistTconsts: Array.from(wishlistSet),
+    metrics: {
+      likedCount: likedSet.size,
+      dislikedCount: dislikedSet.size,
+      seenCount: seenSet.size,
+      wishlistCount: wishlistSet.size,
+      duelsAnswered: lastBayesState?.asked.length ?? 0,
+      descubriteReviewed: descubriteSeen.length,
+      copilotQueries: counters.copilotQueries,
+      surprisesOpened: counters.surprisesOpened,
+      filmDetailsOpened: counters.filmDetailsOpened,
+      lastActiveAt: new Date().toISOString(),
+    },
+  };
+}
+
+export function exportLocalAccountState(): AccountStatePayload {
+  const profile = loadProfileView();
+  const lastBayesState = loadLastBayesState();
+  const feedbackHistory = loadFeedbackHistory();
+  const wishlistFilms = loadWishlistFilms();
+  const descubriteSeen = loadDescubriteSeen();
+  const counters = loadActivityCounters();
+  const derived = extractAccountSetsAndMetrics({
+    profile,
+    lastBayesState,
+    feedbackHistory,
+    wishlistFilms,
+    descubriteSeen,
+    counters,
+  });
+
+  return {
+    profile,
+    lastBayesState,
+    coldStartSession: loadColdStartSession(),
+    importStats: loadImportStats(),
+    unmatchedWatchlist: loadUnmatchedWatchlist(),
+    feedbackHistory,
+    wishlistFilms,
+    descubriteSeen,
+    coldStartFavorites: loadColdStartFavorites(),
+    likedTconsts: derived.likedTconsts,
+    dislikedTconsts: derived.dislikedTconsts,
+    seenTconsts: derived.seenTconsts,
+    wishlistTconsts: derived.wishlistTconsts,
+    metrics: derived.metrics,
+    theme: loadStoredTheme(),
+  };
+}
+
+export function applyAccountStateToLocal(state: AccountStatePayload): void {
+  saveProfileView(state.profile ?? null);
+  saveLastBayesState(state.lastBayesState ?? null);
+  saveColdStartSession(state.coldStartSession ?? null);
+  saveImportStats(state.importStats ?? null);
+  saveUnmatchedWatchlist(
+    Array.isArray(state.unmatchedWatchlist) && state.unmatchedWatchlist.length > 0
+      ? state.unmatchedWatchlist
+      : null,
+  );
+  saveFeedbackHistory(
+    Array.isArray(state.feedbackHistory) && state.feedbackHistory.length > 0
+      ? (state.feedbackHistory as FeedbackEntry[])
+      : null,
+  );
+  saveWishlistFilms(
+    Array.isArray(state.wishlistFilms) && state.wishlistFilms.length > 0
+      ? state.wishlistFilms
+      : null,
+  );
+  saveDescubriteSeen(
+    Array.isArray(state.descubriteSeen) && state.descubriteSeen.length > 0
+      ? state.descubriteSeen
+      : null,
+  );
+  saveColdStartFavorites(
+    Array.isArray(state.coldStartFavorites) && state.coldStartFavorites.length > 0
+      ? state.coldStartFavorites
+      : null,
+  );
+  if (state.metrics) {
+    saveActivityCounters({
+      copilotQueries: state.metrics.copilotQueries ?? 0,
+      surprisesOpened: state.metrics.surprisesOpened ?? 0,
+      filmDetailsOpened: state.metrics.filmDetailsOpened ?? 0,
+    });
+  }
+  if (state.theme && state.theme in THEMES) {
+    saveStoredTheme(state.theme as ThemeId);
+  }
 }

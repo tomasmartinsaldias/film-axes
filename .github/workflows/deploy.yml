@@ -1,0 +1,64 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: true
+
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Deploy frontend to Vercel via CLI
+        working-directory: frontend
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Faltan secrets de Vercel (VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID). Saltando deploy."
+            exit 0
+          fi
+          npm install -g vercel
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  deploy-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push Docker app to Hugging Face Space
+        env:
+          HF_SPACE_REPO: ${{ secrets.HF_SPACE_REPO }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_SPACE_REPO" ] || [ -z "$HF_TOKEN" ]; then
+            echo "Faltan secrets de Hugging Face (HF_SPACE_REPO / HF_TOKEN). Saltando deploy."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b hf-deploy
+          python3 - <<'PY'
+          from pathlib import Path
+          readme = Path("README.md")
+          body = readme.read_text(encoding="utf-8") if readme.exists() else "# Film-Axes API\n"
+          if not body.startswith("---\n"):
+              header = "---\ntitle: Film Axes API\nsdk: docker\napp_port: 7860\npinned: false\n---\n\n"
+              readme.write_text(header + body, encoding="utf-8")
+          PY
+          git add README.md
+          git commit -m "chore: add Hugging Face Space metadata" || true
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE_REPO}" HEAD:main

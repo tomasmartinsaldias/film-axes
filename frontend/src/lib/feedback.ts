@@ -8,6 +8,8 @@ export interface FeedbackEntry {
   year: number;
   m: Vec7;
   status: "seen" | "like" | "dislike";
+  deltaU?: Vec7;
+  wasSeenBefore?: boolean;
 }
 
 function clampAxis(value: number): number {
@@ -106,6 +108,131 @@ export function applyFilmFeedback(
     seen: nextSeen,
     watchlist: nextWatchlist,
     ratings: existingRatings,
+  };
+}
+
+/**
+ * Undo a prior "like" or "dislike" feedback entry on UserVector, restoring u,
+ * ratings, anchors_pool, and seen (unless the film had been marked seen before).
+ */
+export function revertFilmFeedback(
+  user: UserVector,
+  film: Pick<FilmCard, "tconst" | "m">,
+  entry: Pick<FeedbackEntry, "status" | "deltaU" | "wasSeenBefore">,
+): UserVector {
+  if (entry.status !== "like" && entry.status !== "dislike") {
+    return user;
+  }
+
+  const nextRatings = { ...(user.ratings ?? {}) };
+  delete nextRatings[film.tconst];
+
+  let nextU: Vec7;
+  if (entry.deltaU && entry.deltaU.length === 7) {
+    nextU = user.u.map((val, idx) => clampAxis(val - (entry.deltaU![idx] ?? 0))) as Vec7;
+  } else {
+    const prevAnchorsCount = user.anchors_pool.filter((id) => id !== film.tconst).length;
+    const prevSignals = Object.keys(nextRatings).length + prevAnchorsCount;
+    const likeStep = Math.max(0.06, 0.22 / (1 + prevSignals * 0.08));
+    const dislikeStep = Math.max(0.05, 0.16 / (1 + prevSignals * 0.08));
+    nextU = user.u.map((val, idx) => {
+      const target = film.m[idx] ?? 0;
+      if (entry.status === "like") {
+        return clampAxis((val - likeStep * target) / (1 - likeStep));
+      }
+      return clampAxis(val + dislikeStep * target);
+    }) as Vec7;
+  }
+
+  const nextAnchors = user.anchors_pool.filter((id) => id !== film.tconst);
+  const nextSeen = entry.wasSeenBefore
+    ? user.seen
+    : user.seen.filter((id) => id !== film.tconst);
+
+  return {
+    ...user,
+    u: nextU,
+    anchors_pool: nextAnchors,
+    seen: nextSeen,
+    ratings: nextRatings,
+  };
+}
+
+/**
+ * Toggle or switch a film's "like" / "dislike" feedback cleanly without drifting u.
+ * Clicking an already-active kind with `allowToggleOff !== false` reverts it.
+ */
+export function toggleFilmFeedback(
+  user: UserVector,
+  history: FeedbackEntry[],
+  film: Pick<FilmCard, "tconst" | "title" | "year" | "m">,
+  kind: FilmFeedbackKind,
+  options?: { markSeen?: boolean; allowToggleOff?: boolean },
+): {
+  user: UserVector;
+  history: FeedbackEntry[];
+  action: "applied" | "reverted";
+  status: "seen" | "like" | "dislike" | null;
+} {
+  const markSeen = options?.markSeen ?? true;
+  const allowToggleOff = options?.allowToggleOff ?? true;
+  const existing = history.find((item) => item.tconst === film.tconst);
+
+  if (existing && existing.status === kind && allowToggleOff) {
+    const revertedUser = revertFilmFeedback(user, film, existing);
+    const nextHistory: FeedbackEntry[] = existing.wasSeenBefore
+      ? history.map((item) =>
+          item.tconst === film.tconst
+            ? {
+                tconst: item.tconst,
+                title: item.title,
+                year: item.year,
+                m: item.m,
+                status: "seen",
+                wasSeenBefore: true,
+              }
+            : item,
+        )
+      : history.filter((item) => item.tconst !== film.tconst);
+    return {
+      user: revertedUser,
+      history: nextHistory,
+      action: "reverted",
+      status: existing.wasSeenBefore ? "seen" : null,
+    };
+  }
+
+  const baseUser =
+    existing && (existing.status === "like" || existing.status === "dislike")
+      ? revertFilmFeedback(user, film, existing)
+      : user;
+  const wasSeenBefore =
+    existing?.wasSeenBefore ??
+    (existing?.status === "seen" || baseUser.seen.includes(film.tconst));
+
+  const nextUser = applyFilmFeedback(baseUser, film, kind, { markSeen });
+  const deltaU = nextUser.u.map((val, idx) =>
+    Number((val - (baseUser.u[idx] ?? 0)).toFixed(4)),
+  ) as Vec7;
+
+  const entry: FeedbackEntry = {
+    tconst: film.tconst,
+    title: film.title,
+    year: film.year,
+    m: film.m,
+    status: kind,
+    deltaU,
+    wasSeenBefore,
+  };
+  const nextHistory = [entry, ...history.filter((item) => item.tconst !== film.tconst)].slice(
+    0,
+    100,
+  );
+  return {
+    user: nextUser,
+    history: nextHistory,
+    action: "applied",
+    status: kind,
   };
 }
 

@@ -1,4 +1,8 @@
 import type {
+  AccountStatePayload,
+  AuthMeResponse,
+  AuthResponse,
+  AuthStateUpdateResponse,
   AxisMeta,
   BayesState,
   ColdStartAnswer,
@@ -272,4 +276,44 @@ export async function copilotAgentStream(
     throw new ApiClientError(500, "stream_incomplete", "No se recibió respuesta del Copiloto.");
   }
   return finalResult;
+}
+
+export function authRegister(
+  username: string,
+  password: string,
+  state: AccountStatePayload = {},
+): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, state }),
+  });
+}
+
+export function authLogin(username: string, password: string): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function authMe(token: string): Promise<AuthMeResponse> {
+  return requestJson<AuthMeResponse>("/auth/me", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export function authSaveState(
+  token: string,
+  state: AccountStatePayload,
+): Promise<AuthStateUpdateResponse> {
+  return requestJson<AuthStateUpdateResponse>("/auth/state", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ state }),
+  });
 }

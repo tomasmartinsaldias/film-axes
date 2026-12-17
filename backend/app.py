@@ -1,6 +1,7 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
+from backend.actors import resolve_actors_tconsts, search_actor_films
 from backend.config import CORS_ORIGINS, DEFAULT_ANCHORS_PATH, DEFAULT_DATA_DIR, MAX_ZIP_BYTES, MIN_IMPORT_SIGNAL
 from backend.copilot import (
     CopilotDailyBudget,
@@ -28,6 +30,12 @@ from backend.copilot import (
 from backend.errors import APIError, register_exception_handlers
 from backend.media import enrich_film_media
 from backend.models import (
+    AuthLoginRequest,
+    AuthMeResponse,
+    AuthRegisterRequest,
+    AuthResponse,
+    AuthStateUpdateRequest,
+    AuthStateUpdateResponse,
     AxisMeta,
     ColdStartStepRequest,
     ColdStartStepResponse,
@@ -42,6 +50,18 @@ from backend.models import (
     ProfileViewRequest,
     RecommendRequest,
     SurpriseRequest,
+)
+from backend.users import (
+    StateTooLargeError,
+    UsernameTakenError,
+    build_user_store,
+    create_token,
+    hash_password,
+    load_auth_secret,
+    normalize_username,
+    validate_password,
+    verify_password,
+    verify_token,
 )
 from contracts.schemas import AXES, DuelPair, Lanes, ProfileView, RecommendationCard
 from ml.engine.archetypes import profile_view
@@ -78,7 +98,22 @@ def _catalog(request: Request) -> Catalog:
     return request.app.state.catalog
 
 
-def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -> FastAPI:
+def _require_auth_username(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        raise APIError(401, "unauthorized", "Iniciá sesión para acceder a tu cuenta.")
+    token = header[7:].strip()
+    username = verify_token(token, request.app.state.auth_secret)
+    if not username:
+        raise APIError(401, "unauthorized", "Tu sesión venció o es inválida. Volvé a iniciar sesión.")
+    return username
+
+
+def create_app(
+    data_dir: Path | None = None,
+    anchors_path: Path | None = None,
+    users_db_path: Path | None = None,
+) -> FastAPI:
     """Build the FastAPI application loading catalog and axis metadata on startup."""
     resolved_data_dir = Path(data_dir) if data_dir is not None else DEFAULT_DATA_DIR
     resolved_anchors_path = Path(anchors_path) if anchors_path is not None else DEFAULT_ANCHORS_PATH
@@ -102,6 +137,11 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         )
         application.state.media_cache = OrderedDict()
         application.state.boot_id = uuid.uuid4().hex
+        application.state.actor_cache = OrderedDict()
+        user_store = build_user_store(users_db_path)
+        await user_store.init()
+        application.state.user_store = user_store
+        application.state.auth_secret = load_auth_secret()
         yield
 
     application = FastAPI(title="film-axes API", version="0.1.0", lifespan=lifespan)
@@ -121,6 +161,70 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             "catalog_size": _catalog(request).df.height,
             "boot_id": request.app.state.boot_id,
         }
+
+    @application.post("/auth/register", response_model=AuthResponse)
+    async def auth_register(req: AuthRegisterRequest, request: Request) -> AuthResponse:
+        try:
+            username = normalize_username(req.username)
+            password = validate_password(req.password)
+            record = await request.app.state.user_store.create_user(
+                username, hash_password(password), req.state
+            )
+        except UsernameTakenError as exc:
+            raise APIError(409, "username_taken", str(exc)) from exc
+        except StateTooLargeError as exc:
+            raise APIError(413, "state_too_large", str(exc)) from exc
+        except ValueError as exc:
+            raise APIError(422, "invalid_input", str(exc)) from exc
+        token = create_token(record.username, request.app.state.auth_secret)
+        return AuthResponse(
+            token=token,
+            username=record.username,
+            state=record.state,
+            updated_at=record.updated_at,
+        )
+
+    @application.post("/auth/login", response_model=AuthResponse)
+    async def auth_login(req: AuthLoginRequest, request: Request) -> AuthResponse:
+        try:
+            username = normalize_username(req.username)
+        except ValueError as exc:
+            raise APIError(401, "invalid_credentials", "Usuario o contraseña incorrectos.") from exc
+        record = await request.app.state.user_store.get_user(username)
+        if record is None or not verify_password(req.password, record.password_hash):
+            raise APIError(401, "invalid_credentials", "Usuario o contraseña incorrectos.")
+        token = create_token(record.username, request.app.state.auth_secret)
+        return AuthResponse(
+            token=token,
+            username=record.username,
+            state=record.state,
+            updated_at=record.updated_at,
+        )
+
+    @application.get("/auth/me", response_model=AuthMeResponse)
+    async def auth_me(request: Request) -> AuthMeResponse:
+        username = _require_auth_username(request)
+        record = await request.app.state.user_store.get_user(username)
+        if record is None:
+            raise APIError(401, "unauthorized", "Tu sesión venció o la cuenta ya no existe.")
+        return AuthMeResponse(
+            username=record.username,
+            state=record.state,
+            updated_at=record.updated_at,
+        )
+
+    @application.put("/auth/state", response_model=AuthStateUpdateResponse)
+    async def auth_put_state(req: AuthStateUpdateRequest, request: Request) -> AuthStateUpdateResponse:
+        username = _require_auth_username(request)
+        try:
+            record = await request.app.state.user_store.update_state(username, req.state)
+        except StateTooLargeError as exc:
+            raise APIError(413, "state_too_large", str(exc)) from exc
+        except ValueError as exc:
+            raise APIError(422, "invalid_input", str(exc)) from exc
+        if record is None:
+            raise APIError(401, "unauthorized", "Tu sesión venció o la cuenta ya no existe.")
+        return AuthStateUpdateResponse(username=record.username, updated_at=record.updated_at)
 
     @application.get("/meta/axes", response_model=list[AxisMeta])
     def get_axes_meta(request: Request) -> list[AxisMeta]:
@@ -213,8 +317,16 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         return profile_view(req.user, _catalog(request))
 
     @application.post("/recommend", response_model=Lanes)
-    def recommend(req: RecommendRequest, request: Request) -> Lanes:
-        return rank_candidates(req.user, _catalog(request), req.filters, k=req.k)
+    async def recommend(req: RecommendRequest, request: Request) -> Lanes:
+        cat = _catalog(request)
+        actor_tconsts = (
+            await resolve_actors_tconsts(req.filters.actors, cat, request.app.state.actor_cache)
+            if req.filters and req.filters.actors
+            else None
+        )
+        return await run_in_threadpool(
+            functools.partial(rank_candidates, req.user, cat, req.filters, k=req.k, actor_tconsts=actor_tconsts)
+        )
 
     def _enforce_copilot_rate_limit(request: Request) -> None:
         forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
@@ -243,6 +355,7 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
             narrative_cache=request.app.state.copilot_narrative_cache,
             daily_budget=request.app.state.copilot_budget,
             semaphore=request.app.state.copilot_semaphore,
+            actor_cache=request.app.state.actor_cache,
         )
 
     @application.post("/copilot/agent", response_model=CopilotAgentResponse)
@@ -313,8 +426,24 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
         )
 
     @application.post("/surprise", response_model=RecommendationCard)
-    def post_surprise(req: SurpriseRequest, request: Request) -> RecommendationCard:
-        card = surprise(req.user, _catalog(request), req.filters, seed=req.seed, mode=req.mode)
+    async def post_surprise(req: SurpriseRequest, request: Request) -> RecommendationCard:
+        cat = _catalog(request)
+        actor_tconsts = (
+            await resolve_actors_tconsts(req.filters.actors, cat, request.app.state.actor_cache)
+            if req.filters and req.filters.actors
+            else None
+        )
+        card = await run_in_threadpool(
+            functools.partial(
+                surprise,
+                req.user,
+                cat,
+                req.filters,
+                seed=req.seed,
+                mode=req.mode,
+                actor_tconsts=actor_tconsts,
+            )
+        )
         if card is None:
             raise APIError(404, "no_candidates", "No hay películas candidatas para los filtros actuales.")
         return card
@@ -323,7 +452,22 @@ def create_app(data_dir: Path | None = None, anchors_path: Path | None = None) -
     async def search_films(request: Request, q: str = "", limit: int = 8) -> list[FilmSearchResult]:
         cat = _catalog(request)
         capped = max(1, min(20, limit))
-        matches = await run_in_threadpool(search_titles, q, cat, capped)
+        lexical = await run_in_threadpool(
+            functools.partial(search_titles, q, cat, capped, allow_fuzzy=False, allow_semantic=False)
+        )
+        if lexical:
+            matches = (
+                await run_in_threadpool(search_titles, q, cat, capped)
+                if len(lexical) < capped
+                else lexical
+            )
+        else:
+            actor_matches = (
+                await search_actor_films(q, cat, capped, request.app.state.actor_cache)
+                if len(q.strip()) >= 4
+                else []
+            )
+            matches = actor_matches or await run_in_threadpool(search_titles, q, cat, capped)
         return [FilmSearchResult(film=cat.card(tc), matched_alias=alias) for tc, alias in matches]
 
     @application.get("/films/{tconst}", response_model=FilmDetail)

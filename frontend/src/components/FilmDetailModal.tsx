@@ -40,6 +40,7 @@ interface FilmDetailModalProps {
   onMarkSeen: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  getFeedbackStatus?: (tconst: string) => "seen" | "like" | "dislike" | undefined;
   isInWishlist?: (tconst: string) => boolean;
   onToggleWishlist?: (film: FilmCard) => void;
   onPivotFromFilm?: (film: FilmCard, preset: FilmPivotPreset) => void;
@@ -76,6 +77,7 @@ export function FilmDetailModal({
   onMarkSeen,
   onLikeFilm,
   onDislikeFilm,
+  getFeedbackStatus,
   isInWishlist,
   onToggleWishlist,
   onPivotFromFilm,
@@ -169,6 +171,9 @@ export function FilmDetailModal({
   const heroBackdrop = detail?.image_urls?.[1] || detail?.backdrop_url || film.poster_url;
   const isShowingTrailer = Boolean(showTrailer && detail?.trailer_key);
   const savedInWishlist = isInWishlist ? isInWishlist(film.tconst) : false;
+  const feedbackStatus = getFeedbackStatus ? getFeedbackStatus(film.tconst) : undefined;
+  const isLiked = feedbackStatus === "like";
+  const isDisliked = feedbackStatus === "dislike";
 
   const isDrawer = variant === "drawer";
 
@@ -543,20 +548,21 @@ export function FilmDetailModal({
             {onLikeFilm && (
               <button
                 type="button"
-                title="Ya la vi · Me gustó"
-                onClick={() => {
-                  onLikeFilm(film);
-                  onClose();
-                }}
+                aria-pressed={isLiked}
+                title={isLiked ? "Quitar «Me gustó»" : "Ya la vi · Me gustó"}
+                onClick={() => onLikeFilm(film)}
                 className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
                 style={{
-                  backgroundColor: "var(--color-surface-raised)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text)",
+                  backgroundColor: isLiked ? "var(--color-accent)" : "var(--color-surface-raised)",
+                  borderColor: isLiked ? "var(--color-accent)" : "var(--color-border)",
+                  color: isLiked ? "var(--color-accent-contrast)" : "var(--color-text)",
                   borderRadius: "var(--radius-md)",
                 }}
               >
-                <Heart className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
+                <Heart
+                  className="h-3.5 w-3.5"
+                  style={{ color: isLiked ? "var(--color-accent-contrast)" : "var(--color-accent)" }}
+                />
                 Me gustó
               </button>
             )}
@@ -564,15 +570,16 @@ export function FilmDetailModal({
             {onDislikeFilm && (
               <button
                 type="button"
-                onClick={() => {
-                  onDislikeFilm(film);
-                  onClose();
-                }}
+                aria-pressed={isDisliked}
+                title={isDisliked ? "Quitar «No me interesa»" : "No me interesa"}
+                onClick={() => onDislikeFilm(film)}
                 className="inline-flex items-center gap-1.5 border px-3.5 py-2 text-xs font-medium transition-colors hover:opacity-90"
                 style={{
-                  backgroundColor: "var(--color-surface-raised)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-text-muted)",
+                  backgroundColor: isDisliked
+                    ? "color-mix(in srgb, var(--color-accent) 22%, var(--color-surface-raised))"
+                    : "var(--color-surface-raised)",
+                  borderColor: isDisliked ? "var(--color-accent)" : "var(--color-border)",
+                  color: isDisliked ? "var(--color-text)" : "var(--color-text-muted)",
                   borderRadius: "var(--radius-md)",
                 }}
               >

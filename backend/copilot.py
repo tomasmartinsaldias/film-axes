@@ -1,6 +1,7 @@
 """Bounded conversational copilot over deterministic engine ranking (doc 5 §5.2)."""
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import httpx
 import numpy as np
 from fastapi.concurrency import run_in_threadpool
 
+from backend.actors import resolve_actors_tconsts
 from backend.config import ROOT_DIR
 from backend.copilot_tools import (
     execute_copilot_tool,
@@ -199,6 +201,7 @@ _DELTA_RESPONSE_SCHEMA = {
                 "languages": {"type": "ARRAY", "items": {"type": "STRING"}},
                 "countries": {"type": "ARRAY", "items": {"type": "STRING"}},
                 "directors": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "actors": {"type": "ARRAY", "items": {"type": "STRING"}},
                 "theme": {"type": "STRING", "nullable": True},
             },
             "required": ["genres_include", "genres_exclude", "providers"],
@@ -288,6 +291,9 @@ def sanitize_filters(
     directors = list(dict.fromkeys(
         d.strip() for d in filters.directors if isinstance(d, str) and d.strip()
     ))
+    actors = list(dict.fromkeys(
+        a.strip() for a in filters.actors if isinstance(a, str) and a.strip()
+    ))
     theme = filters.theme.strip() if isinstance(filters.theme, str) and filters.theme.strip() else None
 
     return Filters(
@@ -301,6 +307,7 @@ def sanitize_filters(
         languages=languages,
         countries=countries,
         directors=directors,
+        actors=actors,
         theme=theme,
     )
 
@@ -329,6 +336,7 @@ def merge_filters(
         languages=list(dict.fromkeys(b.languages + inc.languages)),
         countries=list(dict.fromkeys(b.countries + inc.countries)),
         directors=list(dict.fromkeys(b.directors + inc.directors)),
+        actors=list(dict.fromkeys(b.actors + inc.actors)),
         theme=inc.theme if inc.theme is not None else b.theme,
     )
 
@@ -357,6 +365,7 @@ def _build_delta_prompt(
         "- `countries`: ISO 3166-1 alpha-2 uppercase country codes (e.g. \"AR\", \"KR\", \"FR\") or macro-regions "
         "(\"LATAM\", \"EUROPE\", \"ASIA\", \"NORDIC\", \"NORTH_AMERICA\", \"AFRICA\", \"OCEANIA\") when requested, else [].\n"
         "- `directors`: director names explicitly requested by the user, else [].\n"
+        "- `actors`: actor or actress names explicitly requested by the user (e.g. \"Ricardo Darín\", \"Emma Stone\"), else [].\n"
         "- `runtime_min`, `runtime_max`, `year_min`, `year_max`: integer bounds or null.\n"
         "- `theme`: expand the underlying theme or metaphor into 5-12 concrete English film/plot motifs and "
         "synopsis vocabulary (HyDE-style, never just literal translation), or null.\n"
@@ -1008,6 +1017,8 @@ def _deterministic_narrative(
         prefix = f"Encontramos {ref_names} en el catálogo y armamos estas recomendaciones afines: "
     elif filters.theme:
         prefix = f"Buscando alrededor de «{filters.theme}»: "
+    elif filters.actors:
+        prefix = f"Con {', '.join(filters.actors)}: "
     else:
         prefix = "Según tu perfil y el ajuste de la sesión: "
 
@@ -1073,6 +1084,7 @@ async def run_copilot_chat(
     narrative_cache: OrderedDict[tuple[str, tuple[str, ...], str], str] | None = None,
     daily_budget: CopilotDailyBudget | None = None,
     semaphore: asyncio.Semaphore | None = None,
+    actor_cache: OrderedDict[str, tuple[str | None, frozenset[str]]] | None = None,
 ) -> CopilotChatResponse:
     """Execute bounded single-turn copilot with strict deterministic fallback and token guards."""
     model = _read_env_value("COPILOT_MODEL", COPILOT_MODEL).strip() or "gemini-3.5-flash-lite"
@@ -1143,7 +1155,14 @@ async def run_copilot_chat(
             else user
         )
         u_session = list(session_user.u)
-        lanes = await run_in_threadpool(rank_candidates, session_user, cat, clean_base, 10)
+        actor_tconsts = (
+            await resolve_actors_tconsts(clean_base.actors, cat, actor_cache)
+            if clean_base.actors
+            else None
+        )
+        lanes = await run_in_threadpool(
+            functools.partial(rank_candidates, session_user, cat, clean_base, 10, actor_tconsts=actor_tconsts)
+        )
         narrative = _deterministic_narrative(lanes, references, clean_base, axes_meta, fallback=True)
         return CopilotChatResponse(
             copilot=fallback_delta,
@@ -1180,7 +1199,14 @@ async def run_copilot_chat(
     references = [cat.card(t) for t in ref_tconsts]
     session_user = copilot_session_user(user, sanitized_copilot.delta, ref_tconsts, cat)
     u_session = list(session_user.u)
-    lanes = await run_in_threadpool(rank_candidates, session_user, cat, merged_filters, 10)
+    actor_tconsts = (
+        await resolve_actors_tconsts(merged_filters.actors, cat, actor_cache)
+        if merged_filters.actors
+        else None
+    )
+    lanes = await run_in_threadpool(
+        functools.partial(rank_candidates, session_user, cat, merged_filters, 10, actor_tconsts=actor_tconsts)
+    )
 
     narrative: str | None = None
     grounded_cards = _pick_grounded_cards(lanes, limit=4)

@@ -203,7 +203,8 @@ export function CopilotDrawer({
     Boolean(activeFilters.providers?.length) ||
     Boolean(activeFilters.languages?.length) ||
     Boolean(activeFilters.countries?.length) ||
-    Boolean(activeFilters.directors?.length);
+    Boolean(activeFilters.directors?.length) ||
+    Boolean(activeFilters.actors?.length);
 
   return (
     <div
@@ -666,6 +667,30 @@ export function CopilotDrawer({
                       }}
                     >
                       Dirección: {dir}
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+
+                  {activeFilters.actors?.map((actor) => (
+                    <button
+                      key={`actor-${actor}`}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        removeFilterChip((prev) => ({
+                          ...prev,
+                          actors: (prev.actors ?? []).filter((a) => a !== actor),
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-sm)",
+                      }}
+                    >
+                      Actuación: {actor}
                       <X className="h-3 w-3" />
                     </button>
                   ))}

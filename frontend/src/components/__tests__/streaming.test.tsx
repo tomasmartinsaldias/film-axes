@@ -6,6 +6,8 @@ import {
   applyFilmFeedback,
   calibrateBayesForDescubrite,
   capAxisStep,
+  revertFilmFeedback,
+  toggleFilmFeedback,
   type FeedbackEntry,
 } from "@/lib/feedback";
 import { buildReasonBadges } from "@/lib/reasonBadges";
@@ -22,6 +24,7 @@ import type {
 import { loadDescubriteSeen, loadProfileView, saveProfileView } from "@/lib/storage";
 import { BinaryDuelCard } from "../BinaryDuelCard";
 import { AppShell } from "../AppShell";
+import { CopilotSessionPanel } from "../CopilotCommandBar";
 import { DiscoveryCardDeck } from "../DiscoveryCardDeck";
 import { FilmDetailModal } from "../FilmDetailModal";
 import { IdentityCard } from "../IdentityCard";
@@ -1737,5 +1740,150 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
     expect(refSession.ratings).toEqual({ tt7000001: 5.0 });
     expect(refSession.anchors_pool).toEqual(["tt7000001"]);
     expect(refSession.seen).toContain("tt7000001");
+  });
+
+  it("toggles Me gustó and No me interesa cleanly without drifting u or closing FilmDetailModal", async () => {
+    const baseUser: UserVector = {
+      u: [0.2, -0.1, 0.1, 0, 0.3, -0.2, 0],
+      source: "coldstart",
+      anchors_pool: ["tt0000001"],
+      seen: ["tt0000001"],
+      watchlist: [],
+      ratings: { tt0000001: 5.0 },
+    };
+    const film = makeFilm("tt8613070", "Portrait of a Lady on Fire");
+
+    // 1. Like -> toggle off restores original user & removes history entry
+    const liked = toggleFilmFeedback(baseUser, [], film, "like");
+    expect(liked.action).toBe("applied");
+    expect(liked.user.anchors_pool).toContain(film.tconst);
+    expect(liked.user.seen).toContain(film.tconst);
+    expect(liked.user.ratings?.[film.tconst]).toBe(5.0);
+
+    const unliked = toggleFilmFeedback(liked.user, liked.history, film, "like");
+    expect(unliked.action).toBe("reverted");
+    expect(unliked.user.u).toEqual(baseUser.u);
+    expect(unliked.user.anchors_pool).toEqual(baseUser.anchors_pool);
+    expect(unliked.user.seen).toEqual(baseUser.seen);
+    expect(unliked.user.ratings).toEqual(baseUser.ratings);
+    expect(unliked.history).toEqual([]);
+
+    // 2. Dislike -> toggle off restores original user
+    const disliked = toggleFilmFeedback(baseUser, [], film, "dislike");
+    expect(disliked.action).toBe("applied");
+    expect(disliked.user.ratings?.[film.tconst]).toBe(0.5);
+
+    const undisliked = toggleFilmFeedback(disliked.user, disliked.history, film, "dislike");
+    expect(undisliked.action).toBe("reverted");
+    expect(undisliked.user.u).toEqual(baseUser.u);
+    expect(undisliked.history).toEqual([]);
+
+    // 3. Switch like -> dislike reverts like first so u matches direct dislike; seen before stays seen
+    const seenUser: UserVector = { ...baseUser, seen: [...baseUser.seen, film.tconst] };
+    const seenHistory: FeedbackEntry[] = [
+      { tconst: film.tconst, title: film.title, year: film.year, m: film.m, status: "seen", wasSeenBefore: true },
+    ];
+    const likedSeen = toggleFilmFeedback(seenUser, seenHistory, film, "like");
+    const switchedDislike = toggleFilmFeedback(likedSeen.user, likedSeen.history, film, "dislike");
+    const directDislike = toggleFilmFeedback(seenUser, seenHistory, film, "dislike");
+    expect(switchedDislike.user.u).toEqual(directDislike.user.u);
+
+    const revertedSeen = toggleFilmFeedback(switchedDislike.user, switchedDislike.history, film, "dislike");
+    expect(revertedSeen.user.seen).toContain(film.tconst);
+    expect(revertedSeen.history[0]?.status).toBe("seen");
+    expect(revertFilmFeedback(seenUser, film, revertedSeen.history[0])).toEqual(seenUser);
+
+    // 4. FilmDetailModal keeps modal open and exposes aria-pressed state on feedback buttons
+    const rec = makeRec("tt8613070", "Portrait of a Lady on Fire");
+    const onClose = vi.fn();
+    const onLike = vi.fn();
+    const onDislike = vi.fn();
+    vi.spyOn(api, "getFilmDetail").mockResolvedValue({
+      ...rec.film,
+      overview: "Bretaña, 1770.",
+      providers: [],
+      similar_films: [],
+    });
+
+    render(
+      <FilmDetailModal
+        card={rec}
+        userVector={baseUser.u}
+        axesMeta={AXES_META}
+        onClose={onClose}
+        onMarkSeen={vi.fn()}
+        onLikeFilm={onLike}
+        onDislikeFilm={onDislike}
+        getFeedbackStatus={() => "like"}
+      />,
+    );
+
+    const modalLikeBtn = await screen.findByRole("button", { name: /^me gustó$/i });
+    expect(modalLikeBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(modalLikeBtn);
+    expect(onLike).toHaveBeenCalledWith(rec.film);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // 5. StreamingHero shows aria-pressed="true" for active feedback
+    render(
+      <StreamingHero
+        card={rec}
+        axesMeta={AXES_META}
+        onOpenDetail={vi.fn()}
+        onLikeFilm={vi.fn()}
+        onDislikeFilm={vi.fn()}
+        feedbackStatus="dislike"
+      />,
+    );
+    expect(screen.getByRole("button", { name: /no me interesa portrait of a lady on fire/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("renders removable actor filter chip in CopilotSessionPanel", async () => {
+    const baseUser: UserVector = {
+      u: [0.2, -0.1, 0.1, 0, 0.3, -0.2, 0],
+      source: "coldstart",
+      anchors_pool: [],
+      seen: [],
+      watchlist: [],
+      ratings: {},
+    };
+    const rec = makeRec("tt1305806", "El secreto de sus ojos");
+    const lanes: Lanes = {
+      optimal: [rec],
+      off_radar: [],
+      stretch: [],
+      watchlist: [],
+      new_releases: [],
+    };
+    const recSpy = vi.spyOn(api, "getRecommendations").mockResolvedValue(lanes);
+    const onSessionChange = vi.fn();
+
+    render(
+      <CopilotSessionPanel
+        user={baseUser}
+        axesMeta={AXES_META}
+        session={{
+          uSession: baseUser.u,
+          delta: [0, 0, 0, 0, 0, 0, 0],
+          filters: { actors: ["Ricardo Darín"] },
+          references: [],
+          lanes,
+          narrative: "Con Ricardo Darín.",
+          fallback: false,
+        }}
+        onSessionChange={onSessionChange}
+        onSelectCard={vi.fn()}
+      />,
+    );
+
+    const chip = screen.getByRole("button", { name: /actuación: ricardo darín/i });
+    fireEvent.click(chip);
+
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(1));
+    expect(recSpy.mock.calls[0]?.[1]).toMatchObject({ actors: [] });
+    expect(onSessionChange).toHaveBeenCalled();
   });
 });

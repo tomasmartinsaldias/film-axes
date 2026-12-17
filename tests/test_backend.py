@@ -801,3 +801,152 @@ def test_search_titles_fuzzy_numerals_and_semantic_fallback(monkeypatch):
 
     monkeypatch.setattr(cs_mod, "_encode_search_query", broken_encoder)
     assert cs_mod.search_titles("zzzz qqqq xxxx tema abstracto", cat, limit=5) == []
+
+
+def test_actors_filter_sanitize_recommend_copilot_and_local_cast(client, monkeypatch):
+    import polars as pl
+    from backend import actors as actors_mod
+    from backend import copilot as copilot_mod
+    from contracts.schemas import Filters, UserVector
+    from ml.engine.reranker_explainer import rank_candidates
+
+    # 1. sanitize_filters & merge_filters preserve and deduplicate actors
+    sanitized = copilot_mod.sanitize_filters(
+        Filters(actors=["  Ricardo Darín ", "Ricardo Darín", "  "]),
+        valid_genres=["Drama"],
+        valid_providers=["MUBI"],
+    )
+    assert sanitized.actors == ["Ricardo Darín"]
+    merged = copilot_mod.merge_filters(
+        Filters(actors=["Ricardo Darín"]),
+        Filters(actors=["Ricardo Darín", "Emma Stone"]),
+        valid_genres=["Drama"],
+        valid_providers=["MUBI"],
+    )
+    assert merged.actors == ["Ricardo Darín", "Emma Stone"]
+
+    # 2. Local cast_names matching in _mask / rank_candidates
+    cat = load_catalog(MOCKS_DIR)
+    target_tc = str(cat.df["tconst"][0])
+    n = cat.df.height
+    cat.df = cat.df.with_columns(
+        pl.Series("cast_names", [["Ricardo Darín"] if i == 0 else ["Other Actor"] for i in range(n)])
+    )
+    user = UserVector(**_sample_user(seen=[]))
+    local_lanes = rank_candidates(user, cat, Filters(actors=["ricardo darin"]), k=5)
+    local_tcs = [
+        c.film.tconst
+        for c in (local_lanes.optimal + local_lanes.off_radar + local_lanes.stretch + local_lanes.new_releases)
+    ]
+    assert target_tc in local_tcs
+    assert all(tc == target_tc for tc in local_tcs)
+
+    # 3. /recommend resolves actor filmography via backend.actors
+    async def fake_resolve_actors(actors, _cat, _cache=None):
+        if any("darin" in a.lower() or "darín" in a.lower() for a in actors):
+            return {"tt0060959"}
+        return set()
+
+    monkeypatch.setattr(actors_mod, "resolve_actors_tconsts", fake_resolve_actors)
+    monkeypatch.setattr("backend.app.resolve_actors_tconsts", fake_resolve_actors)
+    monkeypatch.setattr("backend.copilot.resolve_actors_tconsts", fake_resolve_actors)
+
+    rec = client.post(
+        "/recommend",
+        json={"user": _sample_user(seen=[]), "filters": {"actors": ["Ricardo Darín"]}, "k": 5},
+    )
+    assert rec.status_code == 200
+    body = rec.json()
+    all_cards = body["optimal"] + body["off_radar"] + body["stretch"] + body["new_releases"]
+    assert all(c["film"]["tconst"] == "tt0060959" for c in all_cards)
+
+    # 4. /copilot/chat deterministic fallback honors filters.actors
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    chat = client.post(
+        "/copilot/chat",
+        json={
+            "user": _sample_user(seen=[]),
+            "message": "películas de este actor",
+            "filters": {"actors": ["Ricardo Darín"]},
+        },
+    )
+    assert chat.status_code == 200
+    chat_body = chat.json()
+    assert chat_body["copilot"]["filters"]["actors"] == ["Ricardo Darín"]
+    chat_cards = (
+        chat_body["lanes"]["optimal"]
+        + chat_body["lanes"]["off_radar"]
+        + chat_body["lanes"]["stretch"]
+        + chat_body["lanes"]["new_releases"]
+    )
+    assert all(c["film"]["tconst"] == "tt0060959" for c in chat_cards)
+
+
+def test_film_search_actor_fallback_and_wikidata_cache(client, monkeypatch):
+    import asyncio
+    from collections import OrderedDict
+    from backend import actors as actors_mod
+
+    # 1. Mock search_actor_films on /films/search when lexical query has no title matches
+    async def fake_search_actor_films(q, _cat, limit=8, _cache=None):
+        if "darin" in q.lower():
+            return [("tt0060959", "Con Ricardo Darín")][:limit]
+        return []
+
+    monkeypatch.setattr("backend.app.search_actor_films", fake_search_actor_films)
+
+    resp = client.get("/films/search", params={"q": "Ricardo Darin", "limit": 5})
+    assert resp.status_code == 200
+    items = resp.json()
+    assert len(items) == 1
+    assert items[0]["film"]["tconst"] == "tt0060959"
+    assert items[0]["matched_alias"] == "Con Ricardo Darín"
+
+    # 2. Wikidata lookup + LRU cache (no real HTTP calls)
+    calls = {"count": 0}
+
+    class FakeResp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._data
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            calls["count"] += 1
+            if "wbsearchentities" in url or "wikidata.org/w/api.php" in url:
+                return FakeResp({
+                    "search": [
+                        {"id": "Q26183505", "label": "Ricardo Darín filmography", "description": "filmography"},
+                        {"id": "Q463860", "label": "Ricardo Darín", "description": "Argentine actor"},
+                    ]
+                })
+            return FakeResp({"results": {"bindings": [{"imdb": {"value": "tt0060959"}}]}})
+
+    monkeypatch.setattr(actors_mod, "load_tmdb_api_key", lambda: None)
+    monkeypatch.setattr(actors_mod.httpx, "AsyncClient", FakeAsyncClient)
+
+    cat = load_catalog(MOCKS_DIR)
+    cache: OrderedDict = OrderedDict()
+    label1, tcs1 = asyncio.run(actors_mod.resolve_actor_filmography("Ricardo Darín", cat, cache))
+    assert label1 == "Ricardo Darín"
+    assert tcs1 == {"tt0060959"}
+    assert calls["count"] == 2
+
+    # Second call (even unaccented) hits LRU cache with zero extra HTTP calls
+    label2, tcs2 = asyncio.run(actors_mod.resolve_actor_filmography("ricardo darin", cat, cache))
+    assert (label2, tcs2) == ("Ricardo Darín", {"tt0060959"})
+    assert calls["count"] == 2

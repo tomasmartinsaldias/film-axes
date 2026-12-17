@@ -19,6 +19,7 @@ interface StreamingHeroProps {
   onMarkSeen?: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
   onDislikeFilm?: (film: FilmCard) => void;
+  feedbackStatus?: "seen" | "like" | "dislike";
   inWishlist?: boolean;
   onToggleWishlist?: (film: FilmCard) => void;
 }
@@ -28,6 +29,7 @@ export function StreamingHero({
   onOpenDetail,
   onLikeFilm,
   onDislikeFilm,
+  feedbackStatus,
   inWishlist = false,
   onToggleWishlist,
 }: StreamingHeroProps) {
@@ -58,6 +60,8 @@ export function StreamingHero({
   const reasonBadges = buildReasonBadges(card, "optimal").filter((b) => b.kind !== "discovery");
 
   const overMedia = Boolean(artworkUrl);
+  const isLiked = feedbackStatus === "like";
+  const isDisliked = feedbackStatus === "dislike";
   const textPrimary = overMedia ? "var(--color-media-text)" : "var(--color-text)";
   const textSecondary = overMedia ? "var(--color-media-text-muted)" : "var(--color-text-muted)";
   const pillBg = overMedia ? "var(--color-media-pill-bg)" : "var(--color-surface-raised)";
@@ -245,14 +249,15 @@ export function StreamingHero({
             {onLikeFilm && (
               <button
                 type="button"
+                aria-pressed={isLiked}
                 onClick={() => onLikeFilm(film)}
                 aria-label={`Me gustó ${film.title}`}
-                title="Ya la vi y me gustó"
+                title={isLiked ? "Quitar «Me gustó»" : "Ya la vi y me gustó"}
                 className="inline-flex h-10 w-10 items-center justify-center border backdrop-blur-md transition-opacity hover:opacity-90"
                 style={{
-                  backgroundColor: pillBg,
-                  borderColor: pillBorder,
-                  color: textPrimary,
+                  backgroundColor: isLiked ? "var(--color-accent)" : pillBg,
+                  borderColor: isLiked ? "var(--color-accent)" : pillBorder,
+                  color: isLiked ? "var(--color-accent-contrast)" : textPrimary,
                   borderRadius: "var(--radius-md)",
                 }}
               >
@@ -263,14 +268,17 @@ export function StreamingHero({
             {onDislikeFilm && (
               <button
                 type="button"
+                aria-pressed={isDisliked}
                 onClick={() => onDislikeFilm(film)}
                 aria-label={`No me interesa ${film.title}`}
-                title="No me interesa"
+                title={isDisliked ? "Quitar «No me interesa»" : "No me interesa"}
                 className="inline-flex h-10 w-10 items-center justify-center border backdrop-blur-md transition-opacity hover:opacity-90"
                 style={{
-                  backgroundColor: pillBg,
-                  borderColor: pillBorder,
-                  color: textSecondary,
+                  backgroundColor: isDisliked
+                    ? "color-mix(in srgb, var(--color-accent) 28%, var(--color-media-pill-bg))"
+                    : pillBg,
+                  borderColor: isDisliked ? "var(--color-accent)" : pillBorder,
+                  color: isDisliked ? textPrimary : textSecondary,
                   borderRadius: "var(--radius-md)",
                 }}
               >

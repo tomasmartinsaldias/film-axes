@@ -115,7 +115,8 @@ export function CopilotSessionPanel({
         Boolean(activeFilters.providers?.length) ||
         Boolean(activeFilters.languages?.length) ||
         Boolean(activeFilters.countries?.length) ||
-        Boolean(activeFilters.directors?.length)),
+        Boolean(activeFilters.directors?.length) ||
+        Boolean(activeFilters.actors?.length)),
   );
 
   const quickPickCards: RecommendationCard[] = session
@@ -647,6 +648,34 @@ export function CopilotSessionPanel({
                     <X className="h-3 w-3" />
                   </button>
                 ))}
+
+                {activeFilters.actors?.map((actor) => (
+                  <button
+                    key={`actor-${actor}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void recomputeDeterministic(
+                        session.delta,
+                        {
+                          ...activeFilters,
+                          actors: (activeFilters.actors ?? []).filter((a) => a !== actor),
+                        },
+                        session.references,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs"
+                    style={{
+                      backgroundColor: "var(--color-surface-raised)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  >
+                    Actuación: {actor}
+                    <X className="h-3 w-3" />
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -754,7 +783,7 @@ export function MobileCopilotPill({
           onBlur={() => window.setTimeout(() => setFocused(false), 140)}
           onChange={(e) => onQueryChange(e.target.value)}
           aria-label="Pedir al Copiloto en mobile"
-          placeholder="Buscá una película o pedile al Copiloto..."
+          placeholder="Buscá película, actor o pedile al Copiloto..."
           className="min-w-0 flex-1 bg-transparent text-xs outline-none"
           style={{ color: "var(--color-text)" }}
         />
@@ -826,8 +855,9 @@ export function MobileCopilotPill({
                           className="ml-1.5 text-[11px] font-normal"
                           style={{ color: "var(--color-text-muted)" }}
                         >
-                          {item.matched_alias === "Por similitud"
-                            ? "· Por similitud"
+                          {item.matched_alias === "Por similitud" ||
+                          item.matched_alias.startsWith("Con ")
+                            ? `· ${item.matched_alias}`
                             : `· «${item.matched_alias}»`}
                         </span>
                       )}
