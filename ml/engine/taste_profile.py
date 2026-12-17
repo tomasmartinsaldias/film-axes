@@ -8,10 +8,21 @@ from pathlib import Path
 
 import numpy as np
 
+from scipy import sparse
+
 from contracts.schemas import HistoryItem, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.hybrid_scorer import svd_user_vector
-from ml.engine.letterboxd_parser import _recency_weights, _residuals, contrast_share, user_from_history
+from ml.engine.letterboxd_parser import (
+    HALF_LIFE_DAYS,
+    KAPPA,
+    SIGMA_FLOOR,
+    _contrast_reliability,
+    _recency_weights,
+    _residuals,
+    contrast_share,
+    user_from_history,
+)
 from ml.engine.text_encoder_onnx import encode_texts
 
 MIN_OOF_PEARSON_SHORT = 0.45
@@ -35,6 +46,9 @@ class GenomeBank:
     r2_imdb: np.ndarray  # (T,) float32
     synonym_adj: np.ndarray | None = None  # (T, T) bool
     discarded_by_corr: tuple[tuple[str, float, float], ...] = ()  # (tag, corr_imdb_z, oof_pearson_short)
+    oof_pearson: np.ndarray | None = None  # (T,) float32
+    oof_pearson_short: np.ndarray | None = None  # (T,) float32
+    has_real: np.ndarray | None = None  # (N_cat,) bool
 
 
 @dataclass(frozen=True)
@@ -118,6 +132,11 @@ def load_genome_bank(
 
         tags_oof = data["tags"][keep_oof]
         oof_kept = oof_short[keep_oof]
+        oof_full_kept = (
+            np.asarray(data["oof_pearson"], dtype=np.float32)[keep_oof]
+            if "oof_pearson" in data
+            else oof_kept
+        )
         g_tconsts = data["tconst"].tolist()
         raw_has_real = np.asarray(data["has_real"], dtype=bool)
         raw_vals = np.asarray(data["values"][:, keep_oof], dtype=np.float32)
@@ -159,6 +178,8 @@ def load_genome_bank(
     vals_kept = v64[:, keep_r2].copy()
     kept_tags = tuple(str(t) for t in tags_oof[keep_r2])
     kept_r2 = r2[keep_r2].astype(np.float32)
+    kept_oof_full = oof_full_kept[keep_r2].astype(np.float32)
+    kept_oof_short = oof_kept[keep_r2].astype(np.float32)
 
     if iz_var > 0 and vals_kept.shape[1] > 0:
         vk_c = vals_kept - vals_kept.mean(axis=0, keepdims=True)
@@ -183,6 +204,9 @@ def load_genome_bank(
         r2_imdb=kept_r2,
         synonym_adj=synonym_adj,
         discarded_by_corr=discarded,
+        oof_pearson=kept_oof_full,
+        oof_pearson_short=kept_oof_short,
+        has_real=has_real,
     )
 
 
@@ -335,3 +359,145 @@ def top_motifs(
             break
 
     return [(bank.tags[idx], float(prof.motifs[idx])) for idx in picked]
+
+
+@dataclass(frozen=True)
+class BatchTasteProfiles:
+    """Vectorized 4-layer taste profiles for a batch of users with rated histories."""
+
+    user_ids: np.ndarray  # (U,) int64
+    axes: np.ndarray  # (U, 7) float32
+    motifs: np.ndarray  # (U, T) float32
+    collab: np.ndarray  # (U, 64) float32
+    context: np.ndarray  # (U, D_ctx) float32
+
+
+def batch_taste_profiles(
+    user_ids: np.ndarray,
+    row_idx: np.ndarray,
+    ratings: np.ndarray,
+    days: np.ndarray,
+    cat: Catalog,
+    *,
+    genome: GenomeBank | None = None,
+    context_index: ContextIndex | None = None,
+    chunk_size: int = 10_000,
+) -> BatchTasteProfiles:
+    """Compute exact 4-layer taste profiles in chunks for rated histories sorted by `user_id`.
+
+    Matches `taste_profile` for histories where every item has a rating, a `watched_date`,
+    `liked=False`, and `review=None`.
+    """
+    bank = genome if genome is not None else get_genome_bank(cat)
+    ctx = context_index if context_index is not None else get_context_index(cat)
+
+    n_ratings = len(user_ids)
+    n_motifs = len(bank.tags) if bank is not None else 0
+    n_svd = cat.svd.shape[1]
+    n_ctx = len(ctx.labels)
+
+    if n_ratings == 0:
+        return BatchTasteProfiles(
+            user_ids=np.empty(0, dtype=np.int64),
+            axes=np.empty((0, cat.M.shape[1]), dtype=np.float32),
+            motifs=np.empty((0, n_motifs), dtype=np.float32),
+            collab=np.empty((0, n_svd), dtype=np.float32),
+            context=np.empty((0, n_ctx), dtype=np.float32),
+        )
+
+    starts = np.flatnonzero(np.r_[True, user_ids[1:] != user_ids[:-1], True])
+    u_ids = user_ids[starts[:-1]].astype(np.int64)
+    n_users = len(u_ids)
+
+    axes_out = np.empty((n_users, cat.M.shape[1]), dtype=np.float32)
+    motifs_out = np.empty((n_users, n_motifs), dtype=np.float32)
+    collab_out = np.empty((n_users, n_svd), dtype=np.float32)
+    context_out = np.empty((n_users, n_ctx), dtype=np.float32)
+
+    cat_imdb = cat.df["average_rating"].to_numpy().astype(np.float64)
+    n_cat = cat.df.height
+    M64 = cat.M.astype(np.float64)
+    svd64 = cat.svd.astype(np.float64)
+    Z64 = bank.Z.astype(np.float64) if bank is not None and n_motifs > 0 else None
+    C64 = ctx.C.astype(np.float64)
+
+    for c_start in range(0, n_users, chunk_size):
+        c_end = min(c_start + chunk_size, n_users)
+        u_count = c_end - c_start
+        r_start = int(starts[c_start])
+        r_end = int(starts[c_end])
+        nnz = r_end - r_start
+
+        indptr = starts[c_start : c_end + 1] - r_start
+        cols = row_idx[r_start:r_end].astype(np.int32)
+
+        w_eff_data = np.empty(nnz, dtype=np.float64)
+        w_choice_data = np.empty(nnz, dtype=np.float64)
+        w_contrast_data = np.empty(nnz, dtype=np.float64)
+        r_svd_data = ratings[r_start:r_end].astype(np.float64)
+        shares = np.empty(u_count, dtype=np.float64)
+        reliabilities = np.empty(u_count, dtype=np.float64)
+
+        for i in range(u_count):
+            s = int(starts[c_start + i])
+            e = int(starts[c_start + i + 1])
+            ls = s - r_start
+            le = e - r_start
+
+            d = days[s:e]
+            weights = 0.5 ** ((int(d.max()) - d) / HALF_LIFE_DAYS)
+            own = 2.0 * ratings[s:e].astype(np.float64)
+            imdb = cat_imdb[row_idx[s:e]]
+            own_z = (own - own.mean()) / max(float(own.std()), SIGMA_FLOOR)
+            public_z = (imdb - imdb.mean()) / max(float(imdb.std()), SIGMA_FLOOR)
+            delta = own_z - public_z
+            delta[np.abs(delta) < 1e-9] = 0.0
+
+            signed = delta * weights
+            denom = float(np.abs(signed).sum())
+            share = contrast_share(signed)
+            shares[i] = share
+            reliabilities[i] = _contrast_reliability(signed)
+
+            w_sum = float(weights.sum())
+            wc = weights / (w_sum + 1e-9)
+            w_choice_data[ls:le] = weights / w_sum if w_sum > 0 else 0.0
+            if denom > 0 and share > 0:
+                wcon = signed / (denom + 1e-9)
+                w_contrast_data[ls:le] = wcon
+                w_eff_data[ls:le] = share * wcon + (1.0 - share) * wc
+            elif denom > 0:
+                w_contrast_data[ls:le] = signed / (denom + 1e-9)
+                w_eff_data[ls:le] = wc
+            else:
+                w_contrast_data[ls:le] = 0.0
+                w_eff_data[ls:le] = wc
+
+        W_eff = sparse.csr_matrix((w_eff_data, cols, indptr), shape=(u_count, n_cat))
+        W_choice = sparse.csr_matrix((w_choice_data, cols, indptr), shape=(u_count, n_cat))
+        W_contrast = sparse.csr_matrix((w_contrast_data, cols, indptr), shape=(u_count, n_cat))
+        R_svd = sparse.csr_matrix((r_svd_data, cols, indptr), shape=(u_count, n_cat))
+
+        contrast_ax = np.tanh(KAPPA * (W_contrast @ M64))
+        if cat.pop_mean is None:
+            axes_chunk = reliabilities[:, None] * contrast_ax
+        else:
+            choice_ax = np.tanh(KAPPA * ((W_choice @ M64) - cat.pop_mean.astype(np.float64)))
+            axes_chunk = shares[:, None] * contrast_ax + (1.0 - shares[:, None]) * choice_ax
+        axes_out[c_start:c_end] = np.clip(axes_chunk, -1.0, 1.0).astype(np.float32)
+
+        if Z64 is not None:
+            m_chunk = (W_eff @ Z64) - np.outer(1.0 - shares, bank.pop_mean.astype(np.float64))
+            motifs_out[c_start:c_end] = m_chunk.astype(np.float32)
+
+        collab_out[c_start:c_end] = (R_svd @ svd64).astype(np.float32)
+        ctx_chunk = (W_eff @ C64) - np.outer(1.0 - shares, ctx.pop_mean.astype(np.float64))
+        context_out[c_start:c_end] = ctx_chunk.astype(np.float32)
+
+    return BatchTasteProfiles(
+        user_ids=u_ids,
+        axes=axes_out,
+        motifs=motifs_out,
+        collab=collab_out,
+        context=context_out,
+    )
