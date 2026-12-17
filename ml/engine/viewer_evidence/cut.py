@@ -1,0 +1,251 @@
+"""Stage cut of the viewer's diary, detected from the data (D-233).
+
+The series is indexed by films logged, not by calendar months: taste evolves with experience
+(McAuley & Leskovec 2013), and the logging volume varies by period. Change points come from PELT
+(Killick, Fearnhead & Eckley 2012) with a Gaussian mean-change cost, implemented in numpy. A candidate
+is accepted when at least two indicators agree on it independently and it survives a permutation placebo.
+"""
+
+from dataclasses import dataclass, field
+from datetime import date
+from math import log
+
+import numpy as np
+
+from contracts.schemas import EvidenceFact, EvidenceFilm, HistoryItem
+from ml.engine.catalog import Catalog
+
+INDICATORS = ("rating", "release_year", "review_length", "rewatch", "vote_percentile")
+_LABELS = {
+    "rating": "mean rating",
+    "release_year": "mean release year",
+    "review_length": "mean log review length",
+    "rewatch": "rewatch rate",
+    "vote_percentile": "mean vote percentile",
+}
+_MIN_COVERAGE = 0.5
+_TOP_CANDIDATES = 3
+
+
+@dataclass
+class CutResult:
+    accepted: bool
+    cut_index: int | None  # index in the ordered series of the first film of the current stage
+    cut_date: date | None
+    candidates: list[dict]
+    indicators_used: list[str]
+    n_films: int
+    reason: str  # accepted, no_candidates, no_agreement, placebo, too_short
+    order: list[int] = field(default_factory=list, repr=False)  # positions in `history`, in series order
+
+
+# --------------------------------------------------------------------------- PELT
+
+
+def _cumsums(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    S = np.vstack([np.zeros((1, X.shape[1])), np.cumsum(X, axis=0)])
+    Q = np.concatenate([[0.0], np.cumsum((X**2).sum(axis=1))])
+    return S, Q
+
+
+def _cost(S: np.ndarray, Q: np.ndarray, a, b) -> np.ndarray:
+    """Sum of squared deviations from the segment mean, summed over columns; a may be an array."""
+    a = np.asarray(a)
+    seg = S[b] - S[a]
+    return (Q[b] - Q[a]) - (seg**2).sum(axis=-1) / (b - a)
+
+
+def pelt(X: np.ndarray, penalty: float, min_size: int) -> list[int]:
+    """Optimal segmentation under cost + penalty per segment; returns the change points (sorted)."""
+    n = len(X)
+    if n < 2 * min_size:
+        return []
+    S, Q = _cumsums(X)
+    F = np.full(n + 1, np.inf)
+    F[0] = 0.0
+    last = np.zeros(n + 1, dtype=int)
+    live = [0]  # candidate last change points still worth considering
+    for t in range(min_size, n + 1):
+        cand = np.array([s for s in live if t - s >= min_size])
+        if cand.size == 0:
+            continue
+        vals = F[cand] + _cost(S, Q, cand, t)
+        k = int(np.argmin(vals))
+        F[t], last[t] = vals[k] + penalty, cand[k]
+        # prune candidates that can never be optimal again (K = 0 for this cost); the ones still too close
+        # to t to be evaluated stay in the set
+        live = [s for s in live if t - s < min_size] + [int(s) for s, v in zip(cand, vals) if v <= F[t]]
+        live.append(t)
+    cuts, t = [], n
+    while t > 0:
+        t = int(last[t])
+        if t > 0:
+            cuts.append(t)
+    return sorted(cuts)
+
+
+def _gain(S: np.ndarray, Q: np.ndarray, a: int, k: int, b: int) -> float:
+    return float(_cost(S, Q, a, b) - _cost(S, Q, a, k) - _cost(S, Q, k, b))
+
+
+def _placebo_p(X: np.ndarray, k: int, min_size: int, n_perm: int, rng: np.random.Generator) -> float:
+    """Permutation p-value for the gain of splitting the span X at k (local index)."""
+    L = len(X)
+    S, Q = _cumsums(X)
+    observed = _gain(S, Q, 0, k, L)
+    order = np.argsort(rng.random((n_perm, L)), axis=1)
+    Sp = np.concatenate([np.zeros((n_perm, 1, X.shape[1])), np.cumsum(X[order], axis=1)], axis=1)
+    ks = np.arange(min_size, L - min_size + 1)
+    left = Sp[:, ks, :]
+    right = Sp[:, [L], :] - left
+    split = ((left**2).sum(-1) / ks + (right**2).sum(-1) / (L - ks)).max(axis=1)
+    total = (Sp[:, L, :] ** 2).sum(-1) / L
+    perm_max = split - total  # = max over splits of cost(0, L) - cost(0, k) - cost(k, L)
+    return (1 + int((perm_max >= observed - 1e-9).sum())) / (1 + n_perm)
+
+
+# --------------------------------------------------------------------------- series
+
+
+def _film_date(h: HistoryItem) -> date | None:
+    # logged_date is a bulk back-fill day for many films (joined Letterboxd), so it is not a viewing date
+    return h.watched_date
+
+
+def _raw_series(history: list[HistoryItem], cat: Catalog) -> tuple[list[int], dict[str, np.ndarray]]:
+    rows = []
+    for pos, h in enumerate(history):
+        d = _film_date(h)
+        if d is None or h.tconst not in cat.idx:
+            continue
+        rows.append((d, pos))
+    rows.sort(key=lambda r: r[0])  # stable: ties keep the diary order
+    order = [pos for _, pos in rows]
+    if not order:
+        return [], {}
+    ci = np.array([cat.idx[history[p].tconst] for p in order])
+    votes = np.log(np.maximum(cat.df["num_votes"].to_numpy()[ci].astype(float), 1.0))
+    ranks = (np.searchsorted(np.sort(votes), votes, "left") + np.searchsorted(np.sort(votes), votes, "right") - 1) / 2
+    raw = {
+        "rating": np.array([np.nan if history[p].rating is None else history[p].rating for p in order], float),
+        "release_year": cat.df["year"].to_numpy()[ci].astype(float),
+        "review_length": np.array([np.log1p(len(history[p].review or "")) for p in order], float),
+        "rewatch": np.array([float(history[p].rewatch) for p in order]),
+        "vote_percentile": ranks / max(len(order) - 1, 1),
+    }
+    return order, raw
+
+
+def _standardize(raw: dict[str, np.ndarray]) -> tuple[list[str], np.ndarray]:
+    used, cols = [], []
+    for name in INDICATORS:
+        v = raw[name]
+        present = ~np.isnan(v)
+        if present.mean() < _MIN_COVERAGE:
+            continue
+        sd = np.std(v[present])
+        if sd == 0:
+            continue
+        z = np.where(present, (v - np.mean(v[present])) / sd, 0.0)
+        used.append(name)
+        cols.append(z)
+    return used, (np.column_stack(cols) if cols else np.zeros((len(raw["rating"]), 0)))
+
+
+def _means(v: np.ndarray) -> float | None:
+    return None if np.isnan(v).all() else round(float(np.nanmean(v)), 3)
+
+
+def detect_cut(
+    history: list[HistoryItem],
+    cat: Catalog,
+    *,
+    min_size: int = 40,
+    agree_window: int = 20,
+    n_perm: int = 200,
+    alpha: float = 0.05,
+    penalty_scale: float = 2.0,
+    seed: int = 0,
+) -> CutResult:
+    order, raw = _raw_series(history, cat)
+    n = len(order)
+    if n < 2 * min_size:
+        return CutResult(False, None, None, [], [], n, "too_short", order)
+    used, X = _standardize(raw)
+    if not used:
+        return CutResult(False, None, None, [], [], n, "no_candidates", order)
+
+    d = len(used)
+    cuts = pelt(X, penalty_scale * d * log(n), min_size)
+    if not cuts:
+        return CutResult(False, None, None, [], used, n, "no_candidates", order)
+    univariate = {name: pelt(X[:, [j]], penalty_scale * log(n), min_size) for j, name in enumerate(used)}
+
+    rng = np.random.default_rng(seed)
+    bounds = [0, *cuts, n]
+    dates = [_film_date(history[p]) for p in order]
+    candidates = []
+    for i, k in enumerate(cuts):
+        a, b = bounds[i], bounds[i + 2]
+        agreeing = [name for name in used if any(abs(c - k) <= agree_window for c in univariate[name])]
+        p = _placebo_p(X[a:b], k - a, min_size, n_perm, rng)
+        accepted = len(agreeing) >= 2 and p < alpha
+        candidates.append({
+            "index": k,
+            "date": dates[k],
+            "indicators_agreeing": agreeing,
+            "p_value": round(p, 4),
+            "accepted": accepted,
+            "before": {name: _means(raw[name][bounds[i]:k]) for name in INDICATORS},
+            "after": {name: _means(raw[name][k:bounds[i + 2]]) for name in INDICATORS},
+        })
+
+    accepted = [c for c in candidates if c["accepted"]]
+    if accepted:
+        cut = accepted[-1]  # the current stage starts at the last accepted cut
+        return CutResult(True, cut["index"], cut["date"], candidates, used, n, "accepted", order)
+    if all(len(c["indicators_agreeing"]) < 2 for c in candidates):
+        reason = "no_agreement"
+    else:
+        reason = "placebo"
+    return CutResult(False, None, None, candidates, used, n, reason, order)
+
+
+# --------------------------------------------------------------------------- evidence
+
+
+def _summary(c: dict) -> dict:
+    changes = {}
+    for name in INDICATORS:
+        b, a = c["before"][name], c["after"][name]
+        if b is not None and a is not None:
+            changes[name] = f"{_LABELS[name]} {b:g} → {a:g}"
+    return {
+        "index": c["index"],
+        "date": c["date"].isoformat() if c["date"] else None,
+        "accepted": c["accepted"],
+        "p_value": c["p_value"],
+        "indicators_agreeing": c["indicators_agreeing"],
+        "changes": changes,
+    }
+
+
+def cut_fact(result: CutResult, history: list[HistoryItem]) -> EvidenceFact:
+    ranked = sorted(result.candidates, key=lambda c: (not c["accepted"], c["p_value"]))
+    values = {
+        "accepted": result.accepted,
+        "cut_date": result.cut_date.isoformat() if result.cut_date else None,
+        "reason": result.reason,
+        "indicators_used": result.indicators_used,
+        "candidates": [_summary(c) for c in ranked[:_TOP_CANDIDATES]],
+    }
+    films = []
+    if result.accepted and result.cut_index is not None:
+        k = result.cut_index
+        for i in range(max(k - 5, 0), min(k + 5, len(result.order))):
+            h = history[result.order[i]]
+            films.append(EvidenceFilm(
+                tconst=h.tconst, rating=h.rating, watched_date=_film_date(h),
+                quote=h.review[:280] if h.review else None,
+            ))
+    return EvidenceFact(id="E2.cut", kind="cut", values=values, n=result.n_films, films=films)
