@@ -16,6 +16,7 @@ from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
+from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, tag_keyword_map, wanted_for
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
@@ -41,6 +42,7 @@ MAX_PASSAGES = 4  # best passages kept per film
 DOSSIER_SIGNATURE_K = 12
 DOSSIER_PLOT_CHARS = 1200
 DOSSIER_NEIGHBORS = 5
+DOSSIER_KEYWORDS = 8
 PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
 
 
@@ -245,9 +247,13 @@ def _passages(tconst: str, queries: list[str]) -> list[dict[str, Any]]:
 
 
 def _thematic_films(
-    cat: Catalog, ix: ThematicIndex, res: dict[str, Any], *, plot: str | None, requested_tags: list[str]
+    cat: Catalog, ix: ThematicIndex, res: dict[str, Any], *, plot: str | None, requested_tags: list[str],
+    keywords: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     films = []
+    kx = keyword_index(cat)
+    tag_map = tag_keyword_map(kx, ix, cat, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t)) if kx is not None and requested_tags else None
+    wanted = wanted_for(tag_map, requested_tags, keywords)
     for rank, r in enumerate(res["results"]):
         i = cat.idx[r["tconst"]]
         film = _film_dict(cat, cat.df.row(i, named=True))
@@ -255,6 +261,7 @@ def _thematic_films(
         ev["matched_tags"] = [
             {**m, "kind": (tag_info(ix, m["tag"]) or {}).get("kind", "theme")} for m in ev["matched_tags"]
         ]
+        ev["keywords"] = film_keywords(kx, i, wanted, fill=not ix.genome_real[i])  # imputed: the real data we have
         film["evidence"] = ev
         film["channel_ranks"] = r["channel_ranks"]
         if rank < PASSAGE_FILMS:
@@ -338,6 +345,7 @@ def film_dossier_tool(
                  "director_names": list(row.get("director_names") or []), "genres": list(row.get("genres") or []),
                  "runtime": _runtime(row)},
         "themes": signature,
+        "keywords": film_keywords(keyword_index(cat), i, fill=True, k=DOSSIER_KEYWORDS),
         "meta": meta,
         "plot": plot,
         "themes_text": extra.get("themes_text"),
@@ -505,7 +513,7 @@ def search_catalog_tool(
             if res["unknown_tags"]:
                 extra["unknown_tags"] = res["unknown_tags"]
             if res["results"]:
-                films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(refine_tags or [])])
+                films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(refine_tags or [])], keywords=keywords)
                 return {"count": len(films), "channels_used": res["channels_used"], "films": films, **extra}
             extra["note"] = _join_notes(extra.get("note"), "thematic search matched nothing: results are in metadata order")
     theme_scores: np.ndarray | None = None
@@ -542,6 +550,10 @@ def search_catalog_tool(
             work = work.sort(["num_votes", "average_rating"], descending=[True, True])
 
     films = [_film_dict(cat, row) for row in work.head(capped_limit).iter_rows(named=True)]
+    if keywords and (kx := keyword_index(cat)) is not None:
+        for f in films:
+            if kws := film_keywords(kx, cat.idx[f["tconst"]], keywords):
+                f["evidence"] = {"keywords": kws}
 
     return {"count": len(films), "films": films, **extra}
 
@@ -880,7 +892,7 @@ def gemini_tool_declarations(
         "collection": _str("Franchise or saga."),
         "company": _str("Production company."),
         "genres": _strs(genres),
-        "keywords": _strs("Literal plot keywords in English."),
+        "keywords": _strs("TMDB keywords the film must have: those find_tags returns, or literal terms in English."),
         "year_min": {"type": "INTEGER", "description": "Earliest release year."},
         "year_max": {"type": "INTEGER", "description": "Latest release year."},
         "runtime_min": {"type": "INTEGER", "description": "Minimum duration in minutes."},
@@ -895,7 +907,7 @@ def gemini_tool_declarations(
         {
             "name": "search_catalog",
             "description": "Search films by theme, plot, tone, similarity to other films, or filters. Channels combine: pick the ones the request needs. "
-                           "Returns evidence per film (tags, shared_with_seed, passage); ignored parameters come back in `note`.",
+                           "Returns evidence per film (tags, keywords, shared_with_seed, passage); ignored parameters come back in `note`.",
             "parameters": {"type": "OBJECT", "properties": search_props},
         },
         {
@@ -936,6 +948,7 @@ LLM_OVERVIEW_CHARS = 200
 LLM_PASSAGE_CHARS = 200
 LLM_MAX_TAGS = 5
 LLM_MAX_SHARED = 4
+LLM_MAX_KEYWORDS = 4
 LLM_DEFAULT_LIMIT = 6
 
 
@@ -959,6 +972,8 @@ def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
             compact["reception_tags"] = reception  # users' opinion (MovieLens), not facts
         if shared:
             compact["shared_with_seed"] = shared[:LLM_MAX_SHARED]
+        if ev.get("keywords"):
+            compact["keywords"] = ev["keywords"][:LLM_MAX_KEYWORDS]
         if compact:
             out["evidence"] = compact
     if f.get("passages"):
@@ -979,6 +994,7 @@ def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
         out = dict(res)
         out["concepts"] = [
             {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"]} for t in c["candidates"]],
+             **({"keywords": c["keywords"]} if c.get("keywords") else {}),
              **({"hint": c["hint"]} if c.get("hint") else {})}
             for c in res["concepts"]
         ]
