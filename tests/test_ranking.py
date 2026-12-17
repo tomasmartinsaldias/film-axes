@@ -561,22 +561,59 @@ def test_new_releases_candidates_and_optimal_restriction():
     # t3: 2024 no-ML with 999 votes (excluded from both)
     # t4: 2024 with ML, seen (excluded from all)
     # t5: 2025 no-ML with 10_000 votes, in watchlist (excluded from optimal & new_releases)
-    # t6: 2025 no-ML with 10_000 votes (eligible for optimal & new_releases; goes to optimal, excluded from new_releases)
+    # t6: 2025 no-ML with 10_000 votes (D-181: excluded from optimal, goes to new_releases)
+    # t7: 2023 with ML and 10_000 votes (D-181: excluded from optimal, goes to new_releases)
     cat = make_catalog(
-        np.full((7, 7), 0.5),
-        movie_id=[None, 1, None, None, 2, None, None],
-        year=[2020, 2020, 2023, 2024, 2024, 2025, 2025],
-        num_votes=[10_000, 10_000, 2000, 999, 10_000, 10_000, 10_000],
+        np.full((8, 7), 0.5),
+        movie_id=[None, 1, None, None, 2, None, None, 3],
+        year=[2020, 2020, 2023, 2024, 2024, 2025, 2025, 2023],
+        num_votes=[10_000, 10_000, 2000, 999, 10_000, 10_000, 10_000, 10_000],
     )
     lanes = rank_candidates(user([0.5] * 7, seen=["t4"], watchlist=["t5"]), cat, k=10)
     opt = set(tconsts(lanes.optimal))
     rel = set(tconsts(lanes.new_releases))
-    assert opt == {"t1", "t6"}
-    assert rel == {"t2"}
+    assert opt == {"t1"}
+    assert rel == {"t2", "t6", "t7"}
     assert "t0" not in opt | rel
     assert "t3" not in opt | rel
     assert "t4" not in opt | rel
     assert "t5" not in opt | rel
+
+
+def test_optimal_excludes_new_releases_and_preserves_new_releases_size(monkeypatch):
+    from ml.engine import reranker_explainer as re
+
+    # 4 pre-2023 ML films + 5 2023+ films (with and without ML)
+    cat = make_catalog(
+        np.full((9, 7), 0.6),
+        movie_id=[1, 2, 3, 4, 5, None, None, 6, None],
+        year=[2018, 2019, 2020, 2021, 2023, 2023, 2024, 2024, 2025],
+        num_votes=[50_000] * 9,
+    )
+    u = user([0.6] * 7, ratings={"t0": 5.0})
+
+    monkeypatch.setattr(re, "OPTIMAL_EXCLUDES_NEW_RELEASES", True)
+    lanes_b = rank_candidates(u, cat, k=3)
+    assert all(c.film.year < re.NEW_RELEASES_MIN_YEAR for c in lanes_b.optimal)
+    assert len(lanes_b.new_releases) == 3
+
+    monkeypatch.setattr(re, "OPTIMAL_EXCLUDES_NEW_RELEASES", False)
+    lanes_a = rank_candidates(u, cat, k=3)
+    assert len(lanes_a.new_releases) == 3
+
+
+def test_optimal_keeps_new_releases_when_filters_ask_for_recent_years():
+    from contracts.schemas import Filters
+
+    cat = make_catalog(
+        np.full((6, 7), 0.6),
+        movie_id=[1, 2, 3, 4, None, None],
+        year=[2018, 2019, 2023, 2024, 2024, 2025],
+        num_votes=[50_000] * 6,
+    )
+    lanes = rank_candidates(user([0.6] * 7, ratings={"t0": 5.0}), cat, Filters(year_min=2024), k=3)
+    assert lanes.optimal, "optimal must not go empty when the session asks for 2024+"
+    assert all(c.film.year >= 2024 for c in lanes.optimal)
 
 
 def test_new_releases_svd_weight_redistribution():

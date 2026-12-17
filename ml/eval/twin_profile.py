@@ -1,4 +1,4 @@
-"""Preregistered twin test and diagnostics for multi-layer taste profiles (D-185, D-186).
+"""Preregistered twin test and diagnostics for multi-layer taste profiles (D-186, D-187).
 
     python -m ml.eval.twin_profile --data-dir data/artifacts
 """
@@ -331,7 +331,7 @@ def run_evaluation(data_dir: Path, out_path: Path | None = None) -> dict:
     pop_ranks = _twin_ranks(pop_a, pop_b)
     pop_metrics = _metrics_from_ranks(pop_ranks)
 
-    # Winner according to D-185
+    # Winner according to D-186
     best_space = max(results, key=lambda k: results[k]["report"]["mrr"])
     rich_enters = bool(best_space != "axes" and results[best_space]["delta_vs_axes"]["beats_axes_95"])
 

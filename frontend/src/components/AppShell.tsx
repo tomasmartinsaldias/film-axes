@@ -48,6 +48,12 @@ import {
   getRecommendations,
 } from "@/lib/api";
 import {
+  COLD_START_MIN_DUELS,
+  computeRelativeCertaintyPct,
+  getReachedMilestone,
+  type ColdStartMilestone,
+} from "@/lib/coldStartProgress";
+import {
   applyColdStartFavorites,
   applyFilmFeedback,
   calibrateBayesForDescubrite,
@@ -171,9 +177,10 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
   const [filterOptions, setFilterOptions] = useState<FilterOptions>({ genres: [], providers: [] });
   const [bayesState, setBayesState] = useState<BayesState | null>(null);
   const [lastBayesState, setLastBayesState] = useState<BayesState | null>(null);
-  const [duelMax, setDuelMax] = useState<number | null>(null);
   const [duelUncertainty, setDuelUncertainty] = useState<number | null>(null);
   const [duel, setDuel] = useState<DuelPair | null>(null);
+  const [milestoneStage, setMilestoneStage] = useState<ColdStartMilestone | null>(null);
+  const [dismissedMilestones, setDismissedMilestones] = useState<number[]>([]);
   const [onboardingPhase, setOnboardingPhase] = useState<"favorites" | "duels">("favorites");
   const [coldStartFavorites, setColdStartFavorites] = useState<FilmCard[]>([]);
   const [profile, setProfile] = useState<ProfileView | null>(null);
@@ -272,6 +279,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setErrorMsg(null);
     setDuel(null);
     setBayesState(null);
+    setMilestoneStage(null);
+    setDismissedMilestones([]);
     saveColdStartSession(null);
     setColdStartFavorites([]);
     coldStartFavoritesRef.current = [];
@@ -292,6 +301,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       const mergedProfile: ProfileView = { ...finalProfile, user: mergedUser };
       setProfile(mergedProfile);
       setLastBayesState(finalState);
+      setMilestoneStage(null);
+      setDismissedMilestones([]);
       saveProfileView(mergedProfile);
       saveLastBayesState(finalState);
       saveColdStartSession(null);
@@ -329,15 +340,15 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
   const beginColdStartDuels = useCallback(
     async (favorites: FilmCard[]) => {
-      const targetDuels = favorites.length >= 3 ? 5 : 7;
       setBusy(true);
       setErrorMsg(null);
-      setDuelMax(targetDuels);
+      setMilestoneStage(null);
+      setDismissedMilestones([]);
       setColdStartFavorites(favorites);
       coldStartFavoritesRef.current = favorites;
       saveColdStartFavorites(favorites);
       try {
-        const resp = await coldStartStep(null, null, targetDuels);
+        const resp = await coldStartStep(null, null, null);
         setBayesState(resp.state);
         setDuel(resp.duel);
         setDuelUncertainty(resp.uncertainty ?? null);
@@ -394,8 +405,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     if (savedColdStart?.duel) {
       setBayesState(savedColdStart.state);
       setDuel(savedColdStart.duel);
-      const savedTotal = savedColdStart.duel.total;
-      setDuelMax(savedTotal > 0 && savedTotal <= 10 ? savedTotal : null);
+      setMilestoneStage(null);
+      setDismissedMilestones([]);
       setOnboardingPhase("duels");
       if (initialRoute === "landing" || initialRoute === "onboarding") {
         navigate("onboarding", true);
@@ -493,7 +504,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     if (!baseState) return;
     setBusy(true);
     setErrorMsg(null);
-    setDuelMax(null);
+    setMilestoneStage(null);
+    setDismissedMilestones([]);
     try {
       const resp = await coldStartStep(baseState, null, null);
       setDuelUncertainty(resp.uncertainty ?? null);
@@ -526,13 +538,14 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
 
   const handleAnswer = async (choice: DuelChoice, seen: string[]) => {
     if (!bayesState || !duel) return;
+    const prevAnswered = bayesState.asked.length;
     setBusy(true);
     setErrorMsg(null);
     try {
       const resp = await coldStartStep(
         bayesState,
         { pair_id: duel.pair_id, choice, seen },
-        duelMax,
+        null,
       );
       setBayesState(resp.state);
       setDuel(resp.duel);
@@ -541,6 +554,14 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         completeColdStart(resp.state, resp.result);
       } else {
         saveColdStartSession({ state: resp.state, duel: resp.duel });
+        const reached = getReachedMilestone(
+          prevAnswered,
+          resp.state.asked.length,
+          dismissedMilestones,
+        );
+        if (reached && resp.duel) {
+          setMilestoneStage(reached);
+        }
       }
     } catch (err) {
       setErrorMsg(
@@ -571,6 +592,7 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
         };
         finalResult = await getProfileView(fallbackUser);
       }
+      setMilestoneStage(null);
       setBayesState(resp.state);
       setDuel(null);
       completeColdStart(resp.state, finalResult);
@@ -597,6 +619,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setLastBayesState(null);
     setBayesState(null);
     setDuel(null);
+    setMilestoneStage(null);
+    setDismissedMilestones([]);
     setLanes(null);
     setCopilotSession(null);
     setDescubriteState(null);
@@ -634,6 +658,8 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
     setBayesState(null);
     setLastBayesState(null);
     setDuel(null);
+    setMilestoneStage(null);
+    setDismissedMilestones([]);
     setLanes(null);
     setCopilotSession(null);
     setImportStats(null);
@@ -1711,18 +1737,128 @@ export function AppShell({ initialRoute = "landing" }: AppShellProps) {
       {route === "onboarding" && (
         <div className="mx-auto w-full max-w-[1600px] px-4 py-4 sm:px-8 lg:px-10">
           {onboardingPhase === "duels" && duel ? (
-            <BinaryDuelCard
-              duel={duel}
-              busy={busy}
-              onAnswer={handleAnswer}
-              axesMeta={axesMeta}
-              onGoHome={() => navigate("landing")}
-              onOpenImport={() => navigate("import")}
-              answeredCount={bayesState?.asked.length ?? 0}
-              uncertainty={duelUncertainty}
-              onFinish={duelMax === null ? () => void finishColdStart() : undefined}
-              minToFinish={duelMax === null ? 1 : 7}
-            />
+            milestoneStage ? (() => {
+              const answeredTotal = bayesState?.asked.length ?? milestoneStage.count;
+              const precisionPct = computeRelativeCertaintyPct(duelUncertainty);
+              return (
+                <section
+                  role="region"
+                  aria-label={milestoneStage.title}
+                  data-testid="coldstart-milestone-card"
+                  className="mx-auto my-6 max-w-xl space-y-5 border p-6 sm:my-12 sm:p-8"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: "var(--radius-lg)",
+                    color: "var(--color-text)",
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <h2
+                      className="text-2xl font-semibold tracking-tight sm:text-3xl"
+                      style={{ fontFamily: "var(--font-display)" }}
+                    >
+                      {milestoneStage.title}
+                    </h2>
+                    <p
+                      className="text-xs font-medium tabular-nums sm:text-sm"
+                      style={{ color: "var(--color-text-muted)" }}
+                    >
+                      {milestoneStage.label} · {answeredTotal} duelos respondidos
+                    </p>
+                  </div>
+
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--color-text)" }}>
+                    {milestoneStage.description}
+                  </p>
+
+                  {precisionPct !== null && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs tabular-nums">
+                        <span style={{ color: "var(--color-text-muted)" }}>
+                          Precisión del perfil
+                        </span>
+                        <span className="font-semibold" style={{ color: "var(--color-text)" }}>
+                          {precisionPct}%
+                        </span>
+                      </div>
+                      <div
+                        className="h-1.5 w-full overflow-hidden"
+                        style={{
+                          backgroundColor: "var(--color-surface-raised)",
+                          borderRadius: "var(--radius-sm)",
+                        }}
+                        role="progressbar"
+                        aria-label="Precisión del perfil"
+                        aria-valuenow={precisionPct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          className="h-full transition-all duration-300"
+                          style={{
+                            width: `${precisionPct}%`,
+                            backgroundColor: "var(--color-accent)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void finishColdStart()}
+                      className="px-5 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+                      style={{
+                        backgroundColor: "var(--color-accent)",
+                        color: "var(--color-accent-contrast)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      {busy ? "Armando tu perfil..." : "Ver mis recomendaciones"}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const stageCount = milestoneStage.count;
+                        setDismissedMilestones((prev) =>
+                          prev.includes(stageCount) ? prev : [...prev, stageCount],
+                        );
+                        setMilestoneStage(null);
+                      }}
+                      className="border px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                      style={{
+                        backgroundColor: "var(--color-surface-raised)",
+                        borderColor: "var(--color-border)",
+                        color: "var(--color-text)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      {milestoneStage.nextCount
+                        ? `Seguir afinando (hasta ${milestoneStage.nextCount})`
+                        : "Seguir afinando"}
+                    </button>
+                  </div>
+                </section>
+              );
+            })() : (
+              <BinaryDuelCard
+                duel={duel}
+                busy={busy}
+                onAnswer={handleAnswer}
+                axesMeta={axesMeta}
+                onGoHome={() => navigate("landing")}
+                onOpenImport={() => navigate("import")}
+                answeredCount={bayesState?.asked.length ?? 0}
+                uncertainty={duelUncertainty}
+                onFinish={() => void finishColdStart()}
+                minToFinish={profile ? 1 : COLD_START_MIN_DUELS}
+              />
+            )
           ) : (
             <ColdStartFavoritesStep
               selected={coldStartFavorites}

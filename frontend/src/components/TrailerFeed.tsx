@@ -382,9 +382,16 @@ export function TrailerFeed({
               src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=${
                 autoplay ? 1 : 0
               }&mute=${muted ? 1 : 0}&playsinline=1&rel=0&modestbranding=1`}
+              width="100%"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
-              className="h-full w-full"
+              className="block aspect-video h-auto w-full border-0"
+              style={{
+                width: "100%",
+                aspectRatio: "16 / 9",
+                border: 0,
+                display: "block",
+              }}
             />
           ) : (
             <div className="relative flex h-full w-full flex-col items-center justify-center p-4">

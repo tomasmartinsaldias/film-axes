@@ -1195,32 +1195,60 @@ def releases_step(
 
     hits_opt20, hits_union, hits_var = [], [], []
     lists_default, lists_var, lists_votes = [], [], []
-    for person in celebs:
-        u = _U(person, cat)
-        rel = set(u.liked.tolist())
-        mask = re._mask(u.vector, cat, Filters())
-        s = np.asarray(hs.score(u.vector, cat), dtype=np.float64)
-        cand_rec = mask & rec
-        target = re._target_mix(u.vector, cat, bins)
-        opt20 = (re._calibrated(cat, s, cand_rec, target, bins, 20) if target is not None
-                 else re._mmr(cat, re._ranked(s, cand_rec), s, 20))
-        hits_opt20.append(sum(r in rel for r in opt20))
+    hits_union_a, hits_union_b = [], []
+    lists_nr_a, lists_nr_b = [], []
+    opt_pct_a, opt_pct_b, opt_ndcg_a, opt_ndcg_b = [], [], [], []
+    orig_excl = re.OPTIMAL_EXCLUDES_NEW_RELEASES
+    try:
+        for person in celebs:
+            u = _U(person, cat)
+            rel = set(u.liked.tolist())
+            mask = re._mask(u.vector, cat, Filters())
+            s = np.asarray(hs.score(u.vector, cat), dtype=np.float64)
+            cand_rec = mask & rec
+            target = re._target_mix(u.vector, cat, bins)
+            opt20 = (re._calibrated(cat, s, cand_rec, target, bins, 20) if target is not None
+                     else re._mmr(cat, re._ranked(s, cand_rec), s, 20))
+            hits_opt20.append(sum(r in rel for r in opt20))
 
-        lanes = re.rank_candidates(u.vector, cat, k=10)
-        opt10 = [cat.idx[c.film.tconst] for c in lanes.optimal]
-        rel10 = [cat.idx[c.film.tconst] for c in lanes.new_releases]
-        hits_union.append(sum(r in rel for r in (set(opt10) | set(rel10))))
-        lists_default.append(rel10)
+            # Arm A (D-145): optimal includes 2023+
+            re.OPTIMAL_EXCLUDES_NEW_RELEASES = False
+            lanes_a = re.rank_candidates(u.vector, cat, k=10)
+            opt10_a = [cat.idx[c.film.tconst] for c in lanes_a.optimal]
+            rel10_a = [cat.idx[c.film.tconst] for c in lanes_a.new_releases]
+            hits_union_a.append(sum(r in rel for r in (set(opt10_a) | set(rel10_a))))
+            lists_nr_a.append(rel10_a)
+            opt_pct_a.append(band_percentile(s, cand_rec & re._optimal_eligible(cat, False), u.liked, bands))
+            opt_ndcg_a.append(ndcg(opt10_a, u.liked))
 
-        free = np.ones(cat.df.height, dtype=bool)
-        free[opt10] = False
-        rel10_var, _ = re._new_releases(u.vector, cat, mask & free, 10, weights=variant_weights)
-        hits_var.append(sum(r in rel for r in (set(opt10) | set(rel10_var))))
-        lists_var.append(rel10_var)
+            # Arm B (D-181): optimal excludes 2023+
+            re.OPTIMAL_EXCLUDES_NEW_RELEASES = True
+            lanes_b = re.rank_candidates(u.vector, cat, k=10)
+            opt10_b = [cat.idx[c.film.tconst] for c in lanes_b.optimal]
+            rel10_b = [cat.idx[c.film.tconst] for c in lanes_b.new_releases]
+            hits_union_b.append(sum(r in rel for r in (set(opt10_b) | set(rel10_b))))
+            lists_nr_b.append(rel10_b)
+            opt_pct_b.append(band_percentile(s, cand_rec & re._optimal_eligible(cat, True), u.liked, bands))
+            opt_ndcg_b.append(ndcg(opt10_b, u.liked))
 
-        rel_pool = np.flatnonzero(mask & (years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
-        rel10_votes = rel_pool[np.argsort(-votes[rel_pool], kind="stable")[:10]].tolist()
-        lists_votes.append(rel10_votes)
+            # Keep primary D-145 fields evaluated under active setting
+            lanes = lanes_b if orig_excl else lanes_a
+            opt10 = [cat.idx[c.film.tconst] for c in lanes.optimal]
+            rel10 = [cat.idx[c.film.tconst] for c in lanes.new_releases]
+            hits_union.append(sum(r in rel for r in (set(opt10) | set(rel10))))
+            lists_default.append(rel10)
+
+            free = np.ones(cat.df.height, dtype=bool)
+            free[opt10] = False
+            rel10_var, _ = re._new_releases(u.vector, cat, mask & free, 10, weights=variant_weights)
+            hits_var.append(sum(r in rel for r in (set(opt10) | set(rel10_var))))
+            lists_var.append(rel10_var)
+
+            rel_pool = np.flatnonzero(mask & (years >= re.NEW_RELEASES_MIN_YEAR) & (votes >= re.NEW_RELEASES_MIN_VOTES))
+            rel10_votes = rel_pool[np.argsort(-votes[rel_pool], kind="stable")[:10]].tolist()
+            lists_votes.append(rel10_votes)
+    finally:
+        re.OPTIMAL_EXCLUDES_NEW_RELEASES = orig_excl
 
     a_opt20 = np.array(hits_opt20, dtype=float)
     a_union = np.array(hits_union, dtype=float)
@@ -1271,6 +1299,13 @@ def releases_step(
     decision = ("default" if passes(a_union, jac_default) else
                 "variant" if jac_default > RELEASES_MAX_JACCARD and passes(a_var, jac_var) else "does not enter")
 
+    a_ua = np.array(hits_union_a, dtype=float)
+    a_ub = np.array(hits_union_b, dtype=float)
+    b_vs_a = paired(a_ub, a_ua)
+    d179_enters = bool(b_vs_a["ci_high"] >= 0.0)
+    a_opct_a, a_opct_b = np.array(opt_pct_a, dtype=float), np.array(opt_pct_b, dtype=float)
+    a_ondcg_a, a_ondcg_b = np.array(opt_ndcg_a, dtype=float), np.array(opt_ndcg_b, dtype=float)
+
     return {
         "decision": decision,
         "celebrities": len(celebs),
@@ -1285,6 +1320,21 @@ def releases_step(
             "hits_union": round(float(a_var.mean()), 3),
             "union_vs_opt20": paired(a_var, a_opt20),
             "jaccard": round(jac_var, 4),
+        },
+        "optimal_excludes_new_releases": {
+            "rule": "D-181",
+            "decision": "enters" if d179_enters else "does not enter",
+            "hits_union_a": round(float(a_ua.mean()), 3),
+            "hits_union_b": round(float(a_ub.mean()), 3),
+            "b_vs_a": b_vs_a,
+            "jaccard_nr_a": round(_mean_jaccard(lists_nr_a), 4),
+            "jaccard_nr_b": round(_mean_jaccard(lists_nr_b), 4),
+            "optimal_pct_a": round(float(np.nanmean(a_opct_a)), 4),
+            "optimal_pct_b": round(float(np.nanmean(a_opct_b)), 4),
+            "optimal_pct_b_vs_a": paired(a_opct_b, a_opct_a),
+            "optimal_ndcg10_a": round(float(np.nanmean(a_ondcg_a)), 4),
+            "optimal_ndcg10_b": round(float(np.nanmean(a_ondcg_b)), 4),
+            "optimal_ndcg10_b_vs_a": paired(a_ondcg_b, a_ondcg_a),
         },
     }
 
@@ -2311,6 +2361,14 @@ def main() -> None:
         print(f"variante (pop 0.15, fam 0.45): opt10+estrenos10 {v['hits_union']:.3f}"
               f"  Δ {vd['diff']:+.3f} [{vd['ci_low']:+.3f}, {vd['ci_high']:+.3f}]"
               f"  jaccard {v['jaccard']:.4f}")
+        d179 = out["optimal_excludes_new_releases"]
+        bd = d179["b_vs_a"]
+        print(f"D-181 (optimal sin 2023+): {d179['decision']}  "
+              f"A {d179['hits_union_a']:.3f} → B {d179['hits_union_b']:.3f}  "
+              f"Δ {bd['diff']:+.3f} [{bd['ci_low']:+.3f}, {bd['ci_high']:+.3f}]  "
+              f"jaccard {d179['jaccard_nr_a']:.4f} → {d179['jaccard_nr_b']:.4f}  "
+              f"opt_pct {d179['optimal_pct_a']:.4f} → {d179['optimal_pct_b']:.4f}  "
+              f"opt_ndcg10 {d179['optimal_ndcg10_a']:.4f} → {d179['optimal_ndcg10_b']:.4f}")
         return
     if args.step == "releases_content":
         sel = out["selected"]

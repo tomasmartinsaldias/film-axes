@@ -1,4 +1,4 @@
-"""Reproducible export of the archetypes v2 clustering model (D-188, D-189, D-197).
+"""Reproducible export of the archetypes v2 clustering model (D-190, D-189, D-197).
 
 Replays the exact v2 PCA-32 + K-Means (k=8, spherical, 0.40 motifs + 0.60 collab)
 pipeline with SEED=42 on `ml_ratings_train` (hold-out free), verifies exact
