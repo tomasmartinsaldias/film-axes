@@ -15,6 +15,7 @@ Usage:
 """
 
 import argparse
+import os
 from collections.abc import Callable
 import json
 from pathlib import Path
@@ -170,9 +171,23 @@ def _channel_calls(call: dict) -> dict[str, dict]:
     return out
 
 
-def _ranked(search: Callable, cat, ix, candidates, call: dict, exclude: set[str]) -> list[str]:
+class ChannelOffError(RuntimeError):
+    """A query asks for a channel that the search left off (missing artifact or data-dir not wired)."""
+
+
+def _ranked(search: Callable, cat, ix, candidates, call: dict, exclude: set[str], used: list | None = None) -> list[str]:
     res = search(cat, ix, candidates=candidates, limit=POOL, **call)
+    if used is not None:
+        used[:] = res.get("channels_used") or []
     return [r["tconst"] for r in res["results"] if r["tconst"] not in exclude]
+
+
+def check_channels(qid: str, call: dict, used: list[str]) -> None:
+    """Abort when a requested plot/tone channel did not run (it would otherwise be silently off)."""
+    for arg, channel in (("plot_text", "plot"), ("tone_text", "tone")):
+        if call.get(arg) and channel not in used:
+            raise ChannelOffError(f"{qid}: {arg} was given but channel '{channel}' is off (channels_used={used}); "
+                                  "check --data-dir artifacts (plot_minilm / rt_minilm_agg) and the encoder")
 
 
 def current_path_ranking(cat, candidates, query_en: str, scores_fn: Callable) -> list[str]:
@@ -195,7 +210,8 @@ def _metrics(ranked: list[str], expected: set[str]) -> dict:
 
 
 def evaluate_query(q: dict, cat, ix, data_dir: Path, search: Callable, vocabulary: list[str],
-                   scores_fn: Callable | None, seed: int = 0, reps: int = PLACEBO_REPS) -> dict:
+                   scores_fn: Callable | None, seed: int = 0, reps: int = PLACEBO_REPS,
+                   other_plots: list[str] | None = None, seed_pool: list[str] | None = None) -> dict:
     expected = set(q["expected"])
     call = dict(q["call"])
     exclude = set(call.get("seed_tconsts") or [])
@@ -207,24 +223,40 @@ def evaluate_query(q: dict, cat, ix, data_dir: Path, search: Callable, vocabular
     out["status"] = "ok"
     out["n_candidates"] = None if candidates is None else int(len(candidates))
     if candidates is not None:
-        out["expected_in_candidates"] = int(sum(1 for t in expected if cat.idx.get(t) in set(candidates.tolist())))
+        cand_set = set(candidates.tolist())
+        out["expected_in_candidates"] = int(sum(1 for t in expected if cat.idx.get(t) in cand_set))
 
     out["channels"] = {c: _metrics(_ranked(search, cat, ix, candidates, sub, exclude), expected)
                        for c, sub in _channel_calls(call).items()}
-    out["combined"] = _metrics(_ranked(search, cat, ix, candidates, call, exclude), expected)
+    used: list[str] = []
+    out["combined"] = _metrics(_ranked(search, cat, ix, candidates, call, exclude, used), expected)
+    check_channels(q["id"], call, used)
+    out["channels_used"] = list(used)
     out["current_path"] = (_metrics(current_path_ranking(cat, candidates, q["query_en"], scores_fn), expected)
                            if scores_fn is not None else None)
 
     n_tags = len(call.get("tags") or [])
+    rng = np.random.default_rng(seed)
+    fakes: list[dict] = []
     if n_tags and vocabulary:
-        rng = np.random.default_rng(seed)
+        fakes = [{**call, "tags": [vocabulary[i] for i in rng.choice(len(vocabulary), n_tags, replace=False)]}
+                 for _ in range(reps)]
+        out["placebo_kind"] = "random tags"
+    elif call.get("plot_text") and not call.get("tags") and other_plots:
+        pool = [t for t in other_plots if t != call["plot_text"]]
+        fakes = [{**call, "plot_text": pool[int(rng.integers(len(pool)))]} for _ in range(reps)] if pool else []
+        out["placebo_kind"] = "plot_text of another query"
+    elif call.get("seed_tconsts") and seed_pool:
+        pool = [t for t in seed_pool if t not in exclude]
+        fakes = [{**call, "seed_tconsts": [pool[int(rng.integers(len(pool)))]]} for _ in range(reps)] if pool else []
+        out["placebo_kind"] = "random seed (>=20k votes)"
+    if fakes:
         hits, mrrs = [], []
-        for _ in range(reps):
-            fake = {**call, "tags": [vocabulary[i] for i in rng.choice(len(vocabulary), n_tags, replace=False)]}
-            ranked = _ranked(search, cat, ix, candidates, fake, exclude)
+        for fake in fakes:
+            ranked = _ranked(search, cat, ix, candidates, fake, set(fake.get("seed_tconsts") or []))
             hits.append(hits_at_k(ranked, expected))
             mrrs.append(reciprocal_rank(ranked, expected))
-        out["placebo"] = {"hits": float(np.mean(hits)), "mrr": float(np.mean(mrrs)), "reps": reps}
+        out["placebo"] = {"hits": float(np.mean(hits)), "mrr": float(np.mean(mrrs)), "reps": len(fakes)}
     else:
         out["placebo"] = None
     return out
@@ -272,9 +304,12 @@ def split_results(results: list[dict]) -> dict[str, list[dict]]:
     }
 
 
-def render_markdown(results: list[dict], status: str) -> str:
+def render_markdown(results: list[dict], status: str, meta: dict | None = None) -> str:
     lines = [f"# Evaluacion del buscador tematico (queries status: {status})", "",
              f"Celdas: hits en el top {TOP_K} / MRR (primeros {POOL}). Placebo = tags al azar (promedio).", ""]
+    if meta:
+        lines += [f"Fuente de trama: `{meta['plot_source']}`; canal de resenas: {'si' if meta['review_channel'] else 'no'}; "
+                  f"canales usados: {', '.join(meta['channels_used'])}; DATA_DIR: `{meta['data_dir']}`.", ""]
     titles = {"blind": "Busqueda, consultas ciegas", "non_blind": "Busqueda, no ciegas (contaminadas por pruebas previas)",
               "filter_check": "Verificacion de filtros (filter_check)"}
     for key, rows in split_results(results).items():
@@ -309,6 +344,8 @@ def dry_run(data_dir: Path, queries_path: Path) -> int:
 
 
 def run(data_dir: Path, queries_path: Path, out_dir: Path, force_draft: bool) -> int:
+    # the ONNX encoder reads DATA_DIR at first use: set it before importing anything that may call it
+    os.environ["DATA_DIR"] = str(data_dir)
     spec = load_queries(queries_path)
     if spec.get("status") != "approved" and not force_draft:
         print(f"Refusing to run: queries status is '{spec.get('status')}' (pre-registration needs 'approved').")
@@ -320,12 +357,20 @@ def run(data_dir: Path, queries_path: Path, out_dir: Path, force_draft: bool) ->
     cat = load_catalog(data_dir)
     ix = build_thematic_index(cat, data_dir)
     vocabulary = tag_vocabulary(ix)
-    results = [evaluate_query(q, cat, ix, data_dir, thematic_search, vocabulary, _hybrid_theme_scores)
-               for q in spec["queries"]]
+    other_plots = [q["call"]["plot_text"] for q in spec["queries"] if q["call"].get("plot_text")]
+    seed_pool = cat.df.filter(pl.col("num_votes") >= 20_000)["tconst"].to_list()
+    try:
+        results = [evaluate_query(q, cat, ix, data_dir, thematic_search, vocabulary, _hybrid_theme_scores,
+                                  other_plots=other_plots, seed_pool=seed_pool) for q in spec["queries"]]
+    except ChannelOffError as exc:
+        print(f"ABORT: {exc}")
+        return 3
+    meta = {"data_dir": str(data_dir), "plot_source": ix.plot_source, "review_channel": ix.R is not None,
+            "channels_used": sorted({c for r in results for c in r.get("channels_used", [])})}
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "eval_thematic.json").write_text(
-        json.dumps({"status": spec.get("status"), "results": results}, indent=2, ensure_ascii=False), "utf-8")
-    (out_dir / "eval_thematic.md").write_text(render_markdown(results, str(spec.get("status"))), "utf-8")
+        json.dumps({"status": spec.get("status"), "meta": meta, "results": results}, indent=2, ensure_ascii=False), "utf-8")
+    (out_dir / "eval_thematic.md").write_text(render_markdown(results, str(spec.get("status")), meta), "utf-8")
     print(f"wrote {out_dir / 'eval_thematic.md'}")
     return 0
 

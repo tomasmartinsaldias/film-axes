@@ -27,7 +27,9 @@ def stub_search(cat, ix, *, candidates=None, limit=10, **call):
     rows = np.arange(cat.df.height) if candidates is None else np.asarray(candidates)
     rows = np.sort(rows)
     rows = rows if call.get("seed_tconsts") else rows[::-1]
-    return {"results": [{"tconst": cat.df["tconst"][int(r)]} for r in rows[:limit]]}
+    used = [c for c, a in (("plot", "plot_text"), ("themes", "tags"), ("tone", "tone_text"),
+                           ("audience", "seed_tconsts")) if call.get(a)]
+    return {"channels_used": used, "results": [{"tconst": cat.df["tconst"][int(r)]} for r in rows[:limit]]}
 
 
 def test_hits_and_mrr():
@@ -136,3 +138,22 @@ def test_zscore_by_group_separates_real_and_imputed():
     v = np.array([[0.0], [1.0], [10.0], [11.0]], dtype=np.float32)
     z = gi.zscore_by_group(v, np.array([True, True, False, False]))
     assert np.allclose(z[:, 0], [-1, 1, -1, 1])
+
+
+def test_channel_off_aborts_and_placebo_for_plot_and_seed(tmp_path):
+    import pytest
+    cat = make_cat()
+
+    def off(cat, ix, *, candidates=None, limit=10, **call):
+        return {"channels_used": ["themes"], "results": []}
+    q = {"id": "p", "type": "literal", "blind": True, "kind": "search", "text_es": "x", "query_en": "x",
+         "call": {"plot_text": "a train"}, "expected": ["tt0000001"]}
+    with pytest.raises(ev.ChannelOffError):
+        ev.evaluate_query(q, cat, None, tmp_path, off, [], None)
+
+    r = ev.evaluate_query(q, cat, None, tmp_path, stub_search, [], None, reps=3, other_plots=["a train", "b", "c"])
+    assert r["placebo_kind"] == "plot_text of another query" and r["placebo"]["reps"] == 3
+    qs = {**q, "call": {"seed_tconsts": ["tt0000000"]}}
+    r = ev.evaluate_query(qs, cat, None, tmp_path, stub_search, [], None, reps=3,
+                          seed_pool=["tt0000000", "tt0000005", "tt0000006"])
+    assert r["placebo_kind"].startswith("random seed") and r["placebo"]["reps"] == 3
