@@ -221,3 +221,50 @@ def test_signature_and_explain_pair(world, ix):
     assert ex["shared_tags"][0]["tag"] == "surreal"
     assert ex["tone_similarity"] is None
     assert explain_pair(world, ix, "tt0000001", "tt0000002")["shared_people"] == ["Dir A"]
+
+
+def test_corrupt_artifacts_do_not_break_index(world, tmp_path):
+    for name in ("rt_minilm_agg.npz", "genome_full.npz", "plot_minilm.npz"):
+        (tmp_path / name).write_bytes(b"not an npz")
+    ix2 = build_thematic_index(world, tmp_path)
+    assert ix2.R is None and not ix2.has_review.any()
+    assert ix2.plot_source == "doc_minilm"
+    assert np.allclose(ix2.tag_reliability, 1.0) and ix2.genome_real.sum() == 40
+
+
+def test_rt_full_cache_fallback(world, tmp_path):
+    data = tmp_path / "artifacts"
+    data.mkdir()
+    cache = tmp_path / "cache" / "rt_full"
+    cache.mkdir(parents=True)
+    rng = np.random.default_rng(4)
+    np.savez(cache / "minilm_agg.npz", sum_emb=rng.normal(size=(N, 384)).astype(np.float32),
+             cnt=np.full(N, 4, dtype=np.int32))  # no tconst key: same row order as the catalog
+    assert build_thematic_index(world, data).has_review.all()
+    (data / "rt_minilm_agg.npz").write_bytes(b"broken")  # broken primary: falls through to the cache
+    assert build_thematic_index(world, data).has_review.all()
+
+
+def test_exclude_only_filters_and_orders_by_votes(world, ix):
+    votes = world.df["num_votes"].to_numpy().copy()
+    votes[30] = 900_000
+    world.df = world.df.with_columns(pl.Series("num_votes", votes))
+    res = thematic_search(world, ix, exclude_tags=["surreal"], limit=50)
+    ids = [r["tconst"] for r in res["results"]]
+    assert res["channels_used"] == []
+    assert ids[0] == "tt0000030"
+    assert not {"tt0000003", "tt0000007", "tt0000009"} & set(ids)
+    assert all(0.0 <= r["score"] <= 1.0 for r in res["results"])
+    # with another channel, exclusion filters its order
+    other = thematic_search(world, ix, tags=["heist"], exclude_tags=["surreal"], limit=50)
+    assert not {"tt0000003", "tt0000007", "tt0000009"} & {r["tconst"] for r in other["results"]}
+
+
+def test_encoder_failure_turns_channel_off(world, ix, monkeypatch):
+    def boom(texts):
+        raise FileNotFoundError("no model")
+
+    monkeypatch.setattr(thematic, "encode_texts", boom)
+    res = thematic_search(world, ix, plot_text="a train heist", tags=["surreal"], tone_text="bleak")
+    assert res["channels_used"] == ["themes"]
+    assert thematic_search(world, ix, plot_text="a train heist")["results"] == []

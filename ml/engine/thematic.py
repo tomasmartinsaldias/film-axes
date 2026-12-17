@@ -23,6 +23,7 @@ REVIEW_MIN_COUNT = 3  # critic reviews needed before a film's mean review embedd
 VOTES_REF = 3000  # votes at which the obscurity damping stops
 VOTES_MIN_FACTOR = 0.35
 SHARED_TAG_MIN_Z = 0.5
+EXCLUDE_Z = 1.0  # a film with a (reliability-weighted) z above this in an excluded tag is filtered out
 MAX_MATCHED_TAGS = 5
 _RT_FALLBACK = ("cache", "rt_full", "minilm_agg.npz")
 
@@ -96,15 +97,19 @@ def _load_reviews(cat: Catalog, data_dir: Path) -> np.ndarray | None:
     for path in (data_dir / "rt_minilm_agg.npz", data_dir.parent.joinpath(*_RT_FALLBACK)):
         if not path.exists():
             continue
-        with np.load(path, allow_pickle=False) as g:
-            sums = g["sum_emb"].astype(np.float32)
-            cnt = np.asarray(g["cnt"])
-            tconsts = g["tconst"].tolist() if "tconst" in g.files else None
-        if tconsts is not None:
-            sums, _ = _reindex(cat.idx, n, tconsts, sums)
-            cnt, _ = _reindex(cat.idx, n, tconsts, cnt)
-        elif sums.shape[0] != n:
-            log.warning("%s has %d rows, catalog has %d: ignored", path, sums.shape[0], n)
+        try:
+            with np.load(path, allow_pickle=False) as g:
+                sums = g["sum_emb"].astype(np.float32)
+                cnt = np.asarray(g["cnt"])
+                tconsts = g["tconst"].tolist() if "tconst" in g.files else None
+            if tconsts is not None:
+                sums, _ = _reindex(cat.idx, n, tconsts, sums)
+                cnt, _ = _reindex(cat.idx, n, tconsts, cnt)
+            elif sums.shape[0] != n:
+                log.warning("%s has %d rows, catalog has %d: ignored", path, sums.shape[0], n)
+                continue
+        except Exception:  # corrupted artifact: try the next location, else the tone channel is off
+            log.warning("could not read %s", path, exc_info=True)
             continue
         mean = sums / np.maximum(cnt, 1)[:, None]
         return np.where((cnt >= REVIEW_MIN_COUNT)[:, None], mean, 0.0).astype(np.float32)
@@ -125,13 +130,18 @@ def build_thematic_index(cat: Catalog, data_dir: Path) -> ThematicIndex:
     rel = np.ones(len(tags), dtype=np.float32)
     gpath = data_dir / "genome_full.npz"
     if gpath.exists() and tags:
-        with np.load(gpath, allow_pickle=False) as g:
-            g_tconst, g_real = g["tconst"].tolist(), np.asarray(g["has_real"], dtype=bool)
-            real_aligned, found = _reindex(cat.idx, n, g_tconst, g_real)
-            real = np.where(found, real_aligned, False)
-            if "oof_pearson" in g.files:
-                by_name = dict(zip((str(t) for t in g["tags"].tolist()), g["oof_pearson"].astype(np.float32).tolist()))
-                rel = np.array([by_name.get(t, 1.0) for t in tags], dtype=np.float32)
+        try:
+            with np.load(gpath, allow_pickle=False) as g:
+                g_tconst, g_real = g["tconst"].tolist(), np.asarray(g["has_real"], dtype=bool)
+                real_aligned, found = _reindex(cat.idx, n, g_tconst, g_real)
+                new_real = np.where(found, real_aligned, False)
+                new_rel = rel
+                if "oof_pearson" in g.files:
+                    by_name = dict(zip((str(t) for t in g["tags"].tolist()), g["oof_pearson"].astype(np.float32).tolist()))
+                    new_rel = np.array([by_name.get(t, 1.0) for t in tags], dtype=np.float32)
+            real, rel = new_real, new_rel
+        except Exception:  # corrupted artifact: keep the defaults (has_genome column, reliability 1.0)
+            log.warning("could not read %s", gpath, exc_info=True)
     rel = np.clip(np.nan_to_num(rel, nan=1.0), 0.0, 1.0).astype(np.float32)
 
     P_raw, plot_source = _load_plot(cat, data_dir)
@@ -164,6 +174,15 @@ def _query_vec(text: str, mean: np.ndarray) -> np.ndarray | None:
     q = encode_texts([text])[0].astype(np.float32) - mean
     n = float(np.linalg.norm(q))
     return q / n if n > 1e-9 else None
+
+
+def _safe_query(text: str, mean: np.ndarray) -> np.ndarray | None:
+    """Like `_query_vec`, but a missing/broken encoder switches the channel off instead of raising."""
+    try:
+        return _query_vec(text, mean)
+    except (OSError, ImportError, FileNotFoundError):
+        log.warning("text encoder unavailable: channel off", exc_info=True)
+        return None
 
 
 def _rank(scores: np.ndarray, valid: np.ndarray) -> np.ndarray:
@@ -257,13 +276,17 @@ def thematic_search(
     in_cand[cand] = True
 
     if plot_text and plot_text.strip():
-        q = _query_vec(plot_text.strip(), ix.P_mean)
+        q = _safe_query(plot_text.strip(), ix.P_mean)
         if q is not None:
             s = ix.P @ q
             sims["plot"] = s
             ranks["plot"] = _rank(s, in_cand & (np.linalg.norm(ix.P, axis=1) > 0))
 
-    if pos_j or neg_j:
+    excluded = np.zeros(n, dtype=bool)
+    if neg_j:
+        w_all = np.where(ix.genome_real[:, None], 1.0, ix.tag_reliability[None, :])[:, neg_j]
+        excluded = (ix.G[:, neg_j].astype(np.float32) * w_all).max(axis=1) > EXCLUDE_Z
+    if pos_j:
         rel = ix.tag_reliability
         w = np.where(ix.genome_real[:, None], 1.0, rel[None, :]).astype(np.float32)  # (N, K)
         s = np.zeros(n, dtype=np.float32)
@@ -271,10 +294,10 @@ def thematic_search(
             if js:
                 s += sign * (ix.G[:, js].astype(np.float32) * w[:, js]).sum(axis=1)
         sims["themes"] = s
-        ranks["themes"] = _rank(s, in_cand & (s > 0 if pos_j else np.ones(n, dtype=bool)))
+        ranks["themes"] = _rank(s, in_cand & (s > 0))
 
     if tone_text and tone_text.strip() and ix.R is not None and ix.R_mean is not None and ix.has_review.any():
-        q = _query_vec(tone_text.strip(), ix.R_mean)
+        q = _safe_query(tone_text.strip(), ix.R_mean)
         if q is not None:
             s = ix.R @ q
             sims["tone"] = s
@@ -292,17 +315,22 @@ def thematic_search(
             ranks["audience"] = _rank(s, valid)
 
     used = [c for c in CHANNELS if c in ranks]
-    if not used:
+    if not used and not neg_j:
         return {"channels_used": [], "unknown_tags": unknown, "results": []}
 
-    rrf = np.zeros(n, dtype=np.float32)
-    for c in used:
-        r = ranks[c]
-        rrf += np.where(r > 0, 1.0 / (RRF_K + r), 0.0)
-    score = rrf / (len(used) / (RRF_K + 1))  # 1.0 = first in every active channel
+    if used:
+        rrf = np.zeros(n, dtype=np.float32)
+        for c in used:
+            r = ranks[c]
+            rrf += np.where(r > 0, 1.0 / (RRF_K + r), 0.0)
+        score = rrf / (len(used) / (RRF_K + 1))  # 1.0 = first in every active channel
+    else:  # only exclude_tags: order by popularity among the films that are not excluded
+        votes = cat.df["num_votes"].fill_null(0).to_numpy().astype(np.float32) if "num_votes" in cat.df.columns else np.ones(n, np.float32)
+        rrf = np.log1p(np.maximum(votes, 0.0))
+        score = rrf / max(float(rrf.max()), 1e-9)
     if not allow_obscure and "num_votes" in cat.df.columns:
         score = score * votes_damping(cat.df["num_votes"].fill_null(0).to_numpy())
-    eligible = in_cand & (rrf > 0)
+    eligible = in_cand & (rrf > 0) & ~excluded
     if seed_rows:
         eligible[seed_rows] = False
     pos = np.flatnonzero(eligible)
