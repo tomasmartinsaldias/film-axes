@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ml.engine.catalog import Catalog
-from ml.engine.keyword_bridge import bridge_tags, is_place, keyword_examples, keyword_index, keyword_scores, match_keywords
+from ml.engine.keyword_bridge import bridge_tags, is_place, keyword_examples, keyword_index, keyword_scores, match_keywords, stems
 
 log = logging.getLogger(__name__)
 
@@ -692,17 +692,17 @@ def _tag_embeddings(ix: ThematicIndex) -> np.ndarray:
 
 
 def _text_match(concept: str, tag: str, aliases: dict[str, str]) -> float:
-    """0..1: exact name/alias 1.0, one contains the other 0.6, a shared whole word (plural-insensitive) 0.4."""
+    """0..1: exact name/alias 1.0, one contains the other 0.6, a shared word by Snowball stem 0.4."""
     c, t = _norm_tag(concept), _norm_tag(tag)
     if not c or not t:
         return 0.0
-    wc, wt = (" ".join(re.findall(r"[a-z0-9]+", x.lower())) for x in (concept, tag))
+    sc, st = stems(concept), stems(tag)
+    wc, wt = " ".join(sc), " ".join(st)
     if c == t or aliases.get(c) == tag:
         return 1.0
     if min(len(c), len(t)) >= 4 and (f" {wc} " in f" {wt} " or f" {wt} " in f" {wc} "):
         return 0.6
-    words = lambda txt: {re.sub(r"s$", "", w) for w in re.findall(r"[a-z0-9]+", txt.lower()) if len(w) >= 4}  # whole words, plural-insensitive
-    return 0.4 if words(concept) & words(tag) else 0.0
+    return 0.4 if {w for w in sc if len(w) >= 3} & set(st) else 0.0  # a shared word, compared by its stem
 
 
 def _title_year(cat: Catalog, i: int) -> str:

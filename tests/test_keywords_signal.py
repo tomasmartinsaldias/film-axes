@@ -82,6 +82,9 @@ def test_compact_payload_keeps_three_examples_and_stays_small(monkeypatch):
 
 def test_text_match_needs_whole_words_and_plural_insensitive():
     assert th._text_match("journey", "journalism", {}) == 0.0
+    assert th._text_match("existential", "existentialism", {}) > 0
+    assert th._text_match("superhero", "superheroes", {}) > 0
+    assert th._text_match("art", "party", {}) == 0.0
     assert th._text_match("games", "video game", {}) == 0.4
     assert th._text_match("time", "time travel", {}) == 0.6
 
@@ -89,7 +92,8 @@ def test_text_match_needs_whole_words_and_plural_insensitive():
 def test_keyword_filter_matches_whole_words(monkeypatch):
     cat, _ = _setup(monkeypatch)
     assert ct.search_catalog_tool(cat, keywords=["mirr"])["count"] == 0  # no substring hits
-    assert ct.search_catalog_tool(cat, keywords=["mirrors"])["count"] == 0
+    assert ct.search_catalog_tool(cat, keywords=["mirrors"])["count"] > 0  # stemmed: plural finds the singular
+    assert ct.search_catalog_tool(cat, keywords=["art"])["count"] == 0  # "art" is not "party"/"article"
     assert ct.search_catalog_tool(cat, keywords=["mirror"])["count"] > 0
 
 

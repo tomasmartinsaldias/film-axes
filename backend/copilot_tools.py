@@ -17,7 +17,7 @@ from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
-from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, tag_keyword_map, wanted_for
+from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, stems, tag_keyword_map, wanted_for
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
@@ -475,14 +475,14 @@ def search_catalog_tool(
     seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
     thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
     if keywords and not thematic_asked:  # with thematic input keywords are a ranking signal instead (see thematic_search)
-        kw_needles = [re.compile(rf"\b{re.escape(w)}(?:e?s)?\b") for w in (_fold_text(k) for k in keywords if k and k.strip())]
+        kw_needles = [set(s) for s in (stems(k) for k in keywords if k and k.strip()) if s]  # a film matches when it has all the stems
         if kw_needles:
             work = work.filter(
                 pl.struct(["tmdb_keywords", "overview", "title"]).map_elements(
                     lambda s: any(
-                        any(n.search(_fold_text(str(k))) for k in (s["tmdb_keywords"] or []))
-                        or n.search(_fold_text(str(s["overview"] or "")))
-                        or n.search(_fold_text(str(s["title"] or "")))
+                        any(n <= set(stems(str(k))) for k in (s["tmdb_keywords"] or []))
+                        or n <= set(stems(str(s["overview"] or "")))
+                        or n <= set(stems(str(s["title"] or "")))
                         for n in kw_needles
                     ),
                     return_dtype=pl.Boolean,

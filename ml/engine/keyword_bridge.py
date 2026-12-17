@@ -11,10 +11,12 @@ import os
 import re
 import threading
 import unicodedata
+from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+import snowballstemmer
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +32,20 @@ EMB_CACHE = "keyword_minilm.npz"
 EMB_MODEL = "review_encoder.onnx"  # MiniLM export in data/artifacts/models; a different encoder invalidates the cache
 _LOCK = threading.Lock()
 _WORD = re.compile(r"[a-z0-9]+")
+
+
+_STEMMER = snowballstemmer.stemmer("english")
+
+
+@lru_cache(maxsize=100_000)
+def _stem(word: str) -> str:
+    return _STEMMER.stemWord(word)
+
+
+def stems(text: str) -> list[str]:
+    """Snowball (English) stems of the words of `text`, in order: "superheroes" and "superhero" meet, "journey" and
+    "journalism" do not."""
+    return [_stem(w) for w in re.findall(r"[a-z0-9]+", norm_kw(text)) if len(w) >= 2]
 
 
 def norm_kw(text: str) -> str:
