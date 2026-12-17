@@ -174,3 +174,12 @@ def test_citations_wrapped_in_inline_code_are_unwrapped():
     out, films = cp._hydrate_film_citations(text, cat)
     assert out == "Mirá [[film:tt0000001|Film 1]] y [[film:tt0000002|Film 2]], no `código`."
     assert set(films) == {"tt0000001", "tt0000002"}
+
+
+def test_non_film_marks_become_plain_text():
+    """The model sometimes copies the film mark for tags or keywords; the UI only knows [[film:...]]."""
+    from backend.copilot import _hydrate_film_citations
+
+    text, films = _hydrate_film_citations("Cae en la [[tag:corruption|corrupción]] y el [[keyword:corrupt politician|poder]].", None)
+    assert text == "Cae en la corrupción y el poder."
+    assert films == {}

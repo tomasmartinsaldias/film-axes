@@ -497,6 +497,9 @@ _FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IG
 _CODE_WRAPPED_REF = re.compile(r"`+\s*(\[\[film:[^\[\]]+?\]\])\s*`+")
 
 
+_OTHER_REF = re.compile(r"\[\[(?!film:)[a-z_]+:[^|\]]*\|([^\]]*)\]\]", re.IGNORECASE)
+
+
 def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
     """Validate [[film:tconst|title]] tokens against catalog and return hydrated FilmCard map."""
     films: dict[str, FilmCard] = {}
@@ -515,6 +518,7 @@ def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, d
 
     reply = _CODE_WRAPPED_REF.sub(r"\1", reply)  # the model sometimes wraps citations in inline code
     cleaned = _FILM_REF_PATTERN.sub(_replace, reply)
+    cleaned = _OTHER_REF.sub(lambda m: m.group(1).strip(), cleaned)  # the model imitates the film mark for tags/keywords
     return cleaned, films
 
 _AGENT_FALLBACK_REPLY = (
