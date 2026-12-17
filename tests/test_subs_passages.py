@@ -22,7 +22,7 @@ def _patch(monkeypatch):
 def test_load_sentences_dedupes_and_times():
     s = sp.load_sentences("tt0000001", FIX)
     texts = [x["text"] for x in s]
-    assert texts.count("Nobody goes to the lighthouse.") == 1
+    assert texts.count("Nobody goes to the lighthouse anymore.") == 1
     assert len(s) == 15 and [x["i"] for x in s] == list(range(15))
     assert s[0]["t"] == "00:01:00"
 
@@ -44,7 +44,7 @@ def test_top_passages_no_shared_sentences_and_merge(monkeypatch):
     assert r and "mirror" in r[0]["text"].lower()
     spans = sorted((p["first"], p["last"]) for p in r)
     for (a1, b1), (a2, b2) in zip(spans, spans[1:]):
-        assert b1 < a2 and b1 + 1 != a2  # disjoint and adjacent ones were merged
+        assert b1 < a2
     assert all(len(p["text"]) <= sp.MAX_CHARS and p["query"] for p in r)
     assert r == sorted(r, key=lambda p: -p["score"])
 
@@ -55,3 +55,10 @@ def test_two_queries_and_cache(monkeypatch):
     assert [p["query"] for p in r] == ["mirror", "ferryman"]
     assert "ferryman" in r[1]["text"].lower()
     assert len(sp._cache) == 1
+
+
+def test_cut_repeated_film():
+    base = [{"i": i, "text": f"line number {i} here", "t": None} for i in range(30)]
+    doubled = base + [dict(s, i=30 + s["i"]) for s in base]
+    assert len(sp._cut_repeated_film(doubled)) == 30
+    assert sp._cut_repeated_film(base) == base

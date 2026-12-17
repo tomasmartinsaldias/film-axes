@@ -12,6 +12,7 @@ import numpy as np
 
 WINDOW = 3  # sentences per window
 STRIDE = 2  # windows overlap on purpose: context
+MIN_WORDS = 5  # shorter sentences ("No.", "- Yes.") are dropped before windowing, so a window carries content
 MAX_CHARS = 400
 CACHE_SIZE = 16  # films whose window encodings are kept
 
@@ -46,7 +47,18 @@ def load_sentences(tconst: str, subs_dir: Path | None = None) -> list[dict]:
             continue
         prev = text
         out.append({"i": len(out), "text": text, "t": m.group(1) if m else None})
-    return out
+    return _cut_repeated_film(out)
+
+
+def _cut_repeated_film(sents: list[dict], head: int = 5) -> list[dict]:
+    """Some OPUS files hold the whole film twice: cut where its first `head` sentences show up again."""
+    if len(sents) < 4 * head:
+        return sents
+    first = [s["text"] for s in sents[:head]]
+    for j in range(len(sents) // 4, len(sents) - head + 1):
+        if [s["text"] for s in sents[j:j + head]] == first:
+            return sents[:j]
+    return sents
 
 
 def _windows(sents: list[dict]) -> list[tuple[int, int]]:
@@ -85,7 +97,7 @@ def top_passages(tconst: str, queries: list[str], k: int = 3, subs_dir: Path | N
     """Up to k passages per query: non-overlapping windows, adjacent winners merged. [] if no subtitle."""
     if not queries or k <= 0:
         return []
-    sents = load_sentences(tconst, subs_dir)
+    sents = [s for s in load_sentences(tconst, subs_dir) if len(s["text"].split()) >= MIN_WORDS]
     wins = _windows(sents)
     if not wins:
         return []
@@ -119,5 +131,5 @@ def top_passages(tconst: str, queries: list[str], k: int = 3, subs_dir: Path | N
         merged.sort(key=lambda m: -m[2])
         for a, b, sc in merged:
             results.append({"query": q, "text": _cap(_window_text(sents, a, b)), "score": sc,
-                            "first": a, "last": b, "t": _window_time(sents, a, b)})
+                            "first": sents[a]["i"], "last": sents[b]["i"], "t": _window_time(sents, a, b)})
     return results
