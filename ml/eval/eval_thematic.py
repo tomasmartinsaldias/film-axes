@@ -38,6 +38,7 @@ CHANNEL_ARGS = {
     "audience": ("seed_tconsts",),
 }
 QUERY_TYPES = {"thematic", "literal", "filter_theme"}
+QUERY_KINDS = {"search", "filter_check"}
 
 
 # ----------------------------------------------------------------------------- metrics
@@ -78,6 +79,10 @@ def validate_queries(spec: dict, tconsts: set[str], vocabulary: set[str]) -> lis
         seen_ids.add(qid)
         if q.get("type") not in QUERY_TYPES:
             problems.append(f"{qid}: type must be one of {sorted(QUERY_TYPES)}")
+        if not isinstance(q.get("blind"), bool):
+            problems.append(f"{qid}: blind must be true or false")
+        if q.get("kind") not in QUERY_KINDS:
+            problems.append(f"{qid}: kind must be one of {sorted(QUERY_KINDS)}")
         for key in ("text_es", "query_en", "call", "expected"):
             if not q.get(key):
                 problems.append(f"{qid}: missing {key}")
@@ -195,7 +200,7 @@ def evaluate_query(q: dict, cat, ix, data_dir: Path, search: Callable, vocabular
     call = dict(q["call"])
     exclude = set(call.get("seed_tconsts") or [])
     expected -= exclude
-    out = {"id": q["id"], "type": q["type"], "text_es": q["text_es"], "n_expected": len(expected)}
+    out = {"id": q["id"], "type": q["type"], "blind": q.get("blind"), "kind": q.get("kind"), "text_es": q["text_es"], "n_expected": len(expected)}
     candidates, reason = resolve_candidates(cat, data_dir, q.get("filters"))
     if reason:
         return {**out, "status": "skipped", "reason": reason}
@@ -234,35 +239,49 @@ def _cell(m: dict | None, key: str = "hits") -> str:
         f"{m[key]:.2f}" if key == "mrr" else str(m[key]))
 
 
-def render_markdown(results: list[dict], status: str) -> str:
-    lines = [f"# Evaluacion del buscador tematico (queries status: {status})", "",
-             f"hits = aciertos en el top {TOP_K}; MRR sobre los primeros {POOL}. Placebo = tags al azar (promedio).", "",
-             "| id | tipo | esp. | plot | themes | tone | audience | combinado | camino actual | placebo |",
+def _table(rows: list[dict]) -> list[str]:
+    lines = ["| id | tipo | esp. | plot | themes | tone | audience | combinado | camino actual | placebo |",
              "|---|---|---|---|---|---|---|---|---|---|"]
-    for r in results:
+
+    def both(m):
+        return f"{_cell(m)} / {_cell(m, 'mrr')}" if m else "-"
+    for r in rows:
         if r["status"] != "ok":
             lines.append(f"| {r['id']} | {r['type']} | {r['n_expected']} | skipped: {r['reason']} |||||||")
             continue
         ch = r["channels"]
-
-        def both(m):
-            return f"{_cell(m)} / {_cell(m, 'mrr')}" if m else "-"
         lines.append(" | ".join([f"| {r['id']}", r["type"], str(r["n_expected"]),
                                  *[both(ch.get(c)) for c in CHANNEL_ARGS], both(r["combined"]),
                                  both(r["current_path"]), both(r["placebo"]) + " |"]))
-    ok = [r for r in results if r["status"] == "ok"]
+    ok = [r for r in rows if r["status"] == "ok"]
     if ok:
-        def mean(sel, key):
-            vals = [sel(r)[key] for r in ok if sel(r)]
-            return float(np.mean(vals)) if vals else float("nan")
-        lines += ["", "## Promedios (consultas no omitidas)", "",
-                  f"- combinado: hits {mean(lambda r: r['combined'], 'hits'):.2f}, MRR {mean(lambda r: r['combined'], 'mrr'):.3f}",
-                  f"- camino actual: hits {mean(lambda r: r['current_path'], 'hits'):.2f}, "
-                  f"MRR {mean(lambda r: r['current_path'], 'mrr'):.3f}",
-                  f"- placebo: hits {mean(lambda r: r['placebo'], 'hits'):.2f}, MRR {mean(lambda r: r['placebo'], 'mrr'):.3f}"]
+        def mean(key, sub):
+            vals = [r[key][sub] for r in ok if r[key]]
+            return f"{np.mean(vals):.2f}" if vals else "-"
+        lines.append(f"| **promedio** | | | | | | | {mean('combined', 'hits')} / {mean('combined', 'mrr')} | "
+                     f"{mean('current_path', 'hits')} / {mean('current_path', 'mrr')} | "
+                     f"{mean('placebo', 'hits')} / {mean('placebo', 'mrr')} |")
+    return lines
+
+
+def split_results(results: list[dict]) -> dict[str, list[dict]]:
+    return {
+        "blind": [r for r in results if r.get("kind") != "filter_check" and r.get("blind")],
+        "non_blind": [r for r in results if r.get("kind") != "filter_check" and not r.get("blind")],
+        "filter_check": [r for r in results if r.get("kind") == "filter_check"],
+    }
+
+
+def render_markdown(results: list[dict], status: str) -> str:
+    lines = [f"# Evaluacion del buscador tematico (queries status: {status})", "",
+             f"Celdas: hits en el top {TOP_K} / MRR (primeros {POOL}). Placebo = tags al azar (promedio).", ""]
+    titles = {"blind": "Busqueda, consultas ciegas", "non_blind": "Busqueda, no ciegas (contaminadas por pruebas previas)",
+              "filter_check": "Verificacion de filtros (filter_check)"}
+    for key, rows in split_results(results).items():
+        lines += [f"## {titles[key]}", "", *(_table(rows) if rows else ["(sin consultas)"]), ""]
     skipped = [r for r in results if r["status"] != "ok"]
     if skipped:
-        lines += ["", f"Omitidas: {', '.join(r['id'] for r in skipped)}."]
+        lines.append(f"Omitidas: {', '.join(r['id'] for r in skipped)}.")
     return "\n".join(lines) + "\n"
 
 

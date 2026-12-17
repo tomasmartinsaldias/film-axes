@@ -1,4 +1,4 @@
-# Pre-registered queries for the thematic search (A4). DRAFT: Tomas reviews before any run.
+# Pre-registered queries for the thematic search (A4). Approved by Tomas on 2026-12-17 (with adjustments).
 #
 # Each query:
 #   id, type (thematic | literal | filter_theme), text_es (what the user would type),
@@ -7,18 +7,25 @@
 #          tag names must exist in data/curated/genome_theme_tags.json),
 #   filters (optional; deterministic pre-filters applied by the eval to build `candidates`):
 #          actor | director | collection | company | year_min | year_max | genre
+#   blind (false = contaminated by earlier manual tests), kind (search | filter_check),
 #   expected (5-10 acceptable tconsts, real rows of catalog_7axes.parquet; not tuned to any channel),
 #   note (why these are acceptable).
 # Seeds in `call.seed_tconsts` are never counted as hits.
-status: draft
+status: approved
+approved_by: Tomás
+approved_on: 2026-12-17
 version: 1
 queries:
   - id: q01_dobles_ilusion_obsesion
+    blind: false
+    kind: search
     type: thematic
     text_es: "peliculas sobre dobles, perseguir lo ilusorio, ficcion y realidad"
     query_en: "films about doubles, chasing the illusory, fiction and reality"
     call:
-      tags: [obsession, identity, dreamlike, surreal]
+      plot_text: "A man becomes obsessed with a woman who may be someone else; doubles, illusion and reality blur"
+      # nearest curated names to the requested [mistaken identity, obsession, alter ego, illusion]
+      tags: [identity, obsession, alternate reality, imagination]
     expected:
       - tt0052357  # Vertigo
       - tt0166924  # Mulholland Drive
@@ -33,6 +40,8 @@ queries:
     note: "Identity split / obsession / illusion; the user's own manual test (17/12)."
 
   - id: q02_duelo_silencioso
+    blind: true
+    kind: search
     type: thematic
     text_es: "una pelicula sobre un duelo callado, contenido, sin dramatismo"
     query_en: "a quiet, restrained film about grief without melodrama"
@@ -50,6 +59,8 @@ queries:
     note: "Grief after a death in the family, understated register."
 
   - id: q03_paranoia_institucional
+    blind: true
+    kind: search
     type: thematic
     text_es: "paranoia institucional, conspiraciones y vigilancia"
     query_en: "institutional paranoia, conspiracies and surveillance"
@@ -67,6 +78,8 @@ queries:
     note: "70s paranoia thrillers plus corporate/state conspiracy films."
 
   - id: q04_ia_y_amor
+    blind: true
+    kind: search
     type: thematic
     text_es: "inteligencia artificial y amor, soledad"
     query_en: "artificial intelligence and love, loneliness"
@@ -82,6 +95,8 @@ queries:
     note: "Intimacy with artificial beings."
 
   - id: q05_realidad_simulada
+    blind: true
+    kind: search
     type: thematic
     text_es: "peliculas donde la realidad resulta ser una simulacion o una construccion"
     query_en: "films where reality turns out to be a simulation or a construction"
@@ -101,6 +116,8 @@ queries:
     note: "Constructed or simulated realities."
 
   - id: q06_atraco_tren
+    blind: false
+    kind: search
     type: literal
     text_es: "un atraco a un tren"
     query_en: "a train heist"
@@ -117,6 +134,8 @@ queries:
     note: "Plots with a train robbery/hijacking as a central or opening set piece."
 
   - id: q07_hombre_ama_ia
+    blind: true
+    kind: search
     type: literal
     text_es: "un hombre solitario se enamora de una inteligencia artificial"
     query_en: "a lonely man falls in love with an artificial intelligence"
@@ -133,6 +152,8 @@ queries:
     note: "Man-machine romance as the premise; same family as q04 but literal channel."
 
   - id: q08_bucle_temporal
+    blind: true
+    kind: search
     type: literal
     text_es: "alguien queda atrapado reviviendo el mismo dia una y otra vez"
     query_en: "someone trapped reliving the same day over and over"
@@ -150,6 +171,8 @@ queries:
     note: "Time-loop premise."
 
   - id: q09_nic_cage_identidad
+    blind: true
+    kind: search
     type: filter_theme
     text_es: "algo con Nicolas Cage sobre identidad"
     query_en: "something with Nicolas Cage about identity"
@@ -167,6 +190,8 @@ queries:
     note: "Cage films where identity / self-image is central. Needs cast data (cast_top.parquet)."
 
   - id: q10_star_wars_rebelion
+    blind: true
+    kind: filter_check
     type: filter_theme
     text_es: "de Star Wars, la que mas trate de rebelion contra un imperio"
     query_en: "from Star Wars, the one most about rebellion against an empire"
@@ -182,6 +207,8 @@ queries:
     note: "Needs film_extras.parquet (A3); skipped if absent."
 
   - id: q11_marvel_cosmica_humor
+    blind: true
+    kind: filter_check
     type: filter_theme
     text_es: "alguna de Marvel, espacial y con humor"
     query_en: "some Marvel film, set in space and funny"
@@ -199,6 +226,8 @@ queries:
     note: "Needs film_extras.parquet (A3); skipped if absent."
 
   - id: q12_lynch_onirico
+    blind: true
+    kind: filter_check
     type: filter_theme
     text_es: "de David Lynch, lo mas onirico"
     query_en: "by David Lynch, the most dreamlike"
@@ -216,14 +245,14 @@ queries:
     note: "Deterministic director filter; checks the ordering inside a small candidate set."
 
   - id: q13_como_enemy
+    blind: false
+    kind: search
     type: thematic
     text_es: "algo parecido a Enemy"
     query_en: "something like Enemy"
     call:
       seed_tconsts: [tt2316411]
     expected:
-      - tt1441395  # Under the Skin
-      - tt5715874  # The Killing of a Sacred Deer
       - tt0947798  # Black Swan
       - tt0060827  # Persona
       - tt1825157  # The Double

@@ -40,7 +40,7 @@ def test_hits_and_mrr():
 
 def test_validate_queries_flags_problems():
     spec = {"queries": [
-        {"id": "ok", "type": "literal", "text_es": "x", "query_en": "x", "call": {"plot_text": "p"},
+        {"id": "ok", "type": "literal", "blind": True, "kind": "search", "text_es": "x", "query_en": "x", "call": {"plot_text": "p"},
          "expected": [f"t{i}" for i in range(5)]},
         {"id": "bad", "type": "weird", "text_es": "x", "query_en": "x",
          "call": {"tags": ["nope"], "seed_tconsts": ["t0"]},
@@ -56,6 +56,8 @@ def test_validate_queries_flags_problems():
 def test_shipped_yaml_is_wellformed():
     spec = ev.load_queries()
     assert spec["status"] in {"draft", "approved"}
+    assert spec["status"] != "approved" or (spec["approved_by"] and spec["approved_on"])
+    assert all(isinstance(q["blind"], bool) and q["kind"] in ev.QUERY_KINDS for q in spec["queries"])
     vocab = ev.curated_tags()
     for q in spec["queries"]:
         assert 5 <= len(q["expected"]) <= 10
@@ -107,8 +109,14 @@ def test_seeds_are_not_hits(tmp_path):
 
 
 def test_markdown_renders():
-    res = [{"id": "a", "type": "literal", "n_expected": 5, "status": "skipped", "reason": "r"}]
-    assert "skipped: r" in ev.render_markdown(res, "draft")
+    res = [{"id": "a", "type": "literal", "n_expected": 5, "status": "skipped", "reason": "r", "kind": "search",
+            "blind": True},
+           {"id": "b", "type": "filter_theme", "n_expected": 5, "status": "skipped", "reason": "r", "kind": "filter_check",
+            "blind": True}]
+    md = ev.render_markdown(res, "approved")
+    assert "skipped: r" in md and md.count("## ") == 3
+    parts = ev.split_results(res)
+    assert [r["id"] for r in parts["blind"]] == ["a"] and [r["id"] for r in parts["filter_check"]] == ["b"]
 
 
 def test_genome_reliability_and_retention():
