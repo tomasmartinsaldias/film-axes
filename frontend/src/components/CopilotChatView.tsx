@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, Film, Loader2, RotateCcw, Send, Star, X } from "lucide-react";
+import { ArrowUpRight, Film, Loader2, RotateCcw, Send, Star, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   clearCopilotStreamingIndex,
@@ -794,11 +794,7 @@ function FilmReviewModal({
   );
 }
 
-interface CopilotChatViewProps {
-  onBack?: () => void;
-}
-
-export function CopilotChatView({ onBack }: CopilotChatViewProps) {
+export function CopilotChatView() {
   const {
     messages,
     busy,
@@ -875,16 +871,6 @@ export function CopilotChatView({ onBack }: CopilotChatViewProps) {
       <main className="relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-6xl flex-col px-5 pt-8 pb-4 font-['IBM_Plex_Mono',var(--font-mono),ui-monospace,monospace] text-[var(--color-text)] sm:px-8">
         <header className="mb-8 flex items-center justify-between gap-4 border-b border-[var(--color-border)] pb-5">
           <div className="flex items-center gap-3.5">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                aria-label="Volver a Explorar"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-[var(--color-border)] text-[var(--color-text-muted)] transition-all duration-200 hover:border-[var(--color-pole-positive)] hover:text-[var(--color-text)] active:scale-95"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            )}
             <div>
               <h1
                 className="text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
