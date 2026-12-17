@@ -25,7 +25,7 @@ queries:
     call:
       plot_text: "A man becomes obsessed with a woman who may be someone else; doubles, illusion and reality blur"
       # nearest curated names to the requested [mistaken identity, obsession, alter ego, illusion]
-      tags: [identity, obsession, alternate reality, imagination]
+      tags: [identity, obsession, alternate reality, psychological]
     expected:
       - tt0052357  # Vertigo
       - tt0166924  # Mulholland Drive
@@ -37,7 +37,7 @@ queries:
       - tt0125659  # Open Your Eyes
       - tt0947798  # Black Swan
       - tt1825157  # The Double
-    note: "Identity split / obsession / illusion; the user's own manual test (17/12)."
+    note: "Identity split / obsession / illusion; the user's own manual test (17/12). Tags elegidos por significado del pedido sobre la lista curada; mistaken identity/alter ego/illusion no están en los 811."
 
   - id: q02_duelo_silencioso
     blind: true
