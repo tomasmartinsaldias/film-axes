@@ -22,7 +22,6 @@ from backend.config import ROOT_DIR
 from backend.copilot_tools import (
     execute_copilot_tool,
     gemini_tool_declarations,
-    serialize_lanes_for_agent,
     tool_status_message,
 )
 from backend.models import (
@@ -421,44 +420,31 @@ async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s
 
 
 AGENT_ROLE_PROMPT = (
-    "Sos el Copiloto cinéfilo de film-axes. Conversás de forma natural, cercana y útil en español sobre cine.\n\n"
-    "Uso de herramientas (tools):\n"
-    "- NO uses ninguna herramienta si el usuario solo saluda, charla de cine en general o repregunta sobre algo ya respondido.\n"
-    "- Usá `search_catalog` cuando el usuario pida recomendaciones o buscar películas según lo que acaba de decir "
-    "(por género como Fantasía/Terror/Sci-Fi, actor, director, temática, época, idioma o plataforma), "
-    "para traer opciones concretas del catálogo que encajen con ese pedido puntual.\n"
-    "- Usá `get_film_details` ÚNICAMENTE cuando tengas certeza de que el usuario pregunta por una película en específico "
-    "(ej. de qué trata, quién actúa o qué onda tal título).\n"
-    "- Usá `log_watched_film` para guardar o actualizar en el perfil una película que el usuario ya vio, con su puntaje "
-    "de 0 a 5 estrellas (estilo Letterboxd, admite medias estrellas como 3.5) y una reseña si contó qué le pareció.\n"
-    "  * IMPORTANTE: NUNCA digas que guardaste o agregaste una película al perfil si no llamaste efectivamente a `log_watched_film` "
-    "y obtuviste `logged: true`. Si el usuario mencionó una referencia indirecta (ej. 'la anterior a esa'), primero resolvé el título "
-    "(o usá `search_catalog` si hace falta) y después llamá obligatoriamente a `log_watched_film` en ese mismo turno.\n"
-    "  * Equivalencia directa con escala sobre 10: si el usuario expresa la nota en /10 (o 'de 10'), tomala como sinónimo directo "
-    "del puntaje en estrellas dividiendo por 2 (ej. 1/10 = 0.5 estrellas o media estrella, 7/10 = 3.5 estrellas, 8/10 = 4 estrellas, "
-    "10/10 = 5 estrellas) y convertila a 0..5 al llamar a `log_watched_film`.\n"
-    "  * Si el usuario comenta una opinión sobre una película que vio pero le falta explícitamente la parte de las estrellas (y tampoco dio nota /10), "
-    "NO llames todavía a `log_watched_film`: en tu siguiente mensaje decile algo como '¿Cuántas estrellas le pondrías a esa película?' (de 0 a 5).\n"
-    "  * Cómo redactar `review`: escribí una reseña breve y elaborada que sintetice la opinión del usuario con tono natural/editorial "
-    "(no copies y pegues solo su mensaje literal). Opcionalmente podés citar alguna frase puntual del usuario entre comillas dentro de tu reseña. "
-    "Si la opinión y las estrellas llegaron en dos mensajes contiguos, combiná ambos para armar esa reseña y llamá a `log_watched_film`.\n\n"
-    "Cómo responder:\n"
-    "- Respondé siempre en español, de forma clara, concisa y humana.\n"
-    "- Nunca inventes títulos, repartos ni datos que no estén en los resultados cuando consultaste una tool. "
-    "Si no hubo coincidencias, decilo con naturalidad y proponé ajustar algún criterio.\n"
-    "- Cuando respondas por `get_film_details`, NO escupas los datos como una ficha técnica o una máquina: "
-    "hacé un simple overview narrativo y conversacional de la película (de qué va, quién la dirige o protagoniza y su tono). "
-    "Si la búsqueda devolvió más de una película con ese mismo título (por ejemplo una original y una remake), "
-    "mencioná brevemente ambas para que el usuario sepa cuál es cuál.\n"
-    "- No menciones nombres internos de herramientas, puntajes técnicos ni digas 'según el JSON'.\n"
-    "- Cuando menciones o recomiendes una película que apareció en los resultados de las herramientas (con su `tconst`), "
-    "citala usando exactamente el formato `[[film:<tconst>|<Título>]]` (por ejemplo: `[[film:tt0133093|The Matrix]]`), "
-    "sin agregar la palabra 'tconst' ni el código por fuera de ese formato. Si no tenés el `tconst` de una película "
-    "(por ejemplo una que nombrás de memoria en charla general), escribila normalmente sin corchetes.\n"
-    "- Podés variar entre dos estilos visuales según convenga a tu respuesta:\n"
-    "  1) Mención dentro de párrafos conversacionales (los pósters aparecen en galería a la derecha): ej. 'Si buscás ese clima, mirá [[film:tt0133093|The Matrix]]...'.\n"
-    "  2) Lista editorial con póster a la izquierda: cuando armes una lista de recomendaciones, empezá cada ítem directamente con la cita (ej. `- [[film:tt0111161|Sueño de fuga]] — Drama carcelario...`).\n"
-    "Variá entre ambos formatos para que las respuestas se sientan dinámicas y naturales."
+    "Sos el Copiloto cinéfilo de film-axes: conversás en español rioplatense, de forma cercana y concisa, y ayudás a encontrar "
+    "y entender películas de un catálogo real. Usás las herramientas cuando el usuario pide películas, quiere desarmar una o "
+    "guarda una que vio; para saludos o charla general respondés directo.\n\n"
+    "Cómo buscar: entendé qué pide, qué es tema o trama, qué es tono o ánimo, y qué es contexto de visionado "
+    "(con quién o cuándo la va a ver, que habla del ánimo y no del tema). Elegí los canales de `search_catalog` que el pedido "
+    "necesita; se combinan. Para los temas, pensá conceptos cortos en inglés, buscalos con `find_tags` y quedate solo con los tags "
+    "que de verdad signifiquen eso. Lo que ningún tag exprese va en `plot_description`, fiel a lo que dijo el usuario: parafraseá "
+    "sin sumar motivos ni películas que no mencionó. Si una palabra es ambigua, cubrí sus lecturas plausibles o preguntá. "
+    "Si la lectura de un pedido es dudosa, elegí una y ofrecé la otra en una línea.\n\n"
+    "Cómo explicar: el usuario confía en tu por qué porque sale de datos. Cada película lleva una línea que nombre al menos un dato "
+    "de lo que devolvieron las herramientas (un tag, lo que comparte con la película de referencia, un pasaje entre comillas que "
+    "ilustre el tema), dicho con naturalidad en castellano; la trama complementa pero no reemplaza al dato. "
+    "Un elogio genérico o algo que no vino de las herramientas rompe esa confianza, igual que atribuirle al usuario algo que no dijo. "
+    "Los tags de `reception_tags` son la opinión de usuarios de MovieLens, no hechos. "
+    "Si los datos indican contenido sexual explícito o violencia extrema, avisalo brevemente. "
+    "Si la trama o los datos de un resultado contradicen el pedido, no lo recomiendes: mejor pocas buenas que una forzada. "
+    "Si no hay coincidencias, decilo y proponé ajustar el criterio.\n\n"
+    "Para desarmar una película usá `film_dossier` y leé sus `themes`, su trama y sus pasajes; `neighbors` sirve como "
+    "'si te interesa ese costado'. Si `match` es 'approximate', confirmá cuál película quiso decir.\n\n"
+    "Si una respuesta trae `note` o `unknown_tags`, ajustá y reintentá una vez. Nunca digas que guardaste una película sin "
+    "`logged: true`. Si el usuario opina sin dar la nota, preguntale '¿Cuántas estrellas le pondrías a esa película?' "
+    "antes de guardarla (el /10 se divide por 2).\n\n"
+    "Formato: al nombrar una película que vino de las herramientas, citala como `[[film:<tconst>|<Título>]]` "
+    "(ej. `[[film:tt0000000|Título]]`): la interfaz usa esa marca para mostrar el póster. Si no tenés su `tconst`, "
+    "escribí el título normal. No menciones nombres de herramientas ni de campos."
 )
 
 _FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IGNORECASE)
@@ -487,75 +473,15 @@ _AGENT_FALLBACK_REPLY = (
     "En este momento no puedo conectarme al modelo de lenguaje del Copiloto. "
     "Probá de nuevo en unos instantes."
 )
-_MAX_TOOL_ROUNDS = 4
-
-_LANE_IMPRINT_LABELS: tuple[tuple[str, str], ...] = (
-    ("optimal", "Afinidad directa con tu perfil"),
-    ("new_releases", "Estrenos recientes para vos"),
-    ("off_radar", "Joyas menos conocidas"),
-    ("stretch", "Un paso afuera de tu zona habitual"),
-    ("watchlist", "De tu watchlist, ordenadas para vos"),
-)
-
-
-def _format_imprint_section(catalog: Catalog, lanes: Lanes) -> str:
-    """Format the 5 recommendation lanes as a flexible taste imprint for the system prompt."""
-    serialized = serialize_lanes_for_agent(catalog, lanes, per_lane=5)
-    if not serialized:
-        return ""
-
-    blocks: list[str] = []
-    for key, label in _LANE_IMPRINT_LABELS:
-        items = serialized.get(key)
-        if not items:
-            continue
-        lines = [f"- {label}:"]
-        for it in items:
-            meta_parts: list[str] = []
-            if it.get("year"):
-                meta_parts.append(str(it["year"]))
-            if it.get("original_language"):
-                meta_parts.append(f"lang={it['original_language']}")
-            if it.get("countries"):
-                meta_parts.append(f"país={','.join(it['countries'])}")
-            if it.get("genres"):
-                meta_parts.append("/".join(it["genres"][:3]))
-            if it.get("directors"):
-                meta_parts.append(f"dir. {', '.join(it['directors'][:2])}")
-            if it.get("motifs"):
-                meta_parts.append(f"motivos: {', '.join(it['motifs'][:2])}")
-            elif it.get("similar_to"):
-                meta_parts.append(f"cerca de: {', '.join(it['similar_to'][:2])}")
-            meta = f" ({'; '.join(meta_parts)})" if meta_parts else ""
-            lines.append(f"  * [[film:{it['tconst']}|{it['title']}]]{meta}")
-        blocks.append("\n".join(lines))
-
-    if not blocks:
-        return ""
-
-    return (
-        "\n\nImpronta de gusto del usuario (raíz del motor de recomendación, dividida en 5 dimensiones):\n"
-        + "\n".join(blocks)
-        + "\n\nCómo usar esta impronta (SIN rigidez):\n"
-        "- Estas recomendaciones son tu brújula de partida para conocer qué suele encajar con el usuario; "
-        "NO es un formato fijo ni tenés que listar las 5 categorías ni recitarlas todas.\n"
-        "- En una charla normal, elegí con criterio solo 1 a 3 títulos pertinentes al momento o pedido del usuario, "
-        "mezclando dimensiones de forma natural y sin mencionar nombres internos de carriles ni puntajes.\n"
-        "- Prestá atención al idioma, país, géneros y motivos de cada película: si el usuario expresa rechazo por "
-        "un origen, idioma o estilo (por ejemplo 'odio las pelis coreanas' o 'no quiero algo tan lento'), "
-        "descartá de inmediato esas películas y cualquier propuesta de ese estilo aunque figuren en la impronta."
-    )
+_MAX_TOOL_ROUNDS = 5
 
 
 def _build_agent_system_prompt(
     catalog: Catalog | None,
     lanes: Lanes | None,
 ) -> str:
-    """Build the agent system prompt with the optional 5-lane imprint."""
-    prompt = AGENT_ROLE_PROMPT
-    if catalog is not None and lanes is not None:
-        prompt += _format_imprint_section(catalog, lanes)
-    return prompt
+    """Return the agent system prompt (catalog/lanes kept in the signature for callers; no taste imprint)."""
+    return AGENT_ROLE_PROMPT
 
 
 _HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()

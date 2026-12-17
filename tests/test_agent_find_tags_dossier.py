@@ -86,10 +86,17 @@ def _dossier_setup(monkeypatch, asked):
     return cat
 
 
+def test_dossier_payload_for_the_llm_is_compact(monkeypatch):
+    cat = _dossier_setup(monkeypatch, [])
+    res = ct.execute_copilot_tool(cat, "film_dossier", {"title": "Loop"})
+    assert res["themes"][:2] == ["time loop", "robots"] and "themes_text" not in res
+    assert len(res["plot"]) <= 800 and all(isinstance(p, str) and len(p) <= 200 for p in res["passages"]) and len(res["passages"]) <= 2
+
+
 def test_dossier_signature_neighbors_alternatives_and_default_queries(monkeypatch):
     asked = []
     cat = _dossier_setup(monkeypatch, asked)
-    res = ct.execute_copilot_tool(cat, "film_dossier", {"title": "Loop"})
+    res = ct._run_tool(cat, "film_dossier", {"title": "Loop"})
     assert res["film"]["tconst"] == "tt0"  # most votes wins
     assert [a["tconst"] for a in res["alternatives"]] == ["tt1"]
     tags = [s["tag"] for s in res["themes"]]

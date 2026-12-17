@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import unicodedata
 from datetime import datetime, timezone
@@ -825,232 +826,157 @@ def log_watched_film_tool(
     }
 
 
+def _str(desc: str) -> dict[str, Any]:
+    return {"type": "STRING", "description": desc}
+
+
+def _strs(desc: str) -> dict[str, Any]:
+    return {"type": "ARRAY", "items": {"type": "STRING"}, "description": desc}
+
+
 def gemini_tool_declarations(
     available_genres: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
-    genre_hint = (
-        f" Géneros válidos en el catálogo: {', '.join(available_genres)}."
-        if available_genres
-        else " Ejemplos: Action, Adventure, Animation, Comedy, Crime, Documentary, Drama, Fantasy, Horror, Mystery, Romance, Sci-Fi, Thriller."
-    )
-    declarations: list[dict[str, Any]] = [
-                {
-                    "name": "search_catalog",
-                    "description": (
-                        "Busca películas en el catálogo en memoria usando convenciones reales "
-                        "(género, actor, director, temática, año, idioma o plataforma). "
-                        "Usala cuando el usuario pide recomendaciones o buscar películas según lo que "
-                        "acaba de pedir, especialmente para traer opciones que el motor de recomendación "
-                        "general podría pasar por alto."
-                    ),
-                    "parameters": {
-                        "type": "OBJECT",
-                        "properties": {
-                            "genres": {
-                                "type": "ARRAY",
-                                "items": {"type": "STRING"},
-                                "description": "Lista de géneros en inglés." + genre_hint,
-                            },
-                            "actor": {
-                                "type": "STRING",
-                                "description": "Nombre del actor o actriz principal.",
-                            },
-                            "director": {
-                                "type": "STRING",
-                                "description": "Nombre del director o directora.",
-                            },
-                            "keywords": {
-                                "type": "ARRAY",
-                                "items": {"type": "STRING"},
-                                "description": "Palabras clave o motivos en inglés (ej. 'time travel', 'cyberpunk').",
-                            },
-                            "theme_query": {
-                                "type": "STRING",
-                                "description": "Alias of plot_description (kept for compatibility).",
-                            },
-                            "plot_description": {
-                                "type": "STRING",
-                                "description": "A rich, concrete synopsis of the film wanted (plot, setting, characters), written by you in English. Matched against plots, keywords and subtitle passages.",
-                            },
-                            "tags": {
-                                "type": "ARRAY",
-                                "items": {"type": "STRING"},
-                                "description": "MovieLens genome tag names (e.g. 'time loop', 'paranoia'). Unknown names come back in unknown_tags.",
-                            },
-                            "exclude_tags": {
-                                "type": "ARRAY",
-                                "items": {"type": "STRING"},
-                                "description": "MovieLens genome tag names to avoid.",
-                            },
-                            "tone": {
-                                "type": "STRING",
-                                "description": "Mood or tone wanted, in English (e.g. 'dark, violent', 'warm and melancholic'). Matched against critic reviews.",
-                            },
-                            "seed_titles": {
-                                "type": "ARRAY",
-                                "items": {"type": "STRING"},
-                                "description": "Films the user wants 'something like' (e.g. 'Enemy'). Excluded from results.",
-                            },
-                            "refine_tags": {
-                                "type": "ARRAY",
-                                "items": {"type": "STRING"},
-                                "description": "Modifiers for 'like X but more Y' (with seed_titles or tags): genome tags of the Y part. Results keep X's themes and are re-ranked by these and by tone.",
-                            },
-                            "collection": {
-                                "type": "STRING",
-                                "description": "Franchise or saga name filter (e.g. 'Star Wars').",
-                            },
-                            "company": {
-                                "type": "STRING",
-                                "description": "Production company filter (e.g. 'A24', 'Studio Ghibli').",
-                            },
-                            "allow_obscure": {
-                                "type": "BOOLEAN",
-                                "description": "True to stop demoting films with few votes (hidden gems).",
-                            },
-                            "year_min": {
-                                "type": "INTEGER",
-                                "description": "Año mínimo de estreno.",
-                            },
-                            "year_max": {
-                                "type": "INTEGER",
-                                "description": "Año máximo de estreno.",
-                            },
-                            "language": {
-                                "type": "STRING",
-                                "description": "Código ISO 639-1 del idioma original (ej. 'es', 'ja', 'ko', 'en', 'fr').",
-                            },
-                            "provider": {
-                                "type": "STRING",
-                                "description": "Plataforma de streaming (ej. 'Netflix', 'Max', 'Prime Video').",
-                            },
-                            "sort_by": {
-                                "type": "STRING",
-                                "enum": ["relevance", "rating", "popularity", "year_desc"],
-                                "description": "Criterio de ordenamiento.",
-                            },
-                            "limit": {
-                                "type": "INTEGER",
-                                "description": "Cantidad máxima de resultados (entre 1 y 12).",
-                            },
-                        },
-                    },
-                },
-                {
-                    "name": "get_film_details",
-                    "description": (
-                        "Obtiene la información de una película en específico por su título. "
-                        "Usala ÚNICAMENTE cuando tengas certeza de que el usuario está preguntando "
-                        "por una película puntual (ej. de qué trata, quién actúa, quién la dirige). "
-                        "Si hay más de una película con ese título, devuelve todas las coincidencias."
-                    ),
-                    "parameters": {
-                        "type": "OBJECT",
-                        "properties": {
-                            "title": {
-                                "type": "STRING",
-                                "description": "Título de la película buscada.",
-                            },
-                            "year": {
-                                "type": "INTEGER",
-                                "description": "Año de estreno si el usuario lo aclaró.",
-                            },
-                        },
-                "required": ["title"],
-            },
+    genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
+    search_props = {
+        "plot_description": _str("Short synopsis in English that paraphrases what the user asked, adding no motives, genres or films they did not "
+                                 "mention. If a word is ambiguous, cover its plausible readings in general terms."),
+        "tags": _strs("Genome tags for the theme; only names returned by find_tags."),
+        "exclude_tags": _strs("Genome tags to avoid (from find_tags)."),
+        "tone": _str("Mood or tone in English. Use it for viewing context (who with, when) instead of theme."),
+        "seed_titles": _strs("Films the user wants something like."),
+        "refine_tags": _strs("Tags (from find_tags) for the 'but more...' part; with seed_titles or tags."),
+        "actor": _str("Actor name."),
+        "director": _str("Director name."),
+        "collection": _str("Franchise or saga."),
+        "company": _str("Production company."),
+        "genres": _strs(genres),
+        "keywords": _strs("Literal plot keywords in English."),
+        "year_min": {"type": "INTEGER", "description": "Earliest release year."},
+        "year_max": {"type": "INTEGER", "description": "Latest release year."},
+        "language": _str("Original language, ISO 639-1."),
+        "provider": _str("Streaming platform."),
+        "allow_obscure": {"type": "BOOLEAN", "description": "True to stop demoting films with few votes."},
+        "sort_by": {"type": "STRING", "enum": ["relevance", "rating", "popularity", "year_desc"], "description": "Ordering."},
+        "limit": {"type": "INTEGER", "description": "Results, 1 to 12 (default 6)."},
+    }
+    return [{"functionDeclarations": [
+        {
+            "name": "search_catalog",
+            "description": "Search films by theme, plot, tone, similarity to other films, or filters. Channels combine: pick the ones the request needs. "
+                           "Returns evidence per film (tags, shared_with_seed, passage); ignored parameters come back in `note`.",
+            "parameters": {"type": "OBJECT", "properties": search_props},
+        },
+        {
+            "name": "find_tags",
+            "description": "Real genome tags for concepts. Call before using tags, exclude_tags or refine_tags. Candidates are suggestions "
+                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> describe it in plot_description.",
+            "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
+                           "required": ["concepts"]},
+        },
+        {
+            "name": "film_dossier",
+            "description": "What one film is about, from data: theme tags, plot, subtitle passages, similar films. Use it to break a film down or to "
+                           "understand a reference. `match` 'approximate' means the title was guessed: confirm it.",
+            "parameters": {"type": "OBJECT", "properties": {
+                "title": _str("Film title."), "tconst": _str("IMDb id, if known."), "focus": _str("Aspect to look for in the dialogue, in English.")}},
+        },
+        {
+            "name": "get_film_details",
+            "description": "Basic info for one named film (plot, cast, director). Returns every film sharing that title.",
+            "parameters": {"type": "OBJECT", "properties": {"title": _str("Film title."), "year": {"type": "INTEGER", "description": "Release year."}},
+                           "required": ["title"]},
         },
         {
             "name": "log_watched_film",
-            "description": (
-                "Guarda o actualiza una película que el usuario ya vio en su perfil, con puntaje de 0 a 5 estrellas "
-                "(admite medias estrellas como 3.5; si el usuario dio nota /10, convertila dividiendo por 2: ej. 1/10 = 0.5, 8/10 = 4) "
-                "y una reseña opcional basada en su opinión. "
-                "NO la llames si el usuario dio una opinión pero todavía no dijo cuántas estrellas ni nota /10 le pone."
-            ),
-            "parameters": {
-                "type": "OBJECT",
-                "properties": {
-                    "tconst": {
-                        "type": "STRING",
-                        "description": "ID de IMDb (ej. 'tt6320628') si ya lo obtuviste de una búsqueda previa.",
-                    },
-                    "title": {
-                        "type": "STRING",
-                        "description": "Título de la película vista.",
-                    },
-                    "year": {
-                        "type": "INTEGER",
-                        "description": "Año de estreno si el usuario lo mencionó.",
-                    },
-                    "rating": {
-                        "type": "NUMBER",
-                        "description": "Calificación de 0 a 5 estrellas (ej. 4, 4.5, 3, 0.5).",
-                    },
-                    "review": {
-                        "type": "STRING",
-                        "description": (
-                            "Reseña breve redactada por vos sintetizando qué le pareció la película al usuario; "
-                            "podés citar alguna frase del usuario entre comillas, pero no copies y pegues su mensaje tal cual."
-                        ),
-                    },
-                },
-                "required": ["title", "rating"],
-            },
+            "description": "Save a film the user already watched, with 0-5 stars (halves allowed; a /10 score is divided by 2). "
+                           "Do not call it until the user has given a score.",
+            "parameters": {"type": "OBJECT", "properties": {
+                "tconst": _str("IMDb id, if known."), "title": _str("Film title."), "year": {"type": "INTEGER", "description": "Release year."},
+                "rating": {"type": "NUMBER", "description": "Stars, 0 to 5."},
+                "review": _str("Short review in your words summarizing the user's opinion.")},
+                "required": ["title", "rating"]},
         },
-    ]
+    ]}]
 
-    declarations.append(
-        {
-            "name": "find_tags",
-            "description": (
-                "Maps free-text concepts (e.g. 'doppelganger', 'loneliness in the city') to the real MovieLens Genome tags "
-                "of the catalog. Call it BEFORE using `tags`, `refine_tags` or `exclude_tags` in search_catalog: those only "
-                "accept exact tag names. Returns about 8 candidate tags per concept with n_real (films that really have the "
-                "tag), kind ('reception' = users' opinion, not a fact) and reliable_on_imputed. The candidates are only "
-                "suggestions (match 'text' is a name match, 'embedding' a semantic guess): pick the ones that truly mean what "
-                "the user wants. An empty list with a hint means no tag fits: describe the idea with plot_description or tone."
-            ),
-            "parameters": {
-                "type": "OBJECT",
-                "properties": {
-                    "concepts": {
-                        "type": "ARRAY",
-                        "items": {"type": "STRING"},
-                        "description": "Up to 8 short concepts or themes in English.",
-                    },
-                },
-                "required": ["concepts"],
-            },
-        }
-    )
-    declarations.append(
-        {
-            "name": "film_dossier",
-            "description": (
-                "Real data about ONE film to explain what it is really about or to break it down: its Genome `themes` (top 5% only) and `meta` tags "
-                "(awards, people, franchise, users' reception: not themes), plot, subtitle passages, and similar films by theme and by audience. Use it for 'what is X "
-                "really about', 'break down X', 'why does X feel like Y', or to understand a reference film before searching "
-                "for similar ones. If the title is ambiguous it picks the best-known film and lists `alternatives`."
-            ),
-            "parameters": {
-                "type": "OBJECT",
-                "properties": {
-                    "title": {"type": "STRING", "description": "Film title (original or Spanish)."},
-                    "tconst": {"type": "STRING", "description": "IMDb id, if you already have it (tt...)."},
-                    "focus": {
-                        "type": "STRING",
-                        "description": "Optional aspect to look for in the dialogue, in English (e.g. 'what makes a human').",
-                    },
-                },
-            },
-        }
-    )
 
-    return [{"functionDeclarations": declarations}]
+FULL_TOOL_PAYLOAD = os.getenv("COPILOT_FULL_TOOL_PAYLOAD", "").strip() in {"1", "true", "yes"}  # debug/eval: skip compaction
+LLM_OVERVIEW_CHARS = 200
+LLM_PASSAGE_CHARS = 200
+LLM_MAX_TAGS = 5
+LLM_MAX_SHARED = 4
+LLM_DEFAULT_LIMIT = 6
+
+
+def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "tconst": f["tconst"], "title": f["title"], "year": f.get("year"),
+        "director_names": f.get("director_names") or [],
+        "overview_short": _truncate(f.get("overview_short"), LLM_OVERVIEW_CHARS),
+    }
+    ev = f.get("evidence")
+    if ev:
+        matched = sorted(ev.get("matched_tags") or [], key=lambda m: -(m.get("pct") or 0))
+        tags = [m["tag"] for m in matched if m.get("kind") != "reception"][:LLM_MAX_TAGS]
+        reception = [m["tag"] for m in matched if m.get("kind") == "reception"][:LLM_MAX_TAGS]
+        shared = list(dict.fromkeys(t for link in ev.get("seed_links") or [] for t in link.get("shared_tags") or []))
+        compact: dict[str, Any] = {}
+        if tags:
+            compact["tags"] = tags
+        if reception:
+            compact["reception_tags"] = reception  # users' opinion (MovieLens), not facts
+        if shared:
+            compact["shared_with_seed"] = shared[:LLM_MAX_SHARED]
+        if compact:
+            out["evidence"] = compact
+    if f.get("passages"):
+        best = max(f["passages"], key=lambda p: p.get("score", 0))
+        out["passage"] = _truncate(str(best.get("text") or ""), LLM_PASSAGE_CHARS)
+    return out
+
+
+def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
+    """Trim what the model sees (small-context LLM): names and short texts, no scores or ranks."""
+    if FULL_TOOL_PAYLOAD or not isinstance(res, dict):
+        return res
+    if name == "search_catalog" and "films" in res:
+        out = {k: v for k, v in res.items() if k not in {"films", "channels_used"}}
+        out["films"] = [_compact_film(f) for f in res["films"]]
+        return out
+    if name == "find_tags" and "concepts" in res:
+        out = dict(res)
+        out["concepts"] = [
+            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"]} for t in c["candidates"]],
+             **({"hint": c["hint"]} if c.get("hint") else {})}
+            for c in res["concepts"]
+        ]
+        return out
+    if name == "film_dossier" and "themes" in res:
+        out = {k: v for k, v in res.items() if k not in {"themes_text", "meta", "alternatives"}}
+        out["themes"] = [t["tag"] for t in res["themes"]][:10]
+        out["meta"] = [t["tag"] for t in res.get("meta") or []][:5]
+        out["plot"] = _truncate(res.get("plot"), 800)
+        out["passages"] = [_truncate(str(p.get("text") or ""), LLM_PASSAGE_CHARS) for p in (res.get("passages") or [])[:2]]
+        if res.get("alternatives"):
+            out["alternatives"] = res["alternatives"]
+        return out
+    return res
 
 
 def execute_copilot_tool(
+    cat: Catalog,
+    name: str,
+    args: dict[str, Any],
+    *,
+    user: UserVector | None = None,
+    base_filters: Filters | None = None,
+) -> dict[str, Any]:
+    """Run a catalog tool and compact its result for the model (full payload with COPILOT_FULL_TOOL_PAYLOAD=1)."""
+    return compact_tool_result(name, _run_tool(cat, name, args, user=user, base_filters=base_filters))
+
+
+def _run_tool(
     cat: Catalog,
     name: str,
     args: dict[str, Any],
@@ -1072,7 +998,7 @@ def execute_copilot_tool(
             language=args.get("language"),
             provider=args.get("provider"),
             sort_by=args.get("sort_by") or "relevance",
-            limit=args.get("limit") or 8,
+            limit=args.get("limit") or LLM_DEFAULT_LIMIT,
             collection=args.get("collection"),
             company=args.get("company"),
             plot_description=args.get("plot_description"),
