@@ -5,7 +5,6 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/app/data/artifacts \
-    USERS_DB_PATH=/app/data/cache/users.db \
     PORT=7860
 
 COPY pyproject.toml ./

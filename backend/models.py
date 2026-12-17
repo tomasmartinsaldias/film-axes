@@ -1,17 +1,14 @@
 """HTTP request/response wrappers built on top of contracts.schemas."""
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from contracts.schemas import (
-    BayesState,
     CopilotDelta,
-    DuelPair,
     FilmCard,
     Filters,
     Lanes,
-    ProfileView,
     UserVector,
     Vec7,
 )
@@ -26,51 +23,6 @@ class AxisMeta(BaseModel):
 class FilterOptionsResponse(BaseModel):
     genres: list[str]
     providers: list[str]
-
-
-class ColdStartAnswer(BaseModel):
-    pair_id: str
-    choice: Literal["a", "b", "both", "neither", "skip"]
-    seen: list[str] = []
-
-
-class ColdStartStepRequest(BaseModel):
-    state: BayesState | None = None
-    answer: ColdStartAnswer | None = None
-    max_duels: int | None = Field(default=10, ge=1, le=200)
-    finish: bool = False
-
-
-class ColdStartStepResponse(BaseModel):
-    state: BayesState
-    duel: DuelPair | None = None
-    result: ProfileView | None = None
-    uncertainty: float | None = None
-
-
-class ImportLetterboxdResponse(BaseModel):
-    result: ProfileView
-    matched: int
-    unmatched: int
-    unmatched_sample: list[str]
-    unmatched_watchlist: list[str]
-
-
-class ProfileViewRequest(BaseModel):
-    user: UserVector
-
-
-class RecommendRequest(BaseModel):
-    user: UserVector
-    filters: Filters | None = None
-    k: int = Field(default=10, ge=1, le=50)
-
-
-class SurpriseRequest(BaseModel):
-    user: UserVector
-    filters: Filters | None = None
-    seed: int | None = None
-    mode: Literal["affine", "stretch"] = "affine"
 
 
 class CopilotChatRequest(BaseModel):
@@ -144,36 +96,3 @@ class FilmDetail(FilmCard):
     watch_link: str | None = None
     providers: list[WatchProviderLink] = []
     similar_films: list[FilmCard] = []
-
-
-class AuthRegisterRequest(BaseModel):
-    username: str
-    password: str
-    state: dict[str, Any] = Field(default_factory=dict)
-
-
-class AuthLoginRequest(BaseModel):
-    username: str
-    password: str
-
-
-class AuthResponse(BaseModel):
-    token: str
-    username: str
-    state: dict[str, Any]
-    updated_at: str
-
-
-class AuthMeResponse(BaseModel):
-    username: str
-    state: dict[str, Any]
-    updated_at: str
-
-
-class AuthStateUpdateRequest(BaseModel):
-    state: dict[str, Any]
-
-
-class AuthStateUpdateResponse(BaseModel):
-    username: str
-    updated_at: str
