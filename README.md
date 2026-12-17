@@ -1,154 +1,162 @@
 # film-axes
 
-**Motor de recomendación de películas B2B: ordena con señal colaborativa (SVD), familiaridad con el equipo y calibración por popularidad, y ubica al catálogo y a cada espectador en 7 ejes estéticos y narrativos para arrancar en frío, mostrar el perfil y explicar.**
+**Un copiloto de cine que entiende de qué trata cada película a partir de datos, no de la memoria de un LLM.** Le pedís "algo sobre la culpa pero liviano", "como Zodiac pero más corto" o "desarmame Eyes Wide Shut" y responde solo con películas del catálogo. Cada una viene con un *por qué* que sale de un dato verificable: un tag temático, un pasaje de diálogo o lo que comparte con la película que nombraste.
 
-> **Deadline: jueves 17/12/2026.** Sprint de 6 días: Día 1 = sábado 12/12.
-> Antes de escribir código, leé [`AGENTS.md`](AGENTS.md) (cómo trabajamos) y tu parte de [`contracts.md`](contracts.md) (qué te toca entregar y en qué formato).
+> **Estado (17/12/2026).** El agente temático está en `main` y es lo que se muestra en la demo. La personalización con exports de Letterboxd se está sumando ahora. El recomendador original (7 ejes, duelos, carriles) quedó abandonado: ver [§7](#7-historia-qué-cambió-y-por-qué).
+> Antes de escribir código, leé [`AGENTS.md`](AGENTS.md) (cómo trabajamos).
 
 | Rol | Persona | Foco |
 | --- | --- | --- |
-| Rol 1 — Datos & Pipeline Offline | Franco | IMDb, MovieLens, TMDB y Wikipedia → catálogo base, KNN y splits de evaluación |
-| Rol 2 — Modelado, 7 Ejes & Evaluación | Tomás | Calibración de ejes, motor (`ml/engine/`), arquetipos y benchmarks |
-| Rol 3 — Backend, Copiloto LLM & Frontend | Ian | Contratos Pydantic, FastAPI, copiloto, Next.js, piloto y pitch |
+| Rol 1 — Datos & Pipeline | Franco | IMDb, MovieLens, TMDB, Wikipedia y subtítulos → catálogo y artefactos |
+| Rol 2 — Modelado & Evaluación | Tomás | Motor temático (`ml/engine/`), evaluación y agente |
+| Rol 3 — Backend, LLM & Frontend | Ian | FastAPI, contratos, Next.js |
 
 ---
 
-## 1. Negocio en 1 minuto
+## 1. Para qué sirve
 
-*Detalle: [doc 1](<1. Resumen Ejecutivo y Negocio.md>).*
+**Para quién.** Plataformas de streaming con un catálogo acotado: regionales, de cine de autor, de festivales, cineclubes y bibliotecas. Quieren un copiloto conversacional sobre **su** catálogo, que explique sus recomendaciones y no invente títulos.
 
-**El problema.** Las plataformas de streaming medianas y los VOD de cableoperadores pagan licencias por miles de títulos que nadie ve. Los recomendadores actuales tienen dos fallas:
-- **Sesgo de popularidad:** empujan siempre el mismo canon y entierran la *long tail* (cine de nicho, clásicos, obras polarizantes).
-- **Géneros planos:** *Star Wars*, *Stalker* y *Ex Machina* son "Ciencia Ficción", pero les gustan a espectadores muy distintos.
+**Qué tiene que un LLM con acceso al catálogo no tiene.** Restringir un LLM a una lista de títulos es fácil; lo que no es fácil es que entienda los temas de cada película sin depender de lo que recuerda de ella.
 
-Resultado: el usuario recorre grillas sin encontrar nada, abandona la sesión y, a la larga, cancela (*churn*).
+- **El *por qué* es auditable.** Sale de los tags temáticos con su percentil real, de pasajes de subtítulos o de lo que una película comparte con otra. Si no hay dato, no hay afirmación.
+- **Entiende pedidos que una búsqueda semántica no resuelve:** "como X pero más íntimo", "sobre el duelo pero sin golpes bajos", "de menos de 90 minutos", "de Wes Anderson que no sean las más famosas".
+- **Funciona con un modelo chico y barato** (Gemini Flash-Lite). La comprensión temática la ponen los datos; el LLM conversa, elige herramientas y redacta.
+- **Filtros exactos:** actor, director, saga, productora, duración, año y género salen de los datos, no del LLM.
 
-**La propuesta.** Una API **SaaS white-label** que proyecta el catálogo licenciado del cliente y a sus usuarios en **7 ejes interpretables** (en la línea de los tests *8values* / *12 Axes*):
-- **Onboarding en ~30 s** para cualquier usuario nuevo: 6 a 10 duelos adaptativos "¿con cuál te quedás?" (*Cold Start*).
-- **Import opcional de Letterboxd** para cinéfilos: ratings + reseñas → perfil preciso desde el primer segundo (*Warm Start*).
-- **Explicaciones reales:** "te la recomendamos un 42% por Artificio y un 31% por Opacidad, porque te gustaron *X*, *Y* y *Z*".
+**El diferencial que se suma: personalización.** Con el export de Letterboxd del usuario, el mismo copiloto ordena por su gusto: "algo sobre la culpa" deja de ser igual para todos.
 
-**Clientes y KPIs.** Plataformas regionales y de nicho (Qubit, Filmin, festivales) y operadores VOD (Flow, Claro Video). Los KPIs son menos *churn* temprano, más uso del catálogo (*long-tail discovery*), más *watch-time* y más conversión *watchlist → play*. Se cobra por MAU y por volumen de llamadas.
-
-**¿Por qué un agente propio y no uno externo?** Las plataformas grandes ya están cerrando su catálogo a agentes de terceros y armando el suyo: Mercado Libre bloqueó a los agentes de OpenAI, Anthropic y Perplexity y prueba su propio asistente de compras ([Xataka, 2026](https://www.xataka.com.mx/empresas-y-economia/mercado-libre-bloquea-a-agentes-inteligencia-artificial-que-realizan-compras-usuarios); [Letra P](https://www.letrap.com.ar/letrae/economia-digital/mercado-libre-bloquea-los-agentes-inteligencia-artificial-que-amenazan-la-crema-su-negocio-n5428746)), porque un agente externo no le deja perfilar al usuario ni mostrarle su oferta. Una plataforma de streaming mediana tiene el mismo incentivo pero no el equipo para construirlo. Le vendemos ese agente, sobre su catálogo y sus usuarios. Lo que no se copia está debajo del LLM: el scoring determinista, los 7 ejes y las explicaciones.
-
-**¿Por qué no un LLM directo?** Es caro por consulta, lento, inventa títulos que no existen o que no están licenciados, y no es auditable. Acá la recomendación es **matemática determinista en milisegundos** y el LLM solo traduce pedidos en lenguaje natural a parámetros, sin poder proponer títulos por su cuenta.
+**También serviría para** el equipo editorial de una plataforma: armar colecciones temáticas ("películas sobre dobles e identidad") o ver qué temas le faltan al catálogo antes de comprar derechos.
 
 ---
 
-## 2. Los 7 ejes
+## 2. Qué puede hacer el agente
 
-*Detalle y ejemplos por polo: [doc 2](<2. Modelo Teórico, Espacio Latente y Arquetipos.md>) §2.2. Claves y orden oficial en código: [`contracts.md`](contracts.md) §2.1 (en código el índice va de 0 a 6).*
+| Pedido | Qué hace |
+| --- | --- |
+| Por tema o trama: "una película sobre alguien que vuelve a su pueblo y no reconoce a nadie" | Traduce el pedido a tags temáticos reales (`find_tags`) y busca combinando temas, texto, tono y trama |
+| "Como X pero más Y" | Toma la firma temática de X, junta sus vecinas y las reordena por lo que pediste de más |
+| Desarmar una película | `film_dossier`: temas, trama, pasajes de diálogo y películas parecidas, todo de datos |
+| Filtros duros | Actor, director, saga, productora, duración, año, género, "que no sean las más conocidas" |
+| Palabras ambiguas (#182) | Si los datos muestran que un concepto tiene varias lecturas, busca con la más coherente y ofrece las otras |
 
-Cada película (`m_j`) y cada usuario (`u`) es un vector de 7 números en `[-1, +1]`. Los polos son **igualmente válidos**: miden sensibilidad, no calidad. Un `0` es equilibrio o tensión entre los dos polos.
-
-| # | Clave | `+1` | `−1` | Ejemplos `+1` / `−1` |
-| --- | --- | --- | --- | --- |
-| 1 | `artifice` | Artificio estético | Naturalismo observacional | *Vertigo* / *The Florida Project* |
-| 2 | `myth` | Gravedad mítica / trascendencia | Materialismo / escepticismo | *The Seventh Seal* / *No Country for Old Men* |
-| 3 | `traction` | Ingeniería narrativa | Deriva / atmósfera | *The Prestige* / *Paterson* |
-| 4 | `opacity` | Sugerencia / opacidad | Claridad / dialéctica explícita | *Burning* / *12 Angry Men* |
-| 5 | `catharsis` | Catarsis / pulso emocional | Contención / lucidez analítica | *The Elephant Man* / *Zodiac* |
-| 6 | `ludic` | Lúdico / irónico | Solemnidad / gravedad | *In Bruges* / *Sicario* |
-| 7 | `epic` | Escala épica / espectáculo | Escala íntima / de cámara | *Lawrence of Arabia* / *Before Sunset* |
-
-Se exige que ningún par de ejes correlacione más de `|r| = 0.70` en el catálogo (para que no sean redundantes). Además, clusterizando usuarios reales de MovieLens en este espacio salen **8–12 arquetipos** de espectador, que se muestran en la tarjeta de perfil.
+Ejemplo real: *"Algo como Blade Runner pero más íntimo"* → Her, Robot & Frank, Code 46, Moon, Arrival. Cada una con los tags que comparte con Blade Runner según el genome.
 
 ---
 
-## 3. Datos que usamos y para qué
-
-*Detalle: [doc 3](<3. Estrategia de Datos y Pipeline Offline.md>).*
+## 3. Datos y para qué se usa cada uno
 
 | Fuente | Qué tomamos | Para qué |
 | --- | --- | --- |
-| **IMDb datasets** (TSV públicos) | Películas con `numVotes ≥ 5.000`, más las de directores conocidos, las bien puntuadas y una lista a mano (~36k; **solo se recomiendan las de 5.000 votos o más**, ~19.800), año, duración, géneros, directores, guionistas, rating y votos | Catálogo maestro. El `tconst` de IMDb es el ID de todo el sistema. El rating da el "piso técnico" del score |
-| **MovieLens 32M** | `links.csv` (IMDb ↔ MovieLens ↔ TMDB), ~32M ratings de usuarios hasta 2023 | Señal colaborativa (KNN ítem-ítem), arquetipos de usuarios, prior Σ₀ del Cold Start y **evaluación offline** (2.000 usuarios hold-out) |
-| **MovieLens Tag Genome** (de 25M) | 1.128 tags con relevancia continua (*surreal*, *bleak*, *satire*, *handheld camera*…), solo hasta 2019 | Features para calibrar los ejes (~60 tags). Las que no tienen (dos de cada tres en el catálogo) se imputan desde el texto y el grafo de equipo |
-| **TMDB API** | Sinopsis, keywords, idioma, presupuesto, pósters, proveedores de streaming | Texto para los embeddings, filtros de inventario y *grounding* del copiloto |
-| **Wikipedia** | Secciones *Plot*, *Themes* y *Reception*, más *Style* y *Cinematography* cuando el artículo las tiene (todas las de `numVotes ≥ 5.000`, primero las que no tienen Genome) | Capturar la puesta en escena y el estilo, clave para el eje de Artificio |
-| **Gold Standard** (nuestro) | Dos tandas de 250 películas puntuadas en los 7 ejes por un LLM con rúbrica estricta; la primera, revisada a mano en parte | Entrenar la calibración de los ejes y probarla en películas que no influyeron en elegirla |
-| **Export de Letterboxd** (del usuario) | `ratings`, `diary`, `reviews`, `watchlist` | Perfil *Warm Start*. Se procesa en RAM y se descarta: solo queda el vector de 7 números |
-| **Sanity Profile Check (4 críticos)** | Notas y reseñas | Validación cualitativa: ¿el sistema separa sensibilidades opuestas? |
+| **IMDb** (TSV públicos) | ~36k películas; se recomiendan las de ≥ 5.000 votos (~19.800). Año, duración, géneros, equipo, rating | Catálogo y filtros. El `tconst` es el ID de todo el sistema |
+| **MovieLens Tag Genome** | Relevancia de 1.116 tags temáticos (*surreal*, *bleak*, *guilt*…) por película | El canal temático principal. En las películas sin genome se imputa, pero el *por qué* visible solo usa genome real |
+| **MovieLens ratings** | Factorización SVD de 64 factores | "Le gustó a la misma gente": vecinos de público |
+| **TMDB** | Sinopsis, keywords (82% de cobertura), productoras, pósters | Trama, filtros y un puente de keywords → tags para las películas sin genome |
+| **Wikipedia** | Trama, temas, recepción | Documento descriptivo de cada película (canal de trama y léxico) |
+| **Subtítulos** | Diálogos | Pasajes citables que ilustran un tema ("la frase donde se ve la culpa") |
+| **Reseñas de Rotten Tomatoes** | Embeddings agregados por película | Canal de tono: cómo se siente la película |
+| **Export de Letterboxd** (del usuario) | Ratings, diario, watchlist | Personalización (en curso). Se procesa en memoria y no se guarda |
 
 ---
 
-## 4. Cómo funciona (overview técnico)
-
-*Diagrama completo: [doc 6](<6. Arquitectura y Funcionalidades de Producto.md>) §6.1.*
-
-### 4.1 Offline: proyectar el catálogo en los 7 ejes (Roles 1 y 2)
-
-Para cada película se arma un **Documento Descriptivo Unificado**: título, director, géneros, keywords, tags y resumen de trama/estilo. A partir de ahí, 3 capas:
-
-1. **Embeddings + anclas:** se codifica el documento con `bge-large`. Se compara contra **14 textos ancla** (uno por polo) y se obtienen 7 diferencias polares.
-2. **Features estructurales:** ~60 tags del Genome (imputados, cuando faltan, desde el texto y las películas que comparten dirección, guion, fotografía, montaje o música) y metadata (género, duración, presupuesto).
-3. **Ridge regression** entrenado sobre el Gold Standard, con `GroupKFold` por director. Esto mapea las features a `m_j ∈ [-1,1]^7` y se aplica a las ~36k películas en segundos.
-
-Objetivo de calidad: correlación de Spearman ρ ≥ 0.65 por eje y ≥ 0.72 de media, fuera de muestra. Salida: `catalog_7axes.parquet`, más `item_knn_top50.npz`, `archetypes_gmm.json`, etc.
-
-### 4.2 Online: construir el vector del usuario `u` (Rol 2, *[doc 4](<4. Motor de Recomendación Híbrido.md>)*)
-
-- **Warm Start (import de Letterboxd):** lo que define tu gusto es **dónde te desviás del consenso**. Para cada película se calcula el residuo `Δ_i` (tu nota vs. IMDb, ambos en Z-score). Se pondera por recencia y se promedian los `m_i`. Las reseñas se proyectan con MiniLM multilingüe (ONNX en CPU, calibrado a la escala del catálogo) y se fusionan con lo numérico.
-- **Cold Start:** 6 a 10 duelos entre películas muy conocidas que difieren sobre todo en un eje. Cada respuesta (A, B o empate: *las dos* / *ninguna*) actualiza una normal `N(μ, Σ)` como en TrueSkill, y el próximo duelo es el más informativo.
-
-### 4.3 Online: recomendar (*[doc 4](<4. Motor de Recomendación Híbrido.md>)* §4.3–4.4)
+## 4. Cómo funciona
 
 ```
-Score(u, j) = 0.80 · señal colaborativa    (SVD de 64 factores sobre MovieLens, D-144)
-            + 0.30 · alineación en 7 ejes  (producto punto / 7)
-            + 0.12 · piso técnico          (sigmoide del Z-score del rating bayesiano de IMDb)
-            + 0.10 · familiaridad          (cuánto viste del equipo en 5 roles, D-135)
+usuario ──► agente (Gemini Flash-Lite, function calling)
+              │
+              ├─ find_tags(conceptos) ──► tags reales del genome + keywords TMDB, con ejemplos
+              │                            (y lecturas si el concepto es ambiguo)
+              ├─ search_catalog(...)  ──► motor temático (ml/engine/thematic.py)
+              │                            RRF ponderado de canales + filtros exactos
+              ├─ film_dossier(título) ──► firma temática, trama, pasajes, vecinas
+              └─ get_film_details(...)
+              ▼
+         respuesta en castellano: cada película con un dato que la justifica
 ```
 
-**Qué ordena y qué no.** Con estos pesos, el orden lo deciden sobre todo SVD, la familiaridad y la calibración final; los ejes casi no lo cambian. En la evaluación (D-144, D-149), el motor empata con SVD solo en el orden dentro de cada franja de popularidad y gana en calibración, en la explicación "por *X*" y en familiaridad. Los ejes quedan para lo que SVD no puede: el **arranque en frío** (duelos), el **mapa del perfil**, el **tono de las explicaciones** y las **películas sin MovieLens** (estrenos), donde el peso colaborativo pasa a los ejes.
+**El motor temático** (`ml/engine/thematic.py`) combina con *Reciprocal Rank Fusion* ponderada:
 
-Después, el carril principal se **calibra por popularidad** (la mezcla de lo que ves, D-136) y la salida va en **4 carriles** (más tu watchlist, si la importaste):
-- **En tu Zona Óptima:** máxima afinidad, bajo riesgo.
-- **Fuera de tu Radar:** menos votadas que las que solés ver, con preferencia por décadas y géneros que casi no viste, y alineadas con tu gusto.
-- **Un Paso Afuera:** comparte dos cosas con vos, cambia al menos una y está bien calificada.
-- **Estrenos para vos:** películas de 2023 en adelante, estén o no en MovieLens, ordenadas por popularidad dentro de su año, familiaridad con el equipo, calidad y SVD cuando existe; se explican con "Estreno 2025 · del director de *X*, que viste" (D-145, D-151).
+| Canal | Qué mide | Peso |
+| --- | --- | --- |
+| Temas | Tags del genome pedidos (z-scores) | 1 |
+| Léxico | TF-IDF sobre el documento de la película | 1 |
+| Tono | Embeddings de reseñas | 1 |
+| Keywords | Keywords TMDB pedidas (#182) | 1 |
+| Público | SVD (para "como X") | 0,7 |
+| Trama | MiniLM sobre el documento de la película | 0,5 |
 
-### 4.4 Explicación (Rol 2) y copiloto (Rol 3) (*[doc 5](<5. Conversación y Explicabilidad.md>)*)
+Reglas que sostienen la confianza en el *por qué*:
+- Un tag se muestra como evidencia solo si la película está en el **percentil ≥ 95** de ese tag entre las películas con genome real.
+- Los valores imputados ordenan, pero nunca se muestran como evidencia.
+- El LLM no puede proponer títulos: solo comenta lo que devolvieron las herramientas.
 
-- **Explicación determinista, sin LLM:** "por *X*", las 3 películas que te gustaron que más aportan a la señal SVD, % de contribución por eje para el tono, y un aviso cuando la película se aparta del consenso.
-- **Copiloto LLM acotado:** "hoy quiero algo corto y menos solemne" → el LLM devuelve **solo** un ajuste `δ` a los ejes y filtros en JSON. El motor recalcula con `clip(u + δ)` y el LLM redacta la justificación usando únicamente la ficha de TMDB. No puede inventar títulos.
-
-### 4.5 Cómo lo validamos (*[doc 7](<7. Evaluación, Baselines y Validación.md>)*)
-
-1. **Calidad de los ejes:** ρ fuera de muestra, correlaciones entre ejes, PCA.
-2. **Offline vs. baselines** (popularidad, TF-IDF, SVD) sobre 2.000 usuarios hold-out de MovieLens: NDCG@10, novedad (*long tail*), diversidad y convergencia del Cold Start.
-3. **Sanity Profile Check (4 críticos):** ¿los separa? ¿ubica sus favoritas en el top 3–5%?
-4. **Piloto con 15–20 personas** (~5 con Letterboxd + ~10–15 por Cold Start): ¿se reconocen en su perfil? ¿quieren ver lo recomendado?
-
-### 4.6 Stack
-
-Python 3.11 · `polars` · `scikit-learn` · `sentence-transformers` · ONNX Runtime · DuckDB + Parquet · FastAPI + Pydantic v2 · Next.js + Tailwind + Recharts · LLM liviano (Gemini Flash-Lite / GPT-4o-mini) con *structured outputs*.
+**Robustez:** reintentos con backoff ante errores 429/5xx; si el LLM falla después de una búsqueda, responde igual con las películas encontradas; los parámetros mal escritos se corrigen o se informan.
 
 ---
 
-## 5. Mapa del repo y de los docs
+## 5. Cómo se evaluó
+
+Los números salen de `ml/eval/` y están en `reports/`.
+
+- **Búsqueda temática** (`ml/eval/eval_thematic.py`): 13 consultas prerregistradas, con placebo de tags al azar. En las consultas ciegas, la búsqueda combinada dio **2,43 aciertos en el top 10 (MRR 0,66)** contra 1,71 (0,57) del camino anterior y 0,24 del placebo.
+- **Recuperar una película desde una reseña** ([`reports/eval_auto_channels.md`](reports/eval_auto_channels.md)): 600 reseñas, pool de 19.768 películas. La fusión de canales encuentra la película en el top 10 el **20%** de las veces (azar: 0,1%). Esa eval fijó los pesos.
+- **Variantes de la consulta del canal de trama** ([`reports/eval_plot_variants.md`](reports/eval_plot_variants.md)): sinopsis hipotética (HyDE), literal y mezclas empatan en la búsqueda combinada; los tags del genome hacen el trabajo.
+
+Con 13 consultas las diferencias chicas no significan nada. Falta un set ciego más grande antes de seguir ajustando pesos.
+
+---
+
+## 6. Cómo correrlo
+
+Requisitos: Python 3.11 o más, Node, los artefactos en `data/artifacts/` (van por Drive o el Dataset de Hugging Face, ver [`DEPLOY.md`](DEPLOY.md)) y una `GEMINI_API_KEY`.
+
+```bash
+pip install -e .
+cp .env.example .env      # completar GEMINI_API_KEY y DATA_DIR=data/artifacts
+python -m uvicorn backend.app:app --port 8000
+cd frontend && npm install && npm run dev
+```
+
+En Windows, `run_platform.bat` levanta las dos cosas. El agente responde en `POST /copilot/agent` (y `/copilot/agent/stream`). Sin artefactos reales, `DATA_DIR=data/mocks` alcanza para desarrollar.
+
+Tests: `pytest tests/`.
+
+---
+
+## 7. Historia: qué cambió y por qué
+
+El plan original (docs `1.` a `8.`) era un **recomendador** que proyectaba películas y usuarios en 7 ejes estéticos, con duelos de *cold start*, carriles ("Zona Óptima", "Fuera de tu Radar") y un copiloto que solo ajustaba esos ejes. En la evaluación, el orden lo decidía casi todo la señal colaborativa (SVD) y los ejes casi no lo cambiaban; con pocos datos por usuario no había señal suficiente.
+
+El 17/12 se decidió centrar la entrega en el agente temático, que se apoya en datos ricos que ya estaban en disco (genome, subtítulos, Wikipedia, reseñas). El detalle de cada decisión está en [`decisiones.md`](decisiones.md). Los docs `1.` a `8.` quedan como registro del plan original.
+
+---
+
+## 8. Límites conocidos
+
+- **Licencias.** MovieLens (incluido el Tag Genome) e IMDb son para uso no comercial o de investigación, y los subtítulos también tienen restricciones. Un producto comercial necesitaría licenciar esos datos o generar sus propios tags; las imputaciones desde trama y subtítulos que ya usamos para las películas sin genome son un camino.
+- **Genome hasta 2019.** Las películas posteriores dependen de tags imputados, keywords, trama y subtítulos.
+- **El modelo chico decide antes de buscar.** Si traduce una palabra ambigua a una sola lectura ("ilusión" → magia), las otras lecturas no llegan a las herramientas.
+- **Evaluación chica.** 13 consultas prerregistradas; los pesos son orientativos.
+
+---
+
+## 9. Mapa del repo
 
 ```
-contracts/      schemas Pydantic compartidos (Rol 3)
-pipeline/       ingesta y enriquecimiento offline (Rol 1)
-ml/             calibración offline, engine compartido y evaluación (Rol 2)
-backend/        API FastAPI + copiloto (Rol 3)
-frontend/       Next.js (Rol 3)
-data/           raw, cache y eval (gitignored), curated (versionado), artifacts (Drive), mocks
-reports/        métricas, figuras y resultados del piloto
+ml/engine/      motor: thematic.py (búsqueda), keyword_bridge.py, subs_passages.py, catalog.py
+ml/eval/        evaluaciones; resultados en reports/
+backend/        FastAPI; copilot.py (agente) y copilot_tools.py (herramientas)
+contracts/      esquemas Pydantic compartidos
+pipeline/       ingesta y enriquecimiento offline
+frontend/       Next.js
+data/           artifacts (Drive/HF), curated y mocks versionados; raw, cache y eval fuera de git
 tests/
 ```
 
-| Doc | Para qué leerlo |
+| Doc | Para qué |
 | --- | --- |
-| [`AGENTS.md`](AGENTS.md) | Flujo de Git (PRs chicos, merge por CI, auditoría por subagente) y reglas para agentes |
-| [`contracts.md`](contracts.md) | Qué entrega cada rol, esquemas, API, Gates con fecha |
-| [1. Negocio](<1. Resumen Ejecutivo y Negocio.md>) | Problema, propuesta, clientes, KPIs |
-| [2. Modelo teórico](<2. Modelo Teórico, Espacio Latente y Arquetipos.md>) | Definición de los 7 ejes y arquetipos |
-| [3. Datos y pipeline](<3. Estrategia de Datos y Pipeline Offline.md>) | Catálogo, enriquecimiento y calibración en 3 capas |
-| [4. Motor](<4. Motor de Recomendación Híbrido.md>) | Warm/Cold Start, fórmula de scoring y carriles |
-| [5. Conversación](<5. Conversación y Explicabilidad.md>) | Explicabilidad y copiloto LLM |
-| [6. Arquitectura](<6. Arquitectura y Funcionalidades de Producto.md>) | Diagrama, funcionalidades y stack |
-| [7. Evaluación](<7. Evaluación, Baselines y Validación.md>) | Métricas, baselines, críticos y piloto |
-| [8. Plan](<8. Plan de Ejecución.md>) | Cronograma día por día y riesgos |
+| [`AGENTS.md`](AGENTS.md) | Flujo de Git y reglas para agentes |
+| [`decisiones.md`](decisiones.md) | Qué se decidió y por qué |
+| [`contracts.md`](contracts.md) | Esquemas y API |
+| [`DEPLOY.md`](DEPLOY.md) | Deploy gratuito (Vercel + Hugging Face + Turso) |
+| Docs `1.` a `8.` | Plan original del recomendador (histórico) |
