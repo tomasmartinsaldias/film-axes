@@ -1,4 +1,4 @@
-"""Stage cut of the viewer's diary, detected from the data (D-233).
+"""Stage cut of the viewer's diary, detected from the data (D-234).
 
 The series is indexed by films logged, not by calendar months: taste evolves with experience
 (McAuley & Leskovec 2013), and the logging volume varies by period. Change points come from PELT
@@ -15,16 +15,22 @@ import numpy as np
 from contracts.schemas import EvidenceFact, EvidenceFilm, HistoryItem
 from ml.engine.catalog import Catalog
 
-INDICATORS = ("rating", "release_year", "review_length", "rewatch", "vote_percentile")
+INDICATORS = ("rating", "release_year", "review_length", "rewatch", "vote_percentile", "rated")
+# A cut voted by a taste indicator moves the current stage. Logging-habit cuts (starting or stopping to write,
+# rate or rewatch) are reported as facts of their own: they speak of the relation with cinema, and of personal
+# times, but comparing ratings across them says nothing about taste (D-234).
+TASTE = frozenset({"rating", "release_year", "vote_percentile"})
+HABIT = frozenset({"review_length", "rewatch", "rated"})
 _LABELS = {
     "rating": "mean rating",
     "release_year": "mean release year",
     "review_length": "mean log review length",
     "rewatch": "rewatch rate",
     "vote_percentile": "mean vote percentile",
+    "rated": "share of entries rated",
 }
 _MIN_COVERAGE = 0.5
-_TOP_CANDIDATES = 3
+_TOP_CANDIDATES = 4
 
 
 @dataclass
@@ -35,7 +41,7 @@ class CutResult:
     candidates: list[dict]
     indicators_used: list[str]
     n_films: int
-    reason: str  # accepted, no_candidates, no_agreement, placebo, too_short
+    reason: str  # accepted, habit_only, no_candidates, no_agreement, placebo, too_short
     order: list[int] = field(default_factory=list, repr=False)  # positions in `history`, in series order
 
 
@@ -134,6 +140,7 @@ def _raw_series(history: list[HistoryItem], cat: Catalog) -> tuple[list[int], di
         "review_length": np.array([np.log1p(len(history[p].review or "")) for p in order], float),
         "rewatch": np.array([float(history[p].rewatch) for p in order]),
         "vote_percentile": ranks / max(len(order) - 1, 1),
+        "rated": np.array([float(history[p].rating is not None) for p in order]),
     }
     return order, raw
 
@@ -177,35 +184,44 @@ def detect_cut(
     if not used:
         return CutResult(False, None, None, [], [], n, "no_candidates", order)
 
-    d = len(used)
-    cuts = pelt(X, penalty_scale * d * log(n), min_size)
-    if not cuts:
-        return CutResult(False, None, None, [], used, n, "no_candidates", order)
-    univariate = {name: pelt(X[:, [j]], penalty_scale * log(n), min_size) for j, name in enumerate(used)}
-
+    # Taste and logging habit are segmented separately: mixed in one detector, the per-change penalty grows
+    # with every indicator and habit columns dilute taste changes (and vice versa)
     rng = np.random.default_rng(seed)
-    bounds = [0, *cuts, n]
     dates = [_film_date(history[p]) for p in order]
     candidates = []
-    for i, k in enumerate(cuts):
-        a, b = bounds[i], bounds[i + 2]
-        agreeing = [name for name in used if any(abs(c - k) <= agree_window for c in univariate[name])]
-        p = _placebo_p(X[a:b], k - a, min_size, n_perm, rng)
-        accepted = len(agreeing) >= 2 and p < alpha
-        candidates.append({
-            "index": k,
-            "date": dates[k],
-            "indicators_agreeing": agreeing,
-            "p_value": round(p, 4),
-            "accepted": accepted,
-            "before": {name: _means(raw[name][bounds[i]:k]) for name in INDICATORS},
-            "after": {name: _means(raw[name][k:bounds[i + 2]]) for name in INDICATORS},
-        })
+    for group, members in (("taste", TASTE), ("habit", HABIT)):
+        cols = [j for j, name in enumerate(used) if name in members]
+        if len(cols) < 2:  # agreement needs two indicators of the group
+            continue
+        names = [used[j] for j in cols]
+        Xg = X[:, cols]
+        cuts = pelt(Xg, penalty_scale * len(cols) * log(n), min_size)
+        univariate = {used[j]: pelt(X[:, [j]], penalty_scale * log(n), min_size) for j in cols}
+        bounds = [0, *cuts, n]
+        for i, k in enumerate(cuts):
+            a, b = bounds[i], bounds[i + 2]
+            agreeing = [name for name in names if any(abs(c - k) <= agree_window for c in univariate[name])]
+            p = _placebo_p(Xg[a:b], k - a, min_size, n_perm, rng)
+            candidates.append({
+                "type": group,
+                "index": k,
+                "date": dates[k],
+                "indicators_agreeing": agreeing,
+                "p_value": round(p, 4),
+                "accepted": len(agreeing) >= 2 and p < alpha,
+                "before": {name: _means(raw[name][a:k]) for name in INDICATORS},
+                "after": {name: _means(raw[name][k:b]) for name in INDICATORS},
+            })
+    if not candidates:
+        return CutResult(False, None, None, [], used, n, "no_candidates", order)
+    candidates.sort(key=lambda c: (c["index"], c["type"]))
 
-    accepted = [c for c in candidates if c["accepted"]]
-    if accepted:
-        cut = accepted[-1]  # the current stage starts at the last accepted cut
+    taste_cuts = [c for c in candidates if c["accepted"] and c["type"] == "taste"]
+    if taste_cuts:
+        cut = taste_cuts[-1]  # the current stage starts at the last accepted taste cut
         return CutResult(True, cut["index"], cut["date"], candidates, used, n, "accepted", order)
+    if any(c["accepted"] for c in candidates):
+        return CutResult(False, None, None, candidates, used, n, "habit_only", order)
     if all(len(c["indicators_agreeing"]) < 2 for c in candidates):
         reason = "no_agreement"
     else:
@@ -226,6 +242,7 @@ def _summary(c: dict) -> dict:
         "index": c["index"],
         "date": c["date"].isoformat() if c["date"] else None,
         "accepted": c["accepted"],
+        "type": c["type"],
         "p_value": c["p_value"],
         "indicators_agreeing": c["indicators_agreeing"],
         "changes": changes,
@@ -240,6 +257,8 @@ def cut_fact(result: CutResult, history: list[HistoryItem]) -> EvidenceFact:
         "reason": result.reason,
         "indicators_used": result.indicators_used,
         "candidates": [_summary(c) for c in ranked[:_TOP_CANDIDATES]],
+        "habit_cuts": [c["date"].isoformat() for c in result.candidates
+                       if c["accepted"] and c["type"] == "habit" and c["date"]],
     }
     films = []
     if result.accepted and result.cut_index is not None:

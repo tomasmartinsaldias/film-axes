@@ -27,7 +27,7 @@ def cat(tmp_path_factory):
     return load_catalog(path)
 
 
-def make_history(cat, rng, n, *, cut=None, year_drop=0, rating_shift=0.0, review_shift=False):
+def make_history(cat, rng, n, *, cut=None, year_drop=0, rating_shift=0.0, review_shift=False, stop_logging=False):
     """Films drawn without replacement; after `cut`, the release year drops and ratings shift."""
     years = cat.df["year"].to_numpy()
     pool = rng.permutation(N_CATALOG)
@@ -44,6 +44,8 @@ def make_history(cat, rng, n, *, cut=None, year_drop=0, rating_shift=0.0, review
         late = cut is not None and i >= cut
         rating = float(np.clip(np.round((3.2 + (rating_shift if late else 0) + rng.normal(0, 0.8)) * 2) / 2, 0.5, 5))
         review = "x" * int(rng.integers(20, 400)) if (review_shift and late) or (not review_shift and rng.random() < 0.3) else None
+        if stop_logging and late:  # stops rating and writing; taste unchanged
+            rating, review = None, None
         items.append(HistoryItem(f"tt{j:07d}", rating, START + timedelta(days=i), review, rewatch=bool(rng.random() < 0.1)))
     return items
 
@@ -85,8 +87,8 @@ def test_planted_cut_is_accepted_at_the_right_film(cat):
     assert result.accepted and result.reason == "accepted"
     assert abs(result.cut_index - 150) <= 10
     assert result.cut_date == START + timedelta(days=result.cut_index)
-    assert {"release_year", "rating"} <= set(result.candidates[-1]["indicators_agreeing"])
-    cand = result.candidates[-1]
+    cand = [c for c in result.candidates if c["accepted"] and c["type"] == "taste"][-1]
+    assert {"release_year", "rating"} <= set(cand["indicators_agreeing"])
     assert cand["before"]["release_year"] > cand["after"]["release_year"] + 15
 
 
@@ -155,3 +157,19 @@ def test_pelt_equals_brute_force_with_varying_min_size(seed):
         X[rng.integers(0, n):] += rng.normal(0, 1.5, size=X.shape[1])
     for penalty in (0.5, 3.0, 10.0):
         assert pelt(X, penalty, m) == brute_force(X, penalty, m)
+
+
+def test_stopping_to_rate_and_write_is_a_habit_cut_that_does_not_move_the_stage(cat):
+    history = make_history(cat, np.random.default_rng(5), 300, cut=150, stop_logging=True)
+    result = detect_cut(history, cat)
+    assert not result.accepted and result.reason == "habit_only" and result.cut_index is None
+    habit = [c for c in result.candidates if c["accepted"]]
+    assert habit and all(c["type"] == "habit" for c in habit)
+    assert {"rated", "review_length"} <= set(habit[-1]["indicators_agreeing"])
+    fact = cut_fact(result, history)
+    assert fact.values["habit_cuts"] and fact.values["candidates"][0]["type"] == "habit"
+
+
+def test_planted_taste_cut_is_typed_taste_or_both(cat):
+    result = detect_cut(make_history(cat, np.random.default_rng(1), 300, cut=150, year_drop=1, rating_shift=0.7), cat)
+    assert [c for c in result.candidates if c["accepted"]][-1]["type"] == "taste"
