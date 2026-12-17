@@ -18,6 +18,8 @@ from ml.engine.film_extras import load_extras
 
 MIN_PREVIOUS = 20  # below this many films the previous stage is not compared
 MAX_FILMS = 20
+MIN_SIDE = 10  # fewest values per group for a bootstrap comparison
+CHOICE_MIN_VOTES = 1000  # same filter on both sides of the catalog contrast
 DECADES = ("<1960", "1960-79", "1980-99", "2000-09", "2010-19", ">=2020")
 _DECADE_EDGES = [1960, 1980, 2000, 2010, 2020]
 SCALAR_FEATURES = {"votes_pct": np.median, "runtime": np.median, "franchise": np.mean}
@@ -84,9 +86,10 @@ def _catalog_features(cat: Catalog, extras: pl.DataFrame) -> dict[str, np.ndarra
         feats["lang"] = lang
         feats["english"] = np.where(lang == None, np.nan, (lang == "en").astype(float))  # noqa: E711
     if votes is not None:
-        v = np.nan_to_num(votes)
-        s = np.sort(v)
-        feats["votes_pct"] = (np.searchsorted(s, v, "left") + np.searchsorted(s, v, "right")) / 2 / max(n, 1)
+        ok_v = np.isfinite(votes)
+        s = np.sort(votes[ok_v])
+        pct = (np.searchsorted(s, votes, "left") + np.searchsorted(s, votes, "right")) / 2 / max(len(s), 1)
+        feats["votes_pct"] = np.where(ok_v, pct, np.nan)
     if "collection" in extras.columns:
         in_f = set(extras.filter(pl.col("collection").is_not_null())["tconst"].to_list())
         feats["franchise"] = np.array([float(t in in_f) for t in df["tconst"]])
@@ -122,7 +125,7 @@ def _e1(cur, prev, rng, n_boot) -> list[EvidenceFact]:
             out.append(_fact(f"E1.calibration.{name}", "calibration", v, v["n_rated"], _recent(recs)))
     rc = np.array([r["rating"] for r in cur if r["rating"] is not None])
     rp = np.array([r["rating"] for r in prev if r["rating"] is not None])
-    if len(prev) >= MIN_PREVIOUS and len(rc) >= 2 and len(rp) >= 2:
+    if len(rp) >= MIN_PREVIOUS and len(rc) >= MIN_PREVIOUS:
         diff = rc.mean() - rp.mean()
         ci = _ci(_boot(rng, rc, np.mean, n_boot) - _boot(rng, rp, np.mean, n_boot))
         out.append(_fact("E1.calibration.shift", "calibration",
@@ -136,9 +139,9 @@ def _e3(cur) -> list[EvidenceFact]:
     if len(rated) < 10:
         return []
     med = float(np.median([r["rating"] for r in rated]))
-    fav = sorted(rated, key=lambda r: (-r["rating"], *_rank_key(r)))[:8]
+    fav = sorted((r for r in rated if r["rating"] > med), key=lambda r: (-r["rating"], *_rank_key(r)))[:8]
     rej = sorted((r for r in rated if r["rating"] < med), key=lambda r: (r["rating"], *_rank_key(r)))[:5]
-    out = [_fact("E3.favorites", "extremes", {"stage_median": _r(med)}, len(fav), fav)]
+    out = [_fact("E3.favorites", "extremes", {"stage_median": _r(med)}, len(fav), fav)] if fav else []
     if rej:
         out.append(_fact("E3.rejections", "extremes", {"stage_median": _r(med)}, len(rej), rej))
     return out
@@ -154,11 +157,11 @@ def _e4(cur, prev, cat, feats, rng, n_boot) -> list[EvidenceFact]:
     ok = lambda k: feats.get(k) is not None  # noqa: E731
     cur_c = [r for r in cur if r["row"] is not None]
     # (a) drift: current vs previous
-    if len(rc) >= 5 and len(rp) >= MIN_PREVIOUS:
+    if len(rc) >= MIN_SIDE and len(rp) >= MIN_PREVIOUS:
         if ok("decade"):
             c, p = feats["decade"][rc], feats["decade"][rp]
             c, p = c[c >= 0], p[p >= 0]
-            if len(c) >= 5 and len(p) >= 5:
+            if len(c) >= MIN_SIDE and len(p) >= MIN_SIDE:
                 oh = lambda x: np.eye(6)[x]  # noqa: E731
                 d = _boot(rng, oh(c), lambda a, axis: a.mean(axis=axis), n_boot) - _boot(rng, oh(p), lambda a, axis: a.mean(axis=axis), n_boot)
                 lo, hi = np.percentile(d, [2.5, 97.5], axis=0)
@@ -175,7 +178,7 @@ def _e4(cur, prev, cat, feats, rng, n_boot) -> list[EvidenceFact]:
                 continue
             c, p = feats[key][rc], feats[key][rp]
             c, p = c[np.isfinite(c)], p[np.isfinite(p)]
-            if len(c) < 5 or len(p) < 5:
+            if len(c) < MIN_SIDE or len(p) < MIN_SIDE:
                 continue
             ci = _ci(_boot(rng, c, fn, n_boot) - _boot(rng, p, fn, n_boot))
             v = {"stat": "share" if fn is np.mean else "median", "current": _r(fn(c)), "previous": _r(fn(p)),
@@ -184,10 +187,13 @@ def _e4(cur, prev, cat, feats, rng, n_boot) -> list[EvidenceFact]:
                 v["top_languages_current"], v["top_languages_previous"] = _top_langs(feats["lang"][rc]), _top_langs(feats["lang"][rp])
             out.append(_fact(f"E4.drift.{name}", "drift", v, len(c) + len(p), _recent(cur_c), ci))
     # (b) choice: current stage vs catalog baseline (>= 1000 votes, same year span)
-    if len(rc) >= 5 and ok("year") and ok("votes"):
+    if ok("year") and ok("votes"):
+        rc = rc[np.nan_to_num(feats["votes"][rc]) >= CHOICE_MIN_VOTES]
+    if len(rc) >= MIN_SIDE and ok("year") and ok("votes"):
         yrs = feats["year"][rc]
         yrs = yrs[np.isfinite(yrs)]
-        base = (feats["votes"] >= 1000) & (feats["year"] >= yrs.min()) & (feats["year"] <= yrs.max()) if len(yrs) else None
+        lo_y, hi_y = np.percentile(yrs, [5, 95]) if len(yrs) else (np.nan, np.nan)
+        base = (feats["votes"] >= CHOICE_MIN_VOTES) & (feats["year"] >= lo_y) & (feats["year"] <= hi_y) if len(yrs) else None
         if base is not None and base.sum() >= 50:
             if ok("decade"):
                 c = feats["decade"][rc]
@@ -207,7 +213,7 @@ def _e4(cur, prev, cat, feats, rng, n_boot) -> list[EvidenceFact]:
                     continue
                 c, b = feats[key][rc], feats[key][base]
                 c, b = c[np.isfinite(c)], b[np.isfinite(b)]
-                if len(c) < 5 or len(b) < 50:
+                if len(c) < MIN_SIDE or len(b) < 50:
                     continue
                 ci = _ci(_boot(rng, c, fn, n_boot) - fn(b))
                 v = {"stat": "share" if fn is np.mean else "median", "user": _r(fn(c)), "catalog": _r(fn(b)),
@@ -268,11 +274,8 @@ def _bursts(items: list[tuple[date, dict]], window: int = 30) -> list[tuple[list
         j = i
         while j + 1 < len(items) and (items[j + 1][0] - items[i][0]).days <= window:
             j += 1
-        if j - i + 1 >= 3:
-            if spans and i <= spans[-1][1]:
-                spans[-1][1] = max(spans[-1][1], j)
-            else:
-                spans.append([i, j])
+        if j - i + 1 >= 3 and (not spans or i > spans[-1][1]):  # windows never chain past `window` days
+            spans.append([i, j])
     return [([x[1] for x in items[a:b + 1]], items[a][0], items[b][0]) for a, b in spans]
 
 
@@ -397,11 +400,16 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
         extras = load_extras(cat.data_dir) if cat.data_dir else pl.DataFrame(schema={"tconst": pl.Utf8, "collection": pl.Utf8})
     # Only diary dates place a film in time: logged_date of a film without a diary entry is usually a bulk
     # back-fill day (measured 17/12: 20-75% of each export, up to ~150 films on one day), not a viewing.
-    recs = [{"tconst": h.tconst, "rating": h.rating, "date": h.watched_date, "known": h.watched_date or h.logged_date,
+    # known = first time the film shows up (the parser keeps the latest diary date in watched_date)
+    recs = [{"tconst": h.tconst, "rating": h.rating, "date": h.watched_date,
+             "known": min(filter(None, (h.watched_date, h.logged_date)), default=None),
              "review": h.review, "liked": h.liked, "rewatch": h.rewatch, "tags": h.tags, "row": cat.idx.get(h.tconst)}
             for h in history]
     if as_of is not None:  # time machine: keep what the profile already held at as_of
         recs = [r for r in recs if r["known"] is None or r["known"] <= as_of]
+        for r in recs:  # watched again after as_of: the earlier diary date is not kept, so it becomes undated
+            if r["date"] is not None and r["date"] > as_of:
+                r["date"], r["rewatch"] = None, False
         watchlist = [w for w in watchlist if w.added is not None and w.added <= as_of]
     dated = [r for r in recs if r["date"]]
     ref = as_of or max((r["date"] for r in dated), default=None)

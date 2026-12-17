@@ -99,7 +99,7 @@ def test_e1_skips_previous_when_small(cat):
 def test_e3_rejections_strictly_below_median(cat):
     h = [HistoryItem(tt(i), 3.0, D0 + timedelta(days=i), None) for i in range(12)]
     ev = by_id(run(h, cat=cat))
-    assert "E3.favorites" in ev and "E3.rejections" not in ev  # all equal to the median
+    assert "E3.favorites" not in ev and "E3.rejections" not in ev  # all equal to the median: no extremes
     h[0] = HistoryItem(tt(0), 1.0, D0, None)
     rej = by_id(run(h, cat=cat))["E3.rejections"]
     assert [f.tconst for f in rej.films] == [tt(0)] and all(f.rating < 3 for f in rej.films)
@@ -204,3 +204,24 @@ def test_logged_only_films_do_not_enter_stages_but_respect_time_machine(cat):
     assert s["n_current"] == 12 and s["n_without_diary_date"] == 28 and s["n_history"] == 40
     early = run(diary + backfill, cat=cat, as_of=D0 + timedelta(days=5))
     assert next(f for f in early.facts if f.id == "E0.summary").values["n_history"] == 6
+
+
+def test_time_machine_keeps_films_watched_again_later(cat):
+    h = [HistoryItem(tt(i), 3.0, D0 + timedelta(days=i), None) for i in range(10)]
+    h.append(HistoryItem(tt(50), 5.0, D0 + timedelta(days=900), None, logged_date=D0, rewatch=True))
+    ev = run(h, cat=cat, as_of=D0 + timedelta(days=30))
+    s = by_id(ev)["E0.summary"].values
+    assert s["n_history"] == 11 and s["n_dated"] == 10 and "E8.rewatches" not in by_id(ev)
+
+
+def test_calibration_shift_needs_enough_rated_films(cat):
+    prev = [HistoryItem(tt(i), 4.0 if i < 2 else None, D0 + timedelta(days=i), None) for i in range(25)]
+    cur = [HistoryItem(tt(100 + i), 3.0, D0 + timedelta(days=400 + i), None) for i in range(30)]
+    assert "E1.calibration.shift" not in by_id(run(prev + cur, cat=cat, cut=D0 + timedelta(days=400)))
+
+
+def test_bursts_do_not_chain_past_30_days(cat):
+    from ml.engine.viewer_evidence.base import _bursts
+    items = [(D0 + timedelta(days=14 * k), {"tconst": tt(k)}) for k in range(10)]
+    for films, start, end in _bursts(items):
+        assert (end - start).days <= 30

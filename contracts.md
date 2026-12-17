@@ -574,7 +574,7 @@ class EvidenceFilm(BaseModel):          # película que respalda un hecho
     tconst: str; rating: float | None = None; watched_date: date | None = None; quote: str | None = None
 class EvidenceFact(BaseModel):
     id: str                             # "E1.calibration.current"
-    kind: str                           # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
+    kind: str                           # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, watchlist, own_tags
     values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
     films: list[EvidenceFilm] = []
 class ViewerEvidence(BaseModel):
