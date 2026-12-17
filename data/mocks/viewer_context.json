@@ -1,0 +1,75 @@
+{
+  "evidence": {
+    "version": 1,
+    "n_history": 120,
+    "cut_date": "2023-06-01",
+    "cut_confirmed": true,
+    "facts": [
+      {
+        "id": "E1.calibration.current",
+        "kind": "calibration",
+        "values": {"mean_rating": 3.4, "rewatch_rate": 0.08},
+        "n": 120,
+        "ci": [3.2, 3.6],
+        "films": []
+      },
+      {
+        "id": "E2.extremes.high",
+        "kind": "extremes",
+        "values": {"threshold": 4.5},
+        "n": 2,
+        "ci": null,
+        "films": [
+          {"tconst": "tt0023969", "rating": 5.0, "watched_date": "2024-02-10", "quote": null},
+          {"tconst": "tt0071853", "rating": 4.5, "watched_date": "2024-03-02", "quote": "mock quote"}
+        ]
+      },
+      {
+        "id": "E3.own_tags.top",
+        "kind": "own_tags",
+        "values": {"tags": ["comedia absurda", "clasicos"]},
+        "n": 14,
+        "ci": null,
+        "films": [{"tconst": "tt0060959", "rating": 4.0, "watched_date": null, "quote": null}]
+      }
+    ]
+  },
+  "portrait": {
+    "summary": "Synthetic mock portrait: leans toward classic comedy and away from melodrama.",
+    "facets": [
+      {
+        "name": "Comedia clasica",
+        "description": "Mock facet about classic comedy.",
+        "evidence_ids": ["E2.extremes.high"],
+        "films": ["tt0023969", "tt0071853"],
+        "strength": 0.8
+      },
+      {
+        "name": "Cine europeo de los sesenta",
+        "description": "Mock facet about 1960s European cinema.",
+        "evidence_ids": ["E3.own_tags.top"],
+        "films": ["tt0060959"],
+        "strength": 0.5
+      }
+    ],
+    "repels": [
+      {
+        "name": "Melodrama romantico",
+        "description": "Mock repel.",
+        "evidence_ids": ["E1.calibration.current"],
+        "films": ["tt0050105"],
+        "strength": 0.6
+      }
+    ],
+    "drift": {
+      "toward": [
+        {"name": "Comedia absurda", "description": "Mock drift toward.", "evidence_ids": ["E2.extremes.high"], "films": ["tt0071853"], "strength": null}
+      ],
+      "away": []
+    },
+    "blind_spots": [],
+    "vocabulary": ["absurdo", "ritmo", "ironia"],
+    "source": "template"
+  },
+  "corrections": []
+}
