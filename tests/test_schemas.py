@@ -64,3 +64,20 @@ def test_copilot_agent_request_viewer_context():
         CopilotAgentRequest.model_validate({"messages": messages, "viewer": {**viewer, "portrait": {"summary": "x" * 801}}})
     with pytest.raises(ValidationError):
         CopilotAgentRequest.model_validate({"messages": messages, "viewer": {**viewer, "corrections": ["x" * 501]}})
+
+
+def test_viewer_context_bounds():
+    from contracts.schemas import EvidenceFact, EvidenceFilm, ViewerPortrait
+
+    with pytest.raises(ValidationError):
+        EvidenceFilm(tconst="tt0000001", rating=42)
+    with pytest.raises(ValidationError):
+        EvidenceFact(id="E1", kind="calibration", ci=(0.9, 0.1))
+    with pytest.raises(ValidationError):
+        EvidenceFact(id="E1", kind="calibration", values={"x": "y" * 5000})
+    with pytest.raises(ValidationError):
+        ViewerPortrait(vocabulary=["w"] * 51)
+    item = {"name": "n", "description": "d"}
+    with pytest.raises(ValidationError):
+        ViewerPortrait(facets=[item] * 13)
+    assert EvidenceFact(id="E1", kind="calibration", ci=(0.1, 0.9)).ci == (0.1, 0.9)

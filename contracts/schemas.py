@@ -1,11 +1,12 @@
 """Shared models. Source of truth: contracts.md §5 and §6."""
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Annotated, Any, Literal
 
 from annotated_types import Len
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 AXES = ("artifice", "myth", "traction", "opacity", "catharsis", "ludic", "epic")
 
@@ -164,20 +165,34 @@ class CopilotDelta(BaseModel):
     reference_titles: list[str] = []  # as typed by the user; resolved by the engine, never by the LLM
 
 
+# Viewer portrait: it travels in every agent request, so every client-sent string and list is bounded
+Tconst = Annotated[str, Field(max_length=12)]
+ShortText = Annotated[str, Field(max_length=80)]
+MAX_FACT_VALUES_CHARS = 4000
+
+
 class EvidenceFilm(BaseModel):
-    tconst: str
-    rating: float | None = None
+    tconst: Tconst
+    rating: float | None = Field(default=None, ge=0.5, le=5)
     watched_date: date | None = None
-    quote: str | None = None
+    quote: str | None = Field(default=None, max_length=280)
 
 
 class EvidenceFact(BaseModel):
-    id: str  # e.g. "E1.calibration.current"
-    kind: str  # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
-    values: dict[str, Any] = Field(default_factory=dict)
+    id: ShortText  # e.g. "E1.calibration.current"
+    kind: ShortText  # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
+    values: dict[str, Any] = Field(default_factory=dict)  # serialized size capped by MAX_FACT_VALUES_CHARS
     n: int = Field(default=0, ge=0)
-    ci: tuple[float, float] | None = None
-    films: list[EvidenceFilm] = Field(default_factory=list, max_length=50)
+    ci: tuple[float, float] | None = None  # (low, high)
+    films: list[EvidenceFilm] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def _check(self) -> "EvidenceFact":
+        if self.ci is not None and self.ci[0] > self.ci[1]:
+            raise ValueError("ci must be (low, high)")
+        if len(json.dumps(self.values, default=str)) > MAX_FACT_VALUES_CHARS:
+            raise ValueError(f"values exceed {MAX_FACT_VALUES_CHARS} serialized characters")
+        return self
 
 
 class ViewerEvidence(BaseModel):
@@ -185,29 +200,32 @@ class ViewerEvidence(BaseModel):
     n_history: int = Field(ge=0)
     cut_date: date | None = None
     cut_confirmed: bool = False
-    facts: list[EvidenceFact] = Field(default_factory=list, max_length=200)  # bounded: it travels in every request
+    facts: list[EvidenceFact] = Field(default_factory=list, max_length=120)
 
 
 class PortraitItem(BaseModel):
-    name: str
-    description: str
-    evidence_ids: list[str] = Field(default_factory=list)
-    films: list[str] = Field(default_factory=list)  # tconsts
+    name: ShortText
+    description: str = Field(max_length=400)
+    evidence_ids: list[ShortText] = Field(default_factory=list, max_length=10)
+    films: list[Tconst] = Field(default_factory=list, max_length=10)
     strength: float | None = Field(default=None, ge=0, le=1)
 
 
+PortraitItems = Annotated[list[PortraitItem], Field(default_factory=list, max_length=12)]
+
+
 class PortraitDrift(BaseModel):
-    toward: list[PortraitItem] = Field(default_factory=list)
-    away: list[PortraitItem] = Field(default_factory=list)
+    toward: PortraitItems
+    away: PortraitItems
 
 
 class ViewerPortrait(BaseModel):
     summary: str = Field(default="", max_length=800)
-    facets: list[PortraitItem] = Field(default_factory=list)
-    repels: list[PortraitItem] = Field(default_factory=list)
+    facets: PortraitItems
+    repels: PortraitItems
     drift: PortraitDrift = Field(default_factory=PortraitDrift)
-    blind_spots: list[PortraitItem] = Field(default_factory=list)
-    vocabulary: list[str] = Field(default_factory=list)
+    blind_spots: PortraitItems
+    vocabulary: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=50)
     source: Literal["llm", "template"] = "template"
 
 

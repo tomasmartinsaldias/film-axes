@@ -561,18 +561,20 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
     reference_titles: list[str] = []    # películas que el usuario nombra como referencia, tal cual
                                         # ("Drive", "Drive (2011)"); las resuelve el engine, nunca el LLM
 
-# Retrato del espectador (plan Letterboxd): hechos con evidencia, sin vector ni arquetipo
+# Retrato del espectador (plan Letterboxd): hechos con evidencia, sin vector ni arquetipo · viaja en cada request: todo string y lista tiene tope
+# (quote 280, name/id/kind 80, description 400, values ≤ 4.000 caracteres serializados, facts ≤ 120, films ≤ 20 por hecho y ≤ 10 por ítem,
+#  facets/repels/blind_spots/drift.* ≤ 12, vocabulary ≤ 50 de 40); rating en [0.5, 5]; ci = (bajo, alto)
 class EvidenceFilm(BaseModel):          # película que respalda un hecho
     tconst: str; rating: float | None = None; watched_date: date | None = None; quote: str | None = None
 class EvidenceFact(BaseModel):
     id: str                             # "E1.calibration.current"
     kind: str                           # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
     values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
-    films: list[EvidenceFilm] = []      # máx. 50
+    films: list[EvidenceFilm] = []
 class ViewerEvidence(BaseModel):
     version: int = 1; n_history: int
     cut_date: date | None = None; cut_confirmed: bool = False   # corte de etapas
-    facts: list[EvidenceFact] = []      # máx. 200: viaja en cada request
+    facts: list[EvidenceFact] = []
 class PortraitItem(BaseModel):
     name: str; description: str
     evidence_ids: list[str] = []; films: list[str] = []         # ids de hechos y tconsts

@@ -136,5 +136,6 @@ def test_viewer_context_mock_validates(mock_cat):
     assert len(ctx.portrait.facets) == 2 and len(ctx.portrait.repels) == 1
     known = set(mock_cat.df["tconst"].to_list())
     tconsts = {f.tconst for fact in ctx.evidence.facts for f in fact.films}
-    tconsts |= {t for item in ctx.portrait.facets + ctx.portrait.repels for t in item.films}
+    tconsts |= {t for item in (ctx.portrait.facets + ctx.portrait.repels + ctx.portrait.blind_spots
+                                 + ctx.portrait.drift.toward + ctx.portrait.drift.away) for t in item.films}
     assert tconsts <= known
