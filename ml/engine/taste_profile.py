@@ -290,6 +290,46 @@ def _blended_layer(
     return out.astype(np.float32)
 
 
+def motif_vector(
+    items: list[HistoryItem],
+    cat: Catalog,
+    *,
+    genome: GenomeBank | None = None,
+) -> np.ndarray:
+    """Compute the D-188 blended motif vector for `items` on `cat`."""
+    bank = genome if genome is not None else get_genome_bank(cat)
+    if bank is None or len(bank.tags) == 0:
+        return np.empty(0, dtype=np.float32)
+
+    known = [h for h in items if h.tconst in cat.idx]
+    if not known:
+        return np.zeros(len(bank.tags), dtype=np.float32)
+
+    rows = [cat.idx[h.tconst] for h in known]
+    imdb = cat.df["average_rating"].to_numpy()[rows].astype(np.float64)
+    weights = _recency_weights(known)
+    delta = _residuals(known, imdb)
+    signed = delta * weights
+    denom = float(np.abs(signed).sum())
+    share = contrast_share(signed)
+    return _blended_layer(bank.Z[rows], bank.pop_mean, weights, signed, denom, share)
+
+
+def motif_similarity(u_motifs: np.ndarray, bank: GenomeBank) -> np.ndarray:
+    """Cosine similarity in [-1, 1] between a user's motif profile and every film in `bank.Z`."""
+    n = bank.Z.shape[0]
+    if len(u_motifs) == 0 or bank.Z.shape[1] == 0:
+        return np.zeros(n, dtype=np.float32)
+    u32 = u_motifs.astype(np.float32, copy=False)
+    u_norm = float(np.linalg.norm(u32))
+    if u_norm <= 1e-12:
+        return np.zeros(n, dtype=np.float32)
+    z_norms = np.linalg.norm(bank.Z, axis=1)
+    dots = bank.Z @ (u32 / np.float32(u_norm))
+    out = np.where(z_norms > 1e-12, dots / np.where(z_norms > 1e-12, z_norms, np.float32(1.0)), np.float32(0.0))
+    return out.astype(np.float32, copy=False)
+
+
 def taste_profile(
     items: list[HistoryItem],
     cat: Catalog,

@@ -306,3 +306,44 @@ def test_coldstart_off_radar_unlocks_svd_and_subs_at_warm_threshold():
     assert np.all(key_warm[cands_warm] <= 1.0 + 1e-12)
     assert not np.allclose(key_warm[cands_warm], key_base[cands_warm])
     np.testing.assert_allclose(key_warm[cands_warm], key_imp[cands_imp], atol=1e-12)
+
+
+def test_off_radar_incorporates_motifs_when_genome_bank_present():
+    from ml.engine.reranker_explainer import OFF_RADAR_MOTIFS_WEIGHT
+    from ml.engine.taste_profile import GenomeBank
+
+    assert OFF_RADAR_MOTIFS_WEIGHT > 0.0
+    cat = _make_catalog(100)
+    seen = [f"tt{i:04d}" for i in range(80, 95)]
+    mask = np.ones(cat.df.height, dtype=bool)
+    mask[[cat.idx[t] for t in seen]] = False
+    user = UserVector(
+        u=[0.5, -0.3, 0.2, 0.4, -0.1, 0.0, 0.3],
+        source="import",
+        anchors_pool=seen[:5],
+        seen=seen,
+        ratings={t: 5.0 for t in seen[:5]} | {t: 2.0 for t in seen[5:10]},
+    )
+
+    setattr(cat, "_taste_genome_bank", None)
+    cands_no_bank, key_no_bank = _off_radar(user, cat, mask)
+
+    Z = np.zeros((cat.df.height, 4), dtype=np.float32)
+    Z[[cat.idx[t] for t in seen[:5]], 0] = 2.0
+    Z[[cat.idx[t] for t in seen[5:10]], 0] = -2.0
+    Z[0, 0] = 3.0
+    Z[1, 0] = -3.0
+    bank = GenomeBank(
+        tags=("t0", "t1", "t2", "t3"),
+        Z=Z,
+        pop_mean=np.zeros(4, dtype=np.float32),
+        r2_imdb=np.zeros(4, dtype=np.float32),
+    )
+    setattr(cat, "_taste_genome_bank", bank)
+    cands_bank, key_bank = _off_radar(user, cat, mask)
+
+    assert np.array_equal(cands_no_bank, cands_bank)
+    assert np.all(key_bank[cands_bank] > 0.0)
+    assert np.all(key_bank[cands_bank] <= 1.0 + 1e-12)
+    assert not np.allclose(key_bank[cands_bank], key_no_bank[cands_no_bank])
+    assert key_bank[0] - key_no_bank[0] > key_bank[1] - key_no_bank[1]
