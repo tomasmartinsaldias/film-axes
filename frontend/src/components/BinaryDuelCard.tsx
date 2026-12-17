@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
+import { computeRelativeCertaintyPct, getColdStartStage } from "@/lib/coldStartProgress";
 import { isLesserKnown } from "@/lib/reasonBadges";
 import {
   AXES,
@@ -233,14 +234,17 @@ export function BinaryDuelCard({
   }, [busy, isMobile, openInfoId, submit]);
 
   const progressPct = Math.min(100, Math.round((duel.step / duel.total) * 100));
-  const uncertaintyPct =
-    typeof uncertainty === "number" ? Math.round(uncertainty * 100) : null;
-  const certaintyPct =
-    uncertaintyPct !== null ? Math.max(0, Math.min(100, 100 - uncertaintyPct)) : null;
-  const barPct = certaintyPct ?? progressPct;
+  const precisionPct = computeRelativeCertaintyPct(uncertainty);
   const answered = answeredCount ?? Math.max(0, duel.step - 1);
+  const stage = getColdStartStage(answered);
   const canFinish = answered >= minToFinish;
   const remainingToFinish = Math.max(0, minToFinish - answered);
+  const barPct =
+    precisionPct !== null
+      ? precisionPct
+      : onFinish
+        ? Math.min(100, Math.round((answered / Math.max(1, minToFinish)) * 100))
+        : progressPct;
 
   if (isMobile) {
     const activeFilm = mobileIndex === 0 ? duel.a : duel.b;
@@ -272,9 +276,10 @@ export function BinaryDuelCard({
           className="h-1 w-full shrink-0"
           style={{ backgroundColor: "var(--color-surface-raised)" }}
           role="progressbar"
-          aria-valuenow={duel.step}
-          aria-valuemin={1}
-          aria-valuemax={duel.total}
+          aria-label={precisionPct !== null ? "Precisión del perfil" : "Progreso del test"}
+          aria-valuenow={precisionPct !== null ? precisionPct : duel.step}
+          aria-valuemin={precisionPct !== null ? 0 : 1}
+          aria-valuemax={precisionPct !== null ? 100 : duel.total}
         >
           <div
             className="h-full transition-all duration-300"
@@ -364,7 +369,7 @@ export function BinaryDuelCard({
             >
               {canFinish
                 ? "Ver mis recomendaciones"
-                : `Faltan ${remainingToFinish} · ${uncertaintyPct !== null ? `${uncertaintyPct}% inc.` : "perfil"}`}
+                : `Faltan ${remainingToFinish}${precisionPct !== null && precisionPct > 0 ? ` · ${precisionPct}%` : " para tu perfil"}`}
             </button>
           ) : (
             mode === "onboarding" &&
@@ -560,8 +565,12 @@ export function BinaryDuelCard({
                         </button>
                       </div>
                       <div
-                        className="relative -mx-5 h-[40dvh] min-h-[250px] w-[calc(100%+2.5rem)] shrink-0 overflow-hidden border-y"
+                        className="relative aspect-video w-full overflow-hidden border-y"
                         style={{
+                          position: "relative",
+                          width: "100%",
+                          aspectRatio: "16 / 9",
+                          overflow: "hidden",
                           backgroundColor: "var(--color-background)",
                           borderColor: "var(--color-border)",
                         }}
@@ -570,13 +579,14 @@ export function BinaryDuelCard({
                           key={detail.trailer_key}
                           title={`Tráiler de ${activeFilm.title}`}
                           src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+                          width="100%"
+                          height="100%"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
-                          className="absolute inset-0 block h-full w-full border-0"
+                          className="absolute inset-0 block aspect-video h-full w-full border-0"
                           style={{
                             position: "absolute",
-                            top: 0,
-                            left: 0,
+                            inset: 0,
                             width: "100%",
                             height: "100%",
                             border: 0,
@@ -1057,8 +1067,12 @@ export function BinaryDuelCard({
                     </button>
                   </div>
                   <div
-                    className="relative aspect-video w-full shrink-0 overflow-hidden border"
+                    className="relative aspect-video w-full overflow-hidden border"
                     style={{
+                      position: "relative",
+                      width: "100%",
+                      aspectRatio: "16 / 9",
+                      overflow: "hidden",
                       backgroundColor: "var(--color-background)",
                       borderColor: "var(--color-border)",
                       borderRadius: "var(--radius-md)",
@@ -1072,7 +1086,15 @@ export function BinaryDuelCard({
                       height="100%"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
-                      className="absolute inset-0 block h-full w-full border-0"
+                      className="absolute inset-0 block aspect-video h-full w-full border-0"
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        border: 0,
+                        display: "block",
+                      }}
                     />
                   </div>
                 </div>
@@ -1170,9 +1192,13 @@ export function BinaryDuelCard({
             {mode === "descubrite" ? "Descubrite" : "¿Con cuál te quedás?"}
           </h1>
           <span className="text-sm tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-            {mode === "descubrite" || onFinish
-              ? `Duelo ${duel.step}${uncertaintyPct !== null ? ` · Incertidumbre ${uncertaintyPct}%` : ""}`
-              : `Duelo ${duel.step} de ${duel.total}${uncertaintyPct !== null ? ` · Incertidumbre ${uncertaintyPct}%` : ""}`}
+            {mode === "descubrite"
+              ? `Duelo ${duel.step}${precisionPct !== null ? ` · Precisión ${precisionPct}%` : ""}`
+              : onFinish
+                ? answered < minToFinish
+                  ? `Duelo ${duel.step} · ${stage.label} (${answered}/${minToFinish})${precisionPct !== null ? ` · Precisión ${precisionPct}%` : ""}`
+                  : `Duelo ${duel.step} · ${stage.label}${precisionPct !== null ? ` · Precisión ${precisionPct}%` : ""}`
+                : `Duelo ${duel.step} de ${duel.total}${precisionPct !== null ? ` · Precisión ${precisionPct}%` : ""}`}
           </span>
         </div>
 
@@ -1188,9 +1214,10 @@ export function BinaryDuelCard({
             borderRadius: "var(--radius-sm)",
           }}
           role="progressbar"
-          aria-valuenow={duel.step}
-          aria-valuemin={1}
-          aria-valuemax={duel.total}
+          aria-label={precisionPct !== null ? "Precisión del perfil" : "Progreso del test"}
+          aria-valuenow={precisionPct !== null ? precisionPct : duel.step}
+          aria-valuemin={precisionPct !== null ? 0 : 1}
+          aria-valuemax={precisionPct !== null ? 100 : duel.total}
         >
           <div
             className="h-full transition-all duration-300"

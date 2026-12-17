@@ -1045,10 +1045,26 @@ describe("Mobile Tinder BinaryDuelCard", () => {
     expect(await screen.findByText("Verano en Salta.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^ver tráiler$/i }));
     const iframe = screen.getByTitle("Tráiler de La Ciénaga");
-    expect(iframe.parentElement?.className).toContain("h-[38dvh]");
-    expect(iframe.parentElement?.className).toContain("w-screen");
-    expect(iframe.parentElement?.className).toContain("relative");
-    expect(iframe.className).toContain("absolute");
+    const ratioBox = iframe.parentElement;
+    const trailerBlock = ratioBox?.parentElement;
+    const mediaSection = trailerBlock?.parentElement;
+    expect(mediaSection?.className).toContain("w-full");
+    expect(trailerBlock?.className).toContain("w-full");
+    expect(ratioBox?.className).toContain("w-full");
+    expect(ratioBox?.className).toContain("aspect-video");
+    expect(ratioBox?.className).not.toContain("h-[38dvh]");
+    expect(ratioBox?.className).not.toContain("min-h-[260px]");
+    expect(ratioBox?.className).not.toContain("w-screen");
+    expect(ratioBox?.style.width).toBe("100%");
+    expect(ratioBox?.style.aspectRatio).toBe("16 / 9");
+    expect(ratioBox?.style.height).toBe("");
+    expect(ratioBox?.style.minHeight).toBe("");
+    expect(iframe.className).toContain("w-full");
+    expect(iframe.className).toContain("h-full");
+    expect(iframe.className).toContain("aspect-video");
+    expect(iframe.getAttribute("width")).toBe("100%");
+    expect(iframe.getAttribute("height")).toBe("100%");
+    expect(iframe.style.position).toBe("absolute");
     expect(iframe.style.width).toBe("100%");
     expect(iframe.style.height).toBe("100%");
     expect(screen.getByRole("link", { name: /youtube/i })).toHaveAttribute(
@@ -1350,9 +1366,9 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       return el!;
     });
     expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/abc123XYZ01");
-    expect(iframe.parentElement?.className).toContain("w-screen");
-    expect(iframe.parentElement?.className).toContain("aspect-video");
-    expect(iframe.style.width).toBe("100vw");
+    expect(iframe.parentElement?.className).toContain("w-full");
+    expect(iframe.className).toContain("w-full");
+    expect(iframe.className).toContain("aspect-video");
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
 
     // Close trailer -> unmounts iframe cleanly
@@ -1567,7 +1583,8 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(iframe.style.width).toBe("100vw");
+    expect(iframe.className).toContain("w-full");
+    expect(iframe.className).toContain("aspect-video");
 
     // Pressing Escape closes the portal trailer while keeping Conocer sheet open
     fireEvent.keyDown(window, { key: "Escape" });
@@ -1629,7 +1646,8 @@ describe("Mobile Reels/Tinder DiscoveryCardDeck & Desktop Conocer Trailer", () =
       return el!;
     });
     expect(iframe.getAttribute("src")).toContain("youtube-nocookie.com/embed/activeKey01");
-    expect(iframe.style.width).toBe("100vw");
+    expect(iframe.className).toContain("w-full");
+    expect(iframe.className).toContain("aspect-video");
   });
 
   it("renders Películas similares inside FilmDetailModal and navigates on click", async () => {

@@ -191,8 +191,9 @@ export function FilmDetailModal({
       >
         {/* 1. Imagen (y tráiler grande edge-to-edge solo al pulsar "Ver tráiler") */}
         <div
-          className="relative overflow-hidden border-b"
+          className="relative w-full overflow-hidden border-b"
           style={{
+            width: "100%",
             backgroundColor: "var(--color-background)",
             borderColor: "var(--color-border)",
           }}
@@ -232,10 +233,11 @@ export function FilmDetailModal({
           )}
 
           {isShowingTrailer && detail?.trailer_key ? (
-            <div className="w-full">
+            <div className="w-full" style={{ width: "100%" }}>
               <div
-                className="flex items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4"
+                className="flex w-full items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4"
                 style={{
+                  width: "100%",
                   backgroundColor: "var(--color-surface)",
                   borderColor: "var(--color-border)",
                 }}
@@ -313,33 +315,27 @@ export function FilmDetailModal({
               </div>
 
               <div
-                className="relative h-[38dvh] min-h-[260px] w-screen shrink-0 overflow-hidden md:h-auto md:w-full md:aspect-video"
-                style={
-                  isMobile
-                    ? {
-                        position: "relative",
-                        width: "100vw",
-                        maxWidth: "100vw",
-                        height: "56.25vw",
-                        minHeight: "240px",
-                        maxHeight: "55dvh",
-                        backgroundColor: "var(--color-background)",
-                      }
-                    : { backgroundColor: "var(--color-background)" }
-                }
+                className="relative aspect-video w-full overflow-hidden"
+                style={{
+                  position: "relative",
+                  width: "100%",
+                  aspectRatio: "16 / 9",
+                  overflow: "hidden",
+                  backgroundColor: "var(--color-background)",
+                }}
               >
                 <iframe
                   title={`Tráiler de ${film.title}`}
                   src={`https://www.youtube-nocookie.com/embed/${detail.trailer_key}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+                  width="100%"
+                  height="100%"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
-                  className="absolute inset-0 block h-full w-full border-0"
+                  className="absolute inset-0 block aspect-video h-full w-full border-0"
                   style={{
                     position: "absolute",
-                    top: 0,
-                    left: 0,
-                    width: isMobile ? "100vw" : "100%",
-                    maxWidth: isMobile ? "100vw" : "100%",
+                    inset: 0,
+                    width: "100%",
                     height: "100%",
                     border: 0,
                     display: "block",
