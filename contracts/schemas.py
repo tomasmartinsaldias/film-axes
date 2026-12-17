@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from annotated_types import Len
 from pydantic import BaseModel, Field
@@ -23,6 +23,8 @@ class HistoryItem:
     review: str | None
     liked: bool = False  # Letterboxd heart
     logged_date: date | None = None  # when the film first appears in the profile
+    rewatch: bool = False  # diary marks a rewatch, or the film is logged 2+ times
+    tags: tuple[str, ...] = ()  # the person's own diary tags, deduplicated, in first-seen order
 
 
 @dataclass
@@ -160,3 +162,56 @@ class CopilotDelta(BaseModel):
     delta: Vec7
     filters: Filters
     reference_titles: list[str] = []  # as typed by the user; resolved by the engine, never by the LLM
+
+
+class EvidenceFilm(BaseModel):
+    tconst: str
+    rating: float | None = None
+    watched_date: date | None = None
+    quote: str | None = None
+
+
+class EvidenceFact(BaseModel):
+    id: str  # e.g. "E1.calibration.current"
+    kind: str  # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
+    values: dict[str, Any] = Field(default_factory=dict)
+    n: int = Field(default=0, ge=0)
+    ci: tuple[float, float] | None = None
+    films: list[EvidenceFilm] = Field(default_factory=list)
+
+
+class ViewerEvidence(BaseModel):
+    version: int = 1
+    n_history: int = Field(ge=0)
+    cut_date: date | None = None
+    cut_confirmed: bool = False
+    facts: list[EvidenceFact] = Field(default_factory=list)
+
+
+class PortraitItem(BaseModel):
+    name: str
+    description: str
+    evidence_ids: list[str] = Field(default_factory=list)
+    films: list[str] = Field(default_factory=list)  # tconsts
+    strength: float | None = Field(default=None, ge=0, le=1)
+
+
+class PortraitDrift(BaseModel):
+    toward: list[PortraitItem] = Field(default_factory=list)
+    away: list[PortraitItem] = Field(default_factory=list)
+
+
+class ViewerPortrait(BaseModel):
+    summary: str = Field(default="", max_length=800)
+    facets: list[PortraitItem] = Field(default_factory=list)
+    repels: list[PortraitItem] = Field(default_factory=list)
+    drift: PortraitDrift = Field(default_factory=PortraitDrift)
+    blind_spots: list[PortraitItem] = Field(default_factory=list)
+    vocabulary: list[str] = Field(default_factory=list)
+    source: Literal["llm", "template"] = "template"
+
+
+class ViewerContext(BaseModel):
+    evidence: ViewerEvidence
+    portrait: ViewerPortrait | None = None
+    corrections: list[Annotated[str, Field(max_length=500)]] = Field(default_factory=list, max_length=20)

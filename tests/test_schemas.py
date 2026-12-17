@@ -50,3 +50,17 @@ def test_profile_view_review_voice_optional():
 
     with pytest.raises(ValidationError):
         ReviewQuote(tconst="tt0000001", text="x" * 241, words=[])
+
+
+def test_copilot_agent_request_viewer_context():
+    from backend.models import CopilotAgentRequest
+
+    messages = [{"role": "user", "content": "hola"}]
+    viewer = {"evidence": {"n_history": 3}, "portrait": {"summary": "ok"}}
+    req = CopilotAgentRequest.model_validate({"messages": messages, "viewer": viewer})
+    assert req.viewer.evidence.n_history == 3 and req.viewer.portrait.source == "template"
+    assert CopilotAgentRequest.model_validate({"messages": messages}).viewer is None
+    with pytest.raises(ValidationError):
+        CopilotAgentRequest.model_validate({"messages": messages, "viewer": {**viewer, "portrait": {"summary": "x" * 801}}})
+    with pytest.raises(ValidationError):
+        CopilotAgentRequest.model_validate({"messages": messages, "viewer": {**viewer, "corrections": ["x" * 501]}})

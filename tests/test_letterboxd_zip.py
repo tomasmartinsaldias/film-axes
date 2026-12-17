@@ -209,3 +209,62 @@ def test_unrated_films_are_compared_with_other_unrated_films(cat):
     base = user_from_history(history(rated, hearts=range(10)), [], cat)
     more = user_from_history(history({**rated, **{i: None for i in range(30, 40)}}, hearts=range(10)), [], cat)
     assert more.u[0] == pytest.approx(base.u[0])
+
+
+def diary_export(*diary_lines: str, **files: list[str]) -> bytes:
+    """Export whose diary has Rewatch and Tags columns; each diary line is a full CSV row."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("diary.csv", "\n".join(["Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date", *diary_lines]))
+        for name, rows in files.items():
+            archive.writestr("likes/films.csv" if name == "likes" else f"{name}.csv", "\n".join([HEADER, *rows]))
+    return buffer.getvalue()
+
+
+def diary_row(i: int, rewatch="", tags="", rating="4", name=None) -> str:
+    quoted = '"' + tags.replace('"', '""') + '"' if tags else ""
+    return f"2024-01-01,{name or f'Film {i}'},2000,uri,{rating},{rewatch},{quoted},2024-01-02"
+
+
+def by_id(items):
+    return {h.tconst: h for h in items}
+
+
+def test_rewatch_from_diary_flag(cat):
+    items, _, _ = parse_letterboxd_zip(diary_export(diary_row(1, rewatch="Yes"), diary_row(2, rewatch="yes"), diary_row(3)), cat)
+    got = by_id(items)
+    assert got["tt0000001"].rewatch and got["tt0000002"].rewatch
+    assert not got["tt0000003"].rewatch
+
+
+def test_rewatch_from_two_diary_rows_but_not_from_one(cat):
+    items, _, _ = parse_letterboxd_zip(diary_export(diary_row(1), diary_row(1), diary_row(2)), cat)
+    got = by_id(items)
+    assert got["tt0000001"].rewatch and not got["tt0000002"].rewatch
+
+
+def test_tags_are_stripped_and_deduplicated_across_rows(cat):
+    rows = [diary_row(1, tags=" b ,a, ,b"), diary_row(1, tags="a, c")]
+    items, _, _ = parse_letterboxd_zip(diary_export(*rows), cat)
+    assert by_id(items)["tt0000001"].tags == ("b", "a", "c")
+
+
+def test_tags_with_quotes_and_commas_inside_a_csv_field(cat):
+    items, _, _ = parse_letterboxd_zip(diary_export(diary_row(1, tags='say "hi", other tag')), cat)
+    assert by_id(items)["tt0000001"].tags == ('say "hi"', "other tag")
+
+
+def test_films_without_diary_rows_get_defaults(cat):
+    items, _, _ = parse_letterboxd_zip(diary_export(diary_row(1), watched=[row(2)], likes=[row(3)]), cat)
+    got = by_id(items)
+    assert got["tt0000002"].rewatch is False and got["tt0000002"].tags == ()
+    assert got["tt0000003"].rewatch is False and got["tt0000003"].tags == ()
+
+
+def test_two_export_keys_for_one_tconst_merge_rewatch_and_tags(cat):
+    # "Film 5" (2000) and "Film 5" (2001) are different keys matching the same tconst
+    rows = [diary_row(5, rewatch="Yes", tags="x, y"),
+            "2024-01-01,Film 5,2001,uri,4,,\"y, z\",2024-01-02"]
+    items, _, _ = parse_letterboxd_zip(diary_export(*rows), cat)
+    item = by_id(items)["tt0000005"]
+    assert item.rewatch and set(item.tags) == {"x", "y", "z"} and len(item.tags) == 3

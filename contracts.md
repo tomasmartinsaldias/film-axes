@@ -370,8 +370,10 @@ class HistoryItem:
     review: str | None
     liked: bool = False            # corazón (likes/films.csv), doc 4 §4.1
     logged_date: date | None = None  # primera vez que aparece en el perfil: define la época (doc 4 §4.1)
+    rewatch: bool = False            # el diario marca Rewatch o la película figura 2+ veces en diary.csv
+    tags: tuple[str, ...] = ()       # tags propios del diario (Tags), sin repetir, en orden de aparición
 
-# letterboxd_parser.py · §4.1
+# letterboxd_parser.py · §4.1  (HistoryItem trae además rewatch y tags del diario, para el retrato del espectador)
 def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], list[WatchlistItem], ParseStats]  # (historial, watchlist, stats)
 def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector
     # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
@@ -558,6 +560,35 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
     filters: Filters
     reference_titles: list[str] = []    # películas que el usuario nombra como referencia, tal cual
                                         # ("Drive", "Drive (2011)"); las resuelve el engine, nunca el LLM
+
+# Retrato del espectador (plan Letterboxd): hechos con evidencia, sin vector ni arquetipo
+class EvidenceFilm(BaseModel):          # película que respalda un hecho
+    tconst: str; rating: float | None = None; watched_date: date | None = None; quote: str | None = None
+class EvidenceFact(BaseModel):
+    id: str                             # "E1.calibration.current"
+    kind: str                           # calibration, cut, extremes, drift, taste, surprise, consensus, obsession, words, watchlist, own_tags
+    values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
+    films: list[EvidenceFilm] = []
+class ViewerEvidence(BaseModel):
+    version: int = 1; n_history: int
+    cut_date: date | None = None; cut_confirmed: bool = False   # corte de etapas
+    facts: list[EvidenceFact] = []
+class PortraitItem(BaseModel):
+    name: str; description: str
+    evidence_ids: list[str] = []; films: list[str] = []         # ids de hechos y tconsts
+    strength: float | None = None                               # [0, 1]
+class PortraitDrift(BaseModel):
+    toward: list[PortraitItem] = []; away: list[PortraitItem] = []
+class ViewerPortrait(BaseModel):
+    summary: str = ""                   # máx. 800 caracteres
+    facets: list[PortraitItem] = []; repels: list[PortraitItem] = []
+    drift: PortraitDrift = PortraitDrift(); blind_spots: list[PortraitItem] = []
+    vocabulary: list[str] = []
+    source: Literal["llm", "template"] = "template"
+class ViewerContext(BaseModel):
+    evidence: ViewerEvidence
+    portrait: ViewerPortrait | None = None
+    corrections: list[str] = []         # correcciones del usuario, máx. 20 de 500 caracteres
 ```
 
 ### Endpoints
@@ -573,6 +604,7 @@ class CopilotDelta(BaseModel):          # Structured Output del LLM, §5.2
 | `POST /copilot/chat` | `{user: UserVector, message: str, filters: Filters \| null}` | `{copilot: CopilotDelta, references: list[FilmCard], u_session: Vec7, lanes: Lanes, narrative: str, fallback: bool}` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** `copilot_session_user(...)` (§5, D-169): calcula `u_session = session_vector(...)`, suma `refs` a `seen` y evita arrastrar `w2=0.80` del historial viejo cuando hay `refs` o `\|delta\|_max >= 0.25`. `references` = `FilmCard` de los títulos resueltos, para que la UI muestre qué entendió. Los filtros desconocidos se descartan y los conflictos `genres_include` vs `genres_exclude` se resuelven a favor del pedido entrante. Si el LLM falla: `fallback = true`, `δ = 0`, intenta resolver el mensaje como título exacto (si coincide, devuelve `references` y aplica `copilot_session_user`; si no, `references = []`) y carriles deterministas (§8.4) |
 | `POST /surprise` | `{user: UserVector, filters: Filters \| null, seed: int \| null, mode: "affine"\|"stretch" = "affine"}` | `RecommendationCard` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** botón "Sorprendeme"; excluye `user.seen`, donde el cliente suma las ya mostradas. `404 no_candidates` si no queda ninguna candidata (filtros o ya mostradas). En `stretch` también si ninguna contradice el perfil: no se completa con películas afines (doc 4 §4.4). Por lo mismo, `Lanes.stretch` puede venir vacío en `/recommend`, y el front debe mostrar un aviso en ese caso |
 | `GET /films/search` | `?q={str}&limit={int=8}` | `[{film: FilmCard, matched_alias?: str \| null}]` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** buscador por título principal, original o variante `aka` (castellano/internacional) vía `search_titles` y fallback por filmografía de actor (`Con <Actor>`); `q` de ≥ 2 chars normalizados (`limit` en `[1, 20]`) |
+| `POST /copilot/agent` y `/copilot/agent/stream` | `{messages, user?, filters?, lanes?, viewer?: ViewerContext}` | respuesta del agente (stream: eventos) | `viewer`: retrato del espectador (plan Letterboxd), todavía no lo usa el agente |
 | `GET /films/{tconst}` | — | `FilmCard` + `overview` + `backdrop_url?` + `image_urls[]` + `trailer_key?` + `trailer_search_url?` + `watch_link?` + `providers[]` + `similar_films[]` | `providers` incluye `{name, url}` clickeables desde el catálogo y (si hay `TMDB_API_KEY`) tráiler YouTube y proveedores en `TMDB_REGION`; `similar_films` devuelve hasta 6 `FilmCard` vía `similar_films(tconst, cat, k=6)` |
 | `POST /auth/register` | `{username: str, password: str, state: dict = {}}` | `{token: str, username: str, state: dict, updated_at: str}` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** opcional (D-215): crea cuenta simple (`scrypt` + token HMAC) y guarda estado inicial del invitado. `409 username_taken` si ya existe |
 | `POST /auth/login` | `{username: str, password: str}` | `{token: str, username: str, state: dict, updated_at: str}` | **RETIRADO por el pivot al copiloto (17/12): el backend ya no lo sirve.** opcional: valida credenciales y devuelve el último estado guardado. `401 invalid_credentials` si falla |

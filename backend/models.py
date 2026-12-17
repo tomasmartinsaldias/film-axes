@@ -9,6 +9,7 @@ from contracts.schemas import (
     Filters,
     Lanes,
     UserVector,
+    ViewerContext,
 )
 
 
@@ -36,6 +37,7 @@ class CopilotAgentRequest(BaseModel):
     user: UserVector | None = None
     filters: Filters | None = None
     lanes: Lanes | None = None
+    viewer: ViewerContext | None = None
 
 
 class LoggedFilmEntry(BaseModel):
