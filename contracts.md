@@ -379,6 +379,10 @@ def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], 
     # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
 
 # viewer_evidence/base.py · evidencia descriptiva del retrato (capa 1, sin LLM, cada persona contra sí misma)
+# viewer_evidence/cut.py · E2 (D-234): corte de etapas; gusto y registro por separado
+def detect_cut(history: list[HistoryItem], cat: Catalog, *, min_size=40, agree_window=20, n_perm=200, alpha=0.05,
+               penalty_scale=2.0, seed=0) -> CutResult   # cut_date = último corte de gusto aceptado, o None
+def cut_fact(result: CutResult, history: list[HistoryItem]) -> EvidenceFact  # id "E2.cut", con habit_cuts
 def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog, *,
                    cut: date | None = None, as_of: date | None = None,
                    extras: pl.DataFrame | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerEvidence
