@@ -148,6 +148,7 @@ class Catalog:
     data_dir: Path | None = None
     genome_tags: tuple[str, ...] = ()
     genome_z: np.ndarray | None = None  # (N, K) float16, separately z-scored real vs imputed
+    genome_real: np.ndarray | None = None  # (N,) bool, df row order; True where the genome is measured, not imputed
 
     def __post_init__(self) -> None:
         if self.svd is None:
@@ -432,11 +433,11 @@ def _load_subs(data_dir: Path, idx: dict[str, int]) -> np.ndarray:
 def _load_genome_theme(
     data_dir: Path,
     idx: dict[str, int],
-) -> tuple[tuple[str, ...], np.ndarray | None]:
+) -> tuple[tuple[str, ...], np.ndarray | None, np.ndarray | None]:
     """Load curated Genome tags and separately standardized (real vs imputed) float16 matrix."""
     genome_path = data_dir / "genome_full.npz"
     if not genome_path.exists():
-        return (), None
+        return (), None, None
 
     curated_path = Path(__file__).resolve().parents[2] / "data" / "curated" / "genome_theme_tags.json"
     curated_set: set[str] | None = None
@@ -447,7 +448,7 @@ def _load_genome_theme(
         raw_tags = [str(t) for t in g["tags"].tolist()]
         keep_idx = [i for i, t in enumerate(raw_tags) if curated_set is None or t in curated_set]
         if not keep_idx:
-            return (), None
+            return (), None, None
         vals_raw = g["values"][:, keep_idx].astype(np.float32)
         g_tconsts = [str(t) for t in g["tconst"].tolist()]
         has_real_raw = np.asarray(g["has_real"], dtype=bool)
@@ -463,7 +464,7 @@ def _load_genome_theme(
     else:
         pairs = [(i, idx[t]) for i, t in enumerate(g_tconsts) if t in idx]
         if not pairs:
-            return (), None
+            return (), None, None
         src_rows, dst_rows = zip(*pairs)
         dst_list = list(dst_rows)
         vals[dst_list] = vals_raw[list(src_rows)]
@@ -482,7 +483,7 @@ def _load_genome_theme(
         std = np.maximum(sub.std(axis=0, keepdims=True), 1e-6)
         z[grp] = np.clip((sub - mean) / std, -8.0, 8.0)
 
-    return tuple(raw_tags[i] for i in keep_idx), z.astype(np.float16)
+    return tuple(raw_tags[i] for i in keep_idx), z.astype(np.float16), has_real & loaded
 
 
 def load_catalog(data_dir: Path) -> Catalog:
@@ -517,5 +518,5 @@ def load_catalog(data_dir: Path) -> Catalog:
         cat.crew_roles = pl.read_parquet(path)
     if (path := data_dir / "cast_top.parquet").exists():
         cat.cast_top = pl.read_parquet(path)
-    cat.genome_tags, cat.genome_z = _load_genome_theme(data_dir, idx)
+    cat.genome_tags, cat.genome_z, cat.genome_real = _load_genome_theme(data_dir, idx)
     return cat

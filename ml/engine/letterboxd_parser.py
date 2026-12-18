@@ -117,7 +117,12 @@ def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], l
             key = _key(row)
             if not key[0]:
                 continue
-            film = films.setdefault(key, {"rating": None, "watched": None, "logged": None, "review": None, "liked": False})
+            film = films.setdefault(key, {"rating": None, "watched": None, "logged": None, "review": None, "liked": False,
+                                                "diary_rows": 0, "rewatch": False, "tags": []})
+            if name == "diary.csv":
+                film["diary_rows"] += 1
+                film["rewatch"] = film["rewatch"] or (row.get("Rewatch") or "").strip().lower() == "yes"
+                film["tags"] += [t for tag in (row.get("Tags") or "").split(",") if (t := tag.strip())]
             if name == "likes/films.csv":
                 film["liked"] = True
             elif logged := _date(row.get("Date")):  # the first time the film shows up in the profile
@@ -145,6 +150,8 @@ def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], l
             review=film["review"] or (item.review if item else None),
             liked=film["liked"] or bool(item and item.liked),
             logged_date=min(filter(None, (film["logged"], item and item.logged_date)), default=None),
+            rewatch=film["rewatch"] or film["diary_rows"] >= 2 or bool(item and item.rewatch),
+            tags=tuple(dict.fromkeys((*(item.tags if item else ()), *film["tags"]))),
         )
     watchlist = {matches[k]: WatchlistItem(tconst=matches[k], added=added) for k, added in planned.items() if k in matches}
 

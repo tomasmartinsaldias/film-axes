@@ -5,7 +5,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from contracts.schemas import AXES, Filters
+from contracts.schemas import AXES, Filters, ViewerContext
 from ml.engine.archetypes import profile_view
 from ml.engine.catalog import AXIS_COLUMNS, load_catalog
 from ml.engine.cold_start_bayes import cold_start_init, cold_start_next, cold_start_result, cold_start_update
@@ -129,3 +129,13 @@ def test_engine_smoke_on_mocks(mock_cat, make_export):
     assert np.all(np.abs(imported.u) <= 1.0)
     assert imported.ratings == {h.tconst: h.rating for h in history if h.rating is not None}
     assert rank_candidates(imported, mock_cat, k=5).watchlist
+
+
+def test_viewer_context_mock_validates(mock_cat):
+    ctx = ViewerContext.model_validate_json((MOCKS_DIR / "viewer_context.json").read_text(encoding="utf-8"))
+    assert len(ctx.portrait.facets) == 2 and len(ctx.portrait.repels) == 1
+    known = set(mock_cat.df["tconst"].to_list())
+    tconsts = {f.tconst for fact in ctx.evidence.facts for f in fact.films}
+    tconsts |= {t for item in (ctx.portrait.facets + ctx.portrait.repels + ctx.portrait.blind_spots
+                                 + ctx.portrait.drift.toward + ctx.portrait.drift.away) for t in item.films}
+    assert tconsts <= known
