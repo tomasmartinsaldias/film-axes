@@ -474,11 +474,12 @@ export function Surprises({ facts, films }: { facts: EvidenceFact[]; films: Film
           : "Ninguna nota se aparta lo suficiente de lo que tu gusto predecía (hacen falta facetas de gusto para medirlo).")
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-5">
         {groups.map(([title, items]) => (
-          <Card key={title} title={title}>
+          <div key={title}>
+            <h3 className="text-sm font-bold">{title}</h3>
             <FilmList ids={items.map((item) => item.tconst)} films={films} note={note} />
-          </Card>
+          </div>
         ))}
       </div>
     </Section>
@@ -502,7 +503,7 @@ export function Consensus({ facts, films = {} }: { facts: EvidenceFact[]; films?
           : "Hacen falta al menos 8 películas puntuadas y muy votadas en IMDb para compararte.")
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-5">
         {groups.map(([title, gaps]) => {
           const fallbackMeta: Record<string, { title?: string; year?: number | null; imdb?: number }> = {};
           const notes = new Map<string, string>();
@@ -511,14 +512,15 @@ export function Consensus({ facts, films = {} }: { facts: EvidenceFact[]; films?
             notes.set(g.tconst, `Vos ${rating(g.rating)} · IMDb ${rating(g.imdb)}`);
           }
           return (
-            <Card key={title} title={title}>
+            <div key={title}>
+              <h3 className="text-sm font-bold">{title}</h3>
               <FilmList
                 ids={gaps.map((g) => g.tconst)}
                 films={films}
                 fallbackMeta={fallbackMeta}
                 note={(id) => notes.get(id)}
               />
-            </Card>
+            </div>
           );
         })}
       </div>
