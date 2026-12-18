@@ -84,19 +84,38 @@ function buildModalCard(film: FilmCard): RecommendationCard {
   };
 }
 
-function ItemCard({ item, films }: { item: PortraitItem; films: Films }) {
+function ItemCard({
+  item,
+  films,
+  inlineFilms = false,
+  variant = "card",
+}: {
+  item: PortraitItem;
+  films: Films;
+  inlineFilms?: boolean;
+  variant?: "card" | "raised" | "row";
+}) {
   const count = item.films.filter((id) => films[id]).length;
+  const cls =
+    variant === "row"
+      ? "py-4 first:pt-2 last:pb-2"
+      : "rounded-[var(--radius-md)] border p-4 sm:p-5";
+  const st = variant === "row" ? undefined : variant === "raised" ? surfaceRaised : surface;
+
   return (
-    <li className="rounded-[var(--radius-md)] border p-4 sm:p-5" style={surface}>
+    <li className={cls} style={st}>
       <h4 className="text-sm font-bold">{item.name}</h4>
-      <p className="mt-1.5 text-sm leading-relaxed" style={muted}>{item.description}</p>
-      {count > 0 && (
-        <ExpandableFilmList
-          summary={`Ver ${count} ${count === 1 ? "película" : "películas"}`}
-          ids={item.films}
-          films={films}
-        />
-      )}
+      <p className="mt-1 text-sm leading-relaxed" style={muted}>{item.description}</p>
+      {count > 0 &&
+        (inlineFilms ? (
+          <FilmList ids={item.films} films={films} />
+        ) : (
+          <ExpandableFilmList
+            summary={`Ver ${count} ${count === 1 ? "película" : "películas"}`}
+            ids={item.films}
+            films={films}
+          />
+        ))}
     </li>
   );
 }
@@ -106,14 +125,45 @@ const OWN_SECTION = ["E6.", "E7.", "E8.", "E10."];
 
 type Part = "extremes" | "likes" | "words";
 
-function ItemList({ title, items, films, missing }: { title: string; items: PortraitItem[]; films: Films; missing?: boolean }) {
+function ItemList({
+  title,
+  items,
+  films,
+  missing,
+  inlineFilms = false,
+  layout = "grid",
+  variant = "card",
+}: {
+  title: string;
+  items: PortraitItem[];
+  films: Films;
+  missing?: boolean;
+  inlineFilms?: boolean;
+  layout?: "grid" | "stack" | "rows";
+  variant?: "card" | "raised" | "row";
+}) {
   if (!items.length && !missing) return null;
+  const listClass =
+    layout === "rows"
+      ? "divide-y border-t border-b"
+      : layout === "stack"
+        ? "space-y-3"
+        : "grid items-start gap-3 sm:grid-cols-2";
+  const listStyle = layout === "rows" ? { borderColor: "var(--color-border)" } : undefined;
   return (
     <div>
       <h3 className="mb-2.5 text-sm font-bold">{title}</h3>
       {items.length ? (
-        <ul className="grid items-start gap-3 sm:grid-cols-2">
-          {items.map((item) => <ItemCard key={item.name} item={item} films={films} />)}
+        <ul className={listClass} style={listStyle}>
+          {items.map((item) => (
+            <ItemCard
+              key={item.name}
+              item={item}
+              films={films}
+              inlineFilms={inlineFilms}
+              variant={variant}
+            />
+          ))}
         </ul>
       ) : (
         <p className="text-sm" style={muted}>Faltan datos en esta época para saberlo.</p>
@@ -144,8 +194,8 @@ function PortraitPart({
     const rejections = rated.filter((item) => cites(item, "E3.rejections"));
     return (
       <Section id="extremos" title="Extremos" empty={!favorites.length && !rejections.length && "No hay notas que se despeguen del resto."}>
-        <ItemList title="Favoritas" items={favorites} films={films} />
-        <ItemList title="Rechazos" items={rejections} films={films} />
+        <ItemList title="Favoritas" items={favorites} films={films} inlineFilms layout="stack" variant="card" />
+        <ItemList title="Rechazos" items={rejections} films={films} inlineFilms layout="stack" variant="raised" />
       </Section>
     );
   }
@@ -161,26 +211,26 @@ function PortraitPart({
           {portrait.vocabulary.map((word) => (
             <li
               key={word}
-              className="rounded-full border px-3.5 py-1 text-sm font-medium"
-              style={surfaceRaised}
+              className="rounded-full border px-3.5 py-1 text-sm italic"
+              style={{ ...surface, fontFamily: "var(--font-display)" }}
             >
-              {word}
+              “{word}”
             </li>
           ))}
         </ul>
         {wordItems.length > 0 && (
-          <ul className="grid items-start gap-3 sm:grid-cols-2">
-            {wordItems.map((item) => <ItemCard key={item.name} item={item} films={films} />)}
+          <ul className="divide-y border-t border-b" style={{ borderColor: "var(--color-border)" }}>
+            {wordItems.map((item) => <ItemCard key={item.name} item={item} films={films} variant="row" />)}
           </ul>
         )}
       </Section>
     );
   }
   const lists = [
-    { title: past ? "Qué te gustaba" : "Qué te gusta", items: portrait.facets.filter(plain), gap: "taste" },
-    { title: past ? "Qué puntuabas bajo" : "Qué puntuás bajo", items: portrait.repels.filter(plain), gap: "taste" },
-    { title: past ? "Qué elegías" : "Qué elegís", items: portrait.choices.filter(own), gap: "choice" },
-    { title: "Con quiénes", items: rated.filter((item) => cites(item, "E11.")), gap: "crew" },
+    { title: past ? "Qué te gustaba" : "Qué te gusta", items: portrait.facets.filter(plain), gap: "taste", layout: "rows", variant: "row" },
+    { title: past ? "Qué puntuabas bajo" : "Qué puntuás bajo", items: portrait.repels.filter(plain), gap: "taste", layout: "rows", variant: "row" },
+    { title: past ? "Qué elegías" : "Qué elegís", items: portrait.choices.filter(own), gap: "choice", layout: "grid", variant: "raised" },
+    { title: "Con quiénes", items: rated.filter((item) => cites(item, "E11.")), gap: "crew", layout: "grid", variant: "card" },
   ] as const;
   const any = lists.some((list) => list.items.length || gaps.includes(list.gap));
   return (
@@ -192,6 +242,8 @@ function PortraitPart({
           items={list.items}
           films={films}
           missing={gaps.includes(list.gap)}
+          layout={list.layout}
+          variant={list.variant}
         />
       ))}
     </Section>
@@ -213,15 +265,16 @@ function TimelineYearRow({
   return (
     <li>
       {isCutYear && cutDate && (
-        <div className="my-3 flex items-center gap-3">
+        <div
+          className="flex items-center gap-3 px-4 py-2"
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--color-lette-orange) 8%, var(--color-surface))",
+          }}
+        >
           <div className="h-px flex-1" style={{ backgroundColor: "var(--color-lette-orange)" }} />
           <span
-            className="rounded-full border px-3 py-0.5 text-xs font-semibold"
-            style={{
-              borderColor: "var(--color-lette-orange)",
-              color: "var(--color-lette-orange-text)",
-              backgroundColor: "color-mix(in srgb, var(--color-lette-orange) 10%, var(--color-background))",
-            }}
+            className="text-xs font-semibold"
+            style={{ color: "var(--color-lette-orange-text)" }}
           >
             El corte: {monthYear(cutDate)}
           </span>
@@ -229,41 +282,37 @@ function TimelineYearRow({
         </div>
       )}
       <details
-        className="group rounded-[var(--radius-md)] border p-4 transition-colors"
-        style={surface}
+        className="group px-4 py-3.5 transition-colors sm:px-5"
         onToggle={(e) => setOpen(e.currentTarget.open)}
       >
         <summary className="cursor-pointer list-none">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <div className="flex items-baseline gap-2.5">
-              <span className="tabular-nums text-lg font-semibold" style={{ fontFamily: "var(--font-mono)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex items-baseline gap-3">
+              <span className="tabular-nums text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
                 {row.year}
               </span>
-              <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={surfaceRaised}>
+              <span className="tabular-nums text-xs" style={muted}>
                 {row.n} {row.n === 1 ? "película" : "películas"}
               </span>
             </div>
-            <ChevronDown
-              className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
-              style={muted}
-              aria-hidden="true"
-            />
+            <div className="flex items-center gap-4 text-xs" style={muted}>
+              <span className="tabular-nums">
+                Nota <strong style={{ color: "var(--color-text)", fontFamily: "var(--font-mono)" }}>{row.mean_rating === null ? "—" : rating(row.mean_rating)}</strong>
+              </span>
+              <span className="tabular-nums">
+                Corazón <strong style={{ color: "var(--color-text)", fontFamily: "var(--font-mono)" }}>{percent(row.share_liked)}</strong>
+              </span>
+              <span className="hidden tabular-nums sm:inline">
+                Estreno <strong style={{ color: "var(--color-text)", fontFamily: "var(--font-mono)" }}>{row.median_release_year === null ? "—" : String(Math.round(row.median_release_year))}</strong>
+              </span>
+              <ChevronDown
+                className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
+                style={muted}
+                aria-hidden="true"
+              />
+            </div>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-3 text-xs" style={muted}>
-            {[
-              ["Nota media", row.mean_rating === null ? "—" : rating(row.mean_rating)],
-              ["Con corazón", percent(row.share_liked)],
-              ["Estreno mediano", row.median_release_year === null ? "—" : String(Math.round(row.median_release_year))],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <span>{label}</span>
-                <span className="tabular-nums mt-0.5 block text-sm font-semibold" style={{ color: "var(--color-text)", fontFamily: "var(--font-mono)" }}>
-                  {value}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div aria-hidden className="mt-3 h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-surface-raised)" }}>
+          <div aria-hidden className="mt-2.5 h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-surface-raised)" }}>
             <div
               className="h-full rounded-full transition-[width] duration-300 ease-out"
               style={{ width: `${row.share_liked * 100}%`, backgroundColor: "var(--color-lette-orange)" }}
@@ -286,7 +335,7 @@ function Timeline({ history }: { history: ViewerHistoryView }) {
           {history.n_dated} con fecha
         </span>
       </div>
-      <ol className="space-y-2.5">
+      <ol className="divide-y overflow-hidden rounded-[var(--radius-md)] border" style={surface}>
         {history.timeline.map((row) => (
           <TimelineYearRow
             key={row.year}
