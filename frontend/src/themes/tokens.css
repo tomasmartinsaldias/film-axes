@@ -17,6 +17,13 @@
   --color-lette-green: #15803d;
   --color-lette-blue: #1d6fa5;
 
+  /* Gelatinas de iluminación del carrusel: saturadas, se superponen al póster con `multiply`. */
+  --gel-amber: #ff8a00;
+  --gel-sky: #2fb4f0;
+  --gel-magenta: #b0126b;
+  --gel-green: #00c853;
+  --gel-congo: #1f3fbf;
+
   /* Shared polarity / semantic tokens for diverging charts and existing components. */
   --color-pole-positive: #b84c12;
   --color-pole-negative: #1d6fa5;

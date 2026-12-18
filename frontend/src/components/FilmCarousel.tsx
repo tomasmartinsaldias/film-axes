@@ -11,6 +11,8 @@ export interface CarouselItem {
   body: ReactNode;
 }
 
+const GEL_VARS = ["--gel-amber", "--gel-sky", "--gel-magenta", "--gel-green", "--gel-congo"] as const;
+
 const ARROW_CLASS =
   "absolute top-[35%] z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-md transition-transform duration-200 hover:scale-105";
 
@@ -57,18 +59,19 @@ export function FilmCarousel({
         onScroll={updateEdges}
         className="flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
       >
-        {items.map((item) => (
+        {items.map((item, index) => (
           <li key={item.key} className="w-[clamp(10rem,62%,15.5rem)] shrink-0 snap-start">
             <button
               type="button"
               onClick={() => onSelect(item.film)}
               aria-label={`Ver ficha de ${item.film.title} (${item.film.year})`}
-              className="animate-poster-in group block w-full cursor-pointer"
+              className="film-gel animate-poster-in relative block w-full cursor-pointer overflow-hidden rounded-[var(--radius-sm)] shadow-sm focus-visible:outline-offset-4"
             >
-              <FilmPoster
-                film={item.film}
-                resolution="w780"
-                className="w-full shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5"
+              <FilmPoster film={item.film} resolution="w780" className="w-full" />
+              <span
+                aria-hidden="true"
+                className="film-gel-layer"
+                style={{ backgroundColor: `var(${GEL_VARS[index % GEL_VARS.length]})` }}
               />
             </button>
             <div className="mt-3 text-[15px] leading-[1.65] text-[var(--color-text)]">

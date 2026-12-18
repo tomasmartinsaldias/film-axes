@@ -35,6 +35,7 @@ El contexto de producto y la marca están en [`PRODUCT.md`](PRODUCT.md) (*Brand 
 
 - **Evidencia siempre visible:** ninguna película aparece sin su motivo (tags del genome con su percentil, trama o diálogo). La UI solo muestra películas que vienen del backend.
 - **Pósters en 2:3** (`FilmPoster`), como protagonistas.
+- **Gelatina en el carrusel del chat (D-258):** en hover o foco, una capa de color (`--gel-*`, `multiply`) entra de izquierda a derecha sobre el póster en 520 ms. Con `prefers-reduced-motion` no se desliza.
 - **La espera se muestra:** el copiloto tarda decenas de segundos y eso es parte de la experiencia.
 - **Barras divergentes:** si se usan, nacen de un `0` central con ambos polos etiquetados, y nada de radar ni torta. Los dos polos son igual de válidos: ningún color los marca como "bueno" o "malo".
 - **Idioma:** castellano rioplatense con voseo.
