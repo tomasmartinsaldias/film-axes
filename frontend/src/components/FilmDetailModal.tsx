@@ -23,10 +23,13 @@ import {
 } from "@/lib/types";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { FilmPoster } from "./FilmPoster";
+import { WhyThisFilm } from "./WhyThisFilm";
 
 interface FilmDetailModalProps {
   card: RecommendationCard;
   variant?: "modal" | "drawer";
+  /** Why the lane this film was opened from brought it; enables "¿Por qué esta?". */
+  why?: string;
   onClose: () => void;
   onMarkSeen: (tconst: string) => void;
   onLikeFilm?: (film: FilmCard) => void;
@@ -53,6 +56,7 @@ function buildAnchorCard(anchor: FilmCard): RecommendationCard {
 export function FilmDetailModal({
   card,
   variant = "modal",
+  why,
   onClose,
   onMarkSeen,
   onLikeFilm,
@@ -554,6 +558,8 @@ export function FilmDetailModal({
               </button>
             )}
           </div>
+
+          {why && historyStack.length === 0 && <WhyThisFilm key={film.tconst} film={film} why={why} />}
 
           {/* 3. Descripción */}
           <div className="space-y-1">

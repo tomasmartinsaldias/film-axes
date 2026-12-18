@@ -116,38 +116,13 @@ def test_consolidate_onboarding_topics_extracts_genres_and_keywords():
         assert "No repitas" in spec.agent_prompt
 
 
-def test_post_onboarding_consolidate_calls_agent_per_topic(monkeypatch):
+def test_post_onboarding_consolidate_builds_lanes_without_the_agent(monkeypatch):
     cat = load_catalog(MOCKS_DIR)
-    calls: list[dict] = []
 
-    async def fake_run_copilot_agent(
-        *,
-        messages,
-        catalog=None,
-        user=None,
-        filters=None,
-        lanes=None,
-        daily_budget=None,
-        semaphore=None,
-        on_status=None,
-    ):
-        calls.append({"messages": messages, "user": user})
-        # Include one selected anchor (must be filtered out) and two fresh catalog titles
-        return CopilotAgentResponse(
-            reply=(
-                "Te propongo [[film:tt0048021|Rififi]], "
-                "[[film:tt0069947|The Day of the Jackal]] y "
-                "[[film:tt0072251|The Taking of Pelham One Two Three]]."
-            ),
-            fallback=False,
-            films={
-                "tt0048021": cat.card("tt0048021"),
-                "tt0069947": cat.card("tt0069947"),
-                "tt0072251": cat.card("tt0072251"),
-            },
-        )
+    async def no_agent(**_kwargs):
+        raise AssertionError("lanes must not call the agent")
 
-    monkeypatch.setattr(app_mod, "run_copilot_agent", fake_run_copilot_agent)
+    monkeypatch.setattr(app_mod, "run_copilot_agent", no_agent)
     with TestClient(create_app(data_dir=MOCKS_DIR)) as test_client:
         res = test_client.post(
             "/onboarding/consolidate",
@@ -168,20 +143,15 @@ def test_post_onboarding_consolidate_calls_agent_per_topic(monkeypatch):
     ]
     topics = body["topics"]
     assert 2 <= len(topics) <= 3
-    assert len(calls) == len(topics)
     seen_across_topics: set[str] = set()
-    for idx, topic in enumerate(topics):
-        assert len(calls[idx]["messages"]) == 1
-        assert calls[idx]["messages"][0].content == topic["agent_prompt"]
-        assert calls[idx]["user"].anchors_pool == ["tt0048021", "tt0079944", "tt0060959"]
+    for topic in topics:
+        assert topic["reply"].startswith(("Por ", "A partir de "))
         rec_tconsts = [r["tconst"] for r in topic["recommendations"]]
         assert not ({"tt0048021", "tt0079944", "tt0060959"} & set(rec_tconsts))
         assert len(rec_tconsts) == 12
         assert len(set(rec_tconsts)) == len(rec_tconsts)
         assert not (seen_across_topics & set(rec_tconsts))
         seen_across_topics.update(rec_tconsts)
-        if idx == 0:
-            assert rec_tconsts[:2] == ["tt0069947", "tt0072251"]
 
 
 def test_expand_topic_recommendations_zero_tokens_fallback_when_llm_returns_empty():
@@ -227,35 +197,11 @@ def test_post_onboarding_letterboxd_rejects_invalid_zip(client):
 
 def test_post_onboarding_letterboxd_consolidates_and_excludes_seen(monkeypatch):
     cat = load_catalog(MOCKS_DIR)
-    calls: list[dict] = []
 
-    async def fake_run_copilot_agent(
-        *,
-        messages,
-        catalog=None,
-        user=None,
-        filters=None,
-        lanes=None,
-        daily_budget=None,
-        semaphore=None,
-        on_status=None,
-    ):
-        calls.append({"messages": messages, "user": user})
-        return CopilotAgentResponse(
-            reply=(
-                "Como ya viste [[film:tt0048021|Rififi]], probá con "
-                "[[film:tt0069947|The Day of the Jackal]] y "
-                "[[film:tt0072251|The Taking of Pelham One Two Three]]."
-            ),
-            fallback=False,
-            films={
-                "tt0048021": cat.card("tt0048021"),
-                "tt0069947": cat.card("tt0069947"),
-                "tt0072251": cat.card("tt0072251"),
-            },
-        )
+    async def no_agent(**_kwargs):
+        raise AssertionError("lanes must not call the agent")
 
-    monkeypatch.setattr(app_mod, "run_copilot_agent", fake_run_copilot_agent)
+    monkeypatch.setattr(app_mod, "run_copilot_agent", no_agent)
     raw_zip = _make_letterboxd_zip(
         [
             ("Rififi", 1955, "5.0"),
@@ -279,20 +225,15 @@ def test_post_onboarding_letterboxd_consolidates_and_excludes_seen(monkeypatch):
     assert len(body["selected_categories"]) >= 3
     assert len(body["selected_anchors"]) == 4
     assert 2 <= len(body["topics"]) <= 3
-    assert len(calls) == len(body["topics"])
     seen_lbx: set[str] = set()
-    for idx, topic in enumerate(body["topics"]):
-        assert calls[idx]["user"].source == "import"
+    for topic in body["topics"]:
         seen_set = {"tt0048021", "tt0079944", "tt0060959", "tt0037558"}
-        assert set(calls[idx]["user"].seen) == seen_set
         rec_tconsts = [r["tconst"] for r in topic["recommendations"]]
         assert not (seen_set & set(rec_tconsts))
         assert len(rec_tconsts) == 12
         assert len(set(rec_tconsts)) == len(rec_tconsts)
         assert not (seen_lbx & set(rec_tconsts))
         seen_lbx.update(rec_tconsts)
-        if idx == 0:
-            assert rec_tconsts[:2] == ["tt0069947", "tt0072251"]
 
 
 def test_expand_topic_recommendations_zero_tokens_fallback_when_llm_returns_empty():

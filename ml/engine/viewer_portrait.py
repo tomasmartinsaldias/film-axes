@@ -12,7 +12,7 @@ import re
 import unicodedata
 from typing import Any, Callable
 
-from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerEvidence, ViewerPortrait
+from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerContext, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import Catalog
 
 log = logging.getLogger(__name__)
@@ -209,7 +209,8 @@ def _franchise_item(fs: list[EvidenceFact], cat: Catalog, past: bool = False) ->
     up = fs[0].values.get("direction") == "above"
     tentative = all(f.values.get("tier") in ("probable", "hint") for f in fs)
     films = list(dict.fromkeys(x.tconst for f in fs for x in f.films))[:5]
-    txt = ", ".join(t for t in (_films_txt(f, cat, 2) for f in fs) if t)
+    shown = list({x.tconst: x for f in fs for x in f.films[:2]}.values())  # two per person, each film once
+    txt = _films_txt(fs[0].model_copy(update={"films": shown}), cat, len(shown))
     move = ("subía" if up else "bajaba") if past else ("sube" if up else "baja")
     core = f"tu nota {move} con {who}, pero casi todas sus películas {'eran' if past else 'son'} de la franquicia {fr}: {txt}"
     desc = f"Parece que {core}. {'¿Era así?' if past else '¿Es así?'}" if tentative else f"{core[0].upper()}{core[1:]}."
@@ -464,6 +465,25 @@ def _summary(p: ViewerPortrait, past: bool = False) -> str:
         return f"{head} {tail(k)}".strip()
     return _cut(head, 800)
 
+
+
+def drop_rejected(viewer: ViewerContext) -> ViewerContext:
+    """Remove the evidence ids the user rejected, and every portrait item (and the summary) that cites one. Idempotent."""
+    no = set(viewer.rejected)
+    if not no:
+        return viewer
+    ev = viewer.evidence.model_copy(update={"facts": [f for f in viewer.evidence.facts if f.id not in no]})
+    p = viewer.portrait
+    if p is not None:
+        keep = lambda xs: [i for i in xs if not no & set(i.evidence_ids)]  # noqa: E731
+        arch = p.archetype if p.archetype and not no & set(p.archetype.evidence_ids) else None
+        q = p.model_copy(update={
+            "facets": keep(p.facets), "repels": keep(p.repels), "choices": keep(p.choices), "blind_spots": keep(p.blind_spots),
+            "drift": PortraitDrift(toward=keep(p.drift.toward), away=keep(p.drift.away)), "archetype": arch,
+            "source": p.source if arch else "template",
+            "vocabulary": [] if "E9.words" in no else p.vocabulary})
+        p = q.model_copy(update={"summary": _summary(q)})
+    return viewer.model_copy(update={"evidence": ev, "portrait": p})
 
 
 def _rename(p: ViewerPortrait, names: dict[str, str]) -> ViewerPortrait:

@@ -1,5 +1,6 @@
 import { loadFilmReviews, loadViewerProfile } from "./storage";
 import type {
+  FilmCard,
   CopilotAgentMessage,
   CopilotAgentResponse,
   FilmDetail,
@@ -173,6 +174,28 @@ export function copilotAgent(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+}
+
+const explanations = new Map<string, string>();
+
+/** Why a lane brought this film: one agent call, only when asked, kept in memory (D-267). */
+export async function explainFilm(film: FilmCard, why: string): Promise<string> {
+  const key = `${film.tconst}|${why}`;
+  const cached = explanations.get(key);
+  if (cached) return cached;
+  const res = await copilotAgent([
+    {
+      role: "user",
+      content: `¿Por qué me recomendás ${film.title} (${film.year}) [${film.tconst}]? Salió en un carril armado así: ${why} Explicámelo en dos o tres líneas, solo sobre esta película.`,
+    },
+  ]);
+  const text = res.reply
+    .replace(/\[\[film:tt\d+\|([^\[\]|]+?)\]\]/gi, "$1")
+    .replace(/\*\*/g, "")
+    .trim();
+  if (!text) throw new Error("empty_reply");
+  if (!res.fallback) explanations.set(key, text);
+  return text;
 }
 
 export async function copilotAgentStream(

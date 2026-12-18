@@ -67,30 +67,13 @@ function buildModalCard(film: FilmCard): RecommendationCard {
   };
 }
 
-function extractFilmReason(film: FilmCard, topic: ConsolidatedTopicResult): string {
-  const lines = (topic.reply || "").split(/\r?\n/);
-  const tcLower = film.tconst.toLowerCase();
-  const titleLower = film.title.toLowerCase();
-  for (const line of lines) {
-    const low = line.toLowerCase();
-    if (low.includes(tcLower) || low.includes(titleLower)) {
-      const cleaned = line
-        .replace(/\[\[film:tt\d{5,10}\|([^\[\]|]+?)\]\]/gi, "$1")
-        .replace(/^[-*\d.\s]+/, "")
-        .replace(/\*\*/g, "")
-        .trim();
-      if (cleaned.length > 0) {
-        return cleaned.length > 150 ? `${cleaned.slice(0, 147).trim()}…` : cleaned;
-      }
-    }
-  }
-  if (topic.anchor_titles.length > 0 && topic.keywords.length > 0) {
-    return `Afinidad con ${topic.anchor_titles[0]} · ${topic.keywords.slice(0, 2).join(", ")}`;
-  }
-  if (topic.keywords.length > 0) {
-    return `Por ${topic.keywords.slice(0, 3).join(", ")} · ${topic.title}`;
-  }
-  return `Relacionada con ${topic.anchor_titles.slice(0, 2).join(" y ")}`;
+/** One short line per lane; also fine for results stored before D-267, whose `reply` was long. */
+function laneReason(topic: ConsolidatedTopicResult): string {
+  const why = topic.reply?.trim() ?? "";
+  if (topic.id.startsWith("retrato-") && why) return why; // portrait lanes may have no keywords nor anchors
+  const anchors = topic.anchor_titles.slice(0, 2).join(" y ");
+  if (topic.keywords.length === 0) return `A partir de ${anchors}.`;
+  return `Por ${topic.keywords.slice(0, 3).join(", ")}, a partir de ${anchors}.`;
 }
 
 function topicFilmList(topic: ConsolidatedTopicResult): FilmCard[] {
@@ -133,7 +116,8 @@ export function ExploreHomeView() {
     useState<OnboardingConsolidateResponse | null>(null);
   const [hydratedStorage, setHydratedStorage] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
-  const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
+  const [selected, setSelected] = useState<{ card: RecommendationCard; why?: string } | null>(null);
+  const openFilm = (film: FilmCard, why?: string) => setSelected({ card: buildModalCard(film), why });
 
   const [heroDetail, setHeroDetail] = useState<FilmDetail | null>(null);
   const [interactQueue, setInteractQueue] = useState<InteractItem[]>([]);
@@ -177,7 +161,7 @@ export function ExploreHomeView() {
         return {
           film: list[0],
           topic,
-          reason: extractFilmReason(list[0], topic),
+          reason: laneReason(topic),
         };
       }
     }
@@ -226,7 +210,7 @@ export function ExploreHomeView() {
         seen.add(film.tconst);
         seeded.push({
           film,
-          reason: extractFilmReason(film, topic),
+          reason: laneReason(topic),
           topicTitle: topic.title,
         });
       }
@@ -444,7 +428,7 @@ export function ExploreHomeView() {
                   {heroEntry && (
                     <section
                       aria-label="Recomendación destacada para vos"
-                      onClick={() => setSelectedCard(buildModalCard(heroEntry.film))}
+                      onClick={() => openFilm(heroEntry.film, heroEntry.reason)}
                       className="relative cursor-pointer overflow-hidden rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] transition-shadow hover:border-[var(--color-lette-orange)] hover:shadow-md"
                     >
                       <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] md:grid-cols-[230px_minmax(0,1fr)]">
@@ -512,7 +496,7 @@ export function ExploreHomeView() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedCard(buildModalCard(heroEntry.film));
+                                openFilm(heroEntry.film, heroEntry.reason);
                               }}
                               className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)]"
                             >
@@ -594,7 +578,7 @@ export function ExploreHomeView() {
                               {topic.title}
                             </h2>
                             <p className="text-xs text-[var(--color-text-muted)]">
-                              Por tus anclas: {topic.anchor_titles.join(" · ")}
+                              {laneReason(topic)}
                             </p>
                           </div>
                           {topic.keywords.length > 0 && (
@@ -616,11 +600,10 @@ export function ExploreHomeView() {
                           {films.map((film) => {
                             const saved = isSaved(film.tconst);
                             const feedback = getFeedback(film.tconst);
-                            const reason = extractFilmReason(film, topic);
                             return (
                               <article
                                 key={`${topic.id}-${film.tconst}`}
-                                onClick={() => setSelectedCard(buildModalCard(film))}
+                                onClick={() => openFilm(film, laneReason(topic))}
                                 className="flex w-[220px] shrink-0 cursor-pointer snap-start flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 transition-shadow hover:border-[var(--color-lette-orange)] hover:shadow-md sm:w-[238px]"
                               >
                                 <div>
@@ -628,7 +611,7 @@ export function ExploreHomeView() {
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setSelectedCard(buildModalCard(film));
+                                      openFilm(film, laneReason(topic));
                                     }}
                                     className="group w-full text-left"
                                   >
@@ -640,10 +623,6 @@ export function ExploreHomeView() {
                                       {film.year} · IMDb {film.average_rating.toFixed(1)}
                                     </p>
                                   </button>
-
-                                  <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-[var(--color-text-muted)]">
-                                    {reason}
-                                  </p>
                                 </div>
 
                                 <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-[var(--color-border)] pt-2.5">
@@ -811,7 +790,7 @@ export function ExploreHomeView() {
                       <div className="relative mx-auto w-full max-w-[260px]">
                         <button
                           type="button"
-                          onClick={() => setSelectedCard(buildModalCard(currentInteract.film))}
+                          onClick={() => openFilm(currentInteract.film)}
                           aria-label={`Abrir ficha de ${currentInteract.film.title}`}
                           className="block w-full text-left transition-transform hover:scale-[1.01]"
                         >
@@ -823,7 +802,7 @@ export function ExploreHomeView() {
                             if (interactDetail?.trailer_key) {
                               setShowInteractTrailer(true);
                             } else {
-                              setSelectedCard(buildModalCard(currentInteract.film));
+                              openFilm(currentInteract.film);
                             }
                           }}
                           className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)]"
@@ -855,7 +834,7 @@ export function ExploreHomeView() {
 
                       <button
                         type="button"
-                        onClick={() => setSelectedCard(buildModalCard(currentInteract.film))}
+                        onClick={() => openFilm(currentInteract.film)}
                         className="group block text-left"
                       >
                         <h2
@@ -937,7 +916,7 @@ export function ExploreHomeView() {
                       <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
                         <button
                           type="button"
-                          onClick={() => setSelectedCard(buildModalCard(currentInteract.film))}
+                          onClick={() => openFilm(currentInteract.film)}
                           className="inline-flex items-center gap-1 font-medium text-[var(--color-text)] underline underline-offset-4 hover:text-[var(--color-lette-orange-text)]"
                         >
                           <span>Ver ficha completa y similares</span>
@@ -1004,12 +983,13 @@ export function ExploreHomeView() {
         </div>
       )}
 
-      {selectedCard && (
+      {selected && (
         <FilmDetailModal
           variant="drawer"
-          card={selectedCard}
-          onClose={() => setSelectedCard(null)}
-          onMarkSeen={() => setFilmFeedback(selectedCard.film, "seen")}
+          card={selected.card}
+          why={selected.why}
+          onClose={() => setSelected(null)}
+          onMarkSeen={() => setFilmFeedback(selected.card.film, "seen")}
           onLikeFilm={(film) => setFilmFeedback(film, "like")}
           onDislikeFilm={(film) => setFilmFeedback(film, "dislike")}
           getFeedbackStatus={(tc) => getFeedback(tc)}

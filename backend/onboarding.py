@@ -10,9 +10,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from backend.models import OnboardingCandidate, OnboardingCategory
-from contracts.schemas import FilmCard, HistoryItem
+from backend.models import ConsolidatedTopicResult, OnboardingCandidate, OnboardingCategory
+from contracts.schemas import FilmCard, HistoryItem, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import Catalog, is_motif_keyword
+from ml.engine.retrato_lanes import build_lanes
 
 ONBOARDING_CATEGORIES: tuple[tuple[str, str, str], ...] = (
     ("Drama", "Drama", "Conflictos humanos, vínculos y peso emocional"),
@@ -62,7 +63,6 @@ _EXTRA_CATEGORY_DESCRIPTIONS: dict[str, str] = {
     "Western": "Fronteras, duelos, desiertos y códigos de honor",
 }
 
-_CITATION_RE = re.compile(r"\[\[film:(tt\d{5,10})\|[^\[\]|]+\]\]", re.IGNORECASE)
 _TONAL_INVADER_GENRES = frozenset(
     {"Animation", "Comedy", "Musical", "Horror", "War", "Western", "Documentary", "Family"}
 )
@@ -781,30 +781,35 @@ def consolidate_onboarding_topics(
     return topics
 
 
-def extract_topic_recommendations(
-    reply: str,
-    films: dict[str, FilmCard],
-    exclude_tconsts: set[str],
-) -> list[FilmCard]:
-    """Order recommended FilmCards as cited in the agent reply, excluding selected anchors."""
-    ordered: list[FilmCard] = []
-    seen: set[str] = set()
+def topic_lane_phrase(spec: ConsolidatedTopicSpec) -> str:
+    """One short line saying why a lane is there."""
+    anchors = " y ".join(spec.anchor_titles[:2])
+    if not spec.keywords:
+        return f"A partir de {anchors}."
+    return f"Por {', '.join(spec.keywords[:3])}, a partir de {anchors}."
 
-    for match in _CITATION_RE.finditer(reply or ""):
-        tc = match.group(1).lower()
-        card = films.get(tc) or films.get(match.group(1))
-        if card is None or card.tconst in exclude_tconsts or card.tconst in seen:
-            continue
-        seen.add(card.tconst)
-        ordered.append(card)
 
-    for tc, card in films.items():
-        if tc in exclude_tconsts or tc in seen or card.tconst in exclude_tconsts or card.tconst in seen:
-            continue
-        seen.add(card.tconst)
-        ordered.append(card)
-
-    return ordered
+def retrato_lane_topics(
+    cat: Catalog,
+    evidence: ViewerEvidence,
+    portrait: ViewerPortrait | None,
+    history: list[HistoryItem],
+    watchlist_tconsts: list[str],
+) -> list[ConsolidatedTopicResult]:
+    """Portrait lanes (D-266) in the shape Explorar already draws. [] or a single lane: the caller keeps the old path."""
+    stage = [h.tconst for h in history if evidence.cut_date is None or (h.watched_date and h.watched_date >= evidence.cut_date)]
+    lanes = build_lanes(cat, evidence, seen=[h.tconst for h in history], watchlist=watchlist_tconsts,
+                        portrait=portrait, stage_history=stage, genre_label=_genre_label_es)
+    out: list[ConsolidatedTopicResult] = []
+    for lane in lanes:
+        cards = [cat.card(t) for t in lane.tconsts]
+        out.append(ConsolidatedTopicResult(
+            id=lane.id, title=lane.title, genres=[], keywords=[],
+            anchor_titles=[cat.card(t).title for t in lane.anchors],
+            agent_prompt=f"Contame por qué me proponés «{lane.title}» y qué mirar primero.",
+            reply=lane.why, recommendations=cards,
+        ))
+    return out
 
 
 def expand_topic_recommendations_zero_tokens(
