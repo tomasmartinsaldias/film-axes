@@ -158,13 +158,9 @@ def test_e10_rabbit_hole(cat):
     assert f.values["examples"][0] == {"watched": tt(0), "added": [tt(5)]}
 
 
-def test_e11_requires_20_percent_tagged(cat):
-    base = hist(50)
-    few = [HistoryItem(h.tconst, h.rating, h.watched_date, None, tags=("a",) if i < 8 else ()) for i, h in enumerate(base)]
-    many = [HistoryItem(h.tconst, h.rating, h.watched_date, None, tags=("a",) if i < 12 else ()) for i, h in enumerate(base)]
-    assert "E11.own_tags" not in by_id(run(few, cat=cat))
-    f = by_id(run(many, cat=cat))["E11.own_tags"]
-    assert f.values["tags"][0]["tag"] == "a" and f.values["tags"][0]["n"] == 12
+def test_own_letterboxd_tags_are_not_evidence(cat):  # D-235: only one of 8 exporters tags, so tags never become facts
+    h = [HistoryItem(x.tconst, x.rating, x.watched_date, None, tags=("a",)) for x in hist(50)]
+    assert not any(f.kind == "own_tags" or f.id.startswith("E11") for f in run(h, cat=cat).facts)
 
 
 def test_quote_and_film_cap(cat):

@@ -7,6 +7,7 @@ a bootstrap 95% CI. All randomness comes from one seeded generator.
 
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 
 import numpy as np
@@ -373,23 +374,19 @@ def _e10(history, watchlist, ref, cat, extras) -> list[EvidenceFact]:
     return out
 
 
-def _e11(history) -> list[EvidenceFact]:
-    dated = [r for r in history if r["date"]]
-    if not dated or sum(bool(r["tags"]) for r in dated) / len(dated) < 0.2:
-        return []
-    by_tag: dict[str, list[dict]] = defaultdict(list)
-    for r in dated:
-        for t in r["tags"]:
-            by_tag[t].append(r)
-    top = sorted(((t, rs) for t, rs in by_tag.items() if len(rs) >= 3), key=lambda kv: (-len(kv[1]), kv[0]))[:15]
-    if not top:
-        return []
-    tags = []
-    for t, rs in top:
-        rated = [r["rating"] for r in rs if r["rating"] is not None]
-        tags.append({"tag": t[:40], "n": len(rs), "mean_rating": _r(np.mean(rated)) if rated else None})
-    return [_fact("E11.own_tags", "own_tags", {"tags": tags, "share_tagged": _r(sum(bool(r["tags"]) for r in dated) / len(dated))},
-                  len(top), _recent(top[0][1]))]
+def history_as_of(history: list[HistoryItem], as_of: date | None) -> list[HistoryItem]:
+    """Time machine: the history as the profile held it at `as_of` (no future diary dates)."""
+    if as_of is None:
+        return list(history)
+    out = []
+    for h in history:
+        known = min(filter(None, (h.watched_date, h.logged_date)), default=None)
+        if known is not None and known > as_of:
+            continue
+        if h.watched_date is not None and h.watched_date > as_of:  # watched again later: earlier date not kept
+            h = replace(h, watched_date=None, rewatch=False)
+        out.append(h)
+    return out
 
 
 def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog, *,
@@ -398,18 +395,13 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     rng = np.random.default_rng(seed)
     if extras is None:
         extras = load_extras(cat.data_dir) if cat.data_dir else pl.DataFrame(schema={"tconst": pl.Utf8, "collection": pl.Utf8})
+    history = history_as_of(history, as_of)
     # Only diary dates place a film in time: logged_date of a film without a diary entry is usually a bulk
     # back-fill day (measured 17/12: 20-75% of each export, up to ~150 films on one day), not a viewing.
-    # known = first time the film shows up (the parser keeps the latest diary date in watched_date)
     recs = [{"tconst": h.tconst, "rating": h.rating, "date": h.watched_date,
-             "known": min(filter(None, (h.watched_date, h.logged_date)), default=None),
-             "review": h.review, "liked": h.liked, "rewatch": h.rewatch, "tags": h.tags, "row": cat.idx.get(h.tconst)}
+             "review": h.review, "liked": h.liked, "rewatch": h.rewatch, "row": cat.idx.get(h.tconst)}
             for h in history]
-    if as_of is not None:  # time machine: keep what the profile already held at as_of
-        recs = [r for r in recs if r["known"] is None or r["known"] <= as_of]
-        for r in recs:  # watched again after as_of: the earlier diary date is not kept, so it becomes undated
-            if r["date"] is not None and r["date"] > as_of:
-                r["date"], r["rewatch"] = None, False
+    if as_of is not None:
         watchlist = [w for w in watchlist if w.added is not None and w.added <= as_of]
     dated = [r for r in recs if r["date"]]
     ref = as_of or max((r["date"] for r in dated), default=None)
@@ -436,5 +428,4 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     facts += _e7(cur, cat, rng, n_boot)
     facts += _e8(recs, cat, extras)
     facts += _e10(recs, watchlist, ref, cat, extras)
-    facts += _e11(recs)
     return ViewerEvidence(n_history=len(recs), cut_date=cut, cut_confirmed=False, facts=facts[:120])
