@@ -797,19 +797,14 @@ def retrato_lane_topics(
     watchlist_tconsts: list[str],
 ) -> list[ConsolidatedTopicResult]:
     """Portrait lanes (D-266) in the shape Explorar already draws. [] or a single lane: the caller keeps the old path."""
-    from backend.copilot_tools import _thematic_index
-
-    ix = _thematic_index(cat)
-    if ix is None:
-        return []
     stage = [h.tconst for h in history if evidence.cut_date is None or (h.watched_date and h.watched_date >= evidence.cut_date)]
-    lanes = build_lanes(cat, ix, evidence, seen=[h.tconst for h in history], watchlist=watchlist_tconsts,
+    lanes = build_lanes(cat, evidence, seen=[h.tconst for h in history], watchlist=watchlist_tconsts,
                         portrait=portrait, stage_history=stage, genre_label=_genre_label_es)
     out: list[ConsolidatedTopicResult] = []
     for lane in lanes:
         cards = [cat.card(t) for t in lane.tconsts]
         out.append(ConsolidatedTopicResult(
-            id=lane.id, title=lane.title, genres=[], keywords=lane.tags,
+            id=lane.id, title=lane.title, genres=[], keywords=[],
             anchor_titles=[cat.card(t).title for t in lane.anchors],
             agent_prompt=f"Contame por qué me proponés «{lane.title}» y qué mirar primero.",
             reply=lane.why, recommendations=cards,

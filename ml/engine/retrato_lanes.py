@@ -10,20 +10,16 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 
 import numpy as np
-import polars as pl
 
 from contracts.schemas import EvidenceFact, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import Catalog
-from ml.engine.thematic import ThematicIndex, tag_category, thematic_search
+from ml.engine.retrato_picks import current_facets, facet_names, facet_scores, outside_rows, rank_rows, rare_genre
 
 MIN_VOTES = 10_000  # popularity floor of every lane but the watchlist
-OUTSIDE_MIN_VOTES = 25_000
 LANE_SIZE = 12
 MIN_LANE = 4  # a shorter lane is not shown
 CREW_MIN_UNSEEN = 5
-MAX_FACETS = 3
-TAGS_PER_FACET = 5
-OUTSIDE_MIN_CATALOG_SHARE = 0.05
+CREW_MAX_FRANCHISE_SHARE = 0.5  # above this, "their films" is really one saga
 
 
 @dataclass
@@ -32,11 +28,10 @@ class Lane:
     title: str
     why: str  # one short sentence, voseo
     tconsts: list[str]
-    tags: list[str] = field(default_factory=list)
     anchors: list[str] = field(default_factory=list)  # films of the history behind the lane
 
 
-def build_lanes(cat: Catalog, ix: ThematicIndex, evidence: ViewerEvidence, *, seen: Collection[str],
+def build_lanes(cat: Catalog, evidence: ViewerEvidence, *, seen: Collection[str],
                 watchlist: Collection[str] = (), portrait: ViewerPortrait | None = None,
                 rejected: Collection[str] = (), stage_history: Collection[str] = (),
                 genre_label=lambda g: g) -> list[Lane]:
@@ -52,43 +47,40 @@ def build_lanes(cat: Catalog, ix: ThematicIndex, evidence: ViewerEvidence, *, se
         free = ~cat.df["tconst"].is_in(list(taken)).to_numpy()
         return np.flatnonzero(free & (votes >= floor))
 
-    def search(tags: list[str], candidates: np.ndarray) -> list[str]:
-        if not tags or not len(candidates):
-            return []
-        res = thematic_search(cat, ix, candidates=candidates, soft_tags=tags, limit=LANE_SIZE)
-        return [r["tconst"] for r in res["results"]]
-
     def add(out: list[Lane], lane: Lane, minimum: int = MIN_LANE) -> None:
         lane.tconsts = [t for t in lane.tconsts if t not in taken][:LANE_SIZE]
         if len(lane.tconsts) >= minimum:
             taken.update(lane.tconsts)
             out.append(lane)
 
-    choices = sorted((f for f in facts if f.id.startswith("E5.choice.c") and _current(f)),
-                     key=lambda f: -abs(f.values.get("d") or 0))[:MAX_FACETS]
-    facet_tags = {f.id: [t for t in f.values.get("terms_toward", []) if tag_category(ix, t, cat) == "theme"][:TAGS_PER_FACET]
-                  for f in choices}
+    choices = current_facets(evidence, rejected)
+    scores = {f.id: facet_scores(cat, f) for f in choices}
+
+    def top(score: np.ndarray, candidates: np.ndarray) -> list[str]:
+        return [str(cat.df["tconst"][int(i)]) for i in rank_rows(score, candidates)[:LANE_SIZE]]
 
     # the watchlist lane claims its films first: it is the most specific one
     wl_lane: list[Lane] = []
-    union = list(dict.fromkeys(t for tags in facet_tags.values() for t in tags))
-    add(wl_lane, Lane("retrato-watchlist", "De tu watchlist", "Lo que ya anotaste y más se parece a lo que venís eligiendo.",
-                      search(union, rows(watchlist)), tags=union[:4]))
+    if scores:
+        best = np.fmax.reduce(list(scores.values()))  # a film is as close as its closest facet
+        add(wl_lane, Lane("retrato-watchlist", "De tu watchlist",
+                          "Lo que ya anotaste y más se parece a lo que venís eligiendo.", top(best, rows(watchlist))))
 
-    names = {i.evidence_ids[0]: i.name for i in (portrait.choices if portrait and portrait.source == "llm" else [])
-             if i.evidence_ids and not i.tentative}
+    names = facet_names(evidence, portrait)
     facet_lanes: list[Lane] = []
     for f in choices:
-        tags = facet_tags[f.id]
         anchors = [x.tconst for x in f.films if x.tconst in cat.idx][:2]
-        like = f" como {' y '.join(title(t) for t in anchors)}" if anchors else ""
-        add(facet_lanes, Lane(f"retrato-{f.id.split('.')[-1]}", names.get(f.id) or f"Elegís ver: {', '.join(tags[:3])}",
+        liked = " y ".join(title(t) for t in anchors)
+        fallback = f"En la línea de {liked}" if anchors else "Lo que venís eligiendo"
+        like = f" como {liked}" if anchors else ""
+        add(facet_lanes, Lane(f"retrato-{f.id.split('.')[-1]}", names.get(f.id) or fallback,
                               f"Porque últimamente elegís bastante este tipo de cine{like}.",
-                              search(tags, rows()), tags=tags[:4], anchors=anchors))
+                              top(scores[f.id], rows()), anchors=anchors))
 
     crew_lane: list[Lane] = []
     crew = [f for f in facts if f.id.startswith("E11.crew.") and f.values.get("tier") == "firm"
-            and f.values.get("direction") == "above" and _current_crew(facts)]
+            and f.values.get("direction") == "above" and _current_crew(facts)
+            and (f.values.get("top_franchise_share") or 0) < CREW_MAX_FRANCHISE_SHARE]
     if crew and cat.credits:
         cols = {role: np.flatnonzero(np.isin(cat.credit_people[role], [f.values["person_id"] for f in crew]))
                 for role in cat.credits}
@@ -107,12 +99,9 @@ def build_lanes(cat: Catalog, ix: ThematicIndex, evidence: ViewerEvidence, *, se
                                 anchors=list(dict.fromkeys(x.tconst for f in crew for x in f.films if x.tconst in cat.idx))[:2]))
 
     outside: list[Lane] = []
-    genre = _rare_genre(cat, stage_history, votes)
+    genre = rare_genre(cat, stage_history)
     if genre:
-        genres = cat.df["genres"].to_list()
-        cand = [i for i in rows(floor=OUTSIDE_MIN_VOTES) if genre in (genres[i] or [])]
-        rating = cat.df["average_rating"].fill_null(0).to_numpy()
-        cand.sort(key=lambda i: (-rating[i], -votes[i]))
+        cand = outside_rows(cat, genre, taken)
         label = genre_label(genre)
         add(outside, Lane("retrato-fuera", f"Fuera de lo tuyo: {label}",
                           f"Casi no estás viendo el género {label}: estas tienen muy buena nota, por si querés salir.",
@@ -120,36 +109,9 @@ def build_lanes(cat: Catalog, ix: ThematicIndex, evidence: ViewerEvidence, *, se
     return facet_lanes + wl_lane + crew_lane + outside
 
 
-def _current(f: EvidenceFact) -> bool:
-    """A choice facet computed on the whole history mixes in the previous stage."""
-    return f.values.get("scope", "current_stage") == "current_stage"
-
-
 def _current_crew(facts: list[EvidenceFact]) -> bool:
     summary = next((f for f in facts if f.id == "E11.summary"), None)
     return summary is None or summary.values.get("scope", "current_stage") == "current_stage"
-
-
-def _rare_genre(cat: Catalog, stage_history: Collection[str], votes: np.ndarray) -> str | None:
-    """The common genre (>= 5 % of popular films) the viewer watches least compared with the catalog."""
-    mine = [cat.idx[t] for t in stage_history if t in cat.idx]
-    if not mine or "genres" not in cat.df.columns:
-        return None
-
-    def shares(ix_rows) -> dict[str, float]:
-        col = cat.df["genres"].gather(pl.Series(ix_rows, dtype=pl.UInt32))
-        counts: dict[str, int] = {}
-        for gs in col.to_list():
-            for g in gs or []:
-                counts[g] = counts.get(g, 0) + 1
-        return {g: c / len(ix_rows) for g, c in counts.items()}
-
-    popular = np.flatnonzero(votes >= OUTSIDE_MIN_VOTES)
-    if not len(popular):
-        return None
-    base, user = shares(popular), shares(np.array(mine))
-    common = [g for g, s in base.items() if s >= OUTSIDE_MIN_CATALOG_SHARE]
-    return min(common, key=lambda g: (user.get(g, 0.0) / base[g], g), default=None)
 
 
 def _join(names: list[str]) -> str:
