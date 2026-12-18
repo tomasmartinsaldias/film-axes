@@ -53,6 +53,7 @@ _LIVE_WS_BASE = (
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 )
 _LIVE_TURN_TIMEOUT_S = 30.0
+_MAX_PCM_BUFFER_BYTES = 16000 * 2 * 120  # 120s max of 16kHz PCM16 mono
 
 
 LiveMode = Literal["live", "translate"]
@@ -394,7 +395,9 @@ class GeminiLiveSession:
     async def send_audio_chunk(self, pcm_bytes: bytes) -> None:
         if not pcm_bytes:
             return
-        self._pcm_buffer.extend(pcm_bytes)
+        if len(self._pcm_buffer) < _MAX_PCM_BUFFER_BYTES:
+            remaining = _MAX_PCM_BUFFER_BYTES - len(self._pcm_buffer)
+            self._pcm_buffer.extend(pcm_bytes[:remaining])
         if self._ws is None or self._ws_failed:
             return
         try:

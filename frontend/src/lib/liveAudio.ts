@@ -177,9 +177,7 @@ export class CopilotLiveVoiceClient {
 
       ws.onclose = () => {
         window.clearTimeout(openTimeout);
-        if (!this.stopped) {
-          this.rejectDone?.(new Error("Se cerró la conexión de voz con el Copiloto."));
-        }
+        this.rejectDone?.(new Error("Se cerró la conexión de voz con el Copiloto."));
       };
     });
 
@@ -251,7 +249,17 @@ export class CopilotLiveVoiceClient {
       if (!this.donePromise) {
         throw new Error("No hay una sesión de voz activa.");
       }
-      return await this.donePromise;
+      let timeoutId: number | undefined;
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        timeoutId = window.setTimeout(() => {
+          reject(new Error("Tiempo de espera agotado al transcribir el audio."));
+        }, 12000);
+      });
+      try {
+        return await Promise.race([this.donePromise, timeoutPromise]);
+      } finally {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      }
     } finally {
       this.closeWs();
     }

@@ -196,7 +196,8 @@ def create_app(
 
             raw_mode = start_msg.get("mode", "live")
             mode: LiveMode = "translate" if raw_mode == "translate" else "live"
-            sample_rate = int(start_msg.get("sample_rate") or 16000)
+            raw_rate = int(start_msg.get("sample_rate") or 16000)
+            sample_rate = max(8000, min(48000, raw_rate))
             transcribe_only = bool(start_msg.get("transcribe_only", True))
             raw_messages = start_msg.get("messages") or []
             parsed_messages = [CopilotAgentMessage.model_validate(m) for m in raw_messages[-40:]]
