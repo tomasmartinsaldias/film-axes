@@ -22,6 +22,7 @@ from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, stems, tag_keyword_map, wanted_for
 from ml.engine.plot_evidence import top_plot_evidence
 from ml.engine.text_encoder_onnx import encode_texts
+from ml.engine.viewer_portrait import drop_rejected
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
 from ml.engine.thematic import (
@@ -1064,7 +1065,11 @@ _VIEWER_SECTION_KINDS: dict[str, set[str]] = {
     "obsessions": {"obsession"},
     "watchlist": {"watchlist"},
     "calibration": {"calibration", "consensus"},
+    "crew": {"crew"},
+    "words": {"words"},
+    "portrait": set(),  # the portrait items, not raw facts
 }
+_TENTATIVE_TIERS = {"probable", "hint"}
 
 
 def viewer_profile_tool(
@@ -1076,11 +1081,14 @@ def viewer_profile_tool(
     """Return compact Letterboxd evidence facts for the requested viewer profile section."""
     if viewer is None:
         return {"error": "El usuario no tiene un historial de Letterboxd cargado."}
+    viewer = drop_rejected(viewer)
     sec = (section or "summary").strip().lower()
     if sec not in _VIEWER_SECTION_KINDS:
         sec = "summary"
     wanted_kinds = _VIEWER_SECTION_KINDS[sec]
     ev = viewer.evidence
+    if sec == "portrait":
+        return _portrait_section(cat, viewer)
     facts_out: list[dict[str, Any]] = []
     for fact in ev.facts:
         if fact.kind not in wanted_kinds:
@@ -1105,6 +1113,7 @@ def viewer_profile_tool(
                 "kind": fact.kind,
                 "n": fact.n,
                 "values": fact.values,
+                **({"tentative": True} if fact.values.get("tier") in _TENTATIVE_TIERS else {}),
                 **({"films": films_out} if films_out else {}),
             }
         )
@@ -1115,6 +1124,31 @@ def viewer_profile_tool(
         "facts": facts_out,
         **({"corrections": list(viewer.corrections)} if viewer.corrections else {}),
     }
+
+
+def _portrait_section(cat: Catalog, viewer: ViewerContext) -> dict[str, Any]:
+    p = viewer.portrait
+    if p is None:
+        return {"error": "No hay retrato armado; usá las otras secciones."}
+
+    def item(i) -> dict[str, Any]:
+        films = [cat.card(t).title for t in i.films[:4] if t in cat.idx]
+        return {"name": i.name, "description": i.description, **({"films": films} if films else {}),
+                **({"tentative": True} if i.tentative else {})}
+
+    lists = {"facets": p.facets, "repels": p.repels, "choices": p.choices,
+             "drift_toward": p.drift.toward, "drift_away": p.drift.away}
+    return {
+        "section": "portrait",
+        **({"archetype": item(p.archetype)} if p.archetype else {}),
+        **{k: [item(i) for i in v[:6]] for k, v in lists.items() if v},
+        **({"corrections": list(viewer.corrections)} if viewer.corrections else {}),
+    }
+
+
+def _film_crew(cat: Catalog, tconst: str) -> set[str]:
+    row = cat.idx[tconst]
+    return {cat.credit_people[role][j] for role, m in cat.credits.items() for j in m[row].indices}
 
 
 def _film_top_tags(cat: Catalog, tconst: str, limit: int = 12) -> list[str]:
@@ -1174,6 +1208,7 @@ def fit_check_tool(
     """Evaluate how well a film fits the viewer's Letterboxd evidence (seen/watchlist/facets/extremes)."""
     if viewer is None:
         return {"error": "El usuario no tiene un historial de Letterboxd cargado."}
+    viewer = drop_rejected(viewer)
     resolved_tc: str | None = None
     clean_tc = (tconst or "").strip().lower()
     if clean_tc and clean_tc in cat.idx:
@@ -1208,6 +1243,24 @@ def fit_check_tool(
         matching_likes.extend(t for t in liked_tags if _fold_text(t) in film_tag_set)
         matching_repels.extend(t for t in repelled_tags if _fold_text(t) in film_tag_set)
 
+    crew_ids = _film_crew(cat, resolved_tc) if cat.credits else set()
+    extras = load_extras(cat.data_dir) if cat.data_dir else None
+    collection = None
+    if extras is not None and "collection" in extras.columns:
+        collection = next(iter(extras.filter(pl.col("tconst") == resolved_tc)["collection"].drop_nulls().to_list()), None)
+    matching_crew: list[dict[str, Any]] = []
+    franchise_links: list[dict[str, Any]] = []
+    for fact in viewer.evidence.facts:
+        v = fact.values
+        if not fact.id.startswith("E11.crew."):
+            continue
+        who = {"name": v.get("name") or v.get("person_id"), "rates": v.get("direction"),
+               **({"tentative": True} if v.get("tier") in _TENTATIVE_TIERS else {})}
+        if v.get("person_id") in crew_ids:
+            matching_crew.append({**who, "roles": v.get("roles")})
+        if collection and v.get("top_franchise") == collection:
+            franchise_links.append(who)
+
     card_genres = set(card.genres or [])
     fav_refs: list[dict[str, Any]] = []
     rej_refs: list[dict[str, Any]] = []
@@ -1234,6 +1287,8 @@ def fit_check_tool(
         "film_tags": film_tags[:8],
         "matching_likes": list(dict.fromkeys(matching_likes))[:6],
         "matching_repels": list(dict.fromkeys(matching_repels))[:6],
+        **({"matching_crew": matching_crew[:6]} if matching_crew else {}),
+        **({"franchise": {"name": collection, "people_in_your_history": franchise_links[:4]}} if collection else {}),
         "similar_favorites": fav_refs[:3],
         "similar_rejections": rej_refs[:3],
         # empty matches without tags mean "unknown", not "does not fit"
@@ -1325,13 +1380,13 @@ def gemini_tool_declarations(
             [
                 {
                     "name": "viewer_profile",
-                    "description": "Read detailed facts from the user's Letterboxd history by section (taste, choice, extremes, drift, obsessions, watchlist, calibration).",
+                    "description": "Read detailed facts from the user's Letterboxd history by section (taste, choice, extremes, drift, obsessions, watchlist, calibration, crew, words, portrait). tentative=true means unconfirmed: ask, do not assert.",
                     "parameters": {
                         "type": "OBJECT",
                         "properties": {
                             "section": {
                                 "type": "STRING",
-                                "enum": ["summary", "taste", "choice", "extremes", "drift", "obsessions", "watchlist", "calibration"],
+                                "enum": list(_VIEWER_SECTION_KINDS),
                                 "description": "Profile section to inspect.",
                             }
                         },

@@ -12,7 +12,7 @@ import re
 import unicodedata
 from typing import Any, Callable
 
-from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerEvidence, ViewerPortrait
+from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerContext, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import Catalog
 
 log = logging.getLogger(__name__)
@@ -465,6 +465,25 @@ def _summary(p: ViewerPortrait, past: bool = False) -> str:
         return f"{head} {tail(k)}".strip()
     return _cut(head, 800)
 
+
+
+def drop_rejected(viewer: ViewerContext) -> ViewerContext:
+    """Remove the evidence ids the user rejected, and every portrait item (and the summary) that cites one. Idempotent."""
+    no = set(viewer.rejected)
+    if not no:
+        return viewer
+    ev = viewer.evidence.model_copy(update={"facts": [f for f in viewer.evidence.facts if f.id not in no]})
+    p = viewer.portrait
+    if p is not None:
+        keep = lambda xs: [i for i in xs if not no & set(i.evidence_ids)]  # noqa: E731
+        arch = p.archetype if p.archetype and not no & set(p.archetype.evidence_ids) else None
+        q = p.model_copy(update={
+            "facets": keep(p.facets), "repels": keep(p.repels), "choices": keep(p.choices), "blind_spots": keep(p.blind_spots),
+            "drift": PortraitDrift(toward=keep(p.drift.toward), away=keep(p.drift.away)), "archetype": arch,
+            "source": p.source if arch else "template",
+            "vocabulary": [] if "E9.words" in no else p.vocabulary})
+        p = q.model_copy(update={"summary": _summary(q)})
+    return viewer.model_copy(update={"evidence": ev, "portrait": p})
 
 
 def _rename(p: ViewerPortrait, names: dict[str, str]) -> ViewerPortrait:

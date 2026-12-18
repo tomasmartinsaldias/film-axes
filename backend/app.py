@@ -22,6 +22,7 @@ from backend.copilot import (
     CopilotRateLimiter,
     _env_int,
     get_quota_health,
+    load_gemini_api_key,
     run_copilot_agent,
 )
 from backend.copilot_live import GeminiLiveSession, LiveMode, resolve_live_model
@@ -52,12 +53,15 @@ from backend.onboarding import (
     list_onboarding_categories,
     select_onboarding_candidates,
 )
-from contracts.schemas import UserVector, ViewerContext
+from backend.portrait import make_generate, slim_evidence
+from contracts.schemas import UserVector, ViewerContext, ViewerHistoryView
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.copilot_session import search_titles
+from ml.engine.history_view import build_history_view
 from ml.engine.letterboxd_parser import parse_letterboxd_zip
 from ml.engine.reranker_explainer import similar_films
 from ml.engine.viewer_evidence import build_viewer_evidence
+from ml.engine.viewer_portrait import build_portrait
 
 logger = logging.getLogger(__name__)
 
@@ -508,11 +512,30 @@ def create_app(
         )
         selected_anchor_cards = [cat.card(tc) for tc in anchor_tconsts]
         viewer_ctx: ViewerContext | None = None
+        history_view: ViewerHistoryView | None = None
         try:
             evidence = await run_in_threadpool(build_viewer_evidence, history, watchlist, cat)
-            viewer_ctx = ViewerContext(evidence=evidence)
         except Exception:
             logger.warning("build_viewer_evidence failed during onboarding", exc_info=True)
+        else:
+            budget = request.app.state.copilot_budget
+            generate = make_generate(load_gemini_api_key(), lambda: budget.consume(1))
+            # Neither may fail the onboarding; in parallel, so the LLM wait does not add to the history view.
+            portrait, history_view = await asyncio.gather(
+                run_in_threadpool(build_portrait, evidence, cat, generate=generate),
+                run_in_threadpool(build_history_view, history, cat, evidence=evidence, seed=0),
+                return_exceptions=True,
+            )
+            if isinstance(portrait, Exception):
+                logger.warning("build_portrait failed during onboarding", exc_info=portrait)
+                portrait = None
+            if isinstance(history_view, Exception):
+                logger.warning("build_history_view failed during onboarding", exc_info=history_view)
+                history_view = None
+            try:
+                viewer_ctx = ViewerContext(evidence=slim_evidence(evidence), portrait=portrait)
+            except Exception:
+                logger.warning("viewer context failed during onboarding", exc_info=True)
         return OnboardingLetterboxdResponse(
             source="letterboxd",
             selected_categories=derived_cats,
@@ -523,6 +546,7 @@ def create_app(
             total_seen=len(all_seen),
             watchlist_count=len(watchlist),
             viewer=viewer_ctx,
+            history_view=history_view,
             seen_tconsts=list(all_seen),
             watchlist_tconsts=[w.tconst for w in watchlist],
         )
