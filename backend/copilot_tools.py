@@ -18,6 +18,7 @@ from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, stems, tag_keyword_map, wanted_for
+from ml.engine.plot_evidence import top_plot_evidence
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
@@ -45,6 +46,7 @@ DOSSIER_PLOT_CHARS = 1200
 DOSSIER_NEIGHBORS = 5
 DOSSIER_KEYWORDS = 8
 PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
+PLOT_EVIDENCE_FILMS = 5  # top films enriched with spoiler-safe plot sentence evidence
 
 
 def _fold_text(text: str) -> str:
@@ -271,7 +273,36 @@ def _thematic_films(
         else:
             film["passages"] = []
         films.append(film)
+    ev_queries = ([plot] if plot else []) + [f"a story about {t}" for t in requested_tags[:3]]
+    if not ev_queries and keywords:
+        ev_queries = [f"a story about {k}" for k in keywords[:3]]
+    _attach_plot_evidence(cat, films, ev_queries)
     return films
+
+
+def _attach_plot_evidence(cat: Catalog, films: list[dict[str, Any]], queries: list[str]) -> None:
+    """Attach a single spoiler-safe plot sentence matching `queries` to the top films."""
+    clean_qs = [q for q in queries if q and str(q).strip()][:MAX_PASSAGE_QUERIES]
+    if not clean_qs or not films:
+        return
+    plots = _plots(cat)
+    try:
+        from ml.engine.text_encoder_onnx import encode_texts as _encode_texts
+
+        query_vecs = _encode_texts(clean_qs)
+    except Exception:
+        query_vecs = None
+    for f in films[:PLOT_EVIDENCE_FILMS]:
+        plot_text = (plots.get(f["tconst"]) or {}).get("plot") or f.get("overview_short")
+        if not plot_text:
+            continue
+        try:
+            ev = top_plot_evidence(plot_text, clean_qs, query_vecs=query_vecs)
+        except Exception:
+            log.warning("plot_evidence unavailable for %s", f["tconst"], exc_info=True)
+            ev = None
+        if ev is not None:
+            f["plot_evidence"] = ev
 
 
 def _plots(cat: Catalog) -> dict[str, dict]:
@@ -589,6 +620,9 @@ def search_catalog_tool(
         for f in films:
             if kws := film_keywords(kx, cat.idx[f["tconst"]], keywords):
                 f["evidence"] = {"keywords": kws}
+    ev_queries = ([plot] if plot else []) + [f"a story about {k}" for k in (keywords or [])[:3]]
+    if ev_queries:
+        _attach_plot_evidence(cat, films, ev_queries)
 
     return {"count": len(films), "films": films, **extra}
 
@@ -1037,6 +1071,12 @@ def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
     if f.get("passages"):
         best = max(f["passages"], key=lambda p: p.get("score", 0))
         out["passage"] = _truncate(str(best.get("text") or ""), LLM_PASSAGE_CHARS)
+    if isinstance(f.get("plot_evidence"), dict) and f["plot_evidence"].get("text"):
+        pe_text = _truncate(str(f["plot_evidence"]["text"]), LLM_PASSAGE_CHARS)
+        ov_norm = " ".join((out.get("overview_short") or "").rstrip("…").lower().split())
+        pe_norm = " ".join(pe_text.rstrip("…").lower().split())
+        if not (pe_norm and ov_norm and (pe_norm in ov_norm or ov_norm in pe_norm)):
+            out["plot_evidence"] = pe_text
     return out
 
 
