@@ -97,5 +97,12 @@ describe("retrato", () => {
     expect(screen.queryByRole("button", { name: "No: Andrei Tarkovsky" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Revisar" }));
     expect(screen.getByRole("button", { name: "No: Andrei Tarkovsky" })).toBeTruthy();
+
+    const details2021 = screen.getByText("2021").closest("details")!;
+    details2021.open = true;
+    fireEvent(details2021, new Event("toggle"));
+    const [filmButton] = screen.getAllByRole("button", { name: /Ver ficha de/ });
+    fireEvent.click(filmButton);
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });

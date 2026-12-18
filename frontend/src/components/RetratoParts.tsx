@@ -74,7 +74,7 @@ export function useHydratedFilmCards(
     if (!missing.length) return;
 
     Promise.allSettled(
-      missing.slice(0, 18).map(async (id) => {
+      missing.map(async (id) => {
         try {
           const detail = await getFilmDetail(id);
           filmDetailCache.set(id, detail);

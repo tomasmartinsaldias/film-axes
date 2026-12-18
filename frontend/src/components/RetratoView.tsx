@@ -543,7 +543,7 @@ export function RetratoView() {
           </div>
 
           <nav aria-label="Secciones del retrato" className="flex gap-1.5 overflow-x-auto pb-1">
-            {SECTION_NAV.map((item) => (
+            {SECTION_NAV.filter((item) => history || item.id !== "historial").map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}

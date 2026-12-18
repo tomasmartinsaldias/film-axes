@@ -526,6 +526,30 @@ export function Consensus({ facts, films = {} }: { facts: EvidenceFact[]; films?
   );
 }
 
+function BurstRow({ burst, films }: { burst: Values; films: Films }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="rounded-[var(--radius-sm)] border p-3" style={surfaceRaised}>
+      <details className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium">
+          <span>
+            {burst.name}
+            <span className="tabular-nums ml-2 text-xs font-normal" style={muted}>
+              {burst.count} películas · {burst.start.slice(0, 7)}
+            </span>
+          </span>
+          <ChevronDown
+            className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
+            style={muted}
+            aria-hidden="true"
+          />
+        </summary>
+        {open && <FilmList ids={burst.tconsts ?? []} films={films} />}
+      </details>
+    </li>
+  );
+}
+
 export function Obsessions({ facts, films }: { facts: EvidenceFact[]; films: Films }) {
   const rewatches = find(facts, "E8.rewatches");
   const bursts: Values[] = values(find(facts, "E8.bursts"))?.bursts ?? [];
@@ -552,24 +576,7 @@ export function Obsessions({ facts, films }: { facts: EvidenceFact[]; films: Fil
         <Card title="Maratones">
           <ul className="mt-3 space-y-2 text-sm">
             {bursts.map((burst) => (
-              <li key={`${burst.name}-${burst.start}`} className="rounded-[var(--radius-sm)] border p-3" style={surfaceRaised}>
-                <details className="group">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium">
-                    <span>
-                      {burst.name}
-                      <span className="tabular-nums ml-2 text-xs font-normal" style={muted}>
-                        {burst.count} películas · {burst.start.slice(0, 7)}
-                      </span>
-                    </span>
-                    <ChevronDown
-                      className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
-                      style={muted}
-                      aria-hidden="true"
-                    />
-                  </summary>
-                  <FilmList ids={burst.tconsts ?? []} films={films} />
-                </details>
-              </li>
+              <BurstRow key={`${burst.name}-${burst.start}`} burst={burst} films={films} />
             ))}
           </ul>
         </Card>
