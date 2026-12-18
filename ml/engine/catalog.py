@@ -171,6 +171,18 @@ class Catalog:
         return out
 
     @cached_property
+    def person_names(self) -> dict[str, str]:
+        """IMDb nconst -> name for the catalog's crew (person_names.parquet, D-254). Empty if the artifact is missing."""
+        path = self.data_dir / "person_names.parquet" if self.data_dir else None
+        try:
+            if path is None or not path.exists():
+                return {}
+            return dict(pl.read_parquet(path, columns=["person", "name"]).iter_rows())
+        except Exception:
+            logging.getLogger(__name__).warning("person_names.parquet unreadable; crew stays unnamed", exc_info=True)
+            return {}
+
+    @cached_property
     def genome_tag_embeddings(self) -> np.ndarray:
         """(K, 384) float32 L2-normalized MiniLM embeddings for `genome_tags`."""
         if not self.genome_tags:

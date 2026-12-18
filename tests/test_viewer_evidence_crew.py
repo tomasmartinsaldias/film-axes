@@ -144,3 +144,38 @@ def test_placebo_share_counts_firm_only(cat, monkeypatch):
     facts = crew_facts(history(True), cat, stage_start=None, extras=extras(), n_perm_gate=40, n_placebo=3)
     v = next(f for f in facts if f.id == "E11.summary").values
     assert v["placebo_share"] == 0 and v["placebo_mean_by_tier"] == {"firm": 0, "probable": 1, "hint": 1}
+
+
+def test_person_names_empty_without_artifact(cat):
+    assert cat.person_names == {}
+
+
+def test_person_names_resolve_non_directors(cat, tmp_path):
+    import shutil
+    d = tmp_path / "art"
+    shutil.copytree(cat.data_dir, d)
+    pl.DataFrame({"person": ["nm0000003", "nm9999999"], "name": ["Real Name", "Composer X"]}).write_parquet(d / "person_names.parquet")
+    c2 = load_catalog(d)
+    assert c2.person_names["nm9999999"] == "Composer X"
+    names = crew._names(c2)
+    assert names["nm9999999"] == "Composer X" and names["nm0000003"] == "Real Name"  # IMDb name wins over director_names
+    assert names["nm0000004"] == "Dir 04"  # falls back to director_names
+
+
+def test_top_franchise_names_collection_or_none(cat):
+    own = [i for i in range(N_DIR * PER) if i % N_DIR == 0][:10]  # 10 of nm0000000's films in a collection, rest loose
+    facts = crew_facts(history(True), cat, stage_start=None, extras=extras({tt(i): "Saga X" for i in own}),
+                       n_perm_gate=40, n_perm=300)
+    people = {f.values["person_id"]: f.values for f in facts if f.id.startswith("E11.crew.")}
+    assert "nm0000000" in people and "nm0000019" in people
+    assert people["nm0000000"]["top_franchise"] == "Saga X" and people["nm0000000"]["top_franchise_share"] > 0.5
+    assert people["nm0000019"]["top_franchise"] is None  # largest unit is a standalone film
+
+
+def test_build_person_names_filters_to_catalog_crew():
+    from ml.offline.build_person_names import build_person_names, catalog_people
+    catalog = pl.DataFrame({"director_ids": [["nm1"]], "writer_ids": [["nm2", "nm1"]]})
+    crew_roles = pl.DataFrame({"tconst": ["tt1"], "person": ["nm3"], "role": ["editor"]})
+    names = pl.DataFrame({"nconst": ["nm1", "nm2", "nm3", "nm4"], "primaryName": ["A", "B", "C", "D"]}).lazy()
+    out = build_person_names(names, catalog_people(catalog, crew_roles))
+    assert dict(out.iter_rows()) == {"nm1": "A", "nm2": "B", "nm3": "C"}
