@@ -1,11 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
 import { resetCopilotStoreForTests } from "@/lib/copilotStore";
 import type { CopilotAgentResponse } from "@/lib/types";
 import {
   CopilotChatView,
-  getPosterGalleryLayout,
   parseMarkdownBlocks,
   getStreamCharDelayMs,
   STREAM_CHAR_INTERVAL_MS,
@@ -341,7 +340,7 @@ describe("CopilotChatView", () => {
     expect(screen.queryByLabelText("Películas citadas")).not.toBeInTheDocument();
   });
 
-  it("supports mixed layout: left-poster list items alongside right-gallery paragraph citations", async () => {
+  it("puts list items and paragraph recommendations in one film row, each with its reason", async () => {
     vi.useFakeTimers();
     const matrix = {
       tconst: "tt0133093",
@@ -386,24 +385,13 @@ describe("CopilotChatView", () => {
       });
     }
 
-    // Left-poster item has Matrix thumbnail; right gallery only has Dark City (no duplicates)
-    expect(screen.getAllByRole("button", { name: /ver ficha de the matrix/i })).toHaveLength(1);
-    const rightGallery = screen.getByLabelText("Películas citadas");
-    expect(rightGallery).toBeInTheDocument();
-    expect(rightGallery.textContent).toContain("Dark City");
-    expect(rightGallery.textContent).not.toContain("The Matrix");
+    const row = screen.getByRole("list");
+    const sheets = within(row).getAllByRole("listitem");
+    expect(sheets).toHaveLength(2);
+    expect(sheets[0]).toHaveTextContent("Clásico ciberpunk");
+    expect(sheets[1]).toHaveTextContent("Si querés algo más noir");
   });
 
-  it("adapts poster gallery layout by film count (single column for 1 or 3, 2x2 for 4, max 3 per row for 5+)", () => {
-    expect(getPosterGalleryLayout(1, false)).toContain("grid-cols-1");
-    expect(getPosterGalleryLayout(2, false)).toContain("grid-cols-2");
-    expect(getPosterGalleryLayout(3, false)).toContain("lg:grid-cols-1");
-    expect(getPosterGalleryLayout(3, false)).toContain("lg:max-w-[165px]");
-    expect(getPosterGalleryLayout(4, false)).toContain("grid-cols-2");
-    expect(getPosterGalleryLayout(4, false)).not.toContain("xl:grid-cols-3");
-    expect(getPosterGalleryLayout(5, true)).toContain("xl:grid-cols-3");
-    expect(getPosterGalleryLayout(5, true)).toContain("lg:sticky");
-  });
 
   it("persists messages in sessionStorage across reloads when boot_id matches and clears on restart", async () => {
     vi.spyOn(api, "getHealth").mockResolvedValue({
@@ -637,5 +625,40 @@ describe("CopilotChatView", () => {
     expect(blocks.map((b) => b.kind)).toEqual(["ul", "paragraph"]);
     expect(blocks[0].kind === "ul" && blocks[0].items.length).toBe(2);
     expect(JSON.stringify(blocks[0])).toContain("Un porqué.");
+  });
+
+  it.each([
+    ["a film cited only in a heading", "### [[film:tt0133093|The Matrix]]\n\nClásico ciberpunk.", "Clásico ciberpunk"],
+    ["a paragraph naming a reference", "[[film:tt0133093|The Matrix]] va en la línea de [[film:tt0118929|Dark City]].", "va en la línea de Dark City"],
+    ["an intro naming a reference", "Como te gustó [[film:tt0118929|Dark City]], va esta:\n\n[[film:tt0133093|The Matrix]] es ciberpunk.", "es ciberpunk"],
+  ])("builds one sheet with its reason for %s", async (_name, reply, reason) => {
+    const film = (tconst: string, title: string) => ({
+      tconst,
+      title,
+      year: 1999,
+      genres: ["Action"],
+      director_names: [],
+      average_rating: 8,
+      num_votes: 1000,
+      runtime_minutes: 120,
+      poster_url: null,
+      m: [0, 0, 0, 0, 0, 0, 0] as [number, number, number, number, number, number, number],
+    });
+    vi.spyOn(api, "copilotAgentStream").mockResolvedValueOnce({
+      reply,
+      fallback: false,
+      films: { tt0133093: film("tt0133093", "The Matrix"), tt0118929: film("tt0118929", "Dark City") },
+    });
+
+    render(<CopilotChatView />);
+    fireEvent.change(screen.getByLabelText("Mensaje para el Copiloto"), { target: { value: "Algo" } });
+    fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
+
+    await waitFor(() => {
+      const sheets = within(screen.getByRole("list")).getAllByRole("listitem");
+      expect(sheets).toHaveLength(1);
+      expect(sheets[0]).toHaveTextContent(reason);
+    });
+    expect(screen.getByRole("button", { name: /ver ficha de the matrix/i })).toBeInTheDocument();
   });
 });

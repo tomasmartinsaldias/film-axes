@@ -193,54 +193,66 @@ export function parseMarkdownBlocks(
   return blocks;
 }
 
-export function getPosterGalleryLayout(count: number, isLongMessage: boolean): string {
-  const placement = isLongMessage ? "lg:sticky lg:top-24" : "lg:self-center";
-  if (count <= 1) {
-    return `grid grid-cols-1 max-w-[210px] gap-4 ${placement}`;
+const citesFilm = (tokens: InlineToken[]) => tokens.some((tok) => tok.kind === "film" && tok.film);
+
+/** Un título que nombra una película es parte de su porqué: se une con el párrafo que le sigue. */
+function joinFilmHeadings(blocks: MarkdownBlock[]): MarkdownBlock[] {
+  const joined: MarkdownBlock[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (block.kind !== "heading" || !citesFilm(block.tokens)) {
+      joined.push(block);
+      continue;
+    }
+    const next = blocks[i + 1];
+    if (next?.kind === "paragraph" && !citesFilm(next.tokens)) {
+      joined.push({ kind: "paragraph", tokens: [...block.tokens, { kind: "text", text: "\n" }, ...next.tokens] });
+      i += 1;
+    } else {
+      joined.push({ kind: "paragraph", tokens: block.tokens });
+    }
   }
-  if (count === 2) {
-    return `grid grid-cols-2 max-w-[400px] gap-4 lg:gap-5 ${placement}`;
-  }
-  if (count === 3) {
-    return `grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-1 lg:max-w-[165px] lg:gap-4 ${placement}`;
-  }
-  if (count === 4) {
-    return `grid grid-cols-2 max-w-[420px] gap-4 lg:gap-5 ${placement}`;
-  }
-  return `grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-2 lg:gap-5 xl:grid-cols-3 ${placement}`;
+  return joined;
 }
 
-function hasRightGalleryCitations(blocks: MarkdownBlock[]): boolean {
-  for (const block of blocks) {
-    if (block.kind === "heading" || block.kind === "paragraph") {
-      if (block.tokens.some((tok) => tok.kind === "film" && Boolean(tok.film))) {
-        return true;
-      }
-    } else if (block.kind === "ul") {
-      for (const item of block.items) {
-        if (item.some((tok, idx) => idx > 0 && tok.kind === "film" && Boolean(tok.film))) {
-          return true;
-        }
-      }
-    } else {
-      for (const item of block.items) {
-        if (item.tokens.some((tok, idx) => idx > 0 && tok.kind === "film" && Boolean(tok.film))) {
-          return true;
-        }
+/**
+ * Decide qué texto es el porqué de cada película del carrusel: primero los ítems que arrancan con
+ * ella y después cualquier párrafo o ítem, por la primera película que nombra. Las demás menciones
+ * (referencias) quedan como link, igual que las de una introducción que termina en dos puntos.
+ */
+function claimFilms(blocks: MarkdownBlock[]): Map<string, FilmCard> {
+  const units = blocks.flatMap((block, b) => {
+    if (block.kind === "heading") return [];
+    if (block.kind === "paragraph") return [{ key: `${b}`, tokens: block.tokens, inList: false }];
+    const items = block.kind === "ul" ? block.items : block.items.map((item) => item.tokens);
+    return items.map((tokens, i) => ({ key: `${b}-${i}`, tokens, inList: true }));
+  });
+
+  const byUnit = new Map<string, FilmCard>();
+  const taken = new Set<string>();
+  const claim = (key: string, film: FilmCard) => {
+    byUnit.set(key, film);
+    taken.add(film.tconst);
+  };
+
+  for (const { key, tokens, inList } of units) {
+    const first = tokens[0];
+    if (inList && first?.kind === "film" && first.film && !taken.has(first.film.tconst)) {
+      claim(key, first.film);
+    }
+  }
+  for (const { key, tokens } of units) {
+    const last = tokens[tokens.length - 1];
+    if (byUnit.has(key) || (last?.kind === "text" && last.text.trimEnd().endsWith(":"))) continue;
+    for (const tok of tokens) {
+      if (tok.kind === "film" && tok.film && !taken.has(tok.film.tconst)) {
+        claim(key, tok.film);
+        break;
       }
     }
   }
-  return false;
-}
 
-/** Alguna lista tiene ítems que arrancan con una película: el mensaje lleva carrusel y usa todo el ancho. */
-function hasFilmLedList(blocks: MarkdownBlock[]): boolean {
-  const isFilm = (tok?: InlineToken) => tok?.kind === "film" && Boolean(tok.film);
-  return blocks.some((block) =>
-    block.kind === "ul"
-      ? block.items.some((item) => isFilm(item[0]))
-      : block.kind === "ol" && block.items.some((item) => isFilm(item.tokens[0])),
-  );
+  return byUnit;
 }
 
 function getTokensVisibleCharCount(tokens: InlineToken[]): number {
@@ -276,19 +288,6 @@ function buildChatRecommendationCard(film: FilmCard): RecommendationCard {
       release: null,
     },
   };
-}
-
-type ListItemView = { key: string; nodes: React.ReactNode; leadFilm: FilmCard | null };
-
-/** Separa los ítems que arrancan con una película (van al carrusel) del resto, sin perder texto. */
-function splitFilmItems<T extends ListItemView>(items: T[]) {
-  const sheets: CarouselItem[] = [];
-  const rest: T[] = [];
-  for (const item of items) {
-    if (item.leadFilm) sheets.push({ key: item.key, film: item.leadFilm, body: item.nodes });
-    else rest.push(item);
-  }
-  return { sheets, rest };
 }
 
 function withCursor(items: CarouselItem[], lastKey: string, cursor: React.ReactNode) {
@@ -348,7 +347,7 @@ const AssistantMessage = memo(function AssistantMessage({
   onScrollProgress,
 }: AssistantMessageProps) {
   const blocks = useMemo(
-    () => parseMarkdownBlocks(msg.content, msg.films),
+    () => joinFilmHeadings(parseMarkdownBlocks(msg.content, msg.films)),
     [msg.content, msg.films],
   );
   const totalChars = useMemo(() => getBlocksVisibleCharCount(blocks), [blocks]);
@@ -374,19 +373,14 @@ const AssistantMessage = memo(function AssistantMessage({
   }, [isStreaming, visibleCharCount, totalChars, msgIndex, onStreamingDone, onScrollProgress]);
 
   const visibleLimit = isStreaming ? visibleCharCount : Number.POSITIVE_INFINITY;
-  const hasAnyCitations = useMemo(() => hasRightGalleryCitations(blocks), [blocks]);
-  const hasCarousel = useMemo(() => hasFilmLedList(blocks), [blocks]);
-  const revealedFilms: FilmCard[] = [];
-  const seenFilmIds = new Set<string>();
+  const claims = useMemo(() => claimFilms(blocks), [blocks]);
+  const sheets: CarouselItem[] = [];
+  let carouselAt = -1;
+  let lastUnitKey = "";
   let charOffset = 0;
 
-  const renderTokens = (
-    tokens: InlineToken[],
-    keyPrefix: string,
-    allowLeadFilm = false,
-  ) => {
+  const renderTokens = (tokens: InlineToken[], keyPrefix: string, sheetFilm?: FilmCard) => {
     let anyRendered = false;
-    let leadFilm: FilmCard | null = null;
 
     const nodes = tokens.map((tok, tokIdx) => {
       const tokText = tok.kind === "text" ? tok.text : tok.label;
@@ -407,13 +401,6 @@ const AssistantMessage = memo(function AssistantMessage({
       }`.trim();
 
       if (tok.kind === "film" && take >= tokLen && tok.film) {
-        const isLeadItemFilm = allowLeadFilm && tokIdx === 0;
-        if (isLeadItemFilm) {
-          leadFilm = tok.film;
-        } else if (!seenFilmIds.has(tok.film.tconst)) {
-          seenFilmIds.add(tok.film.tconst);
-          revealedFilms.push(tok.film);
-        }
         const citedFilm = tok.film;
         return (
           <button
@@ -421,7 +408,7 @@ const AssistantMessage = memo(function AssistantMessage({
             type="button"
             onClick={() => onSelectFilm(citedFilm)}
             className={`inline cursor-pointer font-semibold text-[var(--color-text)] transition-colors duration-150 hover:text-[var(--color-pole-positive)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-pole-positive)] ${
-              isLeadItemFilm
+              citedFilm.tconst === sheetFilm?.tconst
                 ? "underline decoration-dotted decoration-[var(--color-pole-positive)] underline-offset-4"
                 : "border-b border-[var(--color-pole-positive)]"
             } ${styleClass}`}
@@ -453,128 +440,119 @@ const AssistantMessage = memo(function AssistantMessage({
       return <Fragment key={`${keyPrefix}-${tokIdx}`}>{partialText}</Fragment>;
     });
 
-    return { nodes, anyRendered, leadFilm: leadFilm as FilmCard | null };
+    return { nodes, anyRendered };
   };
 
-  const renderedBlocks = blocks
-    .map((block, bIdx) => {
-      if (block.kind === "heading") {
-        const { nodes, anyRendered } = renderTokens(block.tokens, `${msgIndex}-h-${bIdx}`);
-        if (!anyRendered) return null;
-        return {
-          key: `${msgIndex}-h-${bIdx}`,
-          render: (cursor: React.ReactNode) => (
-            <h3
-              key={`${msgIndex}-h-${bIdx}`}
-              className="mt-3 mb-1 text-[16px] font-bold tracking-tight text-[var(--color-text)]"
-            >
-              {nodes}
-              {cursor}
-            </h3>
-          ),
-        };
-      }
+  /** Renderiza un párrafo o ítem; devuelve null si se fue al carrusel o todavía no se escribió. */
+  const renderUnit = (tokens: InlineToken[], unit: string) => {
+    const key = `${msgIndex}-${unit}`;
+    const film = claims.get(unit);
+    const { nodes, anyRendered } = renderTokens(tokens, key, film);
+    if (!anyRendered) return null;
+    lastUnitKey = key;
+    if (film) {
+      if (carouselAt < 0) carouselAt = parts.length;
+      sheets.push({ key, film, body: nodes });
+      return null;
+    }
+    return { key, nodes };
+  };
 
-      if (block.kind === "paragraph") {
-        const { nodes, anyRendered } = renderTokens(block.tokens, `${msgIndex}-p-${bIdx}`);
-        if (!anyRendered) return null;
-        return {
-          key: `${msgIndex}-p-${bIdx}`,
-          render: (cursor: React.ReactNode) => (
-            <p
-              key={`${msgIndex}-p-${bIdx}`}
-              className="max-w-[64ch] text-[15px] leading-[1.8] whitespace-pre-wrap text-[var(--color-text)]"
-            >
-              {nodes}
-              {cursor}
-            </p>
-          ),
-        };
-      }
+  const parts: { lastKey: string; render: (cursor: React.ReactNode) => React.ReactNode }[] = [];
 
-      if (block.kind === "ul") {
-        const renderedItems = block.items
-          .map((item, iIdx) => {
-            const { nodes, anyRendered, leadFilm } = renderTokens(
-              item,
-              `${msgIndex}-ul-${bIdx}-${iIdx}`,
-              true,
-            );
-            return anyRendered ? { key: `${msgIndex}-ul-${bIdx}-${iIdx}`, nodes, leadFilm } : null;
-          })
-          .filter((x): x is NonNullable<typeof x> => x !== null);
-        if (renderedItems.length === 0) return null;
-        const { sheets, rest } = splitFilmItems(renderedItems);
-        const lastKey = renderedItems[renderedItems.length - 1].key;
-        return {
-          key: `${msgIndex}-ul-${bIdx}`,
-          render: (cursor: React.ReactNode) => (
-            <Fragment key={`${msgIndex}-ul-${bIdx}`}>
-              {sheets.length > 0 && (
-                <FilmCarousel items={withCursor(sheets, lastKey, cursor)} onSelect={onSelectFilm} />
-              )}
-              {rest.length > 0 && (
-                <ul className="space-y-1.5 text-[15px] leading-[1.75] text-[var(--color-text)]">
-                  {rest.map((item) => (
-                    <li key={item.key} className="flex items-start gap-2.5">
-                      <span aria-hidden="true" className="mt-0.5 text-[var(--color-pole-positive)]">
-                        •
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        {item.nodes}
-                        {item.key === lastKey ? cursor : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Fragment>
-          ),
-        };
-      }
+  blocks.forEach((block, bIdx) => {
+    const blockKey = `${msgIndex}-${bIdx}`;
 
-      const renderedItems = block.items
-        .map((item, iIdx) => {
-          const { nodes, anyRendered, leadFilm } = renderTokens(
-            item.tokens,
-            `${msgIndex}-ol-${bIdx}-${iIdx}`,
-            true,
-          );
-          return anyRendered
-            ? { key: `${msgIndex}-ol-${bIdx}-${iIdx}`, num: item.num, nodes, leadFilm }
-            : null;
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-      if (renderedItems.length === 0) return null;
-      const { sheets, rest } = splitFilmItems(renderedItems);
-      const lastKey = renderedItems[renderedItems.length - 1].key;
-      return {
-        key: `${msgIndex}-ol-${bIdx}`,
-        render: (cursor: React.ReactNode) => (
-          <Fragment key={`${msgIndex}-ol-${bIdx}`}>
-            {sheets.length > 0 && (
-              <FilmCarousel items={withCursor(sheets, lastKey, cursor)} onSelect={onSelectFilm} />
-            )}
-            {rest.length > 0 && (
-              <ol className="space-y-1.5 text-[15px] leading-[1.75] text-[var(--color-text)]">
-                {rest.map((item) => (
-                  <li key={item.key} className="flex items-start gap-2.5">
-                    <span className="font-semibold text-[var(--color-pole-positive)] tabular-nums">
-                      {item.num}.
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      {item.nodes}
-                      {item.key === lastKey ? cursor : null}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Fragment>
+    if (block.kind === "heading") {
+      const { nodes, anyRendered } = renderTokens(block.tokens, blockKey);
+      if (!anyRendered) return;
+      lastUnitKey = blockKey;
+      parts.push({
+        lastKey: blockKey,
+        render: (cursor) => (
+          <h3
+            key={blockKey}
+            className="mt-3 mb-1 text-[16px] font-bold tracking-tight text-[var(--color-text)]"
+          >
+            {nodes}
+            {cursor}
+          </h3>
         ),
-      };
-    })
-    .filter((b): b is NonNullable<typeof b> => b !== null);
+      });
+      return;
+    }
+
+    if (block.kind === "paragraph") {
+      const unit = renderUnit(block.tokens, `${bIdx}`);
+      if (!unit) return;
+      parts.push({
+        lastKey: unit.key,
+        render: (cursor) => (
+          <p
+            key={blockKey}
+            className="max-w-[64ch] text-[15px] leading-[1.8] whitespace-pre-wrap text-[var(--color-text)]"
+          >
+            {unit.nodes}
+            {cursor}
+          </p>
+        ),
+      });
+      return;
+    }
+
+    const ordered = block.kind === "ol";
+    const source =
+      block.kind === "ol"
+        ? block.items
+        : block.items.map((tokens) => ({ num: "", tokens }));
+    const items = source.flatMap((item, iIdx) => {
+      const unit = renderUnit(item.tokens, `${bIdx}-${iIdx}`);
+      return unit ? [{ ...unit, num: item.num }] : [];
+    });
+    if (items.length === 0) return;
+    const ListTag = ordered ? "ol" : "ul";
+    parts.push({
+      lastKey: items[items.length - 1].key,
+      render: (cursor) => (
+        <ListTag
+          key={blockKey}
+          className="max-w-[64ch] space-y-1.5 text-[15px] leading-[1.75] text-[var(--color-text)]"
+        >
+          {items.map((item) => (
+            <li key={item.key} className="flex items-start gap-2.5">
+              {ordered ? (
+                <span className="font-semibold text-[var(--color-pole-positive)] tabular-nums">
+                  {item.num}.
+                </span>
+              ) : (
+                <span aria-hidden="true" className="mt-0.5 text-[var(--color-pole-positive)]">
+                  •
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                {item.nodes}
+                {cursor && item.key === lastUnitKey ? cursor : null}
+              </span>
+            </li>
+          ))}
+        </ListTag>
+      ),
+    });
+  });
+
+  if (sheets.length > 0) {
+    const sheetHasCursor = sheets.some((sheet) => sheet.key === lastUnitKey);
+    parts.splice(carouselAt, 0, {
+      lastKey: sheetHasCursor ? lastUnitKey : "",
+      render: (cursor) => (
+        <FilmCarousel
+          key={`${msgIndex}-films`}
+          items={withCursor(sheets, lastUnitKey, cursor)}
+          onSelect={onSelectFilm}
+        />
+      ),
+    });
+  }
 
   const cursorNode = isStreaming ? (
     <span
@@ -587,11 +565,7 @@ const AssistantMessage = memo(function AssistantMessage({
   return (
     <article
       className={`animate-script-cue border-t border-[color-mix(in_srgb,var(--color-border)_65%,transparent)] pt-6 text-left ${
-        hasAnyCitations && !hasCarousel
-          ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,62ch)_1fr] lg:items-start lg:gap-12"
-          : hasCarousel
-            ? ""
-            : "mr-auto max-w-[64ch]"
+        sheets.length > 0 ? "" : "mr-auto max-w-[64ch]"
       }`}
     >
       <div className="min-w-0">
@@ -624,48 +598,11 @@ const AssistantMessage = memo(function AssistantMessage({
           </div>
         )}
         <div className="space-y-3">
-          {renderedBlocks.length > 0
-            ? renderedBlocks.map((block, idx) =>
-                block.render(idx === renderedBlocks.length - 1 ? cursorNode : null),
-              )
+          {parts.length > 0
+            ? parts.map((part) => part.render(part.lastKey === lastUnitKey ? cursorNode : null))
             : cursorNode && <p className="text-[15px] leading-[1.8]">{cursorNode}</p>}
         </div>
       </div>
-
-      {hasAnyCitations && (
-        <aside
-          aria-label="Películas citadas"
-          className={
-            hasCarousel
-              ? "mt-4 grid grid-cols-3 gap-4 sm:grid-cols-5"
-              : getPosterGalleryLayout(
-                  revealedFilms.length,
-                  totalChars >= 340 || blocks.length >= 4,
-                )
-          }
-        >
-          {revealedFilms.map((film) => (
-            <button
-              key={film.tconst}
-              type="button"
-              onClick={() => onSelectFilm(film)}
-              aria-label={`Ver ficha de ${film.title} (${film.year})`}
-              className="animate-poster-in group flex cursor-pointer flex-col text-left focus-visible:outline-none"
-            >
-              <FilmPoster
-                film={film}
-                className="w-full shadow-md transition-transform duration-200 group-hover:-translate-y-0.5"
-              />
-              <span className="mt-2 line-clamp-2 text-xs leading-snug font-semibold text-[var(--color-text)] transition-colors group-hover:text-[var(--color-pole-positive)]">
-                {film.title}
-              </span>
-              <span className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-                {film.year}
-              </span>
-            </button>
-          ))}
-        </aside>
-      )}
     </article>
   );
 });
