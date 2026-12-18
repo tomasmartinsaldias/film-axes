@@ -574,6 +574,203 @@
   animation: lbxCardFloat 3.6s ease-in-out 0.9s infinite;
 }
 
+/* ── Lette loading metamorphosis: worm eats data tokens -> cocoon -> butterfly ── */
+@keyframes letteLoaderWormCycle {
+  0% {
+    opacity: 1;
+    transform: translateX(0px) scaleX(1) scaleY(1);
+  }
+  16% {
+    opacity: 1;
+    transform: translateX(12px) scaleX(0.92) scaleY(1.06);
+  }
+  26% {
+    opacity: 1;
+    transform: translateX(18px) scaleX(1.04) scaleY(0.97);
+  }
+  36% {
+    opacity: 1;
+    transform: translateX(30px) scaleX(0.91) scaleY(1.07);
+  }
+  46% {
+    opacity: 1;
+    transform: translateX(36px) scaleX(1.04) scaleY(0.97);
+  }
+  56% {
+    opacity: 1;
+    transform: translateX(48px) scaleX(0.9) scaleY(1.08);
+  }
+  65% {
+    opacity: 0;
+    transform: translateX(58px) scale(0.76);
+  }
+  95% {
+    opacity: 0;
+    transform: translateX(0px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0px) scale(1);
+  }
+}
+
+@keyframes letteLoaderBit1 {
+  0% {
+    opacity: 0;
+    transform: translateX(26px) scale(0.85);
+  }
+  8% {
+    opacity: 1;
+    transform: translateX(0px) scale(1);
+  }
+  16% {
+    opacity: 1;
+    transform: translateX(-62px) scale(1);
+  }
+  22%,
+  100% {
+    opacity: 0;
+    transform: translateX(-82px) scale(0.35);
+  }
+}
+
+@keyframes letteLoaderBit2 {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateX(22px) scale(0.85);
+  }
+  22% {
+    opacity: 1;
+    transform: translateX(0px) scale(1);
+  }
+  35% {
+    opacity: 1;
+    transform: translateX(-78px) scale(1);
+  }
+  41%,
+  100% {
+    opacity: 0;
+    transform: translateX(-98px) scale(0.35);
+  }
+}
+
+@keyframes letteLoaderBit3 {
+  0%,
+  32% {
+    opacity: 0;
+    transform: translateX(18px) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translateX(0px) scale(1);
+  }
+  54% {
+    opacity: 1;
+    transform: translateX(-96px) scale(1);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: translateX(-116px) scale(0.35);
+  }
+}
+
+@keyframes letteLoaderCocoon {
+  0%,
+  56% {
+    opacity: 0;
+    transform: scale(0.65) rotate(0deg);
+  }
+  64% {
+    opacity: 0.9;
+    transform: scale(1.06) rotate(45deg);
+  }
+  72%,
+  100% {
+    opacity: 0;
+    transform: scale(1.28) rotate(90deg);
+  }
+}
+
+@keyframes letteLoaderButterfly {
+  0%,
+  60% {
+    opacity: 0;
+    transform: translate(70px, 8px) scale(0.72);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(70px, 0px) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(70px, -4px) scale(1.02);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(70px, 2px) scale(0.84);
+  }
+}
+
+@keyframes letteLoaderWingFlap {
+  0%,
+  62%,
+  96%,
+  100% {
+    transform: scaleX(1);
+  }
+  72% {
+    transform: scaleX(0.55);
+  }
+  78% {
+    transform: scaleX(1);
+  }
+  84% {
+    transform: scaleX(0.52);
+  }
+  90% {
+    transform: scaleX(1);
+  }
+}
+
+.lette-loader-worm {
+  transform-origin: 102px 70px;
+  animation: letteLoaderWormCycle 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lette-loader-bit-1 {
+  transform-origin: 220px 67px;
+  animation: letteLoaderBit1 5.2s ease-in-out infinite;
+}
+
+.lette-loader-bit-2 {
+  transform-origin: 255px 67px;
+  animation: letteLoaderBit2 5.2s ease-in-out infinite;
+}
+
+.lette-loader-bit-3 {
+  transform-origin: 284px 67px;
+  animation: letteLoaderBit3 5.2s ease-in-out infinite;
+}
+
+.lette-loader-cocoon {
+  transform-origin: 160px 66px;
+  animation: letteLoaderCocoon 5.2s ease-out infinite;
+}
+
+.lette-loader-butterfly {
+  transform-origin: 90px 66px;
+  animation: letteLoaderButterfly 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lette-loader-wing-left,
+.lette-loader-wing-right {
+  transform-origin: 90px 66px;
+  animation: letteLoaderWingFlap 5.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-script-cue,
   .animate-poster-in,
@@ -582,6 +779,14 @@
   .lette-meta-butterfly,
   .lette-meta-wing-left,
   .lette-meta-wing-right,
+  .lette-loader-worm,
+  .lette-loader-bit-1,
+  .lette-loader-bit-2,
+  .lette-loader-bit-3,
+  .lette-loader-cocoon,
+  .lette-loader-butterfly,
+  .lette-loader-wing-left,
+  .lette-loader-wing-right,
   .lette-intro-emblem,
   .lette-reveal-1,
   .lette-reveal-2,

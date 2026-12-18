@@ -569,4 +569,36 @@ describe("CopilotChatView", () => {
       expect(screen.getByText(/Probá con Blade Runner 2049\./i)).toBeInTheDocument(),
     );
   });
+
+  it("shows centered Lette metamorphosis loader (worm eating data -> butterfly) while busy and hides on resolve", async () => {
+    let resolveStream!: (value: CopilotAgentResponse) => void;
+    const streamPromise = new Promise<CopilotAgentResponse>((resolve) => {
+      resolveStream = resolve;
+    });
+    vi.spyOn(api, "copilotAgentStream").mockImplementationOnce(async () => streamPromise);
+
+    render(<CopilotChatView />);
+    const textarea = screen.getByLabelText("Mensaje para el Copiloto");
+    fireEvent.change(textarea, { target: { value: "Busco algo de suspenso" } });
+    fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
+
+    const loader = screen.getByTestId("lette-metamorphosis-loader");
+    expect(loader).toBeInTheDocument();
+    expect(loader).toHaveClass("fixed", "inset-0");
+    expect(loader.querySelector(".lette-loader-worm")).toBeInTheDocument();
+    expect(loader.querySelector(".lette-loader-bit-1")).toBeInTheDocument();
+    expect(loader.querySelector(".lette-loader-butterfly")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStream({
+        reply: "Probá con Zodiac (2007).",
+        fallback: false,
+      });
+      await streamPromise;
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("lette-metamorphosis-loader")).not.toBeInTheDocument(),
+    );
+  });
 });
