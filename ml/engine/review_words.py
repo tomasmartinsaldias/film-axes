@@ -379,11 +379,14 @@ def distinctive_word_forms(
     flt = ReviewFilter(lang, (h.review for h in items if h.review), film_text, proper_names) \
         if film_text is not None or proper_names else None
     toks = (lambda h: flt.tokens(h.tconst, h.review)) if flt else (lambda h: tokenize(h.review))
-    docs: dict[str, list[str]] = {}
-    for n, h in enumerate(target_items):
-        key = {"review": str(n), "film": h.tconst}.get(unit) or (collection or {}).get(h.tconst, h.tconst)
-        docs.setdefault(key, []).extend(toks(h))
-    target_df = _folded_df_docs(docs.values(), lang)
+    def unit_docs(hs: list[HistoryItem]) -> Iterable[list[str]]:  # target and non-loved contrast use the same unit
+        docs: dict[str, list[str]] = {}
+        for n, h in enumerate(hs):
+            key = {"review": str(n), "film": h.tconst}.get(unit) or (collection or {}).get(h.tconst, h.tconst)
+            docs.setdefault(key, []).extend(toks(h))
+        return docs.values()
+
+    target_df = _folded_df_docs(unit_docs(target_items), lang)
     surface: dict[str, Counter[str]] = {}
     for h in target_items:
         for w in toks(h):
@@ -399,7 +402,7 @@ def distinctive_word_forms(
 
     other = [h for h, is_loved in zip(items, loved) if not is_loved and h.review and h.review.strip()]
     if len(other) >= MIN_OTHER_REVIEWS:
-        other_df = _folded_df_docs((toks(h) for h in other), lang)
+        other_df = _folded_df_docs(unit_docs(other), lang)
         if other_df:
             z_author = log_odds(target_df, other_df)
             if z_author:
