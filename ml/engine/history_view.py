@@ -146,6 +146,32 @@ def _changes(before: ViewerPortrait, since: ViewerPortrait, skip: set[str]) -> l
     return out
 
 
+MAX_VIEW_FILMS = 3000  # ViewerHistoryView.films max_length
+_SCREEN_FACTS = ("E2.", "E6.", "E7.", "E8.", "E10.")
+
+
+def _evidence_tconsts(evidence: ViewerEvidence) -> list[str]:
+    """Film ids in the current evidence the screen reads: the facts' films and any tconst inside their values."""
+    out: list[str] = []
+
+    def walk(x) -> None:
+        if isinstance(x, dict):
+            for k, v in x.items():
+                walk(k)
+                walk(v)
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str) and x.startswith("tt"):
+            out.append(x)
+
+    for f in evidence.facts:
+        if f.id.startswith(_SCREEN_FACTS):
+            out.extend(x.tconst for x in f.films)
+            walk(f.values)
+    return out
+
+
 def build_history_view(history: list[HistoryItem], cat: Catalog, *, extras: pl.DataFrame | None = None,
                        review_background: "review_words.ReviewBackground | None" = None,
                        evidence: ViewerEvidence | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerHistoryView:
@@ -182,7 +208,8 @@ def build_history_view(history: list[HistoryItem], cat: Catalog, *, extras: pl.D
         p = e.portrait
         for items in (p.facets, p.repels, p.choices, p.blind_spots):
             used += [t for i in items for t in i.films]
+    used += _evidence_tconsts(evidence)  # the Retrato screen also draws these facts and needs their titles
     films = {t: HistoryFilm(title=str(cat.df["title"][cat.idx[t]])[:300], year=_release_year(cat, cat.idx[t]))
-             for t in dict.fromkeys(used) if t in cat.idx and "title" in cat.df.columns}
+             for t in [t for t in dict.fromkeys(used) if t in cat.idx and "title" in cat.df.columns][:MAX_VIEW_FILMS]}
     return ViewerHistoryView(cut_date=cut if epochs else None, n_dated=len(dated), n_undated=len(history) - len(dated),
                              timeline=timeline, epochs=epochs, changes=changes, films=films)

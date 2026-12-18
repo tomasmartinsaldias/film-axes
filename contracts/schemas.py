@@ -236,6 +236,7 @@ class ViewerContext(BaseModel):
     evidence: ViewerEvidence
     portrait: ViewerPortrait | None = None
     corrections: list[Annotated[str, Field(max_length=500)]] = Field(default_factory=list, max_length=20)
+    rejected: tuple[Annotated[str, Field(max_length=200)], ...] = Field(default=(), max_length=100)  # evidence ids the user said "no" to
 
 
 # Viewer history view (D-262): what the Retrato screen draws. It is NOT part of ViewerContext and never reaches the agent.

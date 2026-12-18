@@ -22,6 +22,7 @@ from backend.copilot import (
     CopilotRateLimiter,
     _env_int,
     get_quota_health,
+    load_gemini_api_key,
     run_copilot_agent,
 )
 from backend.copilot_live import GeminiLiveSession, LiveMode, resolve_live_model
@@ -48,16 +49,20 @@ from backend.onboarding import (
     consolidate_onboarding_topics,
     expand_topic_recommendations_zero_tokens,
     extract_letterboxd_onboarding_inputs,
-    extract_topic_recommendations,
     list_onboarding_categories,
+    retrato_lane_topics,
     select_onboarding_candidates,
+    topic_lane_phrase,
 )
-from contracts.schemas import UserVector, ViewerContext
+from backend.portrait import make_generate, slim_evidence, with_outside_genre
+from contracts.schemas import UserVector, ViewerContext, ViewerHistoryView
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.copilot_session import search_titles
+from ml.engine.history_view import build_history_view
 from ml.engine.letterboxd_parser import parse_letterboxd_zip
 from ml.engine.reranker_explainer import similar_films
 from ml.engine.viewer_evidence import build_viewer_evidence
+from ml.engine.viewer_portrait import build_portrait
 
 logger = logging.getLogger(__name__)
 
@@ -338,70 +343,17 @@ def create_app(
             raise APIError(422, "invalid_categories", str(exc)) from exc
         return OnboardingCandidatesResponse(candidates=candidates)
 
-    async def _run_consolidated_topics(
+    def _build_consolidated_topics(
         specs,
         cat: Catalog,
-        seed_user: UserVector,
         exclude_tconsts: set[str],
-        request: Request,
     ) -> list[ConsolidatedTopicResult]:
-        async def _run_topic(spec):
-            res = await run_copilot_agent(
-                messages=[CopilotAgentMessage(role="user", content=spec.agent_prompt)],
-                catalog=cat,
-                user=seed_user,
-                daily_budget=request.app.state.copilot_budget,
-                semaphore=request.app.state.copilot_semaphore,
-            )
-            return spec, res
-
-        settled = await asyncio.gather(
-            *(_run_topic(spec) for spec in specs),
-            return_exceptions=True,
-        )
-
+        """Lanes are built from the catalog alone; an explanation is only asked for on demand (D-267)."""
         topics_out: list[ConsolidatedTopicResult] = []
         used_across_topics: set[str] = set(exclude_tconsts)
-        for idx, outcome in enumerate(settled):
-            spec = specs[idx]
-            if isinstance(outcome, BaseException):
-                logger.warning("Onboarding topic %s agent call failed: %s", spec.id, outcome)
-                recs = await run_in_threadpool(
-                    expand_topic_recommendations_zero_tokens,
-                    cat,
-                    spec,
-                    [],
-                    used_across_topics,
-                    target_count=12,
-                )
-                used_across_topics.update(card.tconst for card in recs)
-                topics_out.append(
-                    ConsolidatedTopicResult(
-                        id=spec.id,
-                        title=spec.title,
-                        genres=spec.genres,
-                        keywords=spec.keywords,
-                        anchor_titles=spec.anchor_titles,
-                        agent_prompt=spec.agent_prompt,
-                        reply="En este momento el Copiloto no pudo redactar el detalle, pero armamos sugerencias locales del catálogo para este tópico.",
-                        films={},
-                        recommendations=recs,
-                        fallback=True,
-                    )
-                )
-                continue
-
-            _spec, agent_res = outcome
-            base_recs = extract_topic_recommendations(
-                agent_res.reply, agent_res.films, used_across_topics
-            )
-            recs = await run_in_threadpool(
-                expand_topic_recommendations_zero_tokens,
-                cat,
-                spec,
-                base_recs,
-                used_across_topics,
-                target_count=12,
+        for spec in specs:
+            recs = expand_topic_recommendations_zero_tokens(
+                cat, spec, [], used_across_topics, target_count=12
             )
             used_across_topics.update(card.tconst for card in recs)
             topics_out.append(
@@ -412,10 +364,8 @@ def create_app(
                     keywords=spec.keywords,
                     anchor_titles=spec.anchor_titles,
                     agent_prompt=spec.agent_prompt,
-                    reply=agent_res.reply,
-                    films=agent_res.films,
+                    reply=topic_lane_phrase(spec),
                     recommendations=recs,
-                    fallback=agent_res.fallback,
                 )
             )
         return topics_out
@@ -445,15 +395,7 @@ def create_app(
                 seen_anchors.add(tc)
                 valid_anchors.append(tc)
 
-        seed_user = UserVector(
-            u=[0.0] * 7,
-            source="coldstart",
-            anchors_pool=valid_anchors,
-            seen=valid_anchors,
-        )
-        topics_out = await _run_consolidated_topics(
-            specs, cat, seed_user, seen_anchors, request
-        )
+        topics_out = await run_in_threadpool(_build_consolidated_topics, specs, cat, seen_anchors)
         selected_anchor_cards = [cat.card(tc) for tc in valid_anchors]
         return OnboardingConsolidateResponse(
             source="guided",
@@ -497,22 +439,40 @@ def create_app(
         except ValueError as exc:
             raise APIError(422, "not_enough_signal", str(exc)) from exc
 
-        seed_user = UserVector(
-            u=[0.0] * 7,
-            source="import",
-            anchors_pool=anchor_tconsts,
-            seen=all_seen,
-        )
-        topics_out = await _run_consolidated_topics(
-            specs, cat, seed_user, set(all_seen), request
-        )
         selected_anchor_cards = [cat.card(tc) for tc in anchor_tconsts]
         viewer_ctx: ViewerContext | None = None
+        history_view: ViewerHistoryView | None = None
+        topics_out: list[ConsolidatedTopicResult] = []
         try:
             evidence = await run_in_threadpool(build_viewer_evidence, history, watchlist, cat)
-            viewer_ctx = ViewerContext(evidence=evidence)
         except Exception:
             logger.warning("build_viewer_evidence failed during onboarding", exc_info=True)
+        else:
+            budget = request.app.state.copilot_budget
+            generate = make_generate(load_gemini_api_key(), lambda: budget.consume(1))
+            # Neither may fail the onboarding; in parallel, so the LLM wait does not add to the history view.
+            portrait, history_view = await asyncio.gather(
+                run_in_threadpool(build_portrait, evidence, cat, generate=generate),
+                run_in_threadpool(build_history_view, history, cat, evidence=evidence, seed=0),
+                return_exceptions=True,
+            )
+            if isinstance(portrait, Exception):
+                logger.warning("build_portrait failed during onboarding", exc_info=portrait)
+                portrait = None
+            if isinstance(history_view, Exception):
+                logger.warning("build_history_view failed during onboarding", exc_info=history_view)
+                history_view = None
+            try:  # lanes from the portrait, no LLM (D-266)
+                topics_out = await run_in_threadpool(
+                    retrato_lane_topics, cat, evidence, portrait, history, [w.tconst for w in watchlist])
+            except Exception:
+                logger.warning("retrato lanes failed during onboarding", exc_info=True)
+            try:
+                viewer_ctx = ViewerContext(evidence=slim_evidence(with_outside_genre(evidence, history, cat)), portrait=portrait)
+            except Exception:
+                logger.warning("viewer context failed during onboarding", exc_info=True)
+        if len(topics_out) < 2:  # not enough signal for lanes: the anchor topics, also without the agent
+            topics_out = await run_in_threadpool(_build_consolidated_topics, specs, cat, set(all_seen))
         return OnboardingLetterboxdResponse(
             source="letterboxd",
             selected_categories=derived_cats,
@@ -523,6 +483,7 @@ def create_app(
             total_seen=len(all_seen),
             watchlist_count=len(watchlist),
             viewer=viewer_ctx,
+            history_view=history_view,
             seen_tconsts=list(all_seen),
             watchlist_tconsts=[w.tconst for w in watchlist],
         )

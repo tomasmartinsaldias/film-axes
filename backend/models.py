@@ -10,6 +10,7 @@ from contracts.schemas import (
     Lanes,
     UserVector,
     ViewerContext,
+    ViewerHistoryView,
 )
 
 
@@ -171,5 +172,6 @@ class OnboardingLetterboxdResponse(OnboardingConsolidateResponse):
     total_seen: int
     watchlist_count: int
     viewer: ViewerContext | None = None
+    history_view: ViewerHistoryView | None = None  # for the Retrato screen; never sent back to the agent
     seen_tconsts: list[str] = Field(default_factory=list)
     watchlist_tconsts: list[str] = Field(default_factory=list)

@@ -138,3 +138,14 @@ def test_without_cut_only_the_timeline(cat):
 def test_empty_history(cat):
     v = view([], cat)
     assert not v.timeline and not v.epochs and not v.films
+
+
+def test_films_map_covers_the_current_evidence_ids(cat):
+    from contracts.schemas import EvidenceFact, EvidenceFilm, ViewerEvidence
+
+    a, b, c = [str(t) for t in cat.df["tconst"].head(3)]
+    facts = [EvidenceFact(id="E8.bursts", kind="obsession", values={"bursts": [{"tconsts": [a, "tt9999999"]}]}),
+             EvidenceFact(id="E10.rabbit_holes", kind="watchlist", films=[EvidenceFilm(tconst=b)]),
+             EvidenceFact(id="E5.choice.c0", kind="choice", films=[EvidenceFilm(tconst=c)])]
+    view = build_history_view([], cat, evidence=ViewerEvidence(n_history=0, facts=facts))
+    assert set(view.films) == {a, b}
