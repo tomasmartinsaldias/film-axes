@@ -9,7 +9,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -222,15 +222,110 @@ def fold(word: str, lang: Literal["es", "en"]) -> str:
     return word
 
 
-def _folded_df(reviews: Iterable[str], lang: Literal["es", "en"]) -> Counter[str]:
-    """Per-form document frequency summed per folded key, counted like the background so both sides match."""
+def _folded_df_docs(docs: Iterable[Iterable[str]], lang: Literal["es", "en"]) -> Counter[str]:
+    """Per-form document frequency over token lists, summed per folded key (same shape as the background)."""
     df: Counter[str] = Counter()
-    for review in reviews:
-        df.update({w: 1 for w in tokenize(review)})
+    for tokens in docs:
+        df.update({w: 1 for w in tokens})
     folded: Counter[str] = Counter()
     for word, count in df.items():
         folded[fold(word, lang)] += count
     return folded
+
+
+def _folded_df(reviews: Iterable[str], lang: Literal["es", "en"]) -> Counter[str]:
+    return _folded_df_docs((tokenize(r) for r in reviews), lang)
+
+
+def _word_spans(text: str) -> Iterable[tuple[str, bool, bool]]:
+    """(normalized word, capitalized, sentence-initial) for every word of the cleaned text."""
+    for m in _DISPLAY_WORD_RE.finditer(text):
+        i = m.start() - 1
+        while i >= 0 and (text[i].isspace() or text[i] in "\"“«([¿¡'‘*_-"):
+            if text[i] == "\n":
+                i = -1  # a line break opens a sentence
+                break
+            i -= 1
+        initial = i < 0 or text[i] in ".!?…:"
+        yield _normalize_preserve_enie(m.group(0)), m.group(0)[0].isupper(), initial
+
+
+class ReviewFilter:
+    """D-244 filters applied to the tokens of each review. Rules, exactly:
+
+    (b) film text: in the review of film f, drop tokens whose folded form is in f's own text (synopsis, TMDB
+        keywords, title), folded with `fold` after `tokenize`, like the counted words.
+    (c) proper names: `proper_names` holds the tokens (tokenize + accent strip) of cast and director names and of
+        every catalog title. A candidate token is dropped everywhere in the user's reviews iff, over all its
+        occurrences in those reviews, at least half are Capitalized and NOT sentence-initial (a sentence starts at
+        the text start, after . ! ? … : or a line break; opening quotes/brackets are skipped). Words used lower-case
+        ("king", "black") or only at sentence start survive.
+    """
+
+    def __init__(self, lang: Literal["es", "en"], reviews: Iterable[str], film_text: Mapping[str, str] | None = None,
+                 proper_names: frozenset[str] | None = None):
+        self.lang = lang
+        self.film_text = film_text
+        self._film_forms: dict[str, frozenset[str]] = {}
+        self.dropped_names: frozenset[str] = frozenset()
+        if proper_names:
+            total: Counter[str] = Counter()
+            cap_mid: Counter[str] = Counter()
+            for review in reviews:
+                for word, cap, initial in _word_spans(_clean_text(review or "")):
+                    if word in proper_names:
+                        total[word] += 1
+                        cap_mid[word] += cap and not initial
+            self.dropped_names = frozenset(w for w, n in total.items() if cap_mid[w] * 2 >= n and cap_mid[w] > 0)
+
+    def _forms(self, tconst: str) -> frozenset[str]:
+        if tconst not in self._film_forms:
+            text = (self.film_text or {}).get(tconst, "")
+            self._film_forms[tconst] = frozenset(fold(w, self.lang) for w in tokenize(text))
+        return self._film_forms[tconst]
+
+    def tokens(self, tconst: str, review: str) -> list[str]:
+        own = self._forms(tconst) if self.film_text is not None else frozenset()
+        return [w for w in tokenize(review) if w not in self.dropped_names and fold(w, self.lang) not in own]
+
+
+def build_film_context(cat) -> tuple[dict[str, str], frozenset[str], dict[str, str]]:
+    """(film_text, proper_names, collection) from a loaded Catalog and its data_dir artifacts.
+
+    film_text: tconst -> catalog overview + plot (film_plots) + TMDB keywords + title + original title
+    + every title_lookup title (AKAs in other languages).
+    proper_names: tokens of catalog director names, cast names (cast_top) and all catalog titles (candidates only,
+    see ReviewFilter). collection: tconst -> TMDB collection (film_extras), only films that have one.
+    """
+    from ml.engine.film_extras import load_extras, load_plots
+
+    plots = load_plots(cat.data_dir) if cat.data_dir else {}
+    df = cat.df
+    cols = [df[c].to_list() if c in df.columns else [None] * df.height
+            for c in ("tconst", "title", "original_title", "overview", "tmdb_keywords", "director_names")]
+    film_text: dict[str, str] = {}
+    names: set[str] = set()
+    for tconst, title, orig, overview, kws, directors in zip(*cols):
+        plot = (plots.get(tconst) or {}).get("plot") or ""
+        film_text[tconst] = " ".join(str(x) for x in (title, orig, overview, plot, *(kws or [])) if x)
+        for text in (title, orig, *(directors or [])):
+            names.update(tokenize(text or ""))
+    lookup = getattr(cat, "lookup", None)  # title_lookup: every title (primary, original, aka) in any language
+    if lookup is not None and lookup.height and {"tconst", "title_norm"} <= set(lookup.columns):
+        akas: dict[str, list[str]] = {}
+        for t, title in lookup.select("tconst", "title_norm").iter_rows():
+            akas.setdefault(t, []).append(title)
+        for t, titles in akas.items():
+            if t in film_text:
+                film_text[t] += " " + " ".join(titles)
+    for cast, _ in cat.cast_by_tconst.values():
+        for person in cast:
+            names.update(tokenize(person))
+    collection: dict[str, str] = {}
+    if cat.data_dir:
+        extras = load_extras(cat.data_dir)
+        collection = {t: c for t, c in extras.select("tconst", "collection").iter_rows() if c}
+    return film_text, frozenset(names), collection
 
 
 def distinctive_words(
@@ -246,13 +341,25 @@ def distinctive_word_forms(
     items: list[HistoryItem],
     background: ReviewBackground,
     k: int = 30,
+    *,
+    unit: Literal["review", "film", "franchise"] = "review",
+    film_text: Mapping[str, str] | None = None,
+    proper_names: frozenset[str] | None = None,
+    collection: Mapping[str, str] | None = None,
 ) -> list[tuple[str, frozenset[str]]]:
-    """Top k (shown word, every surface form folded into it) of the user's recent loved reviews."""
+    """Top k (shown word, every surface form folded into it) of the user's recent loved reviews.
+
+    Default (unit="review", no film_text/proper_names) is the original behavior. D-244 opt-ins: `film_text` and
+    `proper_names` enable the filters of `ReviewFilter` (b) and (c); `unit="film"` makes each tconst one document,
+    `unit="franchise"` makes films sharing a `collection` one document (films without one are their own unit).
+    The >= 3 units requirement is `log_odds(min_count=3)` over those document frequencies.
+    """
     if not items or k <= 0 or not background:
         return []
     loved = _loved_mask(items)
     target_items = _recent_loved_items(items, loved)
-    target_reviews = [h.review for h in target_items if h.review]
+    target_items = [h for h in target_items if h.review]
+    target_reviews = [h.review for h in target_items]
     if len(target_reviews) < MIN_TARGET_REVIEWS:
         return []
 
@@ -269,23 +376,33 @@ def distinctive_word_forms(
     for word, count in bg_raw.items():  # same per-form summing as _folded_df
         bg[fold(word, lang)] += count
 
-    target_df = _folded_df(target_reviews, lang)
+    flt = ReviewFilter(lang, (h.review for h in items if h.review), film_text, proper_names) \
+        if film_text is not None or proper_names else None
+    toks = (lambda h: flt.tokens(h.tconst, h.review)) if flt else (lambda h: tokenize(h.review))
+    def unit_docs(hs: list[HistoryItem]) -> Iterable[list[str]]:  # target and non-loved contrast use the same unit
+        docs: dict[str, list[str]] = {}
+        for n, h in enumerate(hs):
+            key = {"review": str(n), "film": h.tconst}.get(unit) or (collection or {}).get(h.tconst, h.tconst)
+            docs.setdefault(key, []).extend(toks(h))
+        return docs.values()
+
+    target_df = _folded_df_docs(unit_docs(target_items), lang)
     surface: dict[str, Counter[str]] = {}
-    for review in target_reviews:
-        for w in tokenize(review):
+    for h in target_items:
+        for w in toks(h):
             surface.setdefault(fold(w, lang), Counter())[w] += 1
     all_loved = [h.review for h, is_loved in zip(items, loved) if is_loved and h.review]
     for review in all_loved:  # older loved reviews may use forms the recent ones don't; quotes scan them all
-        for w in tokenize(review):
+        for w in tokenize(review):  # unfiltered: only forms with a zero count, so shown words are unaffected
             surface.setdefault(fold(w, lang), Counter())[w] += 0
 
     z_bg = log_odds(target_df, bg)
     if not z_bg:
         return []
 
-    other_reviews = [h.review for h, is_loved in zip(items, loved) if not is_loved and h.review and h.review.strip()]
-    if len(other_reviews) >= MIN_OTHER_REVIEWS:
-        other_df = _folded_df(other_reviews, lang)
+    other = [h for h, is_loved in zip(items, loved) if not is_loved and h.review and h.review.strip()]
+    if len(other) >= MIN_OTHER_REVIEWS:
+        other_df = _folded_df_docs(unit_docs(other), lang)
         if other_df:
             z_author = log_odds(target_df, other_df)
             if z_author:
@@ -398,8 +515,12 @@ def review_voice(
     background: ReviewBackground,
     max_words: int = 12,
     max_quotes: int = 3,
+    **filters,
 ) -> ReviewVoice | None:
-    """Distinctive words and up to 3 citable loved-review fragments for ProfileView."""
+    """Distinctive words and up to 3 citable loved-review fragments for ProfileView.
+
+    `filters` are the D-244 opt-ins of `distinctive_word_forms` (unit, film_text, proper_names, collection).
+    """
     if not items or not background or max_words <= 0 or max_quotes <= 0:
         return None
     long_enough = lambda r: bool(r) and len(_clean_text(r).strip()) >= MIN_REVIEW_CHARS
@@ -407,7 +528,7 @@ def review_voice(
     loved = _loved_mask(items)
     if sum(1 for h, is_loved in zip(items, loved) if is_loved and h.review) < MIN_VOICE_REVIEWS:
         return None
-    word_forms = distinctive_word_forms(items, background, k=max_words)
+    word_forms = distinctive_word_forms(items, background, k=max_words, **filters)
     if len(word_forms) < MIN_VOICE_WORDS:
         return None
     words = [shown for shown, _ in word_forms]
