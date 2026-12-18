@@ -350,11 +350,12 @@ def _credit_lists(df: pl.DataFrame, col: str, row: int) -> list:
     return [] if v is None else list(v)
 
 
-def _e8(history, cat, extras) -> list[EvidenceFact]:
+def _e8(history, cat, extras, stage_start: date | None = None) -> list[EvidenceFact]:
     out = []
     rew = [r for r in history if r["rewatch"]]
     if rew:
-        out.append(_fact("E8.rewatches", "obsession", {"count": len(rew), "tconsts": [r["tconst"] for r in rew[:MAX_FILMS]]},
+        out.append(_fact("E8.rewatches", "obsession", {"count": len(rew), "tconsts": [r["tconst"] for r in rew[:MAX_FILMS]],
+                                                          "count_current_stage": sum(1 for r in rew if r["date"] and (stage_start is None or r["date"] >= stage_start))},
                          len(rew), sorted(rew, key=lambda r: r["date"] or date.min, reverse=True)))
     coll = dict(extras.filter(pl.col("collection").is_not_null()).select("tconst", "collection").iter_rows()) if "collection" in extras.columns else {}
     groups: dict[tuple[str, str], list] = defaultdict(list)
@@ -382,7 +383,7 @@ def _e8(history, cat, extras) -> list[EvidenceFact]:
     found = found[:10]
     if found:
         bursts = [{"type": k[0], "name": names[k][:60], "count": len(f), "start": s.isoformat(), "end": e.isoformat(),
-                   "tconsts": [x["tconst"] for x in f[:8]]} for k, f, s, e in found]
+                   "in_current_stage": stage_start is None or s >= stage_start, "tconsts": [x["tconst"] for x in f[:8]]} for k, f, s, e in found]
         out.append(_fact("E8.bursts", "obsession", {"bursts": bursts}, len(found), [x for _, f, _, _ in found for x in f]))
     return out
 
@@ -491,6 +492,6 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     facts += _e7(cur, cat, rng, n_boot)
     facts += _e7_by_stage({"current": cur, "previous": prev, "undated": [r for r in recs if not r["date"]]},
                           cat, seed, n_boot)
-    facts += _e8(recs, cat, extras)
+    facts += _e8(recs, cat, extras, start)
     facts += _e10(recs, watchlist, ref, cat, extras)
     return ViewerEvidence(n_history=len(recs), cut_date=cut, cut_confirmed=False, facts=facts[:120])

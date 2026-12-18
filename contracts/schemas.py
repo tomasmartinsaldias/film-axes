@@ -209,6 +209,7 @@ class PortraitItem(BaseModel):
     evidence_ids: list[ShortText] = Field(default_factory=list, max_length=10)
     films: list[Tconst] = Field(default_factory=list, max_length=10)
     strength: float | None = Field(default=None, ge=0, le=1)
+    tentative: bool = False  # set by code, never by the LLM: cites an E11 person of tier probable/hint
 
 
 PortraitItems = Annotated[list[PortraitItem], Field(default_factory=list, max_length=12)]
@@ -223,10 +224,12 @@ class ViewerPortrait(BaseModel):
     summary: str = Field(default="", max_length=800)
     facets: PortraitItems
     repels: PortraitItems
+    choices: PortraitItems  # what they choose to watch (vs. facets: what they like among what they watch)
     drift: PortraitDrift = Field(default_factory=PortraitDrift)
     blind_spots: PortraitItems
     vocabulary: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=50)
-    source: Literal["llm", "template"] = "template"
+    archetype: PortraitItem | None = None  # free name + justification the LLM defines from firm evidence only (D-258); None if it fails validation
+    source: Literal["llm", "template"] = "template"  # "llm" iff archetype is set
 
 
 class ViewerContext(BaseModel):

@@ -67,9 +67,12 @@
       ],
       "away": []
     },
+    "choices": [
+      {"name": "Cine de los sesenta", "description": "Mock choice: ves más cine de esa década que películas igual de populares y de la misma época.", "evidence_ids": ["E4.drift.decade"], "films": ["tt0060959"], "strength": 0.4, "tentative": false}
+    ],
     "blind_spots": [],
     "vocabulary": ["absurdo", "ritmo", "ironia"],
-    "source": "template"
+    "archetype": {"name": "Cinéfilo de comedia clásica", "description": "Mock archetype.", "evidence_ids": ["E2.extremes.high"], "films": ["tt0023969"], "strength": null, "tentative": false}, "source": "llm"
   },
   "corrections": []
 }

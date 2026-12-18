@@ -613,13 +613,16 @@ class PortraitItem(BaseModel):
     name: str; description: str
     evidence_ids: list[str] = []; films: list[str] = []         # ids de hechos y tconsts
     strength: float | None = None                               # [0, 1]
+    tentative: bool = False                                     # lo pone el código si cita E11 probable/hint (D-255)
 class PortraitDrift(BaseModel):
     toward: list[PortraitItem] = []; away: list[PortraitItem] = []
 class ViewerPortrait(BaseModel):
     summary: str = ""                   # máx. 800 caracteres
     facets: list[PortraitItem] = []; repels: list[PortraitItem] = []
+    choices: list[PortraitItem] = []    # qué elige ver (facets = qué le gusta entre lo que ve), D-255
     drift: PortraitDrift = PortraitDrift(); blind_spots: list[PortraitItem] = []
     vocabulary: list[str] = []
+    archetype: PortraitItem | None = None   # nombre libre + justificación que define el LLM solo con evidencia firme (D-258)
     source: Literal["llm", "template"] = "template"
 class ViewerContext(BaseModel):
     evidence: ViewerEvidence
