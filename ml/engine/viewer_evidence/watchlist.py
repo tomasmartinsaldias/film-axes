@@ -87,6 +87,12 @@ def _report(d: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.nd
     return q, np.flatnonzero(ok & (q <= BH_Q)), np.flatnonzero(ok & (q > BH_Q) & (q <= BH_Q_PROBABLE))
 
 
+def _ranked(d: np.ndarray, firm: np.ndarray, probable: np.ndarray) -> np.ndarray:
+    """Firm first, then probable; each by decreasing |d|. The cap MAX_COMPONENTS is applied by the caller."""
+    by_abs = lambda ix: ix[np.argsort(-np.abs(d[ix]), kind="stable")]
+    return np.concatenate([by_abs(firm), by_abs(probable)])
+
+
 def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, seed: int,
             n_perm: int = N_PERM, n_placebo: int = N_PLACEBO) -> dict:
     """All numbers behind the facts (also used by the real-data report)."""
@@ -134,8 +140,7 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
     rng = np.random.default_rng([seed, 100])
     d, p, _, _ = _perm_test(flag, cnt, sums, sd, rng, n_perm)
     q, firm, probable = _report(d, p)
-    by_abs = lambda ix: ix[np.argsort(-np.abs(d[ix]), kind="stable")]
-    cand = np.concatenate([by_abs(firm), by_abs(probable)])  # firm first
+    cand = _ranked(d, firm, probable)
     tier_of = {int(k): "firm" for k in firm} | {int(k): "probable" for k in probable}
 
     # placebo: the same procedure with the add dates shuffled by day
@@ -149,7 +154,7 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
         null_prob.append(len(pp_))
     nf, npb = np.array(null_firm), np.array(null_prob)
     placebo_share = float((nf > 0).mean()) if n_placebo else 0.0  # firm rule: share of runs with >= 1 component
-    placebo_share_probable = float(((nf + npb) > 0).mean()) if n_placebo else 0.0  # firm or probable
+    placebo_share_any = float(((nf + npb) > 0).mean()) if n_placebo else 0.0  # firm or probable
     placebo_mean = {"firm": float(nf.mean()), "probable": float(npb.mean())} if n_placebo else {"firm": 0.0, "probable": 0.0}
 
     recent_mask = np.array([a[0] > start for a in adds])
@@ -181,7 +186,7 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
                       "label_mismatch": bool(hits_ < MIN_LABEL_HITS), "examples": [(adds[i][1], adds[i][0]) for i in pick]})
     n_no_genome = sum(x > start for x in dropped)
     return {"status": "ok", "n_no_genome": n_no_genome, "n_recent": n_recent, "n_previous": n_prev, "components": comps[:MAX_COMPONENTS],
-            "n_found": len(cand), "placebo_share": placebo_share, "placebo_share_probable": placebo_share_probable,
+            "n_found": len(cand), "placebo_share": placebo_share, "placebo_share_any": placebo_share_any,
             "placebo_mean_by_tier": placebo_mean, "n_by_tier": {"firm": len(firm), "probable": len(probable)}, "shift_svd": shift, "as_of": ref, "start": start}
 
 
@@ -190,7 +195,7 @@ def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, ref: d
     a = analyse(watchlist, cat, ref=ref, seed=seed, n_perm=n_perm, n_placebo=n_placebo)
     if a["status"] != "ok":
         return _insufficient(a["n_recent"], a["n_previous"], a.get("reason", a["status"]))
-    weak = {"firm": a["placebo_share"] > PLACEBO_WEAK, "probable": a["placebo_share_probable"] > PLACEBO_WEAK}  # per tier
+    weak = {"firm": a["placebo_share"] > PLACEBO_WEAK, "probable": a["placebo_share_any"] > PLACEBO_WEAK}  # per tier
     out = []
     for c in a["components"]:
         mism = c["label_mismatch"]  # terms do not describe the examples: name the component only with its films
@@ -201,7 +206,7 @@ def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, ref: d
         out.append(_fact(f"E10.type.c{c['component']}", "watchlist", values, a["n_recent"], recs))
     out.append(_fact("E10.type_summary", "watchlist", {
         "n_reported": len(a["components"]), "n_found": a["n_found"], "placebo_share": _r(a["placebo_share"]),
-        "placebo_share_probable": _r(a["placebo_share_probable"]), "n_by_tier": a["n_by_tier"],
+        "placebo_share_any": _r(a["placebo_share_any"]), "n_by_tier": a["n_by_tier"],
         "placebo_mean_by_tier": {t: _r(v) for t, v in a["placebo_mean_by_tier"].items()}, "evidence_weak": weak, "shift_svd": _r(a["shift_svd"]) if a["shift_svd"] is not None else None,
         "n_recent": a["n_recent"], "n_previous": a["n_previous"], "n_no_genome": a["n_no_genome"], "recent_since": a["start"].isoformat(),
         "bh_q": BH_Q, "bh_q_probable": BH_Q_PROBABLE, "d_min": D_MIN, "n_perm": n_perm, "n_placebo": n_placebo}, a["n_recent"], []))
