@@ -6,6 +6,7 @@ import type { CopilotAgentResponse } from "@/lib/types";
 import {
   CopilotChatView,
   getPosterGalleryLayout,
+  parseMarkdownBlocks,
   getStreamCharDelayMs,
   STREAM_CHAR_INTERVAL_MS,
 } from "../CopilotChatView";
@@ -599,5 +600,42 @@ describe("CopilotChatView", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("lette-metamorphosis-loader")).not.toBeInTheDocument(),
     );
+  });
+
+  it("keeps list items without a film when the list has a film carousel", async () => {
+    vi.spyOn(api, "copilotAgentStream").mockResolvedValueOnce({
+      reply: "- [[film:tt0133093|The Matrix]] — Clásico ciberpunk.\n- Si querés algo corto, avisame.",
+      fallback: false,
+      films: {
+        tt0133093: {
+          tconst: "tt0133093",
+          title: "The Matrix",
+          year: 1999,
+          genres: ["Action"],
+          director_names: ["Lana Wachowski"],
+          average_rating: 8.7,
+          num_votes: 2000000,
+          runtime_minutes: 136,
+          poster_url: null,
+          m: [0, 0, 0, 0, 0, 0, 0],
+        },
+      },
+    });
+
+    render(<CopilotChatView />);
+    fireEvent.change(screen.getByLabelText("Mensaje para el Copiloto"), {
+      target: { value: "Recomendame algo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
+
+    expect(await screen.findByText(/Si querés algo corto, avisame\./, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ver ficha de the matrix \(1999\)/i })).toBeInTheDocument();
+  });
+
+  it("keeps one list across blank lines and indented reasons", () => {
+    const blocks = parseMarkdownBlocks("- Her\n\n  Un porqué.\n\n- Moon\n\n¿Seguimos?");
+    expect(blocks.map((b) => b.kind)).toEqual(["ul", "paragraph"]);
+    expect(blocks[0].kind === "ul" && blocks[0].items.length).toBe(2);
+    expect(JSON.stringify(blocks[0])).toContain("Un porqué.");
   });
 });

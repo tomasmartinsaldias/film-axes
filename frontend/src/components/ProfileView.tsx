@@ -15,8 +15,6 @@ import {
   toggleSavedFilm,
 } from "@/lib/userLibraryStore";
 import {
-  AXES,
-  type AxisMeta,
   type ConsolidatedTopicResult,
   type FilmCard,
   type LoggedFilmEntry,
@@ -27,16 +25,6 @@ import { useButterflyIdentity } from "@/lib/useButterflyIdentity";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
 import { LetteButterfly } from "./LetteButterfly";
-
-const DEFAULT_AXES_META: AxisMeta[] = [
-  { key: "artifice", pos_label: "Artificio / Formalismo", neg_label: "Naturalismo Observacional" },
-  { key: "myth", pos_label: "Gravedad Mítica / Trascendencia", neg_label: "Materialismo / Escepticismo" },
-  { key: "traction", pos_label: "Ingeniería / Tracción Narrativa", neg_label: "Deriva / Atmósfera" },
-  { key: "opacity", pos_label: "Sugerencia / Opacidad", neg_label: "Claridad / Dialéctica Explícita" },
-  { key: "catharsis", pos_label: "Catarsis / Pulso Emocional", neg_label: "Contención / Lucidez Analítica" },
-  { key: "ludic", pos_label: "Lúdico / Irónico", neg_label: "Solemnidad / Gravedad" },
-  { key: "epic", pos_label: "Escala Épica / Espectáculo", neg_label: "Escala Íntima / Cámara" },
-];
 
 const GENRE_LABELS_ES: Record<string, string> = {
   Action: "Acción",
@@ -64,15 +52,11 @@ const GENRE_LABELS_ES: Record<string, string> = {
 };
 
 function buildModalCard(film: FilmCard): RecommendationCard {
-  const contributions: Record<string, number> = {};
-  AXES.forEach((key) => {
-    contributions[key] = 0;
-  });
   return {
     film,
     score: 0,
     explanation: {
-      contributions,
+      contributions: {},
       anchors: [],
       consensus_deviation: false,
       contrasts: [],
@@ -613,8 +597,6 @@ export function ProfileView() {
         <FilmDetailModal
           variant="drawer"
           card={selectedCard}
-          userVector={[0, 0, 0, 0, 0, 0, 0]}
-          axesMeta={DEFAULT_AXES_META}
           onClose={() => setSelectedCard(null)}
           onMarkSeen={() => setFilmFeedback(selectedCard.film, "seen")}
           onLikeFilm={(film) => setFilmFeedback(film, "like")}

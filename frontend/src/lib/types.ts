@@ -14,12 +14,6 @@ export type AxisKey = (typeof AXES)[number];
 export type Vec7 = [number, number, number, number, number, number, number];
 export type Mean7 = [number, number, number, number, number, number, number];
 
-export interface AxisMeta {
-  key: AxisKey;
-  pos_label: string;
-  neg_label: string;
-}
-
 export interface FilmCard {
   tconst: string;
   title: string;
