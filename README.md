@@ -2,14 +2,14 @@
 
 **Un copiloto de cine que entiende de qué trata cada película a partir de datos, no de la memoria de un LLM.** Le pedís "algo sobre la culpa pero liviano", "como Zodiac pero más corto" o "desarmame Eyes Wide Shut" y responde solo con películas del catálogo. Cada una viene con un *por qué* que sale de un dato verificable: un tag temático, un pasaje de diálogo o lo que comparte con la película que nombraste.
 
-> **Estado (17/12/2026).** El agente temático está en `main` y es lo que se muestra en la demo. La personalización con exports de Letterboxd se está sumando ahora. El recomendador original (7 ejes, duelos, carriles) quedó abandonado: ver [§7](#7-historia-qué-cambió-y-por-qué).
+> **Estado (18/12/2026).** `main` incluye el copiloto temático, importación y análisis de exports de Letterboxd, retrato por etapas, carriles personalizados y explicaciones por película. El primer recomendador de 7 ejes y sus duelos de cold start ya no son el flujo activo; el cold start actual es el onboarding por categorías y películas ancla. Ver [§7](#7-historia-qué-cambió-y-por-qué).
 > Antes de escribir código, leé [`AGENTS.md`](AGENTS.md) (cómo trabajamos).
 
 | Rol | Persona | Foco |
 | --- | --- | --- |
-| Rol 1 — Datos & Pipeline | Franco | IMDb, MovieLens, TMDB, Wikipedia y subtítulos → catálogo y artefactos |
-| Rol 2 — Modelado & Evaluación | Tomás | Motor temático (`ml/engine/`), evaluación y agente |
-| Rol 3 — Backend, LLM & Frontend | Ian | FastAPI, contratos, Next.js |
+| Rol 1 — Datos & Pipeline | Franco | IMDb, MovieLens, TMDB, Wikipedia y subtítulos → catálogo y artefactos; ajustes de herramientas y reglas del agente |
+| Rol 2 — Modelado & Evaluación | Tomás | Análisis de Letterboxd y motor temático: mapeo de conceptos a tags del Genome y búsqueda con evidencia |
+| Rol 3 — Backend, LLM & Frontend | Ian | FastAPI, contratos y Next.js; onboarding guiado para cold start |
 
 ---
 
@@ -24,7 +24,7 @@
 - **Funciona con un modelo chico y barato** (Gemini Flash-Lite). La comprensión temática la ponen los datos; el LLM conversa, elige herramientas y redacta.
 - **Filtros exactos:** actor, director, saga, productora, duración, año y género salen de los datos, no del LLM.
 
-**El diferencial que se suma: personalización.** Con el export de Letterboxd del usuario, el mismo copiloto ordena por su gusto: "algo sobre la culpa" deja de ser igual para todos.
+**Personalización.** La persona puede importar su export de Letterboxd. El producto arma un retrato con evidencia de sus películas, genera carriles para explorar y permite que el copiloto use rasgos del perfil cuando la consulta es abierta. Una búsqueda temática concreta sigue guiándose por lo que pidió la persona.
 
 **También serviría para** el equipo editorial de una plataforma: armar colecciones temáticas ("películas sobre dobles e identidad") o ver qué temas le faltan al catálogo antes de comprar derechos.
 
@@ -39,6 +39,10 @@
 | Desarmar una película | `film_dossier`: temas, trama, pasajes de diálogo y películas parecidas, todo de datos |
 | Filtros duros | Actor, director, saga, productora, duración, año, género, "que no sean las más conocidas" |
 | Palabras ambiguas (#182) | Si los datos muestran que un concepto tiene varias lecturas, busca con la más coherente y ofrece las otras |
+| Explorar sin historial (cold start) | Onboarding por categorías y películas ancla; consolida temas y propone carriles explicables sin exigir un perfil previo |
+| Importar Letterboxd | Analiza gustos y elecciones por separado, favoritos y rechazos, cambios entre etapas, sorpresas, relación con el consenso, hábitos, watchlist, equipo y palabras de reseñas |
+| Recomendaciones personalizadas | Construye carriles desde rasgos actuales del retrato (temas elegidos, watchlist afín, equipo y un género menos visto); permite preguntar por películas y recibir razones basadas en datos |
+| “¿A cuál de las mías se parece?” | Compara una película con todo lo visto y devuelve las más parecidas; considera el historial importado cuando está disponible |
 
 Ejemplo real: *"Algo como Blade Runner pero más íntimo"* → Her, Robot & Frank, Code 46, Moon, Arrival. Cada una con los tags que comparte con Blade Runner según el genome.
 
@@ -55,7 +59,7 @@ Ejemplo real: *"Algo como Blade Runner pero más íntimo"* → Her, Robot & Fran
 | **Wikipedia** | Trama, temas, recepción | Documento descriptivo de cada película (canal de trama y léxico) |
 | **Subtítulos** | Diálogos | Pasajes citables que ilustran un tema ("la frase donde se ve la culpa") |
 | **Reseñas de Rotten Tomatoes** | Embeddings agregados por película | Canal de tono: cómo se siente la película |
-| **Export de Letterboxd** (del usuario) | Ratings, diario, watchlist | Personalización (en curso). Se procesa en memoria y no se guarda |
+| **Export de Letterboxd** (del usuario) | Ratings, diario, reseñas, watchlist, likes y vistas | Retrato individual, cambios por etapas y personalización. El parser prepara el historial en memoria; el perfil de la aplicación se mantiene en el cliente |
 
 ---
 
@@ -64,17 +68,42 @@ Ejemplo real: *"Algo como Blade Runner pero más íntimo"* → Her, Robot & Fran
 ```
 usuario ──► agente (Gemini Flash-Lite, function calling)
               │
-              ├─ find_tags(conceptos) ──► tags reales del genome + keywords TMDB, con ejemplos
-              │                            (y lecturas si el concepto es ambiguo)
-              ├─ search_catalog(...)  ──► motor temático (ml/engine/thematic.py)
-              │                            RRF ponderado de canales + filtros exactos
-              ├─ film_dossier(título) ──► firma temática, trama, pasajes, vecinas
-              └─ get_film_details(...)
+              ├─ find_tags ─────────────► tags reales del genome y pistas de lectura
+              ├─ search_catalog ────────► búsqueda temática, por trama, tono o similitud + filtros
+              ├─ film_dossier ──────────► firma temática, trama, pasajes y películas vecinas
+              ├─ get_film_details ──────► ficha y coincidencias de título
+              ├─ viewer_profile ────────► hechos detallados del retrato (si hay perfil)
+              ├─ fit_check ─────────────► ajuste de una película al perfil y vistas parecidas
+              ├─ log_watched_film ──────► registra una vista declarada en la sesión
+              └─ save_user_memory ──────► guarda una preferencia duradera en la sesión
               ▼
          respuesta en castellano: cada película con un dato que la justifica
 ```
 
-**El motor temático** (`ml/engine/thematic.py`) combina con *Reciprocal Rank Fusion* ponderada:
+Las nueve herramientas no están siempre habilitadas a la vez: `viewer_profile` requiere un perfil importado; `fit_check`, un perfil o películas vistas. `recommend_for_user` ya no se ofrece al agente. El onboarding y los carriles personalizados son flujos de la aplicación aparte.
+
+### Retrato de Letterboxd
+
+El import convierte el ZIP de Letterboxd en historial y hechos explicables, no en una nota global ni en un vector único de gusto. Distingue **qué elige ver** de **qué puntúa alto**, calibra las estrellas dentro de la escala de esa persona y, cuando hay suficiente historial fechado, detecta una etapa actual y cambios respecto de etapas anteriores. El retrato puede incluir extremos, cambios de hábitos y de catálogo, afinidades temáticas, películas inesperadas para su patrón, diferencias frente al consenso de IMDb, maratones, watchlist, personas del equipo y vocabulario de reseñas. Cada afirmación apunta a películas que la sostienen; hechos tentativos se presentan como preguntas.
+
+La vista Retrato muestra la línea de tiempo y compara períodos. Los carriles de Explorar se derivan de señales firmes y actuales; no requieren una llamada al LLM. Al abrir una película, “¿Por qué esta?” consulta al agente a demanda. El perfil resumido puede dar contexto a una recomendación abierta, mientras que la consulta concreta conserva prioridad. El retrato completo y sus límites estadísticos están documentados en [`ESTADISTICAS_LETTERBOXD.md`](ESTADISTICAS_LETTERBOXD.md).
+
+### Herramientas del agente
+
+| Herramienta | Para qué sirve |
+| --- | --- |
+| `find_tags` | Encuentra etiquetas temáticas medidas y lecturas posibles para conceptos |
+| `search_catalog` | Combina tema, trama, tono, similitud, filtros y, cuando corresponde, perfil |
+| `film_dossier` | Reúne evidencia temática, trama, pasajes de subtítulos y vecinas de una película |
+| `get_film_details` | Devuelve ficha, reparto y dirección para un título |
+| `viewer_profile` | Consulta secciones detalladas del retrato Letterboxd; solo con perfil |
+| `fit_check` | Evalúa encaje con el perfil, historial visto, favoritos, watchlist y películas parecidas |
+| `log_watched_film` | Registra en el perfil de la sesión una película que la persona dice haber visto |
+| `save_user_memory` | Conserva preferencias expresadas para futuras respuestas de la sesión |
+
+La disponibilidad y el esquema de cada función se definen en [`backend/copilot_tools.py`](backend/copilot_tools.py). El agente solo puede recomendar títulos que le devuelven las herramientas.
+
+**El motor de búsqueda** (`ml/engine/thematic.py`) combina con *Reciprocal Rank Fusion* ponderada:
 
 | Canal | Qué mide | Peso |
 | --- | --- | --- |
@@ -125,9 +154,9 @@ Tests: `pytest tests/`.
 
 ## 7. Historia: qué cambió y por qué
 
-El plan original (docs `1.` a `8.`) era un **recomendador** que proyectaba películas y usuarios en 7 ejes estéticos, con duelos de *cold start*, carriles ("Zona Óptima", "Fuera de tu Radar") y un copiloto que solo ajustaba esos ejes. En la evaluación, el orden lo decidía casi todo la señal colaborativa (SVD) y los ejes casi no lo cambiaban; con pocos datos por usuario no había señal suficiente.
+El plan original (docs `1.` a `8.`) era un **recomendador** que proyectaba películas y usuarios en 7 ejes estéticos, con duelos de *cold start* y carriles como “Zona Óptima” y “Fuera de tu Radar”. Esa versión dejó de ser el flujo de producto: la señal colaborativa (SVD) dominaba el orden y los ejes aportaban poco. El código y las evaluaciones históricas permanecen como referencia.
 
-El 17/12 se decidió centrar la entrega en el agente temático, que se apoya en datos ricos que ya estaban en disco (genome, subtítulos, Wikipedia, reseñas). El detalle de cada decisión está en [`decisiones.md`](decisiones.md). Los docs `1.` a `8.` quedan como registro del plan original.
+El 17/12 se decidió centrar la entrega en el agente temático y, desde entonces, se incorporó el retrato de Letterboxd. El onboarding actual reduce el cold start con categorías y películas ancla; si se importa Letterboxd, el perfil habilita carriles personalizados y más contexto para el agente. No confundir esto con el sistema antiguo de duelos bayesianos de 7 ejes. Las decisiones están en [`decisiones.md`](decisiones.md); los docs `1.` a `8.` quedan como registro del plan original.
 
 ---
 
@@ -136,7 +165,8 @@ El 17/12 se decidió centrar la entrega en el agente temático, que se apoya en 
 - **Licencias.** MovieLens (incluido el Tag Genome) e IMDb son para uso no comercial o de investigación, y los subtítulos también tienen restricciones. Un producto comercial necesitaría licenciar esos datos o generar sus propios tags; las imputaciones desde trama y subtítulos que ya usamos para las películas sin genome son un camino.
 - **Genome hasta 2019.** Las películas posteriores dependen de tags imputados, keywords, trama y subtítulos.
 - **El modelo chico decide antes de buscar.** Si traduce una palabra ambigua a una sola lectura ("ilusión" → magia), las otras lecturas no llegan a las herramientas.
-- **Evaluación chica.** 13 consultas prerregistradas; los pesos son orientativos.
+- **Evaluación temática chica.** 13 consultas prerregistradas; sus pesos son orientativos.
+- **Retrato Letterboxd.** Solo hay ocho exports reales para la evaluación actual. No está medido todavía si las personas sienten que el retrato las describe bien; algunos umbrales exploratorios y la cobertura incompleta del genome limitan las conclusiones.
 
 ---
 
@@ -159,4 +189,5 @@ tests/
 | [`decisiones.md`](decisiones.md) | Qué se decidió y por qué |
 | [`contracts.md`](contracts.md) | Esquemas y API |
 | [`DEPLOY.md`](DEPLOY.md) | Deploy gratuito (Vercel + Hugging Face + Turso) |
-| Docs `1.` a `8.` | Plan original del recomendador (histórico) |
+| [`ESTADISTICAS_LETTERBOXD.md`](ESTADISTICAS_LETTERBOXD.md) | Métodos, mínimos, validación y límites del retrato |
+| [`legacy/`](legacy/) | Plan original del recomendador (histórico) |
