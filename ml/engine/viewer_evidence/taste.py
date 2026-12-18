@@ -1,0 +1,309 @@
+"""E5 (taste) and E6 (surprises): what one viewer likes among what they watched, compared only with themselves.
+
+Genome components come from a PCA fitted once over the real-genome part of the catalog (not per user). Per viewer:
+step 1 contrasts the top quartile of their own rating ranks against the rest, component by component, with a
+permutation p-value and Benjamini-Hochberg control; step 2 refits the survivors in a Ridge with controls
+(IMDb consensus, decade, runtime) and keeps only facets whose sign agrees and whose partial CI excludes 0.
+Imputed genome rows are never used. All randomness is seeded.
+"""
+
+import weakref
+from datetime import date
+
+import numpy as np
+import polars as pl
+
+from contracts.schemas import EvidenceFact, HistoryItem
+from ml.engine.catalog import Catalog
+from ml.engine.film_extras import load_extras
+from ml.engine.viewer_evidence.base import MAX_FILMS, _ci, _fact, _r
+
+K_COMPONENTS = 25
+MIN_N = 60  # fewest rated/hearted real-genome films for any taste fact
+BH_Q = 0.10
+MIN_DECADE = 5  # decades with fewer films are merged into "other"
+TOP_TAGS, BOTTOM_TAGS = 8, 5
+N_PLACEBO = 20
+SURPRISE_Z = 1.5
+ALPHAS = np.logspace(-2, 3, 12)
+
+_PCA_CACHE: dict[int, tuple[weakref.ref, dict]] = {}
+
+
+# ---------- genome components ----------
+
+def _components(cat: Catalog) -> dict | None:
+    """PCA of the real-genome rows (numpy, deterministic sign), cached per catalog object."""
+    if cat.genome_z is None or getattr(cat, "genome_real", None) is None or not cat.genome_real.any():
+        return None
+    hit = _PCA_CACHE.get(id(cat))
+    if hit is not None and hit[0]() is cat:
+        return hit[1]
+    real = cat.genome_real
+    Z = cat.genome_z[real].astype(np.float32)
+    mu = Z.mean(0)
+    Zc = Z - mu
+    k = min(K_COMPONENTS, Zc.shape[1], max(Zc.shape[0] - 1, 1))
+    w, V = np.linalg.eigh((Zc.T @ Zc).astype(np.float64) / max(len(Zc) - 1, 1))
+    order = np.argsort(w)[::-1][:k]
+    V = V[:, order]
+    V = V * np.where(V[np.abs(V).argmax(0), np.arange(k)] < 0, -1.0, 1.0)  # largest-|loading| tag positive
+    explained = w[order] / w.clip(0).sum()
+    scores = np.full((cat.genome_z.shape[0], k), np.nan, dtype=np.float32)
+    scores[real] = Zc @ V.astype(np.float32)
+    out = {"V": V, "explained": explained, "scores": scores}
+    _PCA_CACHE[id(cat)] = (weakref.ref(cat, lambda _r, i=id(cat): _PCA_CACHE.pop(i, None)), out)
+    return out
+
+
+# ---------- target ----------
+
+def _midrank_pct(key: np.ndarray) -> np.ndarray:
+    s = np.sort(key)
+    return ((np.searchsorted(s, key, "left") + np.searchsorted(s, key, "right")) / 2) / len(key)
+
+
+def _eligible(history: list[HistoryItem], cat: Catalog, stage_start: date | None) -> list[dict]:
+    """Rated or hearted films with an effective rating; a heart without rating takes the group's typical hearted rating."""
+    recs = []
+    for h in history:
+        if h.rating is None and not h.liked:
+            continue
+        d = h.watched_date  # only the diary date places a film in time
+        grp = "undated" if d is None else ("cur" if stage_start is None or d >= stage_start else "prev")
+        recs.append({"tconst": h.tconst, "rating": h.rating, "liked": bool(h.liked), "date": d, "review": h.review,
+                     "row": cat.idx.get(h.tconst), "group": grp})
+    for g in {r["group"] for r in recs}:
+        grp = [r for r in recs if r["group"] == g]
+        rated = [r["rating"] for r in grp if r["rating"] is not None]
+        liked_rated = [r["rating"] for r in grp if r["liked"] and r["rating"] is not None]
+        fill = float(np.median(liked_rated)) if liked_rated else (float(np.percentile(rated, 75)) if rated else None)
+        for r in grp:
+            r["eff"] = r["rating"] if r["rating"] is not None else fill
+    return [r for r in recs if r["eff"] is not None]
+
+
+def _target(recs: list[dict]) -> np.ndarray:
+    """y = percentile midrank of (rating, liked) lexicographic, computed inside each group (stage) separately."""
+    y = np.zeros(len(recs))
+    for g in {r["group"] for r in recs}:
+        ix = np.array([i for i, r in enumerate(recs) if r["group"] == g])
+        key = np.array([recs[i]["eff"] * 4 + recs[i]["liked"] for i in ix])  # rating steps are 0.5 -> 2 apart > heart 1
+        y[ix] = _midrank_pct(key)
+    return y
+
+
+# ---------- statistics ----------
+
+def _d_from_masks(masks: np.ndarray, S: np.ndarray) -> np.ndarray:
+    """Cohen's d of each column of S for many top/rest splits (masks: (B, n) bool). -> (B, K)."""
+    n = S.shape[0]
+    m = masks.astype(np.float64)
+    nt, nr = m.sum(1)[:, None], n - m.sum(1)[:, None]
+    tot, tot2 = S.sum(0), (S ** 2).sum(0)
+    st, st2 = m @ S, m @ (S ** 2)
+    with np.errstate(all="ignore"):
+        mt, mr = st / nt, (tot - st) / nr
+        vt = (st2 / nt - mt ** 2) * nt / (nt - 1)
+        vr = ((tot2 - st2) / nr - mr ** 2) * nr / (nr - 1)
+        sp = np.sqrt(((nt - 1) * vt + (nr - 1) * vr) / (nt + nr - 2))
+        d = (mt - mr) / sp
+    d[((nt < 2) | (nr < 2))[:, 0]] = np.nan
+    return d
+
+
+def _bh(p: np.ndarray) -> np.ndarray:
+    m = len(p)
+    order = np.argsort(p)
+    adj = np.minimum.accumulate((p[order] * m / (np.arange(m) + 1))[::-1])[::-1]
+    out = np.empty(m)
+    out[order] = np.minimum(adj, 1.0)
+    return out
+
+
+def _step1(S: np.ndarray, y: np.ndarray, rng, n_perm: int, n_boot: int = 0) -> dict:
+    n = len(y)
+    top = y >= np.quantile(y, 0.75)
+    d = _d_from_masks(top[None], S)[0]
+    perm = top[rng.random((n_perm, n)).argsort(1)]
+    dp = _d_from_masks(perm, S)
+    with np.errstate(invalid="ignore"):
+        # Null pooled over components: d is standardized, so its permutation distribution is nearly the same for every
+        # component, and per-component p-values with n_perm=200 bottom out at 1/201, which BH over K=25 can never accept.
+        null = np.sort(np.abs(dp[np.isfinite(dp)]))
+        p = (1 + len(null) - np.searchsorted(null, np.abs(d), "left")) / (1 + len(null))
+    p = np.where(np.isfinite(d), p, 1.0)
+    q = _bh(p)
+    out = {"d": d, "p": p, "q": q, "survive": np.flatnonzero(q <= BH_Q), "top": top}
+    if n_boot:
+        boots = np.empty((n_boot, S.shape[1]))
+        for b in range(n_boot):
+            idx = rng.integers(0, n, n)
+            boots[b] = _d_from_masks(top[idx][None], S[idx])[0]
+        out["boots"] = boots
+    return out
+
+
+def _control_matrix(rows: np.ndarray, cat: Catalog) -> np.ndarray:
+    df, n = cat.df, len(rows)
+    cols = []
+    if "average_rating" in df.columns:  # IMDb consensus as a percentile among this viewer's own films
+        a = df["average_rating"].cast(pl.Float64).fill_null(np.nan).to_numpy()[rows]
+        a = np.where(np.isfinite(a), a, np.nanmedian(a) if np.isfinite(a).any() else 0.0)
+        s = np.sort(a)
+        cols.append(((np.searchsorted(s, a, "left") + np.searchsorted(s, a, "right")) / 2 / n)[:, None])
+    if "year" in df.columns:
+        yr = df["year"].cast(pl.Float64).fill_null(np.nan).to_numpy()[rows]
+        dec = np.where(np.isfinite(yr), np.floor(np.nan_to_num(yr) / 10), -1).astype(int)
+        vals, cnt = np.unique(dec, return_counts=True)
+        keep = [v for v, c in zip(vals, cnt) if c >= MIN_DECADE and v >= 0]
+        dec = np.where(np.isin(dec, keep), dec, -1)  # -1 = other / unknown
+        levels = sorted(set(dec.tolist()))
+        if len(levels) > 1:
+            ref = max(levels, key=lambda v: (dec == v).sum())  # most common decade is the dropped reference
+            cols.append(np.stack([(dec == v).astype(float) for v in levels if v != ref], 1))
+    if "runtime_minutes" in df.columns:
+        rt = df["runtime_minutes"].cast(pl.Float64).fill_null(np.nan).to_numpy()[rows]
+        rt = np.where(np.isfinite(rt), rt, np.nanmedian(rt) if np.isfinite(rt).any() else 0.0)
+        cols.append(rt[:, None])
+    return np.concatenate(cols, 1) if cols else np.zeros((n, 0))
+
+
+def _standardize(X: np.ndarray) -> np.ndarray:
+    sd = X.std(0)
+    return (X - X.mean(0)) / np.where(sd > 1e-9, sd, 1.0) * (sd > 1e-9)
+
+
+def _ridge_gcv(X: np.ndarray, yc: np.ndarray) -> tuple[float, np.ndarray]:
+    """Alpha by closed-form leave-one-out over a grid; returns (alpha, LOO residuals at that alpha)."""
+    U, s, _ = np.linalg.svd(X, full_matrices=False)
+    uy = U.T @ yc
+    best = None
+    for a in ALPHAS:
+        sh = s ** 2 / (s ** 2 + a)
+        h = (U ** 2) @ sh
+        e = (yc - U @ (sh * uy)) / (1 - h)
+        score = float((e ** 2).mean())
+        if best is None or score < best[0]:
+            best = (score, a, e)
+    return float(best[1]), best[2]
+
+
+def _ridge_beta(X: np.ndarray, y: np.ndarray, alpha: float) -> np.ndarray:
+    Xc, yc = X - X.mean(0), y - y.mean()
+    return np.linalg.solve(Xc.T @ Xc + alpha * np.eye(X.shape[1]), Xc.T @ yc)
+
+
+def _step2(S: np.ndarray, y: np.ndarray, surv: np.ndarray, ctrl: np.ndarray, clusters: np.ndarray, rng, n_boot: int):
+    """Ridge of y on survivor components + controls. Partial CI by cluster bootstrap (cluster = franchise).
+
+    Franchise is controlled through the resampling unit, not through a one-hot: most franchises have one or two
+    films in a viewer's history, so franchise dummies would be far too sparse to estimate.
+    """
+    X = _standardize(np.concatenate([S[:, surv], ctrl], 1))
+    alpha, loo = _ridge_gcv(X, y - y.mean())
+    beta = _ridge_beta(X, y, alpha)[: len(surv)]
+    groups = [np.flatnonzero(clusters == c) for c in np.unique(clusters)]
+    boots = np.empty((n_boot, len(surv)))
+    for b in range(n_boot):
+        idx = np.concatenate([groups[i] for i in rng.integers(0, len(groups), len(groups))])
+        boots[b] = _ridge_beta(X[idx], y[idx], alpha)[: len(surv)]
+    return alpha, beta, boots, loo
+
+
+def _analyse(S, y, ctrl, clusters, rng, n_perm: int, n_boot: int, with_ci: bool) -> dict:
+    s1 = _step1(S, y, rng, n_perm, n_boot if with_ci else 0)
+    res = {"s1": s1, "facets": [], "alpha": None}
+    if len(s1["survive"]):
+        alpha, beta, boots, loo = _step2(S, y, s1["survive"], ctrl, clusters, rng, n_boot)
+        lo, hi = np.nanpercentile(boots, [2.5, 97.5], axis=0)
+        res.update(alpha=alpha, beta=beta, beta_ci=(lo, hi), loo=loo)
+        res["facets"] = [int(k) for j, k in enumerate(s1["survive"])
+                         if np.sign(beta[j]) == np.sign(s1["d"][k]) and (lo[j] > 0 or hi[j] < 0)]
+    return res
+
+
+# ---------- facts ----------
+
+def _insufficient(n: int, reason: str, scope: str | None = None) -> list[EvidenceFact]:
+    return [_fact("E5.taste.insufficient", "taste", {"n": n, "reason": reason, "min_n": MIN_N, "scope": scope}, n, [])]
+
+
+def _scope_records(recs: list[dict], cat: Catalog) -> tuple[list[dict], str]:
+    real = cat.genome_real
+    ok = [r for r in recs if r["row"] is not None and real[r["row"]]]
+    cur = [r for r in ok if r["group"] == "cur"]
+    return (cur, "current_stage") if len(cur) >= MIN_N else (ok, "all")
+
+
+def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
+                seed: int = 0, n_perm: int = 200, n_boot: int = 500) -> list[EvidenceFact]:
+    comp = _components(cat)
+    if comp is None:
+        return _insufficient(0, "no_real_genome")
+    recs = _eligible(history, cat, stage_start)
+    scope, name = _scope_records(recs, cat)
+    if len(scope) < MIN_N:
+        return _insufficient(len(scope), "too_few_films_with_real_genome", name)
+
+    if extras is None:
+        extras = load_extras(cat.data_dir) if cat.data_dir else pl.DataFrame(schema={"tconst": pl.Utf8, "collection": pl.Utf8})
+    coll = dict(extras.filter(pl.col("collection").is_not_null()).select("tconst", "collection").iter_rows()) \
+        if "collection" in extras.columns else {}
+    rows = np.array([r["row"] for r in scope])
+    S = comp["scores"][rows].astype(np.float64)
+    y = _target(scope)
+    ctrl = _standardize(_control_matrix(rows, cat))
+    clusters = np.array([coll.get(r["tconst"], r["tconst"]) for r in scope])
+    clusters = np.unique(clusters, return_inverse=True)[1]
+    n = len(scope)
+
+    rng = np.random.default_rng([seed, 5])
+    res = _analyse(S, y, ctrl, clusters, rng, n_perm, n_boot, with_ci=True)
+    placebo = [len(_analyse(S, np.random.default_rng([seed, 1000 + s]).permutation(y), ctrl, clusters,
+                            np.random.default_rng([seed, 2000 + s]), n_perm, max(n_boot // 2, 100), with_ci=False)["facets"])
+               for s in range(N_PLACEBO)]
+    s1 = res["s1"]
+    tags = np.array(cat.genome_tags)
+    V = comp["V"]
+    hi_y, lo_y = y >= np.quantile(y, 0.75), y <= np.quantile(y, 0.25)
+    out = []
+    surv_pos = {int(k): j for j, k in enumerate(s1["survive"])}
+    for k in res["facets"]:
+        j = surv_pos[k]
+        likes = s1["d"][k] > 0
+        pool = np.flatnonzero(hi_y if likes else lo_y)
+        pick = pool[np.argsort(-S[pool, k], kind="stable")][:8]
+        order = np.argsort(-V[:, k])
+        values = {
+            "sign": "likes" if likes else "repels", "component": int(k), "d": _r(s1["d"][k]),
+            "d_ci": list(_ci(s1["boots"][:, k]) or []), "p": _r(s1["p"][k]), "q": _r(s1["q"][k]),
+            "beta": _r(res["beta"][j]), "beta_ci": [_r(res["beta_ci"][0][j]), _r(res["beta_ci"][1][j])],
+            "scope": name, "n": n, "explained_variance": _r(comp["explained"][k]),
+            "pole_note": "sign refers to the side of the positive-loading tags",
+            "tags_positive": [str(t) for t in tags[order[:TOP_TAGS]]],
+            "tags_negative": [str(t) for t in tags[order[::-1][:BOTTOM_TAGS]]],
+        }
+        out.append(_fact(f"E5.taste.c{k}", "taste", values, n, [scope[i] for i in pick], ci=_ci(s1["boots"][:, k])))
+    out.append(_fact("E5.taste.summary", "taste", {
+        "components": int(S.shape[1]), "scope": name, "n": n, "n_survived_step1": int(len(s1["survive"])),
+        "n_facets": len(res["facets"]), "alpha": _r(res["alpha"]) if res["alpha"] is not None else None,
+        "n_facets_placebo": _r(np.mean(placebo)), "n_placebo_shuffles": N_PLACEBO, "bh_q": BH_Q,
+        "explained_variance_total": _r(comp["explained"].sum())}, n, []))
+    if res["facets"]:
+        out += _surprises(scope, y, res["loo"])
+    return out
+
+
+def _surprises(scope: list[dict], y: np.ndarray, loo: np.ndarray) -> list[EvidenceFact]:
+    z = loo / (loo.std() or 1.0)
+    pos = [i for i in np.argsort(-loo, kind="stable") if z[i] >= SURPRISE_Z][:5]
+    neg = [i for i in np.argsort(loo, kind="stable") if z[i] <= -SURPRISE_Z][:5]
+    if not pos and not neg:
+        return []
+    item = lambda i: {"tconst": scope[i]["tconst"], "y": _r(y[i]), "predicted": _r(y[i] - loo[i]),  # noqa: E731
+                      "residual": _r(loo[i]), "z": _r(z[i], 2)}
+    picked = pos + neg
+    return [_fact("E6.surprises", "surprise", {"more_than_expected": [item(i) for i in pos],
+                                               "less_than_expected": [item(i) for i in neg], "z_min": SURPRISE_Z},
+                  len(picked), [scope[i] for i in picked][:MAX_FILMS])]
