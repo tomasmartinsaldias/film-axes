@@ -8,6 +8,7 @@ Usage: python -m ml.eval.e5_ties_power [--data DIR] [--runs 200] [--perm 1000]
 """
 
 import argparse
+import os
 from datetime import date, timedelta
 
 import numpy as np
@@ -49,9 +50,8 @@ def to_history(cat, tconsts, latent, rng):
     r = np.argsort(np.argsort(latent + 1e-9 * rng.random(n))) / (n - 1)  # rank in [0,1]
     cum = np.cumsum(STAR_PROBS) / STAR_PROBS.sum()
     stars = STAR_VALUES[np.searchsorted(cum, np.clip(r, 0, 1 - 1e-12), "right")]
-    has_heart = rng.random(n) < 0.7
-    p_heart = 0.15 + 0.7 * r  # increasing in latent
-    liked = has_heart & (rng.random(n) < p_heart)
+    p_heart = 0.4 + 0.6 * r  # increasing in latent, mean 0.7 as pre-registered (audit #199: was ~35%)
+    liked = rng.random(n) < p_heart
     return [HistoryItem(t, float(s), D0 + timedelta(days=i), None, bool(l)) for i, (t, s, l) in enumerate(zip(tconsts, stars, liked))]
 
 
@@ -69,12 +69,12 @@ def one_run(cat, comp, rows, k, n, noise, planted, rng, method, n_perm, seed):
     res = taste._analyse(S, y, ctrl, clusters, np.random.default_rng([seed, 1]), n_perm, 200, with_ci=False, method=method)
     surv = set(int(i) for i in res["s1"]["survive"])
     return {"s1_planted": k in surv, "facet_planted": k in res["facets"], "any_s1": bool(surv), "any_facet": bool(res["facets"]),
-            "top_share": float(res["s1"]["top"].mean())}
+            "top_share": float(res["s1"]["top"].mean()), "heart_share": float(np.mean([h.liked for h in hist]))}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="C:/dev/austral/film-axes/data/artifacts")
+    ap.add_argument("--data", default=os.environ.get("DATA_DIR", "data/artifacts"))
     ap.add_argument("--runs", type=int, default=200)
     ap.add_argument("--perm", type=int, default=1000)
     a = ap.parse_args()
@@ -96,7 +96,7 @@ def main():
                     m = {key: float(np.mean([o[key] for o in out])) for key in out[0]}
                     table.append((k, n, cond, method, m))
                     print(f"k={k} n={n:3d} {cond:7s} {method:8s} s1_planted={m['s1_planted']:.3f} facet_planted={m['facet_planted']:.3f} "
-                          f"any_s1={m['any_s1']:.3f} any_facet={m['any_facet']:.3f} top_share={m['top_share']:.3f}", flush=True)
+                          f"any_s1={m['any_s1']:.3f} any_facet={m['any_facet']:.3f} top_share={m['top_share']:.3f} heart_share={m.get('heart_share', 0):.3f}", flush=True)
     print("\nRULE (component 0): Spearman power - quartile power >= 0.05 at both n AND Spearman null any_s1 <= 0.12")
     for k in (0, 5):
         ok = True
