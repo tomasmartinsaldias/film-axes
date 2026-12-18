@@ -388,7 +388,7 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
                    extras: pl.DataFrame | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerEvidence
     # hechos E0, E1, E3, E4, E7, E8, E10 (los tags propios de Letterboxd no son evidencia, D-235); sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
 def build_viewer_evidence(history, watchlist, cat, *, as_of=None, extras=None, seed=0, n_boot=1000, review_background=None) -> ViewerEvidence
-    # E9 (D-247, kind "words"): E9.words (values words, unit "film", quotes [{tconst,text,words}]; films = las citas) o E9.insufficient (values.reason "too_few_loved_reviews" | "no_review_background");
+    # E9 (D-247, kind "words"): E9.words (values words, unit "film", quotes [{tconst,words}]; films = las citas, con el texto en films[].quote) o E9.insufficient (values.reason "too_few_loved_reviews" | "no_review_background");
     # review_background None = review_words.load_background(cat.data_dir); contexto de película cacheado por catálogo; usa el historial de as_of
     # viewer_evidence/pipeline.py: corre detect_cut sobre el historial tal como estaba en as_of (history_as_of, el mismo recorte que usa
     # build_evidence), usa su cut_date si fue aceptado (si no, el fallback de 18 meses) e inserta el hecho E2.cut justo después de E0.summary
