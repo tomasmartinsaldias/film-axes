@@ -1,16 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { loadHistoryView, loadViewerProfile, saveViewerProfile } from "@/lib/storage";
 import type {
   EpochChange,
   EpochDataGap,
+  EvidenceFact,
   HistoryEpoch,
   PortraitItem,
   ViewerHistoryView,
   ViewerPortrait,
 } from "@/lib/types";
+import {
+  Calibration,
+  Consensus,
+  Cut,
+  Drift,
+  Obsessions,
+  Section,
+  Surprises,
+  Watchlist,
+} from "./RetratoMediciones";
+import { FilmList, Heading, muted, percent, rating, surface, type Films } from "./RetratoParts";
 
 const MONTHS = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -22,8 +34,6 @@ function monthYear(iso: string): string {
   return `${MONTHS[Number(month) - 1]} ${year}`;
 }
 
-const rating = (value: number) => value.toLocaleString("es-AR", { maximumFractionDigits: 2 });
-
 const CHANGE_SECTIONS: Record<EpochChange["section"], { label: string; gap: EpochDataGap }> = {
   facets: { label: "Lo que puntuás alto", gap: "taste" },
   repels: { label: "Lo que puntuás bajo", gap: "taste" },
@@ -32,38 +42,10 @@ const CHANGE_SECTIONS: Record<EpochChange["section"], { label: string; gap: Epoc
   vocabulary: { label: "Tus palabras", gap: "words" },
 };
 
-type Films = ViewerHistoryView["films"];
-
 const cites = (item: PortraitItem, prefix: string) => item.evidence_ids.some((id) => id.startsWith(prefix));
 
 const confirmationText = (item: PortraitItem) =>
   `Confirmo: ${item.description.replace(/^Parece que /, "").replace(/\s*¿Es así\?\s*$/, "")}`.slice(0, 500);
-
-const muted = { color: "var(--color-text-muted)" };
-const surface = { backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" };
-
-function Heading({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-      {children}
-    </h2>
-  );
-}
-
-function FilmList({ ids, films }: { ids: string[]; films: Films }) {
-  const known = ids.filter((id) => films[id]);
-  if (!known.length) return null;
-  return (
-    <ul className="mt-2 space-y-1 text-sm">
-      {known.map((id) => (
-        <li key={id}>
-          {films[id].title}
-          {films[id].year ? <span className="tabular-nums" style={muted}> · {films[id].year}</span> : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function ItemCard({ item, films }: { item: PortraitItem; films: Films }) {
   const count = item.films.filter((id) => films[id]).length;
@@ -83,72 +65,95 @@ function ItemCard({ item, films }: { item: PortraitItem; films: Films }) {
   );
 }
 
-function PortraitSections({
+// These have their own section, drawn from the evidence.
+const OWN_SECTION = ["E6.", "E7.", "E8.", "E10."];
+
+type Part = "extremes" | "likes" | "words";
+
+function ItemList({ title, items, films, missing }: { title: string; items: PortraitItem[]; films: Films; missing?: boolean }) {
+  if (!items.length && !missing) return null;
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-bold">{title}</h3>
+      {items.length ? (
+        <ul className="grid items-start gap-3 sm:grid-cols-2">
+          {items.map((item) => <ItemCard key={item.name} item={item} films={films} />)}
+        </ul>
+      ) : (
+        <p className="text-sm" style={muted}>Faltan datos en esta época para saberlo.</p>
+      )}
+    </div>
+  );
+}
+
+function PortraitPart({
+  part,
   portrait,
   films,
   past = false,
   gaps = [],
 }: {
+  part: Part;
   portrait: ViewerPortrait;
   films: Films;
   past?: boolean;
   gaps?: EpochDataGap[];
 }) {
-  const rated = [...portrait.facets, ...portrait.repels];
-  const plain = (item: PortraitItem) => !["E3.", "E9.", "E11."].some((prefix) => cites(item, prefix));
-  const sections: { title: string; items: PortraitItem[]; gap?: EpochDataGap }[] = [
-    { title: "Favoritas", items: rated.filter((item) => cites(item, "E3.favorites")) },
-    { title: "Rechazos", items: rated.filter((item) => cites(item, "E3.rejections")) },
-    { title: past ? "Qué elegías" : "Qué elegís", items: portrait.choices, gap: "choice" },
+  const own = (item: PortraitItem) => !OWN_SECTION.some((prefix) => cites(item, prefix));
+  const rated = [...portrait.facets, ...portrait.repels].filter(own);
+  const plain = (item: PortraitItem) => own(item) && !["E3.", "E9.", "E11."].some((prefix) => cites(item, prefix));
+
+  if (part === "extremes") {
+    const favorites = rated.filter((item) => cites(item, "E3.favorites"));
+    const rejections = rated.filter((item) => cites(item, "E3.rejections"));
+    return (
+      <Section title="Extremos" empty={!favorites.length && !rejections.length && "No hay notas que se despeguen del resto."}>
+        <ItemList title="Favoritas" items={favorites} films={films} />
+        <ItemList title="Rechazos" items={rejections} films={films} />
+      </Section>
+    );
+  }
+  if (part === "words") {
+    const wordItems = rated.filter((item) => cites(item, "E9."));
+    return (
+      <Section
+        title="Palabras"
+        empty={!portrait.vocabulary.length && "Faltan reseñas de películas que te hayan marcado para saber qué palabras repetís."}
+      >
+        <ul className="flex flex-wrap gap-2">
+          {portrait.vocabulary.map((word) => (
+            <li key={word} className="rounded-full px-3 py-1 text-sm" style={{ backgroundColor: "var(--color-surface-raised)" }}>
+              {word}
+            </li>
+          ))}
+        </ul>
+        {wordItems.length > 0 && (
+          <ul className="grid items-start gap-3 sm:grid-cols-2">
+            {wordItems.map((item) => <ItemCard key={item.name} item={item} films={films} />)}
+          </ul>
+        )}
+      </Section>
+    );
+  }
+  const lists = [
     { title: past ? "Qué te gustaba" : "Qué te gusta", items: portrait.facets.filter(plain), gap: "taste" },
     { title: past ? "Qué puntuabas bajo" : "Qué puntuás bajo", items: portrait.repels.filter(plain), gap: "taste" },
+    { title: past ? "Qué elegías" : "Qué elegís", items: portrait.choices.filter(own), gap: "choice" },
     { title: "Con quiénes", items: rated.filter((item) => cites(item, "E11.")), gap: "crew" },
-  ];
-  const wordItems = rated.filter((item) => cites(item, "E9."));
-  const wordsGap = gaps.includes("words");
-
+  ] as const;
+  const any = lists.some((list) => list.items.length || gaps.includes(list.gap));
   return (
-    <div className="space-y-6">
-      {sections.map(({ title, items, gap }) => {
-        const missing = gap !== undefined && gaps.includes(gap);
-        if (!items.length && !missing) return null;
-        return (
-          <section key={title}>
-            <h3 className="mb-2 text-sm font-bold">{title}</h3>
-            {items.length ? (
-              <ul className="grid items-start gap-3 sm:grid-cols-2">
-                {items.map((item) => <ItemCard key={item.name} item={item} films={films} />)}
-              </ul>
-            ) : (
-              <p className="text-sm" style={muted}>Faltan datos en esta época para saberlo.</p>
-            )}
-          </section>
-        );
-      })}
-      {(portrait.vocabulary.length > 0 || wordsGap) && (
-        <section>
-          <h3 className="mb-2 text-sm font-bold">Palabras</h3>
-          {portrait.vocabulary.length === 0 ? (
-            <p className="text-sm" style={muted}>Faltan datos en esta época para saberlo.</p>
-          ) : (
-            <>
-              <ul className="flex flex-wrap gap-2">
-                {portrait.vocabulary.map((word) => (
-                  <li key={word} className="rounded-full px-3 py-1 text-sm" style={{ backgroundColor: "var(--color-surface-raised)" }}>
-                    {word}
-                  </li>
-                ))}
-              </ul>
-              {wordItems.length > 0 && (
-                <ul className="mt-3 grid items-start gap-3 sm:grid-cols-2">
-                  {wordItems.map((item) => <ItemCard key={item.name} item={item} films={films} />)}
-                </ul>
-              )}
-            </>
-          )}
-        </section>
-      )}
-    </div>
+    <Section title={past ? "Qué te gustaba" : "Qué te gusta"} empty={!any && "Todavía no hay notas suficientes para saberlo."}>
+      {lists.map((list, i) => (
+        <ItemList
+          key={list.title}
+          title={i === 0 ? (past ? "Puntuabas alto" : "Puntuás alto") : list.title}
+          items={list.items}
+          films={films}
+          missing={gaps.includes(list.gap)}
+        />
+      ))}
+    </Section>
   );
 }
 
@@ -179,7 +184,7 @@ function Timeline({ history }: { history: ViewerHistoryView }) {
                 <span className="mt-2 grid grid-cols-3 gap-2 text-xs" style={muted}>
                   {[
                     ["Nota media", row.mean_rating === null ? "—" : rating(row.mean_rating)],
-                    ["Con corazón", `${Math.round(row.share_liked * 100)} %`],
+                    ["Con corazón", percent(row.share_liked)],
                     ["Estreno mediano", row.median_release_year === null ? "—" : String(Math.round(row.median_release_year))],
                   ].map(([label, value]) => (
                     <span key={label} className="block">
@@ -211,9 +216,10 @@ function Timeline({ history }: { history: ViewerHistoryView }) {
 
 function Changes({ history, hidden }: { history: ViewerHistoryView; hidden: Set<string> }) {
   const gaps = new Set(history.epochs.flatMap((epoch) => epoch.not_enough_data));
+  if (!history.changes.length) return null;
   return (
-    <section className="space-y-3">
-      <Heading>Qué cambió</Heading>
+    <div className="space-y-3">
+      <h3 className="text-sm font-bold">Qué cambió en el retrato</h3>
       <dl className="space-y-3">
         {history.changes.map((change) => {
           const { label, gap } = CHANGE_SECTIONS[change.section];
@@ -241,7 +247,7 @@ function Changes({ history, hidden }: { history: ViewerHistoryView; hidden: Set<
           );
         })}
       </dl>
-    </section>
+    </div>
   );
 }
 
@@ -249,7 +255,14 @@ const epochLabel = (epoch: HistoryEpoch, cut: string | null) =>
   epoch.key === "before" ? "Antes" : `Desde ${monthYear(cut ?? epoch.start)}`;
 
 interface Stored {
-  viewer: (Record<string, unknown> & { portrait?: ViewerPortrait | null; corrections?: string[]; rejected?: string[] }) | null;
+  viewer:
+    | (Record<string, unknown> & {
+        portrait?: ViewerPortrait | null;
+        evidence?: { facts?: EvidenceFact[] };
+        corrections?: string[];
+        rejected?: string[];
+      })
+    | null;
   history: ViewerHistoryView | null;
 }
 
@@ -311,7 +324,7 @@ export function RetratoView() {
   for (const portrait of [current, since?.portrait]) {
     if (!viewer || !portrait) continue;
     for (const item of [...portrait.facets, ...portrait.repels, ...portrait.choices, ...portrait.blind_spots]) {
-      if (item.tentative && !isRejected(item) && !corrections.includes(confirmationText(item))) {
+      if (item.tentative && !cites(item, "E10.") && !isRejected(item) && !corrections.includes(confirmationText(item))) {
         pending.set(item.evidence_ids.join() || item.name, item);
       }
     }
@@ -325,6 +338,47 @@ export function RetratoView() {
       : { ...viewer, rejected: [...new Set([...rejected, ...item.evidence_ids])] };
     saveViewerProfile({ ...profile, viewer: next });
     setStored({ viewer: next, history });
+  };
+
+  const facts = (viewer?.evidence?.facts ?? []).filter((fact) => !rejected.has(fact.id));
+  const films = history?.films ?? {};
+  const cutLabel = history?.cut_date ? monthYear(history.cut_date) : null;
+  const shown = history && epoch ? epoch.portrait : current;
+  const partProps = {
+    portrait: visible(shown ?? { summary: "", facets: [], repels: [], choices: [], blind_spots: [], vocabulary: [] }),
+    films,
+    past: Boolean(history && epoch?.key === "before"),
+    gaps: history && epoch ? epoch.not_enough_data : [],
+  };
+
+  const buttons = (item: PortraitItem) => (
+    <div className="mt-3 flex gap-2">
+      {([["Sí", true], ["No", false]] as const).map(([label, yes]) => (
+        <button
+          key={label}
+          type="button"
+          aria-label={`${label}: ${item.name}`}
+          onClick={() => answer(item, yes)}
+          className="min-h-11 min-w-16 cursor-pointer rounded-full border px-4 text-sm font-semibold"
+          style={{ borderColor: "var(--color-border)" }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // The portrait's wording wins over ours, so the stored confirmation is the same in both places.
+  const watchlistCard = (fallback: PortraitItem) => {
+    const item = current?.choices.find((c) => c.evidence_ids.includes(fallback.evidence_ids[0])) ?? fallback;
+    const confirmed = corrections.includes(confirmationText(item));
+    return (
+      <div className="rounded-[var(--radius-md)] border p-4" style={surface}>
+        <p className="text-sm">{item.description}</p>
+        <FilmList ids={fallback.films} films={films} />
+        {item.tentative && (confirmed ? <p className="mt-2 text-xs" style={muted}>Confirmado.</p> : viewer && buttons(item))}
+      </div>
+    );
   };
 
   const archetype = current?.archetype && !isRejected(current.archetype) ? current.archetype : null;
@@ -346,20 +400,7 @@ export function RetratoView() {
             {[...pending.entries()].map(([key, item]) => (
               <li key={key} className="rounded-[var(--radius-md)] border p-4" style={surface}>
                 <p className="text-sm">{item.description}</p>
-                <div className="mt-3 flex gap-2">
-                  {([["Sí", true], ["No", false]] as const).map(([label, yes]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-label={`${label}: ${item.name}`}
-                      onClick={() => answer(item, yes)}
-                      className="min-h-11 min-w-16 cursor-pointer rounded-full border px-4 text-sm font-semibold"
-                      style={{ borderColor: "var(--color-border)" }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                {buttons(item)}
               </li>
             ))}
           </ul>
@@ -374,49 +415,47 @@ export function RetratoView() {
         </p>
       )}
 
-      {history && epoch ? (
-        <>
-          <section className="space-y-4">
-            <Heading>Por época</Heading>
-            <div role="group" aria-label="Época" className="flex flex-wrap gap-2">
-              {epochs.map((option) => {
-                const active = option.key === epoch.key;
-                return (
-                  <button
-                    key={option.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setEpochKey(option.key)}
-                    className="min-h-11 cursor-pointer rounded-full border px-4 text-sm font-semibold"
-                    style={{
-                      backgroundColor: active ? "var(--color-accent)" : "transparent",
-                      color: active ? "var(--color-accent-contrast)" : "var(--color-text)",
-                      borderColor: "var(--color-border)",
-                    }}
-                  >
-                    {epochLabel(option, history.cut_date)}
-                  </button>
-                );
-              })}
-            </div>
-            <PortraitSections
-              key={epoch.key}
-              portrait={visible(epoch.portrait)}
-              films={history.films}
-              past={epoch.key === "before"}
-              gaps={epoch.not_enough_data}
-            />
-          </section>
-          <Changes history={history} hidden={hidden} />
-        </>
-      ) : (
-        current && (
-          <section className="space-y-4">
-            <Heading>Hoy</Heading>
-            <PortraitSections portrait={visible(current)} films={history?.films ?? {}} />
-          </section>
-        )
+      <Calibration facts={facts} />
+      <Cut facts={facts} cutLabel={cutLabel} films={films} />
+
+      {history && epoch && (
+        <div
+          role="group"
+          aria-label="Época"
+          className="sticky top-16 z-20 flex flex-wrap items-center gap-2 py-2"
+          style={{ backgroundColor: "var(--color-background)" }}
+        >
+          <span className="text-xs" style={muted}>Ver época</span>
+          {epochs.map((option) => {
+            const active = option.key === epoch.key;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setEpochKey(option.key)}
+                className="min-h-11 cursor-pointer rounded-full border px-4 text-sm font-semibold"
+                style={{
+                  backgroundColor: active ? "var(--color-accent)" : "transparent",
+                  color: active ? "var(--color-accent-contrast)" : "var(--color-text)",
+                  borderColor: "var(--color-border)",
+                }}
+              >
+                {epochLabel(option, history.cut_date)}
+              </button>
+            );
+          })}
+        </div>
       )}
+      <PortraitPart part="extremes" {...partProps} />
+      <PortraitPart part="likes" {...partProps} />
+      <PortraitPart part="words" {...partProps} />
+
+      <Drift facts={facts}>{history && <Changes history={history} hidden={hidden} />}</Drift>
+      <Surprises facts={facts} films={films} />
+      <Consensus facts={facts} />
+      <Obsessions facts={facts} films={films} />
+      <Watchlist facts={facts} films={films} renderItem={watchlistCard} />
     </main>
   );
 }

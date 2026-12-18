@@ -33,11 +33,33 @@ describe("retrato", () => {
     expect(loadHistoryView()).toBeNull();
   });
 
+  it("draws one section per measurement and confirms a tentative watchlist type", () => {
+    const fact = {
+      id: "E10.type.c1",
+      kind: "watchlist",
+      values: { tier: "probable", terms_toward: ["slow"], terms_away: [], label_mismatch: false },
+      n: 40,
+      films: [],
+    };
+    const evidence = { ...viewer.evidence, facts: [...viewer.evidence.facts, fact] };
+    saveOnboardingResult({ ...imported, viewer: { ...viewer, evidence } });
+    render(<RetratoView />);
+    for (const name of [
+      "Calibración", "Corte", "Extremos", "Deriva", "Qué te gusta", "Sorpresas",
+      "Desviación del consenso", "Obsesiones", "Palabras", "Watchlist",
+    ]) {
+      expect(screen.getByRole("region", { name })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Sí: Agregás más: slow" }));
+    expect(loadViewerProfile()?.viewer?.corrections).toEqual(["Confirmo: agregás más películas del tipo slow que antes."]);
+    expect(screen.getByText("Confirmado.")).toBeTruthy();
+  });
+
   it("switches epochs and stores a rejection in the viewer", () => {
     saveOnboardingResult(imported);
     render(<RetratoView />);
     fireEvent.click(screen.getByRole("button", { name: "Antes" }));
-    expect(screen.getByText("Qué te gustaba")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Qué te gustaba" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "No: Andrei Tarkovsky" }));
     expect(loadViewerProfile()?.viewer?.rejected).toEqual(["E11.crew.nm0001789"]);
     expect(screen.queryByText("A confirmar")).toBeNull();

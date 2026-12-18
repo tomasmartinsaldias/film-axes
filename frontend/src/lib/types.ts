@@ -181,6 +181,14 @@ export interface ViewerPortrait {
   archetype?: PortraitItem | null;
 }
 
+export interface EvidenceFact {
+  id: string;
+  kind: string;
+  values: Record<string, unknown>;
+  n: number;
+  films: { tconst: string; rating?: number | null }[];
+}
+
 export type EpochDataGap = "taste" | "choice" | "crew" | "words";
 
 export interface HistoryEpoch {
