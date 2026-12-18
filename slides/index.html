@@ -327,26 +327,28 @@
   /* Letterboxd portrait slides: evidence-first flow and honest limits. */
   .lb-flow {
     display: grid;
-    grid-template-columns: 0.88fr 1.34fr 0.78fr;
+    grid-template-columns: 1fr 1.32fr 0.84fr;
     gap: 64px;
     align-items: start;
-    margin-top: 54px;
+    margin: auto 0;
+    padding: 20px 0 36px;
   }
 
   .lb-step {
     position: relative;
-    padding-top: 24px;
+    padding-top: 22px;
     border-top: 1.5px solid var(--dm-hairline-strong);
   }
 
   .lb-step:not(:last-child)::after {
     content: "→";
     position: absolute;
-    top: 5px;
-    right: -43px;
+    top: 22px;
+    right: -44px;
     color: var(--dm-dim);
     font-size: 24px;
     font-weight: 400;
+    line-height: 1.24;
   }
 
   .lb-step:first-child { border-top-color: var(--dm-orange); }
@@ -356,7 +358,7 @@
   .lb-side-title {
     margin-bottom: 18px;
     color: var(--dm-ink);
-    font-size: 28px;
+    font-size: 26px;
     font-weight: 600;
     line-height: 1.24;
     letter-spacing: -0.02em;
@@ -365,37 +367,55 @@
   .lb-step p,
   .lb-step li {
     color: var(--dm-body);
-    font-size: 19px;
+    font-size: 18.5px;
     font-weight: 400;
     line-height: 1.48;
   }
 
-  .lb-step ul {
-    padding-left: 22px;
+  .lb-input-list {
+    list-style: none;
+    padding: 0;
     margin: 0;
   }
 
-  .lb-step li + li { margin-top: 11px; }
+  .lb-input-list li {
+    padding: 0 0 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .lb-input-list li:last-child {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+  }
 
   .lb-process-list {
     list-style: none;
-    padding: 0 !important;
+    padding: 0;
+    margin: 0;
     counter-reset: lb-process;
   }
 
   .lb-process-list li {
     position: relative;
-    padding: 0 0 16px 42px;
-    margin: 0 0 15px !important;
+    padding: 0 0 15px 40px;
+    margin: 0 0 15px;
     border-bottom: 1px solid var(--dm-hairline);
     counter-increment: lb-process;
+  }
+
+  .lb-process-list li:last-child {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: none;
   }
 
   .lb-process-list li::before {
     content: "0" counter(lb-process);
     position: absolute;
     left: 0;
-    top: 2px;
+    top: 3px;
     color: var(--dm-accent);
     font-family: var(--dm-mono);
     font-size: 14px;
@@ -407,52 +427,76 @@
     display: block;
     margin-bottom: 4px;
     color: var(--dm-ink);
-    font-size: 20px;
+    font-size: 19.5px;
     font-weight: 600;
-  }
-
-  .lb-source-note {
-    margin-top: 16px;
-    color: var(--dm-muted) !important;
-    font-size: 16px !important;
-    line-height: 1.5 !important;
   }
 
   .lb-limits-grid {
     display: grid;
-    grid-template-columns: 1.75fr 1fr;
-    gap: 76px;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 68px;
     align-items: start;
-    margin-top: 42px;
+    margin: auto 0;
+    padding: 12px 0 40px;
+  }
+
+  .lb-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .lb-morph-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 220px;
+    position: relative;
+  }
+
+  .lb-morph-svg {
+    width: 440px;
+    height: 220px;
+    overflow: visible;
+  }
+
+  .lb-controls,
+  .lb-limits {
+    padding-top: 20px;
+    border-top: 1.5px solid var(--dm-hairline-strong);
   }
 
   .lb-controls {
-    border-top: 1.5px solid var(--dm-orange);
+    border-top-color: var(--dm-orange);
+  }
+
+  .lb-limits {
+    border-top-color: var(--dm-blue);
   }
 
   .lb-control-row {
     display: grid;
-    grid-template-columns: 250px 1fr;
-    gap: 30px;
-    padding: 17px 0;
+    grid-template-columns: 220px 1fr;
+    gap: 28px;
+    padding: 16px 0;
     border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .lb-control-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
   }
 
   .lb-control-row strong { margin: 0; }
   .lb-control-row p,
   .lb-limits p {
     color: var(--dm-body);
-    font-size: 18px;
-    line-height: 1.45;
+    font-size: 17.5px;
+    line-height: 1.46;
   }
 
-  .lb-limits {
-    padding-left: 34px;
-    border-left: 1px solid var(--dm-hairline-strong);
-  }
-
-  .lb-limits .lb-side-title { color: var(--dm-accent); }
-  .lb-limits p + p { margin-top: 16px; }
+  .lb-limits .lb-side-title { color: var(--dm-ink); margin-bottom: 14px; }
+  .lb-limits p + p { margin-top: 14px; }
   .lb-limits strong { color: var(--dm-ink); font-weight: 600; }
 
   /* Slide 3: 3 vertical columns on flat Cosmic Dark canvas */
@@ -1479,7 +1523,7 @@
     <div class="lb-flow">
       <div class="lb-step dm-reveal">
         <h3>Qué entra</h3>
-        <ul>
+        <ul class="lb-input-list">
           <li>Tu export: historial, notas, diario, corazones, reseñas y watchlist.</li>
           <li>IMDb y TMDB: época, popularidad, duración, idioma, dirección, guion, foto, montaje y música.</li>
           <li>MovieLens: etiquetas temáticas de las películas, resumidas en 25 dimensiones.</li>
@@ -1498,9 +1542,12 @@
       <div class="lb-step dm-reveal">
         <h3>Qué sale</h3>
         <p>Un conjunto de hechos verificados, cada uno ligado a las películas que lo sostienen. Después, el retrato los redacta en palabras claras.</p>
-        <p class="lb-source-note">Ver mucho de un género no significa que te guste; los historiales son chicos y el gusto puede cambiar.</p>
       </div>
     </div>
+
+    <footer class="dm-footnote dm-reveal">
+      Ver mucho de un género no significa que te guste; los historiales son chicos y el gusto puede cambiar.
+    </footer>
   </section>
 
   <!-- SLIDE 9: Cómo controlamos falsas conclusiones y límites -->
@@ -1531,11 +1578,50 @@
         </div>
       </div>
 
-      <aside class="lb-limits dm-reveal">
-        <h3 class="lb-side-title">Qué falta y qué no afirma</h3>
-        <p>Los controles se probaron con datos falsos y mezclados, pero el sistema se evaluó con solo <strong>8 exports reales</strong>. Falta validarlo a ciegas con usuarios.</p>
-        <p>Las películas nuevas o poco conocidas tienen menos etiquetas. Las asociaciones no prueban causalidad y el retrato no reemplaza la opinión de quien lo recibe.</p>
-      </aside>
+      <div class="lb-right-col">
+        <div class="lb-morph-stage dm-reveal" aria-hidden="true">
+          <svg class="lb-morph-svg" viewBox="-155 -100 320 180">
+            <defs>
+              <clipPath id="s9-clip-c1"><circle cx="-68" cy="0" r="46" /></clipPath>
+              <clipPath id="s9-clip-c2"><circle cx="0" cy="0" r="46" /></clipPath>
+            </defs>
+            <g id="s9-hero-lette" transform="scale(1.12)">
+              <g id="s9-legs" opacity="0">
+                <path d="M-88,36 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#FF8000" />
+                <path d="M-54,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#FF8000" />
+                <path d="M-20,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#00E054" />
+                <path d="M14,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#00E054" />
+                <path d="M48,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#40BCF4" />
+                <path d="M82,36 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#40BCF4" />
+              </g>
+              <path id="s9-tail" d="M108,18 C120,22 128,12 123,4 C118,-2 111,6 118,12 C125,18 135,14 137,8"
+                    fill="none" stroke="#40BCF4" stroke-width="5.2" stroke-linecap="round" opacity="0" />
+              <circle cx="-68" cy="0" r="46" fill="#FF8000" />
+              <circle cx="0" cy="0" r="46" fill="#00E054" />
+              <circle cx="68" cy="0" r="46" fill="#40BCF4" />
+              <circle cx="0" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s9-clip-c1)" />
+              <circle cx="68" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s9-clip-c2)" />
+              <g id="s9-ant" opacity="0">
+                <path d="M-81,-42 C-86,-56 -93,-63 -99,-64" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+                <circle cx="-101" cy="-65" r="7.5" fill="#FF8000" />
+                <path d="M-56,-43 C-52,-56 -47,-63 -42,-65" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+                <circle cx="-41" cy="-66" r="7.5" fill="#FF8000" />
+              </g>
+              <g id="s9-face" opacity="0">
+                <ellipse id="s9-eye-l" cx="-95" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+                <ellipse id="s9-eye-r" cx="-60" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+                <path d="M-85,4 Q-78,12 -71,4" fill="none" stroke="#12171B" stroke-width="4.2" stroke-linecap="round" />
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <aside class="lb-limits dm-reveal">
+          <h3 class="lb-side-title">Qué falta y qué no afirma</h3>
+          <p>Los controles se probaron con datos falsos y mezclados, pero el sistema se evaluó con solo <strong>8 exports reales</strong>. Falta validarlo a ciegas con usuarios.</p>
+          <p>Las películas nuevas o poco conocidas tienen menos etiquetas. Las asociaciones no prueban causalidad y el retrato no reemplaza la opinión de quien lo recibe.</p>
+        </aside>
+      </div>
     </div>
   </section>
 
@@ -1978,6 +2064,31 @@
       .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
       .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
       .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
+
+    /* Slide 9: 7s cycle morphing Letterboxd 3-circle logo <-> Lette mascot */
+    gsap.set(["#s9-eye-l", "#s9-eye-r"], { transformOrigin: "50% 50%" });
+    const s9MorphTl = gsap.timeline({ repeat: -1 });
+    s9MorphTl
+      .set(["#s9-face", "#s9-ant", "#s9-tail", "#s9-legs"], { opacity: 0 }, 0)
+      .set("#s9-hero-lette", { scale: 1.12, transformOrigin: "0px 0px" }, 0)
+      /* 1.8s: Birth of Lette (matches lette_bang_motion.html Act 1) */
+      .fromTo("#s9-hero-lette", { scale: 1.18 }, { scale: 1.12, duration: 1.1, ease: "sine.inOut" }, 1.65)
+      .fromTo("#s9-face", { opacity: 0, scale: 0.85, transformOrigin: "-78px 0px" },
+        { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 1.8)
+      .fromTo("#s9-ant", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out" }, 2.0)
+      .fromTo("#s9-tail", { opacity: 0, scale: 0.7, transformOrigin: "108px 18px" },
+        { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 2.1)
+      .fromTo("#s9-legs", { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: 0.65, ease: "power2.out" }, 2.2)
+      /* Calm blink while holding Lette */
+      .to(["#s9-eye-l", "#s9-eye-r"], { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, 4.1)
+      .to(["#s9-eye-l", "#s9-eye-r"], { scaleY: 1, duration: 0.095, ease: "power2.out" }, 4.18)
+      /* 5.6s: Smooth return to Letterboxd 3-circle logo for the next 7s cycle */
+      .to("#s9-legs", { opacity: 0, y: -6, duration: 0.5, ease: "power2.in" }, 5.6)
+      .to("#s9-tail", { opacity: 0, scale: 0.7, duration: 0.55, ease: "power2.in" }, 5.65)
+      .to("#s9-ant", { opacity: 0, y: 10, duration: 0.55, ease: "power2.in" }, 5.7)
+      .to("#s9-face", { opacity: 0, scale: 0.85, duration: 0.55, ease: "power2.in" }, 5.75)
+      .to("#s9-hero-lette", { scale: 1.12, duration: 0.4, ease: "sine.inOut" }, 6.6)
+      .to({}, { duration: 0.01 }, 7.0);
   }
 
   updateHud();
