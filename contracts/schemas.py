@@ -236,3 +236,56 @@ class ViewerContext(BaseModel):
     evidence: ViewerEvidence
     portrait: ViewerPortrait | None = None
     corrections: list[Annotated[str, Field(max_length=500)]] = Field(default_factory=list, max_length=20)
+
+
+# Viewer history view (D-262): what the Retrato screen draws. It is NOT part of ViewerContext and never reaches the agent.
+class HistoryFilm(BaseModel):
+    title: str = Field(max_length=300)
+    year: int | None = None
+
+
+class TimelineYear(BaseModel):
+    year: int  # year of the diary date
+    n: int = Field(ge=1)
+    n_rated: int = Field(ge=0)
+    mean_rating: float | None = Field(default=None, ge=0.5, le=5)
+    share_liked: float = Field(ge=0, le=1)
+    median_release_year: float | None = None
+    share_pre_1980: float | None = Field(default=None, ge=0, le=1)
+    films: list[Tconst] = Field(default_factory=list, max_length=6)  # best rated of that year
+
+
+class EpochStats(BaseModel):
+    n: int = Field(ge=0)  # films with a diary date inside the window
+    n_rated: int = Field(ge=0)
+    mean_rating: float | None = Field(default=None, ge=0.5, le=5)
+    share_liked: float = Field(ge=0, le=1)
+    franchise_share: float | None = Field(default=None, ge=0, le=1)
+    imdb_spearman: float | None = Field(default=None, ge=-1, le=1)
+
+
+class HistoryEpoch(BaseModel):
+    key: Literal["before", "since"]  # relative to the accepted cut
+    start: date  # first and last diary date of the window
+    end: date
+    stats: EpochStats
+    portrait: ViewerPortrait  # template only, computed with the window's films
+    not_enough_data: list[Literal["taste", "choice", "crew", "words"]] = Field(default_factory=list, max_length=4)
+
+
+class EpochChange(BaseModel):
+    section: Literal["facets", "repels", "choices", "blind_spots", "vocabulary"]  # items by name; vocabulary by word
+    appeared: list[ShortText] = Field(default_factory=list, max_length=50)  # only since the cut
+    gone: list[ShortText] = Field(default_factory=list, max_length=50)  # only before it
+    kept: list[ShortText] = Field(default_factory=list, max_length=50)
+
+
+class ViewerHistoryView(BaseModel):
+    version: int = 1
+    cut_date: date | None = None
+    n_dated: int = Field(ge=0)
+    n_undated: int = Field(ge=0)  # no diary date: in neither the timeline nor the epochs
+    timeline: list[TimelineYear] = Field(default_factory=list, max_length=200)  # ascending
+    epochs: list[HistoryEpoch] = Field(default_factory=list, max_length=2)  # [before, since]; empty without a cut
+    changes: list[EpochChange] = Field(default_factory=list, max_length=5)
+    films: dict[Tconst, HistoryFilm] = Field(default_factory=dict, max_length=3000)  # every tconst the view references
