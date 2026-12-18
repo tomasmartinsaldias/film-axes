@@ -184,6 +184,28 @@ def test_post_onboarding_consolidate_calls_agent_per_topic(monkeypatch):
             assert rec_tconsts[:2] == ["tt0069947", "tt0072251"]
 
 
+def test_expand_topic_recommendations_zero_tokens_fallback_when_llm_returns_empty():
+    from backend.onboarding import expand_topic_recommendations_zero_tokens
+
+    cat = load_catalog(MOCKS_DIR)
+    specs = consolidate_onboarding_topics(
+        cat,
+        categories=["Crime", "Thriller", "Sci-Fi"],
+        anchor_tconsts=["tt0048021", "tt0079944", "tt0060959"],
+    )
+    recs = expand_topic_recommendations_zero_tokens(
+        cat,
+        specs[0],
+        existing_recs=[],
+        exclude_tconsts={"tt0048021", "tt0079944", "tt0060959"},
+        target_count=12,
+    )
+    rec_tconsts = [c.tconst for c in recs]
+    assert len(rec_tconsts) == 12
+    assert len(set(rec_tconsts)) == 12
+    assert not ({"tt0048021", "tt0079944", "tt0060959"} & set(rec_tconsts))
+
+
 def _make_letterboxd_zip(rows: list[tuple[str, int, str]]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -271,3 +293,25 @@ def test_post_onboarding_letterboxd_consolidates_and_excludes_seen(monkeypatch):
         seen_lbx.update(rec_tconsts)
         if idx == 0:
             assert rec_tconsts[:2] == ["tt0069947", "tt0072251"]
+
+
+def test_expand_topic_recommendations_zero_tokens_fallback_when_llm_returns_empty():
+    from backend.onboarding import expand_topic_recommendations_zero_tokens
+
+    cat = load_catalog(MOCKS_DIR)
+    specs = consolidate_onboarding_topics(
+        cat,
+        categories=["Crime", "Thriller", "Sci-Fi"],
+        anchor_tconsts=["tt0048021", "tt0079944", "tt0060959"],
+    )
+    recs = expand_topic_recommendations_zero_tokens(
+        cat,
+        specs[0],
+        existing_recs=[],
+        exclude_tconsts={"tt0048021", "tt0079944", "tt0060959"},
+        target_count=12,
+    )
+    rec_tconsts = [c.tconst for c in recs]
+    assert len(rec_tconsts) == 12
+    assert len(set(rec_tconsts)) == 12
+    assert not ({"tt0048021", "tt0079944", "tt0060959"} & set(rec_tconsts))

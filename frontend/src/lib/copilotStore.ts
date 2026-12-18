@@ -110,7 +110,8 @@ export function mergeOnboardingMemory(
 ): MemoryItem[] {
   const customItems = existing.filter((item) => !item.id.startsWith("onb-"));
   const seeded = buildOnboardingMemoryItems(result);
-  return [...seeded, ...customItems].slice(-MEMORY_MAX_ITEMS);
+  const customCap = Math.max(0, MEMORY_MAX_ITEMS - seeded.length);
+  return [...seeded, ...customItems.slice(-customCap)].slice(0, MEMORY_MAX_ITEMS);
 }
 
 const INITIAL_STATE: CopilotStoreState = {
@@ -202,15 +203,17 @@ export function hydrateCopilotStore(): void {
       const currentStoredMemory = loadCopilotMemorySession();
       const storedBootId = currentStored?.bootId ?? currentStoredMemory?.bootId;
       if (storedBootId && storedBootId !== serverBootId && !state.busy) {
+        const storedOnb = loadOnboardingResult();
+        const preservedMemory = storedOnb ? buildOnboardingMemoryItems(storedOnb) : [];
         state = {
           ...state,
           bootId: serverBootId,
           messages: [],
-          memory: [],
+          memory: preservedMemory,
           streamingMsgIndex: null,
         };
         saveCopilotChatSession(null);
-        saveCopilotMemorySession(null);
+        persistMemory(preservedMemory, serverBootId);
         emit();
         return;
       }

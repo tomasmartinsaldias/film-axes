@@ -111,11 +111,15 @@ function extractFilmReason(film: FilmCard, topic: ConsolidatedTopicResult): stri
 function topicFilmList(topic: ConsolidatedTopicResult): FilmCard[] {
   const out: FilmCard[] = [];
   const seen = new Set<string>();
-  for (const f of topic.recommendations ?? []) {
-    if (!seen.has(f.tconst)) {
-      seen.add(f.tconst);
-      out.push(f);
+  const primary = topic.recommendations ?? [];
+  if (primary.length > 0) {
+    for (const f of primary) {
+      if (!seen.has(f.tconst)) {
+        seen.add(f.tconst);
+        out.push(f);
+      }
     }
+    return out;
   }
   for (const f of Object.values(topic.films ?? {})) {
     if (!seen.has(f.tconst)) {
@@ -212,27 +216,38 @@ export function ExploreHomeView() {
     };
   }, [heroEntry?.film.tconst]);
 
-  // Seed interactive deck when topics arrive
+  const topicsSignature = useMemo(
+    () =>
+      topics
+        .map(
+          (t) =>
+            `${t.id}:${topicFilmList(t)
+              .map((f) => f.tconst)
+              .join(",")}`,
+        )
+        .join("|"),
+    [topics],
+  );
+
+  // Seed/refresh interactive deck whenever consolidated topics change
   useEffect(() => {
     if (topics.length === 0) return;
-    setInteractQueue((prev) => {
-      if (prev.length > 0) return prev;
-      const seeded: InteractItem[] = [];
-      const seen = new Set<string>();
-      for (const topic of topics) {
-        for (const film of topicFilmList(topic)) {
-          if (seen.has(film.tconst)) continue;
-          seen.add(film.tconst);
-          seeded.push({
-            film,
-            reason: extractFilmReason(film, topic),
-            topicTitle: topic.title,
-          });
-        }
+    const seeded: InteractItem[] = [];
+    const seen = new Set<string>();
+    for (const topic of topics) {
+      for (const film of topicFilmList(topic)) {
+        if (seen.has(film.tconst)) continue;
+        seen.add(film.tconst);
+        seeded.push({
+          film,
+          reason: extractFilmReason(film, topic),
+          topicTitle: topic.title,
+        });
       }
-      return seeded;
-    });
-  }, [topics]);
+    }
+    setInteractQueue(seeded);
+    setInteractIdx(0);
+  }, [topics, topicsSignature]);
 
   const currentInteract = interactQueue[interactIdx] ?? null;
 
@@ -388,7 +403,9 @@ export function ExploreHomeView() {
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px] lg:items-start">
             <div className="min-w-0 space-y-8">
               {/* Loading state while consolidating */}
-              {copilotState.busy && topics.length === 0 ? (
+              {copilotState.busy &&
+              (topics.length === 0 ||
+                copilotState.statusText.toLowerCase().includes("tópico")) ? (
                 <div className="flex flex-col items-start gap-4 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] p-7 sm:flex-row sm:items-center">
                   <div className="shrink-0 text-[var(--color-text)]">
                     <LetteButterfly tinted={false} className="h-14 w-20" />
