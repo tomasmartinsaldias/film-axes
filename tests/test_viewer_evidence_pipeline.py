@@ -2,7 +2,8 @@ from datetime import timedelta
 
 import numpy as np
 
-from ml.engine.viewer_evidence import build_viewer_evidence
+from ml.engine.viewer_evidence import build_viewer_evidence, history_as_of
+from ml.engine.viewer_evidence.cut import cut_fact, detect_cut
 from tests.test_viewer_evidence_cut import START, cat, make_history  # noqa: F401  (cat is a fixture)
 
 
@@ -43,3 +44,15 @@ def test_as_of_before_cut_sees_no_future(cat):
         assert not future & {x.tconst for x in f.films}
         assert all(x.watched_date is None or x.watched_date <= as_of for x in f.films)
     assert len(ev.facts) <= 120
+    expected = cut_fact(detect_cut(history_as_of(history, as_of), cat), history_as_of(history, as_of))
+    assert ev.facts[1] == expected  # the cut was searched only in the truncated history
+    assert all(c["date"] is None or c["date"] <= as_of.isoformat() for c in ev.facts[1].values.get("candidates", []))
+
+
+def test_as_of_after_cut_still_finds_it(cat):
+    history = _planted(cat)
+    full = build_viewer_evidence(history, [], cat, n_boot=50)
+    as_of = full.cut_date + timedelta(days=600)
+    ev = build_viewer_evidence(history, [], cat, as_of=as_of, n_boot=50)
+    assert ev.cut_date is not None and ev.cut_date <= as_of
+    assert ev.facts[0].values["stage_rule"] == "cut"

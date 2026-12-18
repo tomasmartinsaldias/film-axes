@@ -398,10 +398,8 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     history = history_as_of(history, as_of)
     # Only diary dates place a film in time: logged_date of a film without a diary entry is usually a bulk
     # back-fill day (measured 17/12: 20-75% of each export, up to ~150 films on one day), not a viewing.
-    # known = first time the film shows up (the parser keeps the latest diary date in watched_date)
     recs = [{"tconst": h.tconst, "rating": h.rating, "date": h.watched_date,
-             "known": min(filter(None, (h.watched_date, h.logged_date)), default=None),
-             "review": h.review, "liked": h.liked, "rewatch": h.rewatch, "tags": h.tags, "row": cat.idx.get(h.tconst)}
+             "review": h.review, "liked": h.liked, "rewatch": h.rewatch, "row": cat.idx.get(h.tconst)}
             for h in history]
     if as_of is not None:
         watchlist = [w for w in watchlist if w.added is not None and w.added <= as_of]

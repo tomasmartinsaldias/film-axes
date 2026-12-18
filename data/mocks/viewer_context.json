@@ -27,7 +27,7 @@
       {
         "id": "E4.drift.decade",
         "kind": "drift",
-        "values": {"feature": "decade", "previous": 0.04, "current": 0.15},
+        "values": {"buckets": ["<1960", "1960-79", "1980-99", "2000-09", "2010-19", ">=2020"], "current": [0.15, 0.1, 0.2, 0.15, 0.25, 0.15], "previous": [0.04, 0.06, 0.15, 0.2, 0.35, 0.2], "significant": true},
         "n": 14,
         "ci": null,
         "films": [{"tconst": "tt0060959", "rating": 4.0, "watched_date": null, "quote": null}]
