@@ -648,6 +648,44 @@
     background: linear-gradient(90deg, transparent 0%, rgba(232, 234, 237, 0.22) 50%, transparent 100%);
   }
 
+  .dm-grounding-box {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 720px;
+    padding: 6px 0 6px 32px;
+    border-left: 1px solid rgba(138, 180, 248, 0.4);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .dm-grounding-kicker {
+    display: block;
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--dm-accent);
+    margin-bottom: 14px;
+  }
+
+  .dm-grounding-title {
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1.22;
+    letter-spacing: -0.02em;
+    color: var(--dm-ink);
+    margin-bottom: 18px;
+  }
+
+  .dm-grounding-copy {
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.56;
+    color: #BDC1C6;
+  }
+
   /* Slides 7-8: Clean DeepMind-dark draft structure for team collaboration */
   .dm-draft-body {
     flex: 1;
@@ -942,6 +980,14 @@
     </header>
 
     <div class="dm-agent-stage">
+      <aside id="s7-grounding-box" class="dm-grounding-box" aria-hidden="true">
+        <span class="dm-grounding-kicker">BLOQUEO DETERMINÍSTICO</span>
+        <h3 class="dm-grounding-title">Sin tool no hay recomendación</h3>
+        <p class="dm-grounding-copy">
+          Una recomendación, sí o sí, para ser mostrada tiene que haber sido llamada por una tool del agente. Esto lo convierte en un agente que está completamente atado a tomar decisiones basadas en los datos.
+        </p>
+      </aside>
+
       <!-- Left 3 tools -->
       <div class="dm-tool-col">
         <div class="dm-tool-item dm-reveal">
@@ -1201,6 +1247,7 @@
 
   const TOTAL_SLIDES = 9;
   let currentSlide = 1;
+  let slide7Step = 0;
   let transitioning = false;
 
   /* Place logo at cover resting state */
@@ -1280,40 +1327,7 @@
           transitioning = false;
           slide1.classList.add("hidden");
           slide2.classList.add("active");
-          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
-    gsap.set(eyes, { transformOrigin: "50% 50%" });
-    const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 4.6 });
-    blinkTl
-      .to(eyes, { scaleY: 0.08, duration: 0.085, ease: "power2.in" })
-      .to(eyes, { scaleY: 1, duration: 0.1, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, "+=3.2")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.075, ease: "power2.in" }, "+=0.18")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" });
-
-    /* Calm, spaced-out popcorn eating + kernel pop loop on Slide 7 */
-    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 4.8 });
-    popTl
-      .to("#s6-pop-1", { y: -9, x: -3, rotation: -8, duration: 0.42, ease: "sine.out" }, 0)
-      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.42)
-      .to("#s6-pop-2", { y: -11, x: 3, rotation: 9, duration: 0.44, ease: "sine.out" }, 0.25)
-      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.69)
-      .to("#s6-pop-3", { y: -8, duration: 0.38, ease: "sine.out" }, 0.52)
-      .to("#s6-pop-3", { y: 0, duration: 0.4, ease: "sine.in" }, 0.9)
-      /* One kernel gently arcs to Lette's mouth while Lette munches calmly */
-      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 1.15)
-      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.78, duration: 0.68, ease: "sine.inOut" }, 1.15)
-      .to("#s6-pop-bite", { opacity: 0, duration: 0.14 }, 1.76)
-      .to("#s6-smile", { opacity: 0, duration: 0.12 }, 1.54)
-      .to("#s6-mouth-munch", { opacity: 1, duration: 0.14 }, 1.58)
-      .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
-      .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
-      .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
-  }
-
-  updateHud();
+          updateHud();
           startMotionVideo();
         }
       });
@@ -1337,40 +1351,7 @@
           currentSlide = 1;
           transitioning = false;
           resetMotionVideo();
-          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
-    gsap.set(eyes, { transformOrigin: "50% 50%" });
-    const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 4.6 });
-    blinkTl
-      .to(eyes, { scaleY: 0.08, duration: 0.085, ease: "power2.in" })
-      .to(eyes, { scaleY: 1, duration: 0.1, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, "+=3.2")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.075, ease: "power2.in" }, "+=0.18")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" });
-
-    /* Calm, spaced-out popcorn eating + kernel pop loop on Slide 7 */
-    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 4.8 });
-    popTl
-      .to("#s6-pop-1", { y: -9, x: -3, rotation: -8, duration: 0.42, ease: "sine.out" }, 0)
-      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.42)
-      .to("#s6-pop-2", { y: -11, x: 3, rotation: 9, duration: 0.44, ease: "sine.out" }, 0.25)
-      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.69)
-      .to("#s6-pop-3", { y: -8, duration: 0.38, ease: "sine.out" }, 0.52)
-      .to("#s6-pop-3", { y: 0, duration: 0.4, ease: "sine.in" }, 0.9)
-      /* One kernel gently arcs to Lette's mouth while Lette munches calmly */
-      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 1.15)
-      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.78, duration: 0.68, ease: "sine.inOut" }, 1.15)
-      .to("#s6-pop-bite", { opacity: 0, duration: 0.14 }, 1.76)
-      .to("#s6-smile", { opacity: 0, duration: 0.12 }, 1.54)
-      .to("#s6-mouth-munch", { opacity: 1, duration: 0.14 }, 1.58)
-      .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
-      .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
-      .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
-  }
-
-  updateHud();
+          updateHud();
         }
       });
 
@@ -1397,40 +1378,7 @@
           currentSlide = 3;
           transitioning = false;
           resetMotionVideo();
-          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
-    gsap.set(eyes, { transformOrigin: "50% 50%" });
-    const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 4.6 });
-    blinkTl
-      .to(eyes, { scaleY: 0.08, duration: 0.085, ease: "power2.in" })
-      .to(eyes, { scaleY: 1, duration: 0.1, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, "+=3.2")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.075, ease: "power2.in" }, "+=0.18")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" });
-
-    /* Calm, spaced-out popcorn eating + kernel pop loop on Slide 7 */
-    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 4.8 });
-    popTl
-      .to("#s6-pop-1", { y: -9, x: -3, rotation: -8, duration: 0.42, ease: "sine.out" }, 0)
-      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.42)
-      .to("#s6-pop-2", { y: -11, x: 3, rotation: 9, duration: 0.44, ease: "sine.out" }, 0.25)
-      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.69)
-      .to("#s6-pop-3", { y: -8, duration: 0.38, ease: "sine.out" }, 0.52)
-      .to("#s6-pop-3", { y: 0, duration: 0.4, ease: "sine.in" }, 0.9)
-      /* One kernel gently arcs to Lette's mouth while Lette munches calmly */
-      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 1.15)
-      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.78, duration: 0.68, ease: "sine.inOut" }, 1.15)
-      .to("#s6-pop-bite", { opacity: 0, duration: 0.14 }, 1.76)
-      .to("#s6-smile", { opacity: 0, duration: 0.12 }, 1.54)
-      .to("#s6-mouth-munch", { opacity: 1, duration: 0.14 }, 1.58)
-      .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
-      .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
-      .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
-  }
-
-  updateHud();
+          updateHud();
         }
       });
       tl.to(slide2, { opacity: 0, duration: 0.28, ease: "power2.out" }, 0);
@@ -1446,40 +1394,7 @@
         onComplete: () => {
           currentSlide = 2;
           transitioning = false;
-          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
-    gsap.set(eyes, { transformOrigin: "50% 50%" });
-    const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 4.6 });
-    blinkTl
-      .to(eyes, { scaleY: 0.08, duration: 0.085, ease: "power2.in" })
-      .to(eyes, { scaleY: 1, duration: 0.1, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, "+=3.2")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.075, ease: "power2.in" }, "+=0.18")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" });
-
-    /* Calm, spaced-out popcorn eating + kernel pop loop on Slide 7 */
-    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 4.8 });
-    popTl
-      .to("#s6-pop-1", { y: -9, x: -3, rotation: -8, duration: 0.42, ease: "sine.out" }, 0)
-      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.42)
-      .to("#s6-pop-2", { y: -11, x: 3, rotation: 9, duration: 0.44, ease: "sine.out" }, 0.25)
-      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.69)
-      .to("#s6-pop-3", { y: -8, duration: 0.38, ease: "sine.out" }, 0.52)
-      .to("#s6-pop-3", { y: 0, duration: 0.4, ease: "sine.in" }, 0.9)
-      /* One kernel gently arcs to Lette's mouth while Lette munches calmly */
-      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 1.15)
-      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.78, duration: 0.68, ease: "sine.inOut" }, 1.15)
-      .to("#s6-pop-bite", { opacity: 0, duration: 0.14 }, 1.76)
-      .to("#s6-smile", { opacity: 0, duration: 0.12 }, 1.54)
-      .to("#s6-mouth-munch", { opacity: 1, duration: 0.14 }, 1.58)
-      .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
-      .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
-      .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
-  }
-
-  updateHud();
+          updateHud();
           startMotionVideo();
         }
       });
@@ -1488,49 +1403,20 @@
       return;
     }
 
-    /* DeepMind slides (3 <-> 4) */
+    /* DeepMind slides (3 <-> 9) */
     const fromEl = dmSlides[currentSlide];
     const toEl = dmSlides[target];
     if (fromEl && toEl) {
+      if (target === 7) {
+        const toStep = currentSlide < 7 ? 0 : 1;
+        setSlide7State(toStep);
+      }
       fromEl.classList.remove("active");
       const tl = gsap.timeline({
         onComplete: () => {
           currentSlide = target;
           transitioning = false;
-          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
-    gsap.set(eyes, { transformOrigin: "50% 50%" });
-    const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 4.6 });
-    blinkTl
-      .to(eyes, { scaleY: 0.08, duration: 0.085, ease: "power2.in" })
-      .to(eyes, { scaleY: 1, duration: 0.1, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, "+=3.2")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" })
-      .to(eyes, { scaleY: 0.08, duration: 0.075, ease: "power2.in" }, "+=0.18")
-      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" });
-
-    /* Calm, spaced-out popcorn eating + kernel pop loop on Slide 7 */
-    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 4.8 });
-    popTl
-      .to("#s6-pop-1", { y: -9, x: -3, rotation: -8, duration: 0.42, ease: "sine.out" }, 0)
-      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.42)
-      .to("#s6-pop-2", { y: -11, x: 3, rotation: 9, duration: 0.44, ease: "sine.out" }, 0.25)
-      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.69)
-      .to("#s6-pop-3", { y: -8, duration: 0.38, ease: "sine.out" }, 0.52)
-      .to("#s6-pop-3", { y: 0, duration: 0.4, ease: "sine.in" }, 0.9)
-      /* One kernel gently arcs to Lette's mouth while Lette munches calmly */
-      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 1.15)
-      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.78, duration: 0.68, ease: "sine.inOut" }, 1.15)
-      .to("#s6-pop-bite", { opacity: 0, duration: 0.14 }, 1.76)
-      .to("#s6-smile", { opacity: 0, duration: 0.12 }, 1.54)
-      .to("#s6-mouth-munch", { opacity: 1, duration: 0.14 }, 1.58)
-      .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
-      .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
-      .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
-  }
-
-  updateHud();
+          updateHud();
         }
       });
       tl.to(fromEl, { opacity: 0, duration: 0.24, ease: "power2.out" }, 0);
@@ -1538,8 +1424,80 @@
     }
   }
 
-  btnNext.addEventListener("click", () => goToSlide(currentSlide + 1));
-  btnPrev.addEventListener("click", () => goToSlide(currentSlide - 1));
+  function setSlide7State(step) {
+    slide7Step = step;
+    const cols = slide7.querySelectorAll(".dm-tool-col");
+    const center = slide7.querySelector(".dm-agent-center");
+    const box = $("#s7-grounding-box");
+    if (step === 0) {
+      gsap.set(cols, { opacity: 1 });
+      gsap.set(center, { x: 0, scale: 1 });
+      gsap.set(box, { opacity: 0, y: 0, pointerEvents: "none" });
+      box.setAttribute("aria-hidden", "true");
+    } else {
+      gsap.set(cols, { opacity: 0 });
+      gsap.set(center, { x: 360, scale: 1.25 });
+      gsap.set(box, { opacity: 1, y: 0, pointerEvents: "auto" });
+      box.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  function animateSlide7Step(toStep) {
+    if (transitioning || slide7Step === toStep) return;
+    transitioning = true;
+    const cols = slide7.querySelectorAll(".dm-tool-col");
+    const center = slide7.querySelector(".dm-agent-center");
+    const box = $("#s7-grounding-box");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSlide7State(toStep);
+      transitioning = false;
+      return;
+    }
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        slide7Step = toStep;
+        transitioning = false;
+      }
+    });
+
+    if (toStep === 1) {
+      box.setAttribute("aria-hidden", "false");
+      tl.to(cols, { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
+      tl.to(center, { x: 360, scale: 1.25, duration: 0.68, ease: "power3.inOut" }, 0.06);
+      tl.fromTo(
+        box,
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.42, ease: "power3.out", pointerEvents: "auto" },
+        0.26
+      );
+    } else {
+      box.setAttribute("aria-hidden", "true");
+      tl.to(box, { opacity: 0, y: 8, duration: 0.28, ease: "power2.in", pointerEvents: "none" }, 0);
+      tl.to(center, { x: 0, scale: 1, duration: 0.68, ease: "power3.inOut" }, 0.06);
+      tl.to(cols, { opacity: 1, duration: 0.38, ease: "power2.out" }, 0.34);
+    }
+  }
+
+  function stepForward() {
+    if (currentSlide === 7 && slide7Step === 0) {
+      animateSlide7Step(1);
+      return;
+    }
+    goToSlide(currentSlide + 1);
+  }
+
+  function stepBackward() {
+    if (currentSlide === 7 && slide7Step === 1) {
+      animateSlide7Step(0);
+      return;
+    }
+    goToSlide(currentSlide - 1);
+  }
+
+  btnNext.addEventListener("click", stepForward);
+  btnPrev.addEventListener("click", stepBackward);
   btnRestart.addEventListener("click", () => {
     if (currentSlide === 2) startMotionVideo();
   });
@@ -1555,10 +1513,10 @@
   function handleKeyDown(e) {
     if (e.key === "ArrowRight" || e.key === "PageDown") {
       e.preventDefault();
-      goToSlide(currentSlide + 1);
+      stepForward();
     } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
       e.preventDefault();
-      goToSlide(currentSlide - 1);
+      stepBackward();
     } else if (e.code === "Space") {
       e.preventDefault();
       if (currentSlide === 2) {
@@ -1568,7 +1526,7 @@
           else opener.tl.pause();
         }
       } else {
-        goToSlide(currentSlide + 1);
+        stepForward();
       }
     } else if (/^[rR]$/.test(e.key) && currentSlide === 2) {
       startMotionVideo();
