@@ -404,3 +404,125 @@ def test_evidence_percentile_threshold(world, ix):
     assert not shown.get("tt0000001", [])
     ix.G[3, 0] = 5.0
     assert all(s["pct_a"] >= 0.95 and s["pct_b"] >= 0.95 for s in explain_pair(world, ix, "tt0000003", "tt0000002")["shared_tags"])
+
+
+def test_text_match_short_stem_guard():
+    from ml.engine.thematic import _text_match
+
+    aliases = {"longing": "longing", "toolong": "too long", "familybonds": "family bonds"}
+    assert _text_match("longing", "too long", aliases) == 0.0
+    assert _text_match("longing", "enormously long battle scene", aliases) == 0.0
+    assert _text_match("dreams", "dream", aliases) == 0.6
+    assert _text_match("bond", "family bonds", aliases) == 0.6
+
+
+def test_soft_tags_weight_and_evidence(world, ix):
+    ix.G[:] = 0.0
+    ix.G[0, 0] = 4.0  # surreal (hard tag)
+    ix.G[1, 2] = 4.0  # grief (soft tag, index 2 in TAGS)
+    res = thematic_search(world, ix, tags=["surreal"], soft_tags=["grief"], allow_obscure=True, limit=5)
+    ids = [r["tconst"] for r in res["results"]]
+    assert ids[:2] == ["tt0000000", "tt0000001"]
+    assert res["results"][0]["score"] > res["results"][1]["score"]
+
+
+def test_find_tags_without_encoder_skips_bridge_min_csls(monkeypatch):
+    import polars as pl
+    from ml.engine.catalog import Catalog
+    from ml.engine.thematic import ThematicIndex, find_tags
+
+    n = 30
+    kws = [["doppelganger"] if i < 12 else ["other"] for i in range(n)]
+    df = pl.DataFrame({
+        "tconst": [f"tt{i:07d}" for i in range(n)],
+        "title": [f"Film {i}" for i in range(n)],
+        "year": [2000 + i for i in range(n)],
+        "num_votes": [5000] * n,
+        "tmdb_keywords": kws,
+        "overview": ["plot"] * n,
+        "genres": [["Drama"]] * n,
+    })
+    cat = Catalog(
+        df=df, M=np.zeros((n, 7), np.float32), idx={f"tt{i:07d}": i for i in range(n)},
+        knn=scipy.sparse.csr_matrix((n, n)), lookup=pl.DataFrame(), D=np.zeros((n, 384), np.float32),
+    )
+    g = np.zeros((n, 2), np.float16)
+    g[:12, 0] = 3.0  # "mistaken identity" enriched in doppelganger
+    ix = ThematicIndex(
+        tags=("mistaken identity", "heist"),
+        G=g,
+        genome_real=np.ones(n, dtype=bool),
+        tag_reliability=np.ones(2, dtype=np.float32),
+        P=np.zeros((n, 384), np.float32),
+        P_mean=np.zeros(384, np.float32),
+        plot_source="doc_minilm",
+        R=None,
+        R_mean=None,
+        has_review=np.zeros(n, dtype=bool),
+        S=np.zeros((n, 64), np.float32),
+        has_svd=np.zeros(n, dtype=bool),
+        n_real=np.array([12, 10], dtype=np.int32),
+        tag_kinds=("theme", "theme"),
+        aliases={"mistakenidentity": "mistaken identity", "heist": "heist"},
+        tag_hub=np.ones(2, dtype=np.float32),  # positive hubness would make csls=-1.0 without encoder
+    )
+    monkeypatch.setattr("ml.engine.thematic.encode_texts", lambda _t: (_ for _ in ()).throw(OSError("no model")))
+    res = {r["concept"]: r for r in find_tags(cat, ix, ["heist", "doppelganger"])}
+    assert res["heist"]["candidates"][0]["tag"] == "heist"
+    assert [c["tag"] for c in res["doppelganger"]["candidates"]] == ["mistaken identity"]
+    assert res["doppelganger"]["candidates"][0].get("clues") == ["doppelganger"]
+
+
+def test_find_tags_keyword_is_concept_bypasses_bridge_min_csls(monkeypatch):
+    import polars as pl
+    from ml.engine.catalog import Catalog
+    from ml.engine.thematic import KW_EXACT_MIN_FILMS, ThematicIndex, find_tags
+
+    n = 35
+    kws = [["doppelganger"] if i < KW_EXACT_MIN_FILMS + 2 else ["other"] for i in range(n)]
+    df = pl.DataFrame({
+        "tconst": [f"tt{i:07d}" for i in range(n)],
+        "title": [f"Film {i}" for i in range(n)],
+        "year": [2000 + i for i in range(n)],
+        "num_votes": [5000] * n,
+        "tmdb_keywords": kws,
+        "overview": ["plot"] * n,
+        "genres": [["Drama"]] * n,
+    })
+    cat = Catalog(
+        df=df, M=np.zeros((n, 7), np.float32), idx={f"tt{i:07d}": i for i in range(n)},
+        knn=scipy.sparse.csr_matrix((n, n)), lookup=pl.DataFrame(), D=np.zeros((n, 384), np.float32),
+    )
+    g = np.zeros((n, 2), np.float16)
+    g[: KW_EXACT_MIN_FILMS + 2, 0] = 3.0  # "mistaken identity" enriched in doppelganger
+    ix = ThematicIndex(
+        tags=("mistaken identity", "unrelated"),
+        G=g,
+        genome_real=np.ones(n, dtype=bool),
+        tag_reliability=np.ones(2, dtype=np.float32),
+        P=np.zeros((n, 384), np.float32),
+        P_mean=np.zeros(384, np.float32),
+        plot_source="doc_minilm",
+        R=None,
+        R_mean=None,
+        has_review=np.zeros(n, dtype=bool),
+        S=np.zeros((n, 64), np.float32),
+        has_svd=np.zeros(n, dtype=bool),
+        n_real=np.array([22, 20], dtype=np.int32),
+        tag_kinds=("theme", "theme"),
+        aliases={"mistakenidentity": "mistaken identity", "unrelated": "unrelated"},
+    )
+    # Encoder gives weak semantic similarity (< SEMANTIC_STRONG_CSLS) but >= BRIDGE_MIN_CSLS for the bridged tag
+    def fake_enc(texts):
+        out = np.zeros((len(texts), 384), np.float32)
+        for idx_t, t in enumerate(texts):
+            if t == "doppelganger" or t.startswith("mistaken identity"):
+                out[idx_t, 0] = 1.0
+            else:
+                out[idx_t, (idx_t + 1) % 384] = 1.0
+        return out
+
+    monkeypatch.setattr("ml.engine.thematic.encode_texts", fake_enc)
+    ix.tag_hub = np.array([1.5, 0.0], dtype=np.float32)  # csls(mistaken identity) = 2*1.0 - 1.5 = 0.5 < SEMANTIC_STRONG_CSLS
+    res = find_tags(cat, ix, ["doppelganger"])[0]
+    assert any(c["tag"] == "mistaken identity" and c["match"] == "tmdb" for c in res["candidates"])

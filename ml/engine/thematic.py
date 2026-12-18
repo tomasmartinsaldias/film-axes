@@ -17,7 +17,18 @@ from pathlib import Path
 import numpy as np
 
 from ml.engine.catalog import Catalog
-from ml.engine.keyword_bridge import _vocab_embeddings, norm_kw, bridge_tags, is_place, keyword_examples, keyword_index, keyword_scores, match_keywords, stems, tag_keyword_map
+from ml.engine.keyword_bridge import (
+    _vocab_embeddings,
+    bridge_tags,
+    is_place,
+    keyword_examples,
+    keyword_index,
+    keyword_scores,
+    match_keywords,
+    norm_kw,
+    stems,
+    tag_keyword_map,
+)
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +49,9 @@ TIE_BREAK_WEIGHT = 1e-2  # popularity tie-break inside the themes channel (z-sum
 THEME_IMPUTED_MIN_R = 0.5  # a tag is used on imputed films only if its out-of-fold Pearson r reaches this
 REAL_TAG_MIN_VALUE = 0.5  # raw genome value from which a real film counts as "having" the tag (n_real, dedupe)
 _CURATED_TAGS = Path(__file__).resolve().parents[2] / "data" / "curated" / "genome_theme_tags.json"
+_RECEPTION_TAGS = Path(__file__).resolve().parents[2] / "data" / "curated" / "reception_tags.json"
 _RT_FALLBACK = ("cache", "rt_full", "minilm_agg.npz")
+SOFT_TAG_WEIGHT = 0.45
 
 
 @dataclass
@@ -143,13 +156,17 @@ def _norm_tag(name: str) -> str:
 
 
 def _reception_tags() -> set[str]:
-    """Tags that are MovieLens users' opinions (rule b of the curated list), not facts about the film."""
-    try:
-        d = json.loads(_CURATED_TAGS.read_text("utf-8"))
-        return {_norm_tag(t) for t in d["dropped_samples"]["rule_b_all"]}
-    except Exception:  # missing/odd file: nothing is flagged
-        log.warning("could not read %s", _CURATED_TAGS, exc_info=True)
-        return set()
+    """Tags that are MovieLens users' opinions, awards or trivia, not thematic facts about the film."""
+    out: set[str] = set()
+    for path, extract in (
+        (_CURATED_TAGS, lambda d: d["dropped_samples"]["rule_b_all"]),
+        (_RECEPTION_TAGS, lambda d: d["tags"]),
+    ):
+        try:
+            out |= {_norm_tag(t) for t in extract(json.loads(path.read_text("utf-8")))}
+        except Exception:  # missing/odd file: skip that source
+            log.warning("could not read %s", path, exc_info=True)
+    return out
 
 
 OPINION_MAX_R = -0.45  # a tag this negatively correlated with the IMDb rating is an opinion ("bad plot"), not a theme
@@ -406,6 +423,7 @@ def thematic_search(
     candidates: np.ndarray | None = None,
     plot_text: str | None = None,
     tags: list[str] | None = None,
+    soft_tags: list[str] | None = None,
     exclude_tags: list[str] | None = None,
     tone_text: str | None = None,
     seed_tconsts: list[str] | None = None,
@@ -432,6 +450,7 @@ def thematic_search(
         return out
 
     pos_j, neg_j = resolve(tags), resolve(exclude_tags)
+    soft_j = [j for j in resolve(soft_tags) if j not in pos_j and j not in neg_j]
     seeds = [t for t in dict.fromkeys(seed_tconsts or []) if t in cat.idx]
     seed_rows = [cat.idx[t] for t in seeds]
     # "like X": the seeds' real genome signature is also a themes query (SVD alone finds the same audience, not the same themes)
@@ -439,6 +458,8 @@ def thematic_search(
         j = resolve_tag(ix, name)
         if j is not None and j not in pos_j and j not in neg_j:
             pos_j.append(j)
+            if j in soft_j:
+                soft_j.remove(j)
 
     # per-channel full-length raw scores and rank arrays (0 = not ranked)
     sims: dict[str, np.ndarray] = {}
@@ -465,13 +486,13 @@ def thematic_search(
     if neg_j:
         w_all = np.where(ix.genome_real[:, None], 1.0, (ix.tag_reliability * imp_mask)[None, :])[:, neg_j]
         excluded = (ix.G[:, neg_j].astype(np.float32) * w_all).max(axis=1) > EXCLUDE_Z
-    if pos_j:
+    if pos_j or soft_j:
         rel = ix.tag_reliability * imp_mask  # a non-reliable tag contributes 0 on imputed films
         w = np.where(ix.genome_real[:, None], 1.0, rel[None, :]).astype(np.float32)  # (N, K)
         s = np.zeros(n, dtype=np.float32)
-        for js, sign in ((pos_j, 1.0), (neg_j, -1.0)):
+        for js, wt in ((pos_j, 1.0), (soft_j, SOFT_TAG_WEIGHT), (neg_j, -1.0)):
             if js:
-                s += sign * (ix.G[:, js].astype(np.float32) * w[:, js]).sum(axis=1)
+                s += wt * (ix.G[:, js].astype(np.float32) * w[:, js]).sum(axis=1)
         sims["themes"] = s
         # z-scores of sparse tags saturate at the clip (ties among dozens of films): break ties by popularity
         pop = np.log1p(cat.df["num_votes"].fill_null(0).to_numpy().astype(np.float32)) if "num_votes" in cat.df.columns else np.zeros(n, np.float32)
@@ -524,17 +545,18 @@ def thematic_search(
     pos = np.flatnonzero(eligible)
     top = pos[np.argsort(-score[pos], kind="stable")[: max(1, int(limit))]]
 
+    ev_j = pos_j + soft_j
     results = []
     for i in top:
         i = int(i)
         tconst = str(cat.df["tconst"][i])
         matched = []
-        if pos_j and ix.genome_real[i]:  # evidence is real data only: imputed films show no matched tags
-            z = ix.G[i, pos_j].astype(np.float32)
+        if ev_j and ix.genome_real[i]:  # evidence is real data only: imputed films show no matched tags
+            z = ix.G[i, ev_j].astype(np.float32)
             for jj in np.flatnonzero(z > 0):
-                pct = tag_percentile(ix, i, pos_j[jj])
+                pct = tag_percentile(ix, i, ev_j[jj])
                 if pct >= EVIDENCE_MIN_PCT:
-                    matched.append({"tag": ix.tags[pos_j[jj]], "z": round(float(z[jj]), 3), "pct": round(pct, 3), "real": True})
+                    matched.append({"tag": ix.tags[ev_j[jj]], "z": round(float(z[jj]), 3), "pct": round(pct, 3), "real": True})
             matched.sort(key=lambda m: (-m["pct"], -m["z"]))
             matched = matched[:MAX_MATCHED_TAGS]
         links = []
@@ -721,6 +743,7 @@ def two_stage_search(
     seed_tconsts: list[str] | None = None,
     base_tags: list[str] | None = None,
     refine_tags: list[str] | None = None,
+    soft_tags: list[str] | None = None,
     tone_text: str | None = None,
     plot_text: str | None = None,
     exclude_tags: list[str] | None = None,
@@ -739,7 +762,7 @@ def two_stage_search(
         return {"channels_used": [], "unknown_tags": stage1["unknown_tags"], "results": [], "base_tags": base}
     base_ev = {r["tconst"]: r["evidence"]["matched_tags"] for r in stage1["results"]}
     stage2 = thematic_search(
-        cat, ix, candidates=rows, tags=refine_tags, exclude_tags=exclude_tags, tone_text=tone_text,
+        cat, ix, candidates=rows, tags=refine_tags, soft_tags=soft_tags, exclude_tags=exclude_tags, tone_text=tone_text,
         plot_text=plot_text, keywords=keywords, allow_obscure=True, limit=limit,
     )
     if not stage2["results"]:  # modifiers matched nothing: keep the "like X" order
@@ -762,7 +785,22 @@ def two_stage_search(
 
 
 FIND_TAGS_K = 8
+FIND_TAGS_MIN_FILMS = 10
+# Embedding candidates are scored with CSLS (Conneau et al. 2018): 2 cos(q, t) - r_t, with r_t the mean cosine of the tag to its
+# 10 nearest TMDB keywords (a proxy for "queries"). Hub tags (glbt, dancing, las vegas...) sit near everything and are pushed down.
+# Concepts without a tag ("double", "doppelganger") top out around 0.55, real neighbours reach 0.6-0.9; the window is twice
+# the old 0.15 cosine window because CSLS has twice the slope.
+FIND_TAGS_MIN_CSLS = 0.4  # safety floor for embedding candidates (it was 0.55: "illusion" lost its neighbours at 0.52)
+FIND_TAGS_WINDOW = 0.3  # relative cut: within this of the best embedding-only candidate of the concept
 FIND_SRC_W = {"text": 1.0, "embedding": 0.995, "tmdb": 0.5}  # rank fusion: text and embedding interleave; the bridge fills what is left
+HUB_K = 10
+KW_EXACT_MIN_FILMS = 20  # the concept IS a TMDB keyword carried by at least this many films...
+SEMANTIC_STRONG_CSLS = 0.6  # ...and the encoder offers nothing solid for its name (no text match, best CSLS below this): the meaning
+                            # lives in the keyword (doppelganger: 57 films, best CSLS ~0.55), so its bridge weighs as much as the embedding
+BRIDGE_MIN_CSLS = 0.0  # a TMDB-bridged tag also needs some semantic closeness to the concept: co-occurrence is not meaning
+                       # (betrayal -> guns, hitman at -0.2; good bridges: vengeance 0.79, caper 0.29, con men 0.41)
+NO_TAG_HINT = "no matching tag; describe it in plot_description"
+
 READING_POOL = 15  # theme candidates examined for readings
 READING_CUT = 0.7  # average-linkage cut on distance 1 - r: groups whose tags correlate under ~0.3 stay apart
 READING_TOP = 3  # a single tag forms a reading only if it is among the pool's top candidates and did not come only from the embedding
@@ -770,20 +808,6 @@ READING_MAX_BETWEEN = 0.2  # mean r between two readings must stay below this (d
 MAX_READINGS = 3
 READING_TAGS = 4
 READING_EXAMPLES = 3
-# Embedding candidates are scored with CSLS (Conneau et al. 2018): 2 cos(q, t) - r_t, with r_t the mean cosine of the tag to its
-# 10 nearest TMDB keywords (a proxy for "queries"). Hub tags (glbt, dancing, las vegas...) sit near everything and are pushed down.
-# Concepts without a tag ("double", "doppelganger") top out around 0.55, real neighbours reach 0.6-0.9; the window is twice
-# the old 0.15 cosine window because CSLS has twice the slope.
-FIND_TAGS_MIN_CSLS = 0.4  # safety floor for embedding candidates (it was 0.55: "illusion" lost its neighbours at 0.52)...
-KW_EXACT_MIN_FILMS = 20  # the concept IS a TMDB keyword carried by at least this many films...
-SEMANTIC_STRONG_CSLS = 0.6  # ...and the encoder offers nothing solid for its name (no text match, best CSLS below this): the meaning
-                            # lives in the keyword (doppelganger: 57 films, best CSLS ~0.55), so its bridge weighs as much as the embedding
-FIND_TAGS_WINDOW = 0.3  # ...the real cut is relative: within this of the best embedding-only candidate of the concept
-BRIDGE_MIN_CSLS = 0.0  # a TMDB-bridged tag also needs some semantic closeness to the concept: co-occurrence is not meaning
-                       # (betrayal -> guns, hitman at -0.2; good bridges: vengeance 0.79, caper 0.29, con men 0.41)
-HUB_K = 10
-FIND_TAGS_MIN_FILMS = 10
-NO_TAG_HINT = "no matching tag; describe it in plot_description"
 _TAG_EMB_LOCK = threading.Lock()
 
 
@@ -840,16 +864,32 @@ def _tag_hubness(cat: Catalog, ix: ThematicIndex, kx) -> np.ndarray:
     return hub
 
 
+def _stem_slice_match(short_stems: list[str], short_raw: list[str], long_stems: list[str], long_raw: list[str]) -> bool:
+    """True when `short_stems` is a contiguous slice of `long_stems` without short-stem length collisions."""
+    m = len(short_stems)
+    if not m or m > len(long_stems):
+        return False
+    for i in range(len(long_stems) - m + 1):
+        if long_stems[i : i + m] != short_stems:
+            continue
+        if all(len(st) > 4 or abs(len(wc) - len(wt)) < 3 for st, wc, wt in zip(short_stems, short_raw, long_raw[i : i + m])):
+            return True
+    return False
+
+
 def _text_match(concept: str, tag: str, aliases: dict[str, str]) -> float:
     """0..1: exact name/alias 1.0, one contains the other as whole words (compared by Snowball stem) 0.6, else 0."""
     c, t = _norm_tag(concept), _norm_tag(tag)
     if not c or not t:
         return 0.0
-    sc, st = stems(concept), stems(tag)
-    wc, wt = " ".join(sc), " ".join(st)
     if c == t or aliases.get(c) == tag:
         return 1.0
-    if min(len(c), len(t)) >= 4 and (f" {wc} " in f" {wt} " or f" {wt} " in f" {wc} "):
+    if min(len(c), len(t)) < 4:
+        return 0.0
+    raw_c = [w for w in re.findall(r"[a-z0-9]+", norm_kw(concept)) if len(w) >= 2]
+    raw_t = [w for w in re.findall(r"[a-z0-9]+", norm_kw(tag)) if len(w) >= 2]
+    sc, st = stems(concept), stems(tag)
+    if _stem_slice_match(sc, raw_c, st, raw_t) or _stem_slice_match(st, raw_t, sc, raw_c):
         return 0.6
     return 0.0  # sharing a single word is not enough ("time travel" is not "waste of time"): whole-phrase containment only
 
@@ -946,11 +986,13 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
     concepts = [c.strip() for c in concepts if c and c.strip()]
     if not concepts or not ix.tags:
         return [{"concept": c, "candidates": [], "hint": NO_TAG_HINT} for c in concepts]
+    has_encoder = True
     try:
         emb = _tag_embeddings(ix, cat)
         qv = _l2(np.asarray(encode_texts(concepts), dtype=np.float32))
     except (OSError, ImportError, FileNotFoundError):
         log.warning("text encoder unavailable: find_tags uses text matches only", exc_info=True)
+        has_encoder = False
         emb, qv = np.zeros((len(ix.tags), 384), np.float32), np.zeros((len(concepts), 384), np.float32)
     meta = np.array([tag_category(ix, t, cat) == "meta" for t in ix.tags])
     place = np.array([is_place(t) for t in ix.tags])  # where a film is set says nothing about its theme (unless named exactly)
@@ -958,8 +1000,15 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
     thin = (ix.n_real > 0) & (ix.n_real < FIND_TAGS_MIN_FILMS) if len(ix.n_real) == len(ix.tags) else np.zeros(len(ix.tags), bool)
     out = []
     kx = keyword_index(cat)
+    top_kws: dict[str, list[str]] = {}
+    if kx is not None:
+        try:
+            tag_keyword_map(kx, ix, cat, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t))
+            top_kws = kx.tag_top or {}
+        except Exception:
+            log.warning("tag_top unavailable", exc_info=True)
     try:
-        hub = _tag_hubness(cat, ix, kx)
+        hub = _tag_hubness(cat, ix, kx) if has_encoder else np.zeros(len(ix.tags), np.float32)
     except (OSError, ImportError, FileNotFoundError):
         hub = np.zeros(len(ix.tags), np.float32)
     info = lambda t: tag_info(ix, t) or {}
@@ -970,7 +1019,7 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
         csls = 2.0 * cos - hub
         score = np.where(text > 0, cos + 0.5 * text, csls)
         # embedding-only candidates: close enough in absolute terms and to the best one, else the concept has no tag
-        emb_ok = ~meta & ~place & ~thin & (text == 0) & (csls >= FIND_TAGS_MIN_CSLS)
+        emb_ok = has_encoder & ~meta & ~place & ~thin & (text == 0) & (csls >= FIND_TAGS_MIN_CSLS)
         best = float(csls[emb_ok].max()) if emb_ok.any() else 0.0
         emb_ok &= csls >= best - FIND_TAGS_WINDOW
         ok = (~meta & (text > 0) & (~place | (text >= 1.0))) | emb_ok
@@ -983,6 +1032,7 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
                     "reliable_on_imputed": info_j.get("reliable_on_imputed", True), "score": round(float(score[j]), 3),
                     "match": "text" if text[j] > 0 else "embedding", "j": int(j)})
         entry: dict = {}
+        keyword_is_concept = False
         if kx is not None:  # TMDB keywords: bridge to genome tags the name alone does not reach
             kws = match_keywords(kx, cat, c, q, encode_texts)
             votes = _votes_arr(cat)
@@ -992,7 +1042,7 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
             sem = csls[~meta & ~place & ~thin & (text == 0)]
             keyword_is_concept = (name_kw in kws and kx.n(name_kw) >= KW_EXACT_MIN_FILMS and not (text > 0).any()
                                   and (not len(sem) or float(sem.max()) < SEMANTIC_STRONG_CSLS))
-            min_csls = -np.inf if keyword_is_concept else BRIDGE_MIN_CSLS  # a name the encoder does not know says nothing about its bridge
+            min_csls = -np.inf if not has_encoder else BRIDGE_MIN_CSLS  # keep semantic floor when encoder is available
             bridged = bridge_tags(kx, ix, cat, kws, lambda t: tag_category(ix, t, cat) == "theme" and not is_place(t) and not thin[ix.tags.index(t)]
                                  and csls[ix.tags.index(t)] >= min_csls)
             by_src["tmdb"] = [{"tag": b["tag"], "n_real": info(b["tag"]).get("n_real", 0), "kind": info(b["tag"]).get("kind", "theme"),
@@ -1005,6 +1055,8 @@ def find_tags(cat: Catalog, ix: ThematicIndex, concepts: list[str], k: int = FIN
         cands = pool[:k]
         for x in cands:
             x["examples"] = tag_examples(cat, ix, x["j"])
+            if top_kws.get(x["tag"]):
+                x["clues"] = list(top_kws[x["tag"]][:3])
         for x in pool:
             x.pop("j", None)
         entry = {"concept": c, "candidates": cands, **({"readings": readings} if readings else {}), **entry}
