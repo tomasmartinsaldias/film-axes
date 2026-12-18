@@ -17,6 +17,7 @@ from backend.copilot_tools import (
 )
 from backend.models import CopilotAgentMessage
 from contracts.schemas import EvidenceFact, EvidenceFilm, ViewerContext, ViewerEvidence
+from ml.engine import retrato_picks
 from ml.engine.catalog import load_catalog
 
 MOCKS_DIR = Path(__file__).resolve().parents[1] / "data" / "mocks"
@@ -327,3 +328,18 @@ def test_open_request_gets_server_side_profile_picks(monkeypatch):
     res = execute_copilot_tool(cat, "search_catalog", {"use_profile": True}, viewer=viewer, seen=seen)
     assert [(f["tconst"], f["profile_trait"]) for f in res["films"]] == [(picked[0], "rasgo A"), (picked[1], "fuera de tu perfil")]
     assert seen <= calls["seen"]
+
+
+def test_facet_scores_follow_the_facet_films_not_the_magnitude(monkeypatch):
+    cat = load_catalog(MOCKS_DIR)
+    ids = cat.df["tconst"].to_list()
+    scores = np.zeros((cat.df.height, 2))
+    scores[0] = scores[1] = [1.0, 1.0]  # the facet's own film, and one like it
+    scores[2] = [9.0, -9.0]  # far larger projection, unlike it
+    scores[3] = [-1.0, 1.0]  # wrong side of the component
+    monkeypatch.setattr(retrato_picks, "_components", lambda *a: {"scores": scores})
+    fact = EvidenceFact(id="E5.choice.c0", kind="choice", values={"component": 0, "d": 0.5},
+                        films=[EvidenceFilm(tconst=ids[0])])
+    got = retrato_picks.facet_scores(cat, fact)
+    assert got[1] > 0.99 > got[2] and np.isnan(got[3])
+    assert np.isnan(retrato_picks.facet_scores(cat, fact.model_copy(update={"films": []}))).all()
