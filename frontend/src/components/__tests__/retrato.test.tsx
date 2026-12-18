@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import history from "../../../../data/mocks/viewer_history_view.json";
 import viewer from "../../../../data/mocks/viewer_context.json";
 import { RetratoView } from "@/components/RetratoView";
 import { loadHistoryView, loadViewerProfile, saveOnboardingResult } from "@/lib/storage";
 import type { OnboardingConsolidateResponse, ViewerHistoryView } from "@/lib/types";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const base = { selected_categories: [], selected_anchors: [], topics: [] };
 const imported: OnboardingConsolidateResponse = {

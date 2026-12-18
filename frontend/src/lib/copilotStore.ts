@@ -12,6 +12,7 @@ import {
   loadCopilotChatSession,
   loadCopilotMemorySession,
   loadOnboardingResult,
+  loadViewerProfile,
   saveCopilotChatSession,
   saveCopilotMemorySession,
   saveOnboardingResult,
@@ -422,8 +423,10 @@ async function executeOnboardingConsolidation(
 
   try {
     const consolidated = await runner();
+    // A new export replaces the imported one: nothing remembered about it may carry over.
+    const replacesImport = consolidated.source === "letterboxd" && loadViewerProfile() !== null;
     saveOnboardingResult(consolidated);
-    const nextMemory = mergeOnboardingMemory(state.memory, consolidated);
+    const nextMemory = mergeOnboardingMemory(replacesImport ? [] : state.memory, consolidated);
     persistMemory(nextMemory, state.bootId);
     const { reply, films } = formatConsolidatedTopicsReply(consolidated);
     const assistantMessage: CopilotAgentMessage = {
@@ -529,6 +532,22 @@ export function resetCopilotChat(): void {
     fallbackActive: false,
   }));
   saveCopilotChatSession(null);
+}
+
+/**
+ * Drops everything derived from the guided or imported profile, on disk and in memory.
+ * Saved and watched films and chat-logged reviews are the user's own and stay.
+ * Refuses while a request is in flight, since its answer would write the data back.
+ */
+export function deleteProfile(): boolean {
+  if (state.busy) return false;
+  saveOnboardingResult(null);
+  saveCopilotChatSession(null);
+  saveCopilotMemorySession(null);
+  healthCheckSeq += 1;
+  state = { ...INITIAL_STATE };
+  emit();
+  return true;
 }
 
 export function resetCopilotStoreForTests(): void {
