@@ -392,6 +392,12 @@ def build_viewer_evidence(history, watchlist, cat, *, as_of=None, extras=None, s
     # build_evidence), usa su cut_date si fue aceptado (si no, el fallback de 18 meses) e inserta el hecho E2.cut justo después de E0.summary
     # (también si el corte no se aceptó o fue solo de hábito, que no mueve la etapa); cut_date = el corte usado, cut_confirmed = False
 
+# viewer_evidence/taste.py · E5 gusto y E6 sorpresas (D-236): componentes del genoma real, cada persona contra sí misma
+def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
+                seed: int = 0, n_perm: int = 2000, n_boot: int = 500, space: str = "genome") -> list[EvidenceFact]
+    # ids: E5.taste.c{k} (una por faceta, kind "taste", values.sign "likes"/"repels"), E5.taste.summary, E5.taste.insufficient (< 60 películas con genoma real),
+    # E6.surprises (kind "surprise", solo si hay al menos una faceta). Catalog.genome_real (N,) bool marca el genoma medido frente al imputado.
+
 # text_encoder_onnx.py · §4.1.3
 def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero
 def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts (3 trozos) y el Ridge de minilm_calibrator.json
