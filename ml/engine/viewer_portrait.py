@@ -1,0 +1,391 @@
+"""Layer 2 of the viewer portrait (D-255): the LLM only names and words; the code validates.
+
+compact_evidence -> portrait_prompt -> generate (injected, no network here) -> validate_portrait.
+template_portrait is the deterministic fallback and the control arm.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Callable
+
+from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerEvidence, ViewerPortrait
+from ml.engine.catalog import Catalog
+
+MAX_COMPACT_CHARS = 12_000
+MAX_ITEMS = 12
+SURPRISE_OVERLAP = 0.5
+FRANCHISE_SHARE = 0.5
+
+# What each section may cite (D-255). taste sign / crew direction are checked in _allowed.
+SECTION_KINDS = {
+    "facets": {"taste", "crew", "extremes", "words", "surprise", "consensus"},
+    "repels": {"taste", "crew", "extremes", "surprise"},
+    "choices": {"choice", "obsession", "watchlist", "drift"},
+    "drift.toward": {"drift", "cut", "consensus", "calibration", "choice"},
+    "drift.away": {"drift", "cut", "consensus", "calibration", "choice"},
+    "blind_spots": {"choice", "drift"},
+}
+_KIND_RANK = ["summary", "cut", "calibration", "extremes", "taste", "choice", "crew", "words", "drift", "surprise",
+              "consensus", "obsession", "watchlist"]  # budget trimming drops from the end first
+_DROP = {"diff_ci", "baseline_n", "tconsts", "examples", "candidates", "indicators_used", "ci", "effect_ci", "beta",
+         "beta_ci", "space", "step1_method", "pole_note", "explained_variance", "explained_variance_total", "scope",
+         "component", "p", "q", "predicted", "y", "quotes", "counts", "min_votes", "min_films", "skipped", "undated",
+         "top_languages_previous", "top_languages_catalog", "unit", "n_dropped", "baseline", "bh_q", "alpha"}
+_DRIFT_LABEL = {"votes_pct": "películas populares", "franchise": "franquicias", "language": "cine en inglés", "runtime": "películas largas"}
+_DECADE_DROP = {"current", "previous", "user", "catalog"}
+
+
+def _r(x: float, nd: int = 2):
+    return round(float(x), nd)
+
+
+def _cut(s: str, n: int) -> str:
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def _title_year(cat: Catalog, tconst: str) -> tuple[str | None, int | None]:
+    i = cat.idx.get(tconst)
+    if i is None or "title" not in cat.df.columns:
+        return None, None
+    year = cat.df["year"][i] if "year" in cat.df.columns else None
+    return cat.df["title"][i], (int(year) if year is not None else None)
+
+
+def _film(cat: Catalog, tconst: str, rating=None) -> dict:
+    title, year = _title_year(cat, tconst)
+    return {"tconst": tconst, "title": title, "year": year, "rating": rating}
+
+
+def _clean(x: Any, cat: Catalog, drop: set[str], cap: int = 8):
+    if isinstance(x, dict):
+        out = {k: _clean(v, cat, drop, 20 if k == "words" else cap) for k, v in x.items() if k not in drop}
+        if "tconst" in out and "title" not in out:
+            out.update({k: v for k, v in _film(cat, out["tconst"]).items() if k != "rating" and v is not None})
+        return out
+    if isinstance(x, (list, tuple)):
+        return [_clean(v, cat, drop, cap) for v in x[:cap]]
+    if isinstance(x, float):
+        return _r(x)
+    return _cut(x, 120) if isinstance(x, str) else x
+
+
+def _fact_values(f: EvidenceFact, cat: Catalog) -> dict:
+    v = f.values
+    if f.kind == "cut":
+        acc = next((c for c in v.get("candidates", []) if c.get("accepted")), {})
+        v = {"accepted": v.get("accepted"), "cut_date": v.get("cut_date"), "changes": acc.get("changes")}
+    drop = _DROP | (_DECADE_DROP if f.id.endswith(".decade") else set())
+    return _clean(v, cat, drop)
+
+
+def _fact_films(f: EvidenceFact) -> set[str]:
+    return {x.tconst for x in f.films}
+
+
+def _surprise_redundant(ev: ViewerEvidence) -> bool:
+    other = {t for f in ev.facts if f.id.startswith(("E3.", "E7.")) for t in _fact_films(f)}
+    for f in ev.facts:
+        if f.kind == "surprise":
+            ts = _fact_films(f)
+            if ts and len(ts & other) / len(ts) > SURPRISE_OVERLAP:
+                return True
+    return False
+
+
+def compact_evidence(evidence: ViewerEvidence, cat: Catalog, budget: int = MAX_COMPACT_CHARS) -> dict:
+    """Small deterministic JSON for the LLM; trims films per fact, then low-value facts, never a whole kind."""
+    skip_surprise = _surprise_redundant(evidence)
+    facts = [f for f in evidence.facts if not (skip_surprise and f.kind == "surprise")]
+    base = [(f, _fact_values(f, cat)) for f in facts]
+
+    def build(films_cap: int, kept: list[int]) -> dict:
+        out = []
+        for i in kept:
+            f, vals = base[i]
+            d = {"id": f.id, "kind": f.kind, "n": f.n, "values": vals}
+            if f.films and films_cap:
+                d["films"] = [_film(cat, x.tconst, x.rating) for x in f.films[:films_cap]]
+            out.append(d)
+        return {"n_history": evidence.n_history, "cut_date": str(evidence.cut_date) if evidence.cut_date else None,
+                "facts": out}
+
+    size = lambda c: len(json.dumps(c, ensure_ascii=False))  # noqa: E731
+    kept = list(range(len(base)))
+    for cap in (6, 4, 3, 2, 1, 0):
+        if size(c := build(cap, kept)) <= budget:
+            return c
+    rank = lambda i: _KIND_RANK.index(base[i][0].kind) if base[i][0].kind in _KIND_RANK else len(_KIND_RANK)  # noqa: E731
+    while size(c := build(0, kept)) > budget:
+        kinds = [base[i][0].kind for i in kept]
+        droppable = [i for i in kept if kinds.count(base[i][0].kind) > 1]
+        if not droppable:
+            break
+        kept.remove(max(droppable, key=lambda i: (rank(i), i)))
+    return c
+
+
+# ---------------------------------------------------------------- template
+
+def _films_txt(f: EvidenceFact, cat: Catalog, k: int = 3) -> str:
+    parts = []
+    for x in f.films[:k]:
+        title, year = _title_year(cat, x.tconst)
+        if title:
+            parts.append(f"{title}{f' ({year})' if year else ''}" + (f" {x.rating:g}" if x.rating is not None else ""))
+    return ", ".join(parts)
+
+
+def _item(name, desc, facts: list[EvidenceFact], strength=None, tentative=False, k: int = 5, films=None) -> PortraitItem:
+    films = list(dict.fromkeys(films or [x.tconst for f in facts for x in f.films]))[:k]
+    return PortraitItem(name=_cut(name, 80), description=_cut(desc, 400), evidence_ids=[f.id for f in facts][:10],
+                        films=films, strength=None if strength is None else min(1.0, max(0.0, _r(strength))),
+                        tentative=tentative)
+
+
+def _crew_item(f: EvidenceFact, cat: Catalog) -> PortraitItem:
+    v = f.values
+    who = v.get("name") or v.get("person_id", "esa persona")
+    fr = v.get("top_franchise")
+    above = v.get("direction") == "above"
+    tentative = v.get("tier") in ("probable", "hint")
+    side = "por encima" if above else "por debajo"
+    films = _films_txt(f, cat)
+    note = ""
+    if (v.get("top_franchise_share") or 0) >= FRANCHISE_SHARE:
+        note = f" Casi todas son de {'la franquicia ' + fr if fr else 'una misma franquicia'}, así que pesa más la franquicia que la persona."
+    if tentative:
+        desc = f"Parece que puntuás {side} de tu propio promedio las películas con {who}: {films}.{note} ¿Es así?"
+    else:
+        desc = f"Puntuás {side} de tu propio promedio las películas con {who}: {films}.{note}"
+    name = f"Franquicia {fr}" if fr and note else str(who)
+    return _item(name, desc, [f], abs(v.get("effect") or 0) * 2, tentative)
+
+
+def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
+    F = {f.id: f for f in evidence.facts}
+    kind = lambda k: [f for f in evidence.facts if f.kind == k]  # noqa: E731
+    facets: list[PortraitItem] = []; repels: list[PortraitItem] = []; choices: list[PortraitItem] = []
+    toward: list[PortraitItem] = []; away: list[PortraitItem] = []; blind: list[PortraitItem] = []
+
+    taste_tags: set[str] = set()
+    for f in kind("taste"):
+        v = f.values
+        if "tags_positive" not in v:
+            continue
+        tags = v["tags_positive"][:4]
+        taste_tags |= set(tags)
+        likes = v.get("sign") == "likes"
+        desc = f"Entre lo que ves, puntuás más {'alto' if likes else 'bajo'} las películas con {', '.join(tags)}; por ejemplo {_films_txt(f, cat)}."
+        (facets if likes else repels).append(_item(", ".join(tags[:3]), desc, [f], abs(v.get("r") or 0)))
+    s = F.get("E5.taste.summary")
+    if s and s.values.get("n_facets") == 0 and s.n:
+        facets.append(_item("Gusto parejo", "Dentro de lo que elegís ver, te gusta parejo: ningún tipo de película se separa del resto en tus notas.", [s], 0.3))
+
+    for f in kind("crew"):
+        if f.id.startswith("E11.crew."):
+            (facets if f.values.get("direction") == "above" else repels).append(_crew_item(f, cat))
+    for fid, side, label in (("E3.favorites", facets, "Tus notas más altas"), ("E3.rejections", repels, "Tus notas más bajas")):
+        if fid in F:
+            side.append(_item(label, f"{label} de la etapa actual: {_films_txt(F[fid], cat, 4)}.", [F[fid]]))
+    if "E9.words" in F:
+        w = F["E9.words"].values.get("words", [])
+        facets.append(_item("Lo que escribís cuando algo te marca", f"Palabras que repetís en tus reseñas: {', '.join(map(str, w[:8]))}.", [F["E9.words"]]))
+    if "E6.surprises" in F:
+        v = F["E6.surprises"].values
+        if v.get("more_than_expected"):
+            facets.append(_item("Te gustaron más de lo esperado", f"Películas que puntuaste más alto de lo que tu gusto predecía: {_films_txt(F['E6.surprises'], cat, 3)}.", [F["E6.surprises"]]))
+        if v.get("less_than_expected"):
+            repels.append(_item("Te gustaron menos de lo esperado", "Películas que puntuaste más bajo de lo que tu gusto predecía.", [F["E6.surprises"]]))
+    for fid, label in (("E7.above_consensus", "por encima"), ("E7.below_consensus", "por debajo")):
+        if fid in F and F[fid].values.get("gaps"):
+            gaps = F[fid].values["gaps"][:3]
+            txt = ", ".join(f"{g.get('title') or g['tconst']} {g['rating']:g}" for g in gaps)
+            facets.append(_item(f"Puntuás {label} del consenso", f"Puntuás {label} de la nota general de IMDb: {txt}.", [F[fid]]))
+
+    for f in kind("choice"):
+        v = f.values
+        base = "que películas igual de populares y de la misma época"
+        if f.id.startswith("E5.choice.c") and "terms_toward" in v:
+            more = v["terms_toward"][:5]
+            shared = bool(set(more) & taste_tags)
+            d = f"Ves más películas del tipo {', '.join(more)} {base}."
+            choices.append(_item("Ves más: " + ", ".join(more[:3]), d, [f], abs(v.get("d") or 0) + (0.2 if shared else 0)))
+        elif f.id == "E4.choice.decade":
+            for b, diff in zip(v.get("buckets", []), v.get("diff", [])):
+                if b in v.get("significant_buckets", []):
+                    (choices if diff > 0 else blind).append(_item(
+                        f"{'Ves más' if diff > 0 else 'Ves menos'} cine de {b}",
+                        f"Ves {'más' if diff > 0 else 'menos'} películas de {b} que el catálogo en general.", [f], abs(diff)))
+        elif f.id == "E4.choice.votes_pct" and v.get("significant"):
+            pop = v["diff"] > 0
+            choices.append(_item("Películas " + ("muy vistas" if pop else "poco vistas"),
+                                 f"Elegís películas {'más' if pop else 'menos'} populares que el catálogo en general.", [f], abs(v["diff"])))
+    for f in kind("obsession"):
+        if f.id == "E8.bursts":
+            for b in f.values.get("bursts", [])[:3]:
+                choices.append(_item(f"Maratón: {b['name']}", f"Viste {b['count']} películas de {b['name']} entre {b['start']} y {b['end']}.", [f], 0.5, films=b.get("tconsts")))
+        elif f.id == "E8.rewatches" and f.values.get("count"):
+            choices.append(_item("Volvés a ver películas", f"Volviste a ver {f.values['count']} películas: {_films_txt(f, cat, 3)}.", [f], 0.4))
+    if "E10.rabbit_holes" in F and F["E10.rabbit_holes"].values.get("count"):
+        choices.append(_item("Tu watchlist sigue lo que ves", f"Después de ver una película sumás parecidas a tu watchlist ({F['E10.rabbit_holes'].values['count']} veces).", [F["E10.rabbit_holes"]], 0.4))
+
+    for f in kind("drift"):
+        v = f.values
+        if f.id == "E4.drift.decade":
+            for b, diff in zip(v.get("buckets", []), v.get("diff", [])):
+                if b in v.get("significant_buckets", []):
+                    (toward if diff > 0 else away).append(_item(f"{'Más' if diff > 0 else 'Menos'} cine de {b}", f"En la etapa actual ves {'más' if diff > 0 else 'menos'} cine de {b} que antes.", [f], abs(diff)))
+        elif v.get("significant") and "diff" in v and f.id.startswith("E4.drift."):
+            label = _DRIFT_LABEL.get(f.id.split(".")[-1], f.id.split(".")[-1])
+            up = v["diff"] > 0
+            (toward if up else away).append(_item(f"{'Más' if up else 'Menos'} {label}", f"En la etapa actual ves {'más' if up else 'menos'} {label} que en la anterior.", [f], min(1, abs(v["diff"]))))
+    sh = F.get("E1.calibration.shift")
+    if sh and sh.values.get("significant"):
+        up = sh.values["diff"] > 0
+        (toward if up else away).append(_item("Notas más " + ("altas" if up else "bajas"), f"Tu nota promedio pasó de {sh.values['mean_previous']:.2f} a {sh.values['mean_current']:.2f}.", [sh], min(1, abs(sh.values["diff"]))))
+
+    cap = lambda xs: xs[:MAX_ITEMS]  # noqa: E731
+    p = ViewerPortrait(facets=cap(facets), repels=cap(repels), choices=cap(choices), blind_spots=cap(blind),
+                       drift=PortraitDrift(toward=cap(toward), away=cap(away)),
+                       vocabulary=_vocab(evidence)[:50], source="template")
+    return p.model_copy(update={"summary": _summary(p)})
+
+
+# ---------------------------------------------------------------- LLM arm
+
+def portrait_prompt(compact: dict) -> str:
+    return (
+        "Sos un analista de cine. Recibís hechos medidos sobre el historial de una persona (cada uno con id, tipo, valores y "
+        "películas con su nota). Escribí su retrato en castellano rioplatense, hablándole de vos, nombrando rasgos concretos.\n\n"
+        "Secciones (JSON):\n"
+        '- "facets": qué le gusta de lo que ve (gusto, equipo de cine, notas altas, palabras, sorpresas, consenso)\n'
+        '- "repels": qué puntúa más bajo (gusto, equipo, notas bajas, sorpresas)\n'
+        '- "choices": qué elige ver (tipo "choice", maratones, relecturas, watchlist)\n'
+        '- "drift": {"toward": [...], "away": [...]} hacia dónde cambió su cine y de qué se alejó\n'
+        '- "blind_spots": lo que casi no ve\n'
+        '- "vocabulary": palabras de sus reseñas, solo las que figuren en el hecho de palabras\n'
+        'Cada ítem: {"name", "description" (hasta 400 caracteres), "evidence_ids", "films" (tconst), "strength" (0 a 1)}.\n\n'
+        "Criterios: citá solo ids y tconst del paquete; cada afirmación se apoya en los hechos que citás. Lo que elige ver "
+        "se compara con películas igual de populares y de la misma época, siempre con el catálogo y nunca con otras personas. "
+        "Los rasgos del equipo con nivel probable o hint se plantean como pregunta (\"parece que...\"), con las películas y sus "
+        "notas, para que la persona confirme. Si una persona del equipo es casi toda una franquicia, nombrá la franquicia. Si no "
+        "hay facetas de gusto, decí que dentro de lo que elige le gusta parejo. Un rasgo que aparece en lo que elige y en lo "
+        "que le gusta es más fuerte. Respondé solo el JSON.\n\n"
+        "Hechos:\n" + json.dumps(compact, ensure_ascii=False)
+    )
+
+
+def _tconsts(f: EvidenceFact) -> set[str]:
+    out = _fact_films(f)
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "tconst" and isinstance(v, str):
+                    out.add(v)
+                elif k == "tconsts" and isinstance(v, list):
+                    out.update(t for t in v if isinstance(t, str))
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(f.values)
+    return out
+
+
+def _allowed(section: str, f: EvidenceFact) -> bool:
+    if f.kind not in SECTION_KINDS[section]:
+        return False
+    if f.kind == "taste" and section in ("facets", "repels"):
+        return f.values.get("sign") == ("likes" if section == "facets" else "repels")
+    if f.kind == "crew" and section in ("facets", "repels"):
+        return f.values.get("direction") == ("above" if section == "facets" else "below")
+    return True
+
+
+def _vocab(evidence: ViewerEvidence) -> list[str]:
+    words = next((f.values.get("words", []) for f in evidence.facts if f.id == "E9.words"), [])
+    return [w for w in (x if isinstance(x, str) else str(x.get("word", "")) if isinstance(x, dict) else "" for x in words) if w][:50]
+
+
+def _summary(p: ViewerPortrait) -> str:
+    parts = [(lab, [i.name for i in items[:4]]) for lab, items in (
+        ("Le gusta", p.facets), ("Puntúa más bajo", p.repels), ("Elige ver", p.choices),
+        ("Se mueve hacia", p.drift.toward), ("Se aleja de", p.drift.away))]
+    return _cut(" ".join(f"{lab}: {'; '.join(n)}." for lab, n in parts if n), 800)
+
+
+def validate_portrait(raw: dict, evidence: ViewerEvidence) -> tuple[ViewerPortrait, list[dict]]:
+    """Keep only what the evidence supports; returns (portrait, discards with reason) so the loss can be measured."""
+    by_id = {f.id: f for f in evidence.facts}
+    discards: list[dict] = []
+    raw = raw if isinstance(raw, dict) else {}
+
+    def section(name: str, items: Any) -> list[PortraitItem]:
+        out: list[PortraitItem] = []
+        for it in items if isinstance(items, list) else []:
+            if not isinstance(it, dict) or not str(it.get("name") or "").strip() or not str(it.get("description") or "").strip():
+                discards.append({"section": name, "item": str(it)[:60], "reason": "item_invalido"})
+                continue
+            nm = str(it["name"])
+            facts = []
+            for i in it.get("evidence_ids") or []:
+                f = by_id.get(i)
+                if f is None:
+                    discards.append({"section": name, "item": nm, "reason": "id_inexistente", "detail": str(i)})
+                elif not _allowed(name, f):
+                    discards.append({"section": name, "item": nm, "reason": "kind_no_permitido", "detail": i})
+                elif f not in facts:
+                    facts.append(f)
+            if not facts:
+                discards.append({"section": name, "item": nm, "reason": "sin_evidencia"})
+                continue
+            ok = set().union(*(_tconsts(f) for f in facts))
+            films = [t for t in dict.fromkeys(it.get("films") or []) if isinstance(t, str)]
+            for t in films:
+                if t not in ok:
+                    discards.append({"section": name, "item": nm, "reason": "pelicula_fuera_de_hechos", "detail": t})
+            try:
+                st = min(1.0, max(0.0, float(it.get("strength"))))
+            except (TypeError, ValueError):
+                st = None
+            tentative = any(f.id.startswith("E11.crew.") and f.values.get("tier") in ("probable", "hint") for f in facts)
+            out.append(PortraitItem(name=_cut(nm, 80), description=_cut(it["description"], 400),
+                                    evidence_ids=[f.id for f in facts][:10], films=[t for t in films if t in ok][:10],
+                                    strength=st if st is None else _r(st), tentative=tentative))
+        return out[:MAX_ITEMS]
+
+    drift = raw.get("drift") if isinstance(raw.get("drift"), dict) else {}
+    allowed_words = {w.lower(): w for w in _vocab(evidence)}
+    vocab = []
+    for w in raw.get("vocabulary") or []:
+        if isinstance(w, str) and w.lower() in allowed_words:
+            vocab.append(allowed_words[w.lower()][:40])
+        else:
+            discards.append({"section": "vocabulary", "item": str(w)[:40], "reason": "palabra_fuera_de_E9"})
+    p = ViewerPortrait(
+        facets=section("facets", raw.get("facets")), repels=section("repels", raw.get("repels")),
+        choices=section("choices", raw.get("choices")), blind_spots=section("blind_spots", raw.get("blind_spots")),
+        drift=PortraitDrift(toward=section("drift.toward", drift.get("toward")), away=section("drift.away", drift.get("away"))),
+        vocabulary=list(dict.fromkeys(vocab))[:50], source="llm")
+    return p.model_copy(update={"summary": _summary(p)}), discards
+
+
+def _empty(p: ViewerPortrait) -> bool:
+    return not (p.facets or p.repels or p.choices or p.blind_spots or p.drift.toward or p.drift.away)
+
+
+def build_portrait(evidence: ViewerEvidence, cat: Catalog, *,
+                   generate: Callable[[str], dict] | None = None) -> ViewerPortrait:
+    """`generate(prompt) -> dict` is injected by the caller (the engine does no network); any failure -> template."""
+    if generate is not None:
+        try:
+            portrait, _ = validate_portrait(generate(portrait_prompt(compact_evidence(evidence, cat))), evidence)
+            if not _empty(portrait):
+                return portrait
+        except Exception:
+            pass
+    return template_portrait(evidence, cat)
