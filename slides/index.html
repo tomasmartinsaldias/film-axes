@@ -564,60 +564,26 @@
     color: var(--dm-muted);
   }
 
-  /* Slide 7: Agent Lette (3D glasses + popcorn) surrounded by 6 agent tools in an oval */
+  /* Slide 7: Agent Lette (3D glasses + popcorn) with 6 evenly spaced agent tools */
   .dm-agent-stage {
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 420px 1fr;
-    column-gap: 36px;
+    grid-template-columns: 1fr 380px 1fr;
+    column-gap: 56px;
     align-items: center;
-    margin-top: 8px;
-  }
-
-  .dm-agent-orbit {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 860px;
-    height: 460px;
-    border-radius: 50%;
-    border: 1px dashed rgba(138, 180, 248, 0.14);
-    pointer-events: none;
+    margin-top: 12px;
   }
 
   .dm-tool-col {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 28px;
-  }
-
-  .dm-tool-col--left .dm-tool-item:nth-child(1),
-  .dm-tool-col--left .dm-tool-item:nth-child(3) {
-    margin-left: 76px;
-  }
-
-  .dm-tool-col--left .dm-tool-item:nth-child(2) {
-    margin-right: 76px;
-  }
-
-  .dm-tool-col--right .dm-tool-item:nth-child(1),
-  .dm-tool-col--right .dm-tool-item:nth-child(3) {
-    margin-right: 76px;
-  }
-
-  .dm-tool-col--right .dm-tool-item:nth-child(2) {
-    margin-left: 76px;
+    gap: 34px;
   }
 
   .dm-tool-item {
-    padding-top: 16px;
-    border-top: 1px solid var(--dm-hairline);
-  }
-
-  .dm-tool-col--left .dm-tool-item:first-child {
-    border-top: 1px solid rgba(138, 180, 248, 0.45);
+    padding-top: 18px;
+    border-top: 1px solid var(--dm-hairline-strong);
   }
 
   .dm-tool-head {
@@ -976,9 +942,8 @@
     </header>
 
     <div class="dm-agent-stage">
-      <div class="dm-agent-orbit" aria-hidden="true"></div>
       <!-- Left 3 tools -->
-      <div class="dm-tool-col dm-tool-col--left">
+      <div class="dm-tool-col">
         <div class="dm-tool-item dm-reveal">
           <div class="dm-tool-head">
             <h3 class="dm-tool-title">Búsqueda combinada</h3>
@@ -1107,7 +1072,7 @@
       </div>
 
       <!-- Right 3 tools -->
-      <div class="dm-tool-col dm-tool-col--right">
+      <div class="dm-tool-col">
         <div class="dm-tool-item dm-reveal">
           <div class="dm-tool-head">
             <h3 class="dm-tool-title">Ficha de película</h3>
