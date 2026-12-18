@@ -20,7 +20,7 @@ from ml.eval.e5_space_compare import _stage_start
 
 N_PLACEBO = 20
 MAX_PLACEBO_SHARE = 0.10
-DEFAULT_NAMES = "C:/dev/austral/film-axes/data/raw/imdb/name.basics.tsv.gz"
+DEFAULT_NAMES = "data/raw/imdb/name.basics.tsv.gz"
 
 
 def main():
