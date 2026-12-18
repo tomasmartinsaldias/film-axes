@@ -222,16 +222,16 @@
     left: 0;
     right: 0;
     top: 0;
-    height: 2px;
-    background: rgba(232, 234, 237, 0.06);
+    height: 3px;
+    background: rgba(23, 22, 20, 0.08);
     z-index: 60;
     pointer-events: none;
   }
 
   #progress-bar {
     height: 100%;
-    width: 12.5%;
-    background: linear-gradient(90deg, #4285F4 0%, #8AB4F8 38%, #C2E7FF 52%, #8AB4F8 68%, #4285F4 100%);
+    width: 11.111%;
+    background: linear-gradient(90deg, #D9621F 0%, #15803D 38%, #1D6FA5 68%, #D9621F 100%);
     background-size: 220% 100%;
     animation: dm-shimmer 8s linear infinite;
     transition: width 0.42s cubic-bezier(0.2, 0.0, 0.0, 1.0);
@@ -243,20 +243,24 @@
   }
 
   /* =====================================================================
-     DEEPMIND COSMIC DARK CANVAS (Slides 3 - 8)
-     Cosmic Obsidian #0A0D12 with subtle optical depth, Plus Jakarta Sans
-     (Google Sans geometric twin) + JetBrains Mono, luminous #E8EAED /
-     #8AB4F8 / #C2E7FF inks (WCAG AA 4.5:1+), zero card chrome.
+     LETTE WARM EDITORIAL PAPER CANVAS (Slides 3 - 9)
+     Matches frontend/src/themes/tokens.css: #F6F3EC cream paper, #171614 ink,
+     #57524A muted, #D9D2C5 borders, and Lette brand secondary accents
+     (#D9621F / #B84C12 orange, #15803D green, #1D6FA5 blue).
      ===================================================================== */
   .dm-slide {
-    --dm-bg: #0A0D12;
-    --dm-ink: #E8EAED;
-    --dm-muted: #9AA0A6;
-    --dm-dim: #6C7480;
-    --dm-accent: #8AB4F8;
-    --dm-ice: #C2E7FF;
-    --dm-hairline: rgba(232, 234, 237, 0.09);
-    --dm-hairline-strong: rgba(232, 234, 237, 0.16);
+    --dm-bg: #F6F3EC;
+    --dm-surface: #EDE8DD;
+    --dm-ink: #171614;
+    --dm-body: #34312C;
+    --dm-muted: #57524A;
+    --dm-dim: #7A7368;
+    --dm-accent: #B84C12;
+    --dm-orange: #D9621F;
+    --dm-green: #15803D;
+    --dm-blue: #1D6FA5;
+    --dm-hairline: #D9D2C5;
+    --dm-hairline-strong: #C5BDB0;
     --dm-font: "Google Sans", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     --dm-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -264,8 +268,8 @@
     opacity: 0;
     pointer-events: none;
     background:
-      radial-gradient(62% 52% at 82% 12%, rgba(138, 180, 248, 0.065) 0%, transparent 68%),
-      radial-gradient(48% 46% at 14% 88%, rgba(66, 133, 244, 0.04) 0%, transparent 70%),
+      radial-gradient(62% 52% at 84% 12%, rgba(217, 98, 31, 0.055) 0%, transparent 68%),
+      radial-gradient(48% 46% at 14% 88%, rgba(29, 111, 165, 0.045) 0%, transparent 70%),
       var(--dm-bg);
     color: var(--dm-ink);
     font-family: var(--dm-font);
@@ -275,7 +279,7 @@
     justify-content: space-between;
   }
 
-  /* Subtle hairline frame accent at top-left of content area */
+  /* Subtle hairline frame accent at bottom of content area */
   .dm-slide::before {
     content: "";
     position: absolute;
@@ -283,7 +287,7 @@
     right: 148px;
     bottom: 138px;
     height: 1px;
-    background: linear-gradient(90deg, rgba(138, 180, 248, 0.22) 0%, var(--dm-hairline) 28%, transparent 100%);
+    background: linear-gradient(90deg, rgba(217, 98, 31, 0.35) 0%, var(--dm-hairline) 32%, transparent 100%);
     pointer-events: none;
   }
 
@@ -317,7 +321,7 @@
     margin-top: 16px;
     font-size: 29px;
     line-height: 1.38;
-    color: #C2C8D0;
+    color: var(--dm-body);
   }
 
   /* Slide 3: 3 vertical columns on flat Cosmic Dark canvas */
@@ -350,14 +354,30 @@
     background: var(--dm-dim);
   }
 
-  /* 80/20 Color Rule: primary conversational engine gets the single functional accent */
+  /* Secondary brand accents across the 3 context columns (orange, green, blue) */
   .dm-source-col:first-child {
-    border-top: 1px solid rgba(138, 180, 248, 0.55);
+    border-top: 1.5px solid var(--dm-orange);
   }
 
   .dm-source-col:first-child::before {
-    background: var(--dm-accent);
-    box-shadow: 0 0 12px rgba(138, 180, 248, 0.65);
+    background: var(--dm-orange);
+    box-shadow: 0 0 10px rgba(217, 98, 31, 0.35);
+  }
+
+  .dm-source-col:nth-child(2) {
+    border-top: 1.5px solid rgba(21, 128, 61, 0.55);
+  }
+
+  .dm-source-col:nth-child(2)::before {
+    background: var(--dm-green);
+  }
+
+  .dm-source-col:nth-child(3) {
+    border-top: 1.5px solid rgba(29, 111, 165, 0.55);
+  }
+
+  .dm-source-col:nth-child(3)::before {
+    background: var(--dm-blue);
   }
 
   .dm-source-index {
@@ -375,6 +395,14 @@
 
   .dm-source-col:first-child .dm-source-index {
     color: var(--dm-accent);
+  }
+
+  .dm-source-col:nth-child(2) .dm-source-index {
+    color: var(--dm-green);
+  }
+
+  .dm-source-col:nth-child(3) .dm-source-index {
+    color: var(--dm-blue);
   }
 
   .dm-source-title {
@@ -399,11 +427,19 @@
     color: var(--dm-accent);
   }
 
+  .dm-source-col:nth-child(2) .dm-source-subtitle {
+    color: var(--dm-green);
+  }
+
+  .dm-source-col:nth-child(3) .dm-source-subtitle {
+    color: var(--dm-blue);
+  }
+
   .dm-source-desc {
     font-size: 21px;
     font-weight: 400;
     line-height: 1.56;
-    color: #BDC1C6;
+    color: var(--dm-body);
   }
 
   .dm-footnote {
@@ -439,7 +475,7 @@
     width: 490px;
     height: 490px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(138, 180, 248, 0.095) 0%, rgba(64, 188, 244, 0.035) 45%, transparent 72%);
+    background: radial-gradient(circle, rgba(217, 98, 31, 0.09) 0%, rgba(29, 111, 165, 0.04) 45%, transparent 72%);
     pointer-events: none;
   }
 
@@ -454,7 +490,7 @@
     width: 420px;
     height: 1px;
     margin-top: -12px;
-    background: linear-gradient(90deg, transparent 0%, rgba(232, 234, 237, 0.24) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(23, 22, 20, 0.24) 50%, transparent 100%);
   }
 
   .dm-reasons {
@@ -472,7 +508,7 @@
   }
 
   .dm-reason-row:first-child {
-    border-top: 1px solid rgba(138, 180, 248, 0.45);
+    border-top: 1.5px solid var(--dm-orange);
   }
 
   .dm-reason-row:last-child {
@@ -507,7 +543,7 @@
     font-size: 20.5px;
     font-weight: 400;
     line-height: 1.54;
-    color: #BDC1C6;
+    color: var(--dm-body);
     max-width: 840px;
   }
 
@@ -527,7 +563,7 @@
   }
 
   .dm-ingest-row:first-child {
-    border-top: 1px solid rgba(138, 180, 248, 0.45);
+    border-top: 1.5px solid var(--dm-orange);
   }
 
   .dm-ingest-row:last-child {
@@ -553,7 +589,7 @@
     font-size: 14px;
     font-weight: 500;
     letter-spacing: 0.03em;
-    color: var(--dm-accent);
+    color: var(--dm-blue);
     white-space: nowrap;
   }
 
@@ -605,8 +641,7 @@
     font-family: var(--dm-mono);
     font-size: 12.5px;
     font-weight: 500;
-    color: var(--dm-accent);
-    opacity: 0.88;
+    color: var(--dm-blue);
   }
 
   .dm-tool-desc {
@@ -630,7 +665,7 @@
     width: 390px;
     height: 390px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(138, 180, 248, 0.085) 0%, rgba(64, 188, 244, 0.03) 45%, transparent 72%);
+    background: radial-gradient(circle, rgba(217, 98, 31, 0.09) 0%, rgba(21, 128, 61, 0.04) 45%, transparent 72%);
     pointer-events: none;
   }
 
@@ -645,7 +680,7 @@
     width: 320px;
     height: 1px;
     margin-top: -10px;
-    background: linear-gradient(90deg, transparent 0%, rgba(232, 234, 237, 0.22) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(23, 22, 20, 0.24) 50%, transparent 100%);
   }
 
   .dm-grounding-box {
@@ -655,7 +690,7 @@
     transform: translateY(-50%);
     width: 720px;
     padding: 6px 0 6px 32px;
-    border-left: 1px solid rgba(138, 180, 248, 0.4);
+    border-left: 1.5px solid var(--dm-orange);
     opacity: 0;
     pointer-events: none;
   }
@@ -683,10 +718,10 @@
     font-size: 22px;
     font-weight: 400;
     line-height: 1.56;
-    color: #BDC1C6;
+    color: var(--dm-body);
   }
 
-  /* Slides 7-8: Clean DeepMind-dark draft structure for team collaboration */
+  /* Slides 6, 8, 9: Clean warm-paper draft structure for team collaboration */
   .dm-draft-body {
     flex: 1;
     display: flex;
@@ -695,7 +730,7 @@
     gap: 14px;
     margin: 44px 0;
     padding-left: 28px;
-    border-left: 1px solid rgba(138, 180, 248, 0.3);
+    border-left: 1.5px solid var(--dm-orange);
   }
 
   .dm-draft-kicker {
