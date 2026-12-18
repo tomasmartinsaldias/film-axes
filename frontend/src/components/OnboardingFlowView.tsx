@@ -35,6 +35,7 @@ import type {
 } from "@/lib/types";
 import { FilmPoster } from "./FilmPoster";
 import { LetteLogo } from "./LetteLogo";
+import { LetteMetamorphosisLoader } from "./LetteMetamorphosisLoader";
 import { LetterboxdFlowAnimation } from "./LetterboxdFlowAnimation";
 
 type OnboardingMode = "guided" | "expert";
@@ -325,13 +326,23 @@ export function OnboardingFlowView() {
         className="mx-auto flex min-h-dvh w-full max-w-6xl items-center justify-center px-4 py-8"
         style={{ backgroundColor: "var(--color-background)" }}
       >
-        <p className="inline-flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
-          <Loader2 className="h-4 w-4 animate-spin text-[var(--color-lette-orange-text)]" />
-          <span>Ya tenés tu perfil calibrado. Abriendo tus recomendaciones...</span>
-        </p>
+        <LetteMetamorphosisLoader
+          label="Ya tenés tu perfil calibrado"
+          sublabel="Abriendo tus recomendaciones..."
+        />
       </section>
     );
   }
+
+  const onboardingLoadingLabel = submitting
+    ? mode === "expert"
+      ? "Leyendo tu exportación de Letterboxd..."
+      : "Consolidando tus gustos para el Copiloto..."
+    : catsLoading
+      ? "Cargando categorías del catálogo..."
+      : candsLoading && candidates.length === 0
+        ? "Buscando películas ancla para vos..."
+        : null;
 
   return (
     <section
@@ -339,6 +350,16 @@ export function OnboardingFlowView() {
       className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-4 sm:px-8 sm:py-6"
       style={{ backgroundColor: "var(--color-background)" }}
     >
+      {onboardingLoadingLabel && (
+        <LetteMetamorphosisLoader
+          label={onboardingLoadingLabel}
+          sublabel={
+            submitting
+              ? "Esto puede tardar unos segundos mientras armamos tus tópicos"
+              : undefined
+          }
+        />
+      )}
       {/* Lightweight inline bar without global navbar */}
       <div className="mb-3 flex items-center justify-between gap-3">
         <Link

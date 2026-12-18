@@ -31,8 +31,8 @@ import {
 } from "@/lib/types";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
-import { LetteButterfly } from "./LetteButterfly";
 import { LetteMascot } from "./LetteMascot";
+import { LetteMetamorphosisLoader } from "./LetteMetamorphosisLoader";
 
 const STARTER_PROMPTS = [
   "Busco una película de Star Wars para ver hoy",
@@ -1137,22 +1137,10 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
               })}
 
               {busy && (
-                <div
-                  role="status"
-                  className="animate-script-cue mr-auto max-w-[64ch] border-t border-[color-mix(in_srgb,var(--color-border)_65%,transparent)] pt-6"
-                >
-                  <div className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase">
-                    <span>Copiloto</span>
-                  </div>
-                  <div className="inline-flex items-center gap-3 text-sm text-[var(--color-text-muted)]">
-                    <LetteButterfly
-                      tinted={false}
-                      className="h-7 w-10 shrink-0 text-[var(--color-text)]"
-                    />
-                    <Loader2 className="h-4 w-4 animate-spin text-[var(--color-pole-positive)]" />
-                    <span>{statusText}</span>
-                  </div>
-                </div>
+                <LetteMetamorphosisLoader
+                  label={statusText}
+                  sublabel="Esto puede tardar unos segundos"
+                />
               )}
               <div ref={bottomRef} />
             </div>
