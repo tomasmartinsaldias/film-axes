@@ -178,7 +178,7 @@ export function copilotAgent(
 
 const explanations = new Map<string, string>();
 
-/** Why a lane brought this film: one agent call, only when asked, kept in memory (D-266). */
+/** Why a lane brought this film: one agent call, only when asked, kept in memory (D-267). */
 export async function explainFilm(film: FilmCard, why: string): Promise<string> {
   const key = `${film.tconst}|${why}`;
   const cached = explanations.get(key);

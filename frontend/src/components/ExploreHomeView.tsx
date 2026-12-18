@@ -67,7 +67,7 @@ function buildModalCard(film: FilmCard): RecommendationCard {
   };
 }
 
-/** One short line per lane; also fine for results stored before D-266, whose `reply` was long. */
+/** One short line per lane; also fine for results stored before D-267, whose `reply` was long. */
 function laneReason(topic: ConsolidatedTopicResult): string {
   const why = topic.reply?.trim() ?? "";
   if (topic.id.startsWith("retrato-") && why) return why; // portrait lanes may have no keywords nor anchors

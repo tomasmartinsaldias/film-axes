@@ -348,7 +348,7 @@ def create_app(
         cat: Catalog,
         exclude_tconsts: set[str],
     ) -> list[ConsolidatedTopicResult]:
-        """Lanes are built from the catalog alone; an explanation is only asked for on demand (D-266)."""
+        """Lanes are built from the catalog alone; an explanation is only asked for on demand (D-267)."""
         topics_out: list[ConsolidatedTopicResult] = []
         used_across_topics: set[str] = set(exclude_tconsts)
         for spec in specs:
