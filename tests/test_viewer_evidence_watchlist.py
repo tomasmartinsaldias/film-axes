@@ -1,0 +1,75 @@
+from datetime import date, timedelta
+
+import numpy as np
+
+from contracts.schemas import WatchlistItem
+from ml.engine.viewer_evidence import watchlist as wl
+from ml.engine.viewer_evidence.taste import _components
+from tests.test_viewer_evidence_taste import N_REAL, make_cat, tt
+
+AS_OF = date(2024, 12, 31)
+
+
+def adds(ids_old, ids_new, per_day=1):
+    out = []
+    for k, i in enumerate(ids_old):
+        out.append(WatchlistItem(tconst=tt(int(i)), added=date(2022, 1, 1) + timedelta(days=k // per_day)))
+    for k, i in enumerate(ids_new):
+        out.append(WatchlistItem(tconst=tt(int(i)), added=date(2024, 3, 1) + timedelta(days=k // per_day)))
+    return out
+
+
+def split(rng, n_old, pool, n_new):
+    """Disjoint old and new ids (a repeated film would be deduplicated)."""
+    new = rng.choice(pool, n_new, replace=False)
+    rest = np.setdiff1d(np.arange(N_REAL), new)
+    return rng.choice(rest, n_old, replace=False), new
+
+
+def facts(w, cat, **kw):
+    return {f.id: f for f in wl.watchlist_type_facts(w, cat, as_of=AS_OF, seed=0, **kw)}
+
+
+def test_insufficient_recent(tmp_path):
+    cat = make_cat(tmp_path, True)
+    rng = np.random.default_rng(0)
+    f = facts(adds(*split(rng, 150, np.arange(N_REAL), 10)), cat)
+    assert list(f) == ["E10.type_insufficient"] and f["E10.type_insufficient"].values["n_recent"] == 10
+
+
+def test_planted_shift_is_detected(tmp_path):
+    cat = make_cat(tmp_path, True)
+    s = _components(cat)["scores"][:, 0]
+    rng = np.random.default_rng(1)
+    top = np.argsort(-s[:N_REAL])[:300]
+    f = facts(adds(*split(rng, 200, top, 60)), cat, n_perm=500, n_placebo=20)
+    c0 = f["E10.type.c0"]
+    assert c0.values["direction"] == "toward_positive" and c0.values["d"] >= 0.15 and not c0.values["label_mismatch"]
+    assert len(c0.values["terms_toward"]) == 7 and 0 < len(c0.films) <= 5
+    assert f["E10.type_summary"].values["n_reported"] >= 1
+
+
+def test_null_reports_nothing(tmp_path):
+    cat = make_cat(tmp_path, True)
+    n = 0
+    for seed in range(6):
+        rng = np.random.default_rng(10 + seed)
+        ids = rng.choice(N_REAL, 260, replace=False)
+        f = {x.id: x for x in wl.watchlist_type_facts(adds(ids[:200], ids[200:]), cat, as_of=AS_OF, seed=seed, n_perm=500, n_placebo=20)}
+        n += f["E10.type_summary"].values["n_reported"] > 0
+    assert n <= 1
+
+
+def test_same_day_adds_move_together(tmp_path):
+    cat = make_cat(tmp_path, True)
+    s = _components(cat)["scores"][:, 0]
+    rng = np.random.default_rng(2)
+    top = np.argsort(-s[:N_REAL])[:300]
+    # 60 recent adds in only 3 days: with day-level permutation the evidence is far weaker than with 60 independent days
+    w_days = adds(*split(rng, 200, top, 60), per_day=20)
+    a = wl.analyse(w_days, cat, as_of=AS_OF, seed=0, n_perm=500, n_placebo=0)
+    b = wl.analyse(adds([int(x.tconst[2:]) for x in w_days[:200]], [int(x.tconst[2:]) for x in w_days[200:]], per_day=1),
+                   cat, as_of=AS_OF, seed=0, n_perm=500, n_placebo=0)
+    qa = {c["component"]: c["q"] for c in a["components"]}
+    qb = {c["component"]: c["q"] for c in b["components"]}
+    assert 0 in qb and qb[0] < qa.get(0, 1.0)  # same films; clumped days cannot reach the significance of spread days
