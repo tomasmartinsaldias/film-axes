@@ -27,7 +27,7 @@ def split(rng, n_old, pool, n_new):
 
 
 def facts(w, cat, **kw):
-    return {f.id: f for f in wl.watchlist_type_facts(w, cat, as_of=AS_OF, seed=0, **kw)}
+    return {f.id: f for f in wl.watchlist_type_facts(w, cat, ref=AS_OF, seed=0, **kw)}
 
 
 def test_insufficient_recent(tmp_path):
@@ -55,7 +55,7 @@ def test_null_reports_nothing(tmp_path):
     for seed in range(6):
         rng = np.random.default_rng(10 + seed)
         ids = rng.choice(N_REAL, 260, replace=False)
-        f = {x.id: x for x in wl.watchlist_type_facts(adds(ids[:200], ids[200:]), cat, as_of=AS_OF, seed=seed, n_perm=500, n_placebo=20)}
+        f = {x.id: x for x in wl.watchlist_type_facts(adds(ids[:200], ids[200:]), cat, ref=AS_OF, seed=seed, n_perm=500, n_placebo=20)}
         n += f["E10.type_summary"].values["n_reported"] > 0
     assert n <= 1
 
@@ -67,9 +67,23 @@ def test_same_day_adds_move_together(tmp_path):
     top = np.argsort(-s[:N_REAL])[:300]
     # 60 recent adds in only 3 days: with day-level permutation the evidence is far weaker than with 60 independent days
     w_days = adds(*split(rng, 200, top, 60), per_day=20)
-    a = wl.analyse(w_days, cat, as_of=AS_OF, seed=0, n_perm=500, n_placebo=0)
+    a = wl.analyse(w_days, cat, ref=AS_OF, seed=0, n_perm=500, n_placebo=0)
     b = wl.analyse(adds([int(x.tconst[2:]) for x in w_days[:200]], [int(x.tconst[2:]) for x in w_days[200:]], per_day=1),
-                   cat, as_of=AS_OF, seed=0, n_perm=500, n_placebo=0)
+                   cat, ref=AS_OF, seed=0, n_perm=500, n_placebo=0)
     qa = {c["component"]: c["q"] for c in a["components"]}
     qb = {c["component"]: c["q"] for c in b["components"]}
     assert 0 in qb and qb[0] < qa.get(0, 1.0)  # same films; clumped days cannot reach the significance of spread days
+
+
+def test_window_anchors_on_ref_and_counts_later_adds(tmp_path):
+    cat = make_cat(tmp_path, True)
+    rng = np.random.default_rng(3)
+    old, new = split(rng, 100, np.arange(N_REAL), 40)
+    w = [WatchlistItem(tconst=tt(int(i)), added=date(2022, 1, 1) + timedelta(days=k)) for k, i in enumerate(old)]
+    w += [WatchlistItem(tconst=tt(int(i)), added=date(2024, 1, 1) + timedelta(days=k)) for k, i in enumerate(new[:20])]
+    w += [WatchlistItem(tconst=tt(int(i)), added=date(2025, 3, 1) + timedelta(days=k)) for k, i in enumerate(new[20:])]  # after the diary
+    diary = date(2024, 12, 31)
+    a = wl.analyse(w, cat, ref=diary, seed=0, n_perm=50, n_placebo=0)
+    assert a["n_recent"] == 40 and a["start"] == date(2023, 12, 31)  # later adds count; window ends at no upper bound
+    b = wl.analyse(w, cat, ref=None, seed=0, n_perm=50, n_placebo=0)  # anchored on the last add instead: window moves forward
+    assert b["n_recent"] < 40

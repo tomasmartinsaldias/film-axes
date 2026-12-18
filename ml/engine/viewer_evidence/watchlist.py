@@ -85,7 +85,7 @@ def _report(d: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return q, np.flatnonzero(ok)
 
 
-def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, as_of: date | None, seed: int,
+def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, seed: int,
             n_perm: int = N_PERM, n_placebo: int = N_PLACEBO) -> dict:
     """All numbers behind the facts (also used by the real-data report)."""
     comp = _components(cat, "genome")
@@ -101,7 +101,7 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, as_of: date | None,
         adds.append((w.added, w.tconst, row))
     if not adds:
         return {"status": "insufficient", "n_recent": 0, "n_previous": 0, "reason": "no_dated_adds"}
-    ref = as_of or max(a[0] for a in adds)
+    ref = ref or max(a[0] for a in adds)  # caller passes the diary anchor (same as E10.recent_adds); adds after it still count
     start = _months_back(ref, RECENT_MONTHS)
     n_recent = sum(a[0] > start for a in adds)  # no upper cap: adds after the last diary entry count
     n_prev = len(adds) - n_recent
@@ -170,9 +170,9 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, as_of: date | None,
             "n_found": len(cand), "placebo_share": placebo_share, "shift_svd": shift, "as_of": ref, "start": start}
 
 
-def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, as_of: date | None = None, seed: int = 0,
+def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None = None, seed: int = 0,
                         n_perm: int = N_PERM, n_placebo: int = N_PLACEBO) -> list[EvidenceFact]:
-    a = analyse(watchlist, cat, as_of=as_of, seed=seed, n_perm=n_perm, n_placebo=n_placebo)
+    a = analyse(watchlist, cat, ref=ref, seed=seed, n_perm=n_perm, n_placebo=n_placebo)
     if a["status"] != "ok":
         return _insufficient(a["n_recent"], a["n_previous"], a.get("reason", a["status"]))
     weak = a["placebo_share"] > PLACEBO_WEAK
