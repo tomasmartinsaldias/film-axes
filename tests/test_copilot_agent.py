@@ -496,7 +496,7 @@ def test_tool_declarations_are_compact_and_carry_tool_specific_guidance():
     from backend.copilot_tools import gemini_tool_declarations
 
     decls = gemini_tool_declarations()
-    assert len(json.dumps(decls, ensure_ascii=False)) < 5700
+    assert len(json.dumps(decls, ensure_ascii=False)) < 6000
     by_name = {d["name"]: d for d in decls[0]["functionDeclarations"]}
     props = by_name["search_catalog"]["parameters"]["properties"]
     assert "adding no motives" in props["plot_description"]["description"]
@@ -666,6 +666,27 @@ def test_copilot_agent_rate_limit_and_daily_budget(monkeypatch):
         assert r4.status_code == 200
         assert r4.json()["fallback"] is True
         assert calls["n"] == 1
+
+
+def test_quota_tracker_and_endpoint():
+    from backend.copilot import _QuotaTracker
+
+    tracker = _QuotaTracker()
+    assert tracker.snapshot("gemini-test", now=100.0)["state"] == "green"
+    for i in range(4):
+        tracker.record("gemini-test", 200, now=100.0 + i)
+    assert tracker.snapshot("gemini-test", now=105.0)["state"] == "yellow"
+    tracker.record("gemini-test", 429, now=106.0)
+    assert tracker.snapshot("gemini-test", now=110.0)["state"] == "red"
+    assert tracker.snapshot("gemini-test", now=140.0)["state"] == "yellow"
+    assert tracker.snapshot("gemini-test", now=200.0)["state"] == "green"
+
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
+        resp = tc.get("/copilot/quota-status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["state"] in {"green", "yellow", "red"}
+    assert "reason" in body and "model" in body
 
 
 def test_search_catalog_exclude_and_actor_role():

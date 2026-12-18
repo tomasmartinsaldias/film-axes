@@ -529,6 +529,31 @@ def search_catalog_tool(
         steps.append(("provider", work.height))
     tone = (tone or "").strip() or None
     seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
+    resolved_tags: list[str] = []
+    if concepts and not tags:
+        clean_concepts = [str(c).strip() for c in concepts if str(c).strip()][:6]
+        if clean_concepts and (ix := _thematic_index(cat)) is not None:
+            ft_res = find_tags(cat, ix, clean_concepts)
+            auto_hard: list[str] = []
+            auto_soft: list[str] = []
+            for item in ft_res:
+                cands = item.get("candidates") or []
+                if not cands and item.get("readings"):
+                    cands = (item["readings"][0].get("candidates") or [])[:1]
+                for c in cands[:2]:
+                    t_name = c.get("tag")
+                    if not t_name:
+                        continue
+                    if c.get("match") == "exact" or float(c.get("score") or 0.0) >= 0.52:
+                        auto_hard.append(t_name)
+                    elif float(c.get("score") or 0.0) >= 0.40:
+                        auto_soft.append(t_name)
+            if auto_hard:
+                tags = list(dict.fromkeys(auto_hard))
+                resolved_tags.extend(tags)
+            if auto_soft:
+                soft_tags = list(dict.fromkeys([*(soft_tags or []), *auto_soft]))
+                resolved_tags.extend(auto_soft)
     thematic_asked = bool(plot or tags or soft_tags or exclude_tags or tone or seeds or refine_tags)
     if keywords and not thematic_asked:  # with thematic input keywords are a ranking signal instead (see thematic_search)
         kw_needles = [set(s) for s in (stems(k) for k in keywords if k and k.strip()) if s]  # a film matches when it has all the stems
@@ -614,8 +639,6 @@ def search_catalog_tool(
         extra["note"] = _join_notes(extra.get("note"), runtime_note)
     if role_note:
         extra["note"] = _join_notes(extra.get("note"), role_note)
-    if resolved_tags:
-        extra["resolved_tags"] = list(dict.fromkeys(resolved_tags))
     if narrow:
         extra["note"] = _join_notes(extra.get("note"), narrow)
     if seed_titles and not seeds:
@@ -1013,9 +1036,9 @@ def gemini_tool_declarations(
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
     search_props = {
-        "plot_description": _str("Short synopsis in English that paraphrases what the user asked, adding no motives, genres or films they did not "
-                                 "mention. If a word is ambiguous, cover its plausible readings in general terms."),
-        "tags": _strs("Genome tags for the theme; only names returned by find_tags."),
+        "plot_description": _str("English plot paraphrase, adding no motives/films."),
+        "concepts": _strs("1-5 short English theme concepts (auto-resolves tags in 1 step)."),
+        "tags": _strs("Genome tags (from find_tags)."),
         "soft_tags": _strs("Secondary/uncertain tags from find_tags (lower weight)."),
         "exclude_tags": _strs("Genome tags to avoid (from find_tags)."),
         "tone": _str("Mood or tone in English. Use it for viewing context (who with, when) instead of theme."),
@@ -1049,10 +1072,7 @@ def gemini_tool_declarations(
         },
         {
             "name": "find_tags",
-            "description": "Real genome tags for concepts. Call before tags/soft_tags/exclude_tags/refine_tags. Candidates are suggestions "
-                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> plot_description. "
-                           "`examples` and `clues` show what each tag means here: choose ones matching the request. "
-                           "`readings` appear when a concept means different things (unrelated groups of tags, each with examples).",
+            "description": "Real genome tags for concepts (call before tags/soft_tags/exclude_tags/refine_tags). Pick matching tags via `examples`/`clues`; none fit -> plot_description.",
             "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
                            "required": ["concepts"]},
         },

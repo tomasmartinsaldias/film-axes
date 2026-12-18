@@ -12,6 +12,7 @@ import {
   subscribeCopilotStore,
   undoCopilotLoggedFilm,
 } from "@/lib/copilotStore";
+import { fetchCopilotQuotaStatus, type CopilotQuotaStatus } from "@/lib/api";
 import { CopilotLiveVoiceClient } from "@/lib/liveAudio";
 import {
   AXES,
@@ -816,6 +817,7 @@ export function CopilotChatView() {
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [quotaStatus, setQuotaStatus] = useState<CopilotQuotaStatus | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const liveClientRef = useRef<CopilotLiveVoiceClient | null>(null);
@@ -827,6 +829,30 @@ export function CopilotChatView() {
       liveClientRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      fetchCopilotQuotaStatus()
+        .then((res) => {
+          if (active) setQuotaStatus(res);
+        })
+        .catch(() => {
+          /* silent: dot stays hidden if backend is unreachable */
+        });
+    };
+    refresh();
+    if (!busy && (!quotaStatus || quotaStatus.state === "green")) {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = window.setInterval(refresh, 6000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [busy, quotaStatus?.state]);
 
   useEffect(() => {
     if (typeof bottomRef.current?.scrollIntoView === "function") {
@@ -959,6 +985,22 @@ export function CopilotChatView() {
           </div>
 
           <div className="flex items-center gap-4">
+            {quotaStatus && (
+              <span
+                role="status"
+                aria-label={`Estado de cuota: ${quotaStatus.reason}`}
+                title={`${quotaStatus.reason} (${quotaStatus.model})`}
+                className="inline-block h-[7px] w-[7px] shrink-0 rounded-full opacity-75 transition-colors duration-300 hover:opacity-100"
+                style={{
+                  backgroundColor:
+                    quotaStatus.state === "red"
+                      ? "var(--color-status-critical)"
+                      : quotaStatus.state === "yellow"
+                        ? "var(--color-status-caution)"
+                        : "var(--color-status-optimal)",
+                }}
+              />
+            )}
             {busy && (
               <span className="hidden items-center gap-1.5 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase sm:inline-flex">
                 <span className="h-1.5 w-1.5 animate-pulse bg-[var(--color-pole-positive)]" />

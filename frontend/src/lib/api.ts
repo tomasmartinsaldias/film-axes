@@ -64,6 +64,20 @@ export function getFilmDetail(tconst: string): Promise<FilmDetail> {
   return requestJson<FilmDetail>(`/films/${encodeURIComponent(tconst)}`);
 }
 
+export interface CopilotQuotaStatus {
+  state: "green" | "yellow" | "red";
+  model: string;
+  calls_last_60s: number;
+  errors_429_last_60s: number;
+  seconds_since_429: number | null;
+  daily_remaining: number | null;
+  reason: string;
+}
+
+export function fetchCopilotQuotaStatus(): Promise<CopilotQuotaStatus> {
+  return requestJson<CopilotQuotaStatus>("/copilot/quota-status");
+}
+
 export function copilotAgent(
   messages: CopilotAgentMessage[],
   memory?: MemoryItem[],

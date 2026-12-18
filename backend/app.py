@@ -20,6 +20,7 @@ from backend.copilot import (
     CopilotDailyBudget,
     CopilotRateLimiter,
     _env_int,
+    get_quota_health,
     run_copilot_agent,
 )
 from backend.copilot_live import GeminiLiveSession, LiveMode, resolve_live_model
@@ -110,6 +111,10 @@ def create_app(
                 "rate_limited",
                 f"Hiciste demasiadas consultas al copiloto. Esperá {retry_after} segundos y probá de nuevo.",
             )
+
+    @application.get("/copilot/quota-status")
+    async def get_copilot_quota_status(request: Request) -> dict:
+        return get_quota_health(daily_budget=request.app.state.copilot_budget)
 
     @application.post("/copilot/agent", response_model=CopilotAgentResponse)
     async def post_copilot_agent(req: CopilotAgentRequest, request: Request) -> CopilotAgentResponse:

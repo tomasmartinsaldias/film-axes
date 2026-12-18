@@ -12,6 +12,7 @@ from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from weakref import WeakKeyDictionary
 
 import httpx
@@ -58,6 +59,105 @@ def _copilot_model_chain(primary: str) -> list[str]:
     return list(dict.fromkeys([primary, *extra]))
 
 
+def _is_quota_429(exc: Exception) -> bool:
+    """True when Gemini returned HTTP 429 (rate/quota limit), so we can switch models instead of waiting 7.5s."""
+    return (
+        isinstance(exc, httpx.HTTPStatusError)
+        and exc.response is not None
+        and exc.response.status_code == 429
+    )
+
+
+class _QuotaTracker:
+    """Thread-safe sliding-window tracker of recent Gemini calls & 429s per model."""
+
+    def __init__(self, window_s: float = 90.0) -> None:
+        self._window_s = window_s
+        self._lock = Lock()
+        self._events: deque[tuple[float, str, int]] = deque()
+        self._last_429: dict[str, float] = {}
+
+    def record(self, model: str, status_code: int, *, now: float | None = None) -> None:
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            self._events.append((ts, model, status_code))
+            if status_code == 429:
+                self._last_429[model] = ts
+            self._prune(ts)
+
+    def _prune(self, now: float) -> None:
+        cutoff = now - self._window_s
+        while self._events and self._events[0][0] < cutoff:
+            self._events.popleft()
+
+    def snapshot(
+        self,
+        model: str,
+        *,
+        daily_budget: "CopilotDailyBudget | None" = None,
+        now: float | None = None,
+    ) -> dict:
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            self._prune(ts)
+            cutoff_60 = ts - 60.0
+            calls_60 = sum(1 for t, m, _ in self._events if m == model and t >= cutoff_60)
+            errors_429_60 = sum(1 for t, m, s in self._events if m == model and s == 429 and t >= cutoff_60)
+            last_429 = self._last_429.get(model)
+            secs_since_429 = round(ts - last_429, 1) if last_429 is not None and (ts - last_429) < 300 else None
+
+        daily_remaining: int | None = None
+        if daily_budget is not None:
+            daily_remaining = daily_budget.remaining
+
+        if (secs_since_429 is not None and secs_since_429 < 25) or (
+            daily_remaining is not None and daily_remaining <= 5
+        ):
+            state = "red"
+            reason = (
+                f"429 reciente hace {int(secs_since_429)} s"
+                if secs_since_429 is not None and secs_since_429 < 25
+                else "Presupuesto diario casi agotado"
+            )
+        elif (
+            (secs_since_429 is not None and secs_since_429 < 60)
+            or calls_60 >= 4
+            or (daily_remaining is not None and daily_remaining <= 25)
+        ):
+            state = "yellow"
+            if secs_since_429 is not None and secs_since_429 < 60:
+                reason = f"Enfriando · último 429 hace {int(secs_since_429)} s"
+            elif calls_60 >= 4:
+                reason = f"Uso alto · {calls_60} req/min"
+            else:
+                reason = "Presupuesto diario ajustado"
+        else:
+            state = "green"
+            reason = f"Cuota holgada · {calls_60} req/min"
+
+        return {
+            "state": state,
+            "model": model,
+            "calls_last_60s": calls_60,
+            "errors_429_last_60s": errors_429_60,
+            "seconds_since_429": secs_since_429,
+            "daily_remaining": daily_remaining,
+            "reason": reason,
+        }
+
+
+_QUOTA_TRACKER = _QuotaTracker()
+
+
+def get_quota_health(
+    model: str | None = None,
+    daily_budget: "CopilotDailyBudget | None" = None,
+) -> dict:
+    """Return green/yellow/red quota status for the active primary copilot model."""
+    target = (model or _read_env_value("COPILOT_MODEL", COPILOT_MODEL)).strip() or "gemini-3.5-flash-lite"
+    return _QUOTA_TRACKER.snapshot(target, daily_budget=daily_budget)
+
+
 def _is_transient_llm_error(exc: Exception) -> bool:
     if isinstance(exc, (httpx.TimeoutException, json.JSONDecodeError)):
         return True
@@ -89,7 +189,7 @@ async def _retry_transient(call: Callable[[], Awaitable], deadline: float):
         try:
             return await call()
         except Exception as exc:
-            if not _is_transient_llm_error(exc) or attempt >= _MAX_RETRIES:
+            if not _is_transient_llm_error(exc) or _is_quota_429(exc) or attempt >= _MAX_RETRIES:
                 raise
             delay = _retry_delay(exc, attempt)
             if time.monotonic() + delay >= deadline:
@@ -584,8 +684,14 @@ async def _gemini_generate_chat_step(
         body["tools"] = tools
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     client = _get_http_client()
-    resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
-    resp.raise_for_status()
+    try:
+        resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
+        _QUOTA_TRACKER.record(model, resp.status_code)
+        resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response is not None and exc.response.status_code != 429:
+            pass  # already recorded above before raise_for_status
+        raise
     payload = resp.json()
     return _extract_candidate_parts(payload)
 
