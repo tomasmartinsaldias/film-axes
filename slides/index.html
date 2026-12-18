@@ -1737,6 +1737,7 @@
   const TOTAL_SLIDES = 9;
   let currentSlide = 1;
   let slide7Step = 0;
+  let s9MorphTl = null;
   let transitioning = false;
 
   /* Place logo at cover resting state */
@@ -1899,6 +1900,9 @@
       if (target === 6) {
         const toStep = currentSlide < 6 ? 0 : 1;
         setSlide7State(toStep);
+      }
+      if (target === 8 && s9MorphTl) {
+        s9MorphTl.restart();
       }
       fromEl.classList.remove("active");
       const tl = gsap.timeline({
@@ -2067,12 +2071,12 @@
 
     /* Slide 9: 7s cycle morphing Letterboxd 3-circle logo <-> Lette mascot */
     gsap.set(["#s9-eye-l", "#s9-eye-r"], { transformOrigin: "50% 50%" });
-    const s9MorphTl = gsap.timeline({ repeat: -1 });
+    s9MorphTl = gsap.timeline({ repeat: -1 });
     s9MorphTl
       .set(["#s9-face", "#s9-ant", "#s9-tail", "#s9-legs"], { opacity: 0 }, 0)
-      .set("#s9-hero-lette", { scale: 1.12, transformOrigin: "0px 0px" }, 0)
-      /* 1.8s: Birth of Lette (matches lette_bang_motion.html Act 1) */
-      .fromTo("#s9-hero-lette", { scale: 1.18 }, { scale: 1.12, duration: 1.1, ease: "sine.inOut" }, 1.65)
+      .set("#s9-hero-lette", { scale: 1.18, transformOrigin: "0px 0px" }, 0)
+      /* 1.65s: Birth of Lette (matches lette_bang_motion.html Act 1) */
+      .to("#s9-hero-lette", { scale: 1.12, duration: 1.1, ease: "sine.inOut" }, 1.65)
       .fromTo("#s9-face", { opacity: 0, scale: 0.85, transformOrigin: "-78px 0px" },
         { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 1.8)
       .fromTo("#s9-ant", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out" }, 2.0)
@@ -2087,7 +2091,7 @@
       .to("#s9-tail", { opacity: 0, scale: 0.7, duration: 0.55, ease: "power2.in" }, 5.65)
       .to("#s9-ant", { opacity: 0, y: 10, duration: 0.55, ease: "power2.in" }, 5.7)
       .to("#s9-face", { opacity: 0, scale: 0.85, duration: 0.55, ease: "power2.in" }, 5.75)
-      .to("#s9-hero-lette", { scale: 1.12, duration: 0.4, ease: "sine.inOut" }, 6.6)
+      .to("#s9-hero-lette", { scale: 1.18, duration: 0.85, ease: "sine.inOut" }, 5.85)
       .to({}, { duration: 0.01 }, 7.0);
   }
 
