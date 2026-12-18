@@ -1,7 +1,7 @@
 """E5 (taste) and E6 (surprises): what one viewer likes among what they watched, compared only with themselves.
 
 Genome components come from a PCA fitted once over the real-genome part of the catalog (not per user). Per viewer:
-step 1 contrasts the top quartile of their own rating ranks against the rest, component by component, with a
+step 1 correlates (Spearman) their own rating ranks with each component, with a
 permutation p-value and Benjamini-Hochberg control; step 2 refits the survivors in a Ridge with controls
 (IMDb consensus, decade, runtime) and keeps only facets whose sign agrees and whose partial CI excludes 0.
 Imputed genome rows are never used. All randomness is seeded.
@@ -27,6 +27,7 @@ N_PLACEBO = 20
 PLACEBO_N_PERM = 1000  # placebo shuffles use fewer permutations to bound cost
 SURPRISE_Z = 1.5
 ALPHAS = np.logspace(-2, 3, 12)
+STEP1_METHOD = "spearman"  # "quartile" (top-quartile Cohen's d) | "spearman" (rank correlation); Spearman won D-237 (A), see D-238
 
 _PCA_CACHE: dict[int, tuple[weakref.ref, dict]] = {}
 
@@ -136,24 +137,45 @@ def _bh(p: np.ndarray) -> np.ndarray:
     return out
 
 
-def _step1(S: np.ndarray, y: np.ndarray, rng, n_perm: int, n_boot: int = 0) -> dict:
+def _std_ranks(a: np.ndarray) -> np.ndarray:
+    """Average-rank transform per column, then centred and scaled to unit norm * sqrt(n) (so a dot / n is Pearson)."""
+    from scipy.stats import rankdata
+    r = rankdata(a, axis=0).astype(np.float64)
+    r -= r.mean(0)
+    sd = r.std(0)
+    return r / np.where(sd > 1e-12, sd, np.inf)
+
+
+def _step1(S: np.ndarray, y: np.ndarray, rng, n_perm: int, n_boot: int = 0, method: str | None = None) -> dict:
+    method = method or STEP1_METHOD
     n = len(y)
     top = y >= np.quantile(y, 0.75)
-    d = _d_from_masks(top[None], S)[0]
-    perm = top[rng.random((n_perm, n)).argsort(1)]
-    dp = _d_from_masks(perm, S)
+    if method == "spearman":
+        Zs, zy = _std_ranks(S), _std_ranks(y)
+        eff = zy @ Zs / n
+        perm = zy[rng.random((n_perm, n)).argsort(1)]
+        rp = perm @ Zs / n
+        null_stat = rp
+        d = eff
+    elif method == "quartile":
+        d = _d_from_masks(top[None], S)[0]
+        eff = d
+        perm = top[rng.random((n_perm, n)).argsort(1)]
+        null_stat = _d_from_masks(perm, S)
+    else:
+        raise ValueError(f"unknown step-1 method {method!r}")
     with np.errstate(invalid="ignore"):
         # Per-component null: skewed components at small n do not share a distribution, so pooling is anti-conservative.
         # Resolution comes from n_perm (p floor 1/(1+n_perm)); with n_perm=200 BH over K=25 could never accept anything.
-        p = (1 + (np.abs(dp) >= np.abs(d)).sum(0)) / (1 + n_perm)
-    p = np.where(np.isfinite(d), p, 1.0)
+        p = (1 + (np.abs(null_stat) >= np.abs(eff)).sum(0)) / (1 + n_perm)
+    p = np.where(np.isfinite(eff), p, 1.0)
     q = _bh(p)
-    out = {"d": d, "p": p, "q": q, "survive": np.flatnonzero(q <= BH_Q), "top": top}
+    out = {"d": d, "eff": eff, "method": method, "p": p, "q": q, "survive": np.flatnonzero(q <= BH_Q), "top": top}
     if n_boot:
         boots = np.empty((n_boot, S.shape[1]))
         for b in range(n_boot):
             idx = rng.integers(0, n, n)
-            boots[b] = _d_from_masks(top[idx][None], S[idx])[0]
+            boots[b] = _d_from_masks(top[idx][None], S[idx])[0] if method == "quartile" else _std_ranks(y[idx]) @ _std_ranks(S[idx]) / n
         out["boots"] = boots
     return out
 
@@ -225,15 +247,15 @@ def _step2(S: np.ndarray, y: np.ndarray, surv: np.ndarray, ctrl: np.ndarray, clu
     return alpha, beta, boots, loo
 
 
-def _analyse(S, y, ctrl, clusters, rng, n_perm: int, n_boot: int, with_ci: bool) -> dict:
-    s1 = _step1(S, y, rng, n_perm, n_boot if with_ci else 0)
+def _analyse(S, y, ctrl, clusters, rng, n_perm: int, n_boot: int, with_ci: bool, method: str | None = None) -> dict:
+    s1 = _step1(S, y, rng, n_perm, n_boot if with_ci else 0, method)
     res = {"s1": s1, "facets": [], "alpha": None}
     if len(s1["survive"]):
         alpha, beta, boots, loo = _step2(S, y, s1["survive"], ctrl, clusters, rng, n_boot)
         lo, hi = np.nanpercentile(boots, [2.5, 97.5], axis=0)
         res.update(alpha=alpha, beta=beta, beta_ci=(lo, hi), loo=loo)
         res["facets"] = [int(k) for j, k in enumerate(s1["survive"])
-                         if np.sign(beta[j]) == np.sign(s1["d"][k]) and (lo[j] > 0 or hi[j] < 0)]
+                         if np.sign(beta[j]) == np.sign(s1["eff"][k]) and (lo[j] > 0 or hi[j] < 0)]
     return res
 
 
@@ -251,7 +273,8 @@ def _scope_records(recs: list[dict], cat: Catalog) -> tuple[list[dict], str]:
 
 
 def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
-                seed: int = 0, n_perm: int = 2000, n_boot: int = 500, space: str = "genome") -> list[EvidenceFact]:
+                seed: int = 0, n_perm: int = 2000, n_boot: int = 500, space: str = "genome",
+                step1_method: str | None = None) -> list[EvidenceFact]:
     comp = _components(cat, space)
     if comp is None:
         return _insufficient(0, "no_real_genome")
@@ -273,9 +296,9 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     n = len(scope)
 
     rng = np.random.default_rng([seed, 5])
-    res = _analyse(S, y, ctrl, clusters, rng, n_perm, n_boot, with_ci=True)
+    res = _analyse(S, y, ctrl, clusters, rng, n_perm, n_boot, with_ci=True, method=step1_method)
     placebo = [len(_analyse(S, np.random.default_rng([seed, 1000 + s]).permutation(y), ctrl, clusters,
-                            np.random.default_rng([seed, 2000 + s]), min(n_perm, PLACEBO_N_PERM), max(n_boot // 2, 100), with_ci=False)["facets"])
+                            np.random.default_rng([seed, 2000 + s]), min(n_perm, PLACEBO_N_PERM), max(n_boot // 2, 100), with_ci=False, method=step1_method)["facets"])
                for s in range(N_PLACEBO)]
     s1 = res["s1"]
     tags = np.array(comp["terms"])
@@ -285,13 +308,14 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     surv_pos = {int(k): j for j, k in enumerate(s1["survive"])}
     for k in res["facets"]:
         j = surv_pos[k]
-        likes = s1["d"][k] > 0
+        likes = s1["eff"][k] > 0
         pool = np.flatnonzero(hi_y if likes else lo_y)
         pick = pool[np.argsort(-S[pool, k], kind="stable")][:8]
         order = np.argsort(-V[:, k])
         values = {
-            "sign": "likes" if likes else "repels", "component": int(k), "d": _r(s1["d"][k]),
-            "d_ci": list(_ci(s1["boots"][:, k]) or []), "p": _r(s1["p"][k]), "q": _r(s1["q"][k]),
+            "sign": "likes" if likes else "repels", "component": int(k), "step1_method": s1["method"],
+            **({"d": _r(s1["d"][k])} if s1["method"] == "quartile" else {"r": _r(s1["eff"][k])}),
+            "effect_ci": list(_ci(s1["boots"][:, k]) or []), "p": _r(s1["p"][k]), "q": _r(s1["q"][k]),
             "beta": _r(res["beta"][j]), "beta_ci": [_r(res["beta_ci"][0][j]), _r(res["beta_ci"][1][j])],
             "scope": name, "n": n, "explained_variance": _r(comp["explained"][k]),
             "pole_note": "sign refers to the side of the positive-loading tags",
@@ -303,7 +327,7 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
         "space": space, "components": int(S.shape[1]), "scope": name, "n": n, "n_survived_step1": int(len(s1["survive"])),
         "n_facets": len(res["facets"]), "alpha": _r(res["alpha"]) if res["alpha"] is not None else None,
         "n_facets_placebo": _r(np.mean(placebo)), "share_placebo_with_facets": _r(np.mean(np.array(placebo) > 0)),
-        "n_placebo_shuffles": N_PLACEBO, "bh_q": BH_Q, "top_share": _r(s1["top"].mean()),  # ties can push "top quartile" past 25%
+        "step1_method": s1["method"], "n_placebo_shuffles": N_PLACEBO, "bh_q": BH_Q, "top_share": _r(s1["top"].mean()),  # ties can push "top quartile" past 25%
         "explained_variance_total": _r(comp["explained"].sum())}, n, []))
     if res["facets"]:
         out += _surprises(scope, y, res["loo"])
