@@ -4,6 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Lette — Presentación</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <style>
   @font-face {
@@ -15,13 +18,13 @@
   }
 
   :root {
-    --base: #12171B;
-    --base-deep: #0B0E11;
-    --orange: #FF8000;
-    --green: #00E054;
-    --blue: #40BCF4;
-    --ink: #F4F7FA;
-    --muted: #9AA8B6;
+    --base: #F6F3EC;
+    --base-deep: #EDE8DD;
+    --orange: #D9621F;
+    --green: #15803D;
+    --blue: #1D6FA5;
+    --ink: #171614;
+    --muted: #57524A;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,7 +32,7 @@
   html, body {
     width: 100%;
     height: 100%;
-    background: #07090B;
+    background: #EDE8DD;
     color: var(--ink);
     font-family: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
     overflow: hidden;
@@ -45,7 +48,7 @@
     height: 1080px;
     transform: translate(-50%, -50%) scale(1);
     overflow: hidden;
-    background: radial-gradient(65% 65% at 50% 46%, #171E24 0%, var(--base) 58%, var(--base-deep) 100%);
+    background: radial-gradient(65% 65% at 50% 46%, #FBF9F5 0%, var(--base) 62%, var(--base-deep) 100%);
   }
 
   .bg-glow {
@@ -53,8 +56,8 @@
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(48% 42% at 32% 78%, rgba(255, 128, 0, 0.05), transparent 70%),
-      radial-gradient(46% 42% at 68% 24%, rgba(64, 188, 244, 0.05), transparent 70%);
+      radial-gradient(48% 42% at 32% 78%, rgba(217, 98, 31, 0.05), transparent 70%),
+      radial-gradient(46% 42% at 68% 24%, rgba(29, 111, 165, 0.045), transparent 70%);
   }
 
   .vignette {
@@ -62,7 +65,7 @@
     inset: 0;
     pointer-events: none;
     z-index: 40;
-    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 48%, rgba(5, 7, 9, 0.72) 100%);
+    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 52%, rgba(217, 210, 197, 0.45) 100%);
   }
 
   /* Slide layers */
@@ -213,41 +216,79 @@
     display: inline-flex;
   }
 
-  /* Functional progress indicator (§7 Motion Discipline: zero shimmer, updates on transition) */
+  /* Functional progress indicator (§7 Motion Discipline: Gemini shimmer, updates on transition) */
   #progress-track {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.06);
+    height: 3px;
+    background: rgba(23, 22, 20, 0.08);
     z-index: 60;
     pointer-events: none;
   }
 
   #progress-bar {
     height: 100%;
-    width: 12.5%;
-    background: var(--blue);
-    transition: width 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 11.111%;
+    background: linear-gradient(90deg, #D9621F 0%, #15803D 38%, #1D6FA5 68%, #D9621F 100%);
+    background-size: 220% 100%;
+    animation: dm-shimmer 8s linear infinite;
+    transition: width 0.42s cubic-bezier(0.2, 0.0, 0.0, 1.0);
+  }
+
+  @keyframes dm-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
   }
 
   /* =====================================================================
-     DEEPMIND FLAT CANVAS — DARK MODE (Slides 3 - 8)
-     Flat #12171B canvas, luminous high-value inks (WCAG AA 4.5:1+),
-     80/20 single functional accent (#40BCF4), zero card chrome.
+     LETTE WARM EDITORIAL PAPER CANVAS (Slides 3 - 9)
+     Matches frontend/src/themes/tokens.css: #F6F3EC cream paper, #171614 ink,
+     #57524A muted, #D9D2C5 borders, and Lette brand secondary accents
+     (#D9621F / #B84C12 orange, #15803D green, #1D6FA5 blue).
      ===================================================================== */
   .dm-slide {
+    --dm-bg: #F6F3EC;
+    --dm-surface: #EDE8DD;
+    --dm-ink: #171614;
+    --dm-body: #34312C;
+    --dm-muted: #57524A;
+    --dm-dim: #7A7368;
+    --dm-accent: #B84C12;
+    --dm-orange: #D9621F;
+    --dm-green: #15803D;
+    --dm-blue: #1D6FA5;
+    --dm-hairline: #D9D2C5;
+    --dm-hairline-strong: #C5BDB0;
+    --dm-font: "Google Sans", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --dm-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
     z-index: 15;
     opacity: 0;
     pointer-events: none;
-    background: #12171B;
-    color: #F4F7FA;
-    font-family: "Google Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: 108px 140px 92px;
+    background:
+      radial-gradient(62% 52% at 84% 12%, rgba(217, 98, 31, 0.055) 0%, transparent 68%),
+      radial-gradient(48% 46% at 14% 88%, rgba(29, 111, 165, 0.045) 0%, transparent 70%),
+      var(--dm-bg);
+    color: var(--dm-ink);
+    font-family: var(--dm-font);
+    padding: 108px 148px 88px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+  }
+
+  /* Subtle hairline frame accent at bottom of content area */
+  .dm-slide::before {
+    content: "";
+    position: absolute;
+    left: 148px;
+    right: 148px;
+    bottom: 138px;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(217, 98, 31, 0.35) 0%, var(--dm-hairline) 32%, transparent 100%);
+    pointer-events: none;
   }
 
   .dm-slide.active {
@@ -255,130 +296,201 @@
   }
 
   .dm-header {
-    max-width: 1420px;
+    max-width: 1440px;
   }
 
   .dm-title {
-    font-size: 50px;
+    font-size: 52px;
     font-weight: 600;
-    line-height: 1.16;
-    letter-spacing: -0.022em;
-    color: #F4F7FA;
+    line-height: 1.14;
+    letter-spacing: -0.028em;
+    color: var(--dm-ink);
   }
 
   .dm-subtitle {
-    margin-top: 18px;
-    font-size: 24px;
+    margin-top: 20px;
+    font-size: 23px;
     font-weight: 400;
-    line-height: 1.48;
-    color: #9AA8B6;
-    max-width: 1120px;
+    line-height: 1.5;
+    letter-spacing: -0.005em;
+    color: var(--dm-muted);
+    max-width: 1140px;
   }
 
-  /* Slide 3: 3 vertical columns on flat canvas */
+  .dm-subtitle-lg {
+    margin-top: 16px;
+    font-size: 29px;
+    line-height: 1.38;
+    color: var(--dm-body);
+  }
+
+  /* Slide 3: 3 vertical columns on flat Cosmic Dark canvas */
   .dm-sources {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    column-gap: 64px;
-    align-items: stretch;
-    margin-top: 12px;
+    column-gap: 72px;
+    align-items: start;
+    margin-top: 8px;
   }
 
   .dm-source-col {
+    position: relative;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding-top: 32px;
-    min-height: 410px;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    justify-content: flex-start;
+    padding-top: 30px;
+    border-top: 1px solid var(--dm-hairline-strong);
   }
 
-  /* 80/20 Color Rule: primary conversational engine gets the single functional accent */
+  /* Precision hairline node anchor */
+  .dm-source-col::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: -3px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--dm-dim);
+  }
+
+  /* Secondary brand accents across the 3 context columns (orange, green, blue) */
   .dm-source-col:first-child {
-    border-top: 2px solid #40BCF4;
+    border-top: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-source-col:first-child::before {
+    background: var(--dm-orange);
+    box-shadow: 0 0 10px rgba(217, 98, 31, 0.35);
+  }
+
+  .dm-source-col:nth-child(2) {
+    border-top: 1.5px solid rgba(21, 128, 61, 0.55);
+  }
+
+  .dm-source-col:nth-child(2)::before {
+    background: var(--dm-green);
+  }
+
+  .dm-source-col:nth-child(3) {
+    border-top: 1.5px solid rgba(29, 111, 165, 0.55);
+  }
+
+  .dm-source-col:nth-child(3)::before {
+    background: var(--dm-blue);
   }
 
   .dm-source-index {
-    display: block;
-    font-size: 40px;
-    font-weight: 300;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--dm-mono);
+    font-size: 14px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    color: #5C6B7A;
-    margin-bottom: 26px;
+    letter-spacing: 0.1em;
+    color: var(--dm-dim);
+    margin-bottom: 24px;
   }
 
   .dm-source-col:first-child .dm-source-index {
-    color: #40BCF4;
+    color: var(--dm-accent);
+  }
+
+  .dm-source-col:nth-child(2) .dm-source-index {
+    color: var(--dm-green);
+  }
+
+  .dm-source-col:nth-child(3) .dm-source-index {
+    color: var(--dm-blue);
   }
 
   .dm-source-title {
-    font-size: 30px;
+    font-size: 29px;
     font-weight: 600;
     line-height: 1.24;
-    letter-spacing: -0.015em;
-    color: #F4F7FA;
-    margin-bottom: 16px;
+    letter-spacing: -0.02em;
+    color: var(--dm-ink);
+    margin-bottom: 6px;
+  }
+
+  .dm-source-subtitle {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: -0.005em;
+    color: var(--dm-muted);
+    margin-bottom: 22px;
+  }
+
+  .dm-source-col:first-child .dm-source-subtitle {
+    color: var(--dm-accent);
+  }
+
+  .dm-source-col:nth-child(2) .dm-source-subtitle {
+    color: var(--dm-green);
+  }
+
+  .dm-source-col:nth-child(3) .dm-source-subtitle {
+    color: var(--dm-blue);
   }
 
   .dm-source-desc {
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 400;
-    line-height: 1.52;
-    color: #C8D3DF;
-  }
-
-  .dm-source-meta {
-    margin-top: 36px;
-    padding-top: 18px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 14px;
-    font-weight: 500;
-    letter-spacing: 0.01em;
-    color: #7E8D9C;
-  }
-
-  .dm-source-col:first-child .dm-source-meta {
-    color: #7CE8F5;
+    line-height: 1.56;
+    color: var(--dm-body);
   }
 
   .dm-footnote {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 14px;
+    font-family: var(--dm-mono);
+    font-size: 13.5px;
     font-weight: 400;
-    letter-spacing: 0.01em;
-    color: #7C8B9B;
+    letter-spacing: 0.015em;
+    color: var(--dm-dim);
+    padding-top: 12px;
   }
 
-  /* Slide 4: Why an agent-based 3-part engine vs conventional recommender (34/60 flat canvas) */
+  /* Slide 4: 3-point agent list on left + dynamic Lette mascot on right */
   .dm-split {
     display: grid;
-    grid-template-columns: 34fr 60fr;
-    column-gap: 88px;
-    align-items: start;
-    margin-top: 12px;
+    grid-template-columns: 56fr 42fr;
+    column-gap: 64px;
+    align-items: center;
+    margin-top: 8px;
   }
 
-  .dm-contrast {
-    padding-top: 28px;
-    border-top: 2px solid rgba(255, 255, 255, 0.16);
+  .dm-lette-showcase {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 420px;
   }
 
-  .dm-contrast-heading {
-    font-size: 28px;
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.014em;
-    color: #F4F7FA;
-    margin-bottom: 18px;
+  .dm-lette-showcase::before {
+    content: "";
+    position: absolute;
+    width: 490px;
+    height: 490px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(217, 98, 31, 0.09) 0%, rgba(29, 111, 165, 0.04) 45%, transparent 72%);
+    pointer-events: none;
   }
 
-  .dm-contrast-copy {
-    font-size: 22px;
-    font-weight: 400;
-    line-height: 1.54;
-    color: #C8D3DF;
+  .dm-lette-svg {
+    position: relative;
+    width: 580px;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dm-lette-ground {
+    width: 420px;
+    height: 1px;
+    margin-top: -12px;
+    background: linear-gradient(90deg, transparent 0%, rgba(23, 22, 20, 0.24) 50%, transparent 100%);
   }
 
   .dm-reasons {
@@ -387,69 +499,420 @@
   }
 
   .dm-reason-row {
+    position: relative;
     display: grid;
-    grid-template-columns: 80px 1fr;
-    column-gap: 28px;
-    padding: 30px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    grid-template-columns: 64px 1fr;
+    column-gap: 24px;
+    padding: 28px 0;
+    border-top: 1px solid var(--dm-hairline);
   }
 
   .dm-reason-row:first-child {
-    border-top: 2px solid #40BCF4;
+    border-top: 1.5px solid var(--dm-orange);
   }
 
   .dm-reason-row:last-child {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: 1px solid var(--dm-hairline);
   }
 
   .dm-reason-index {
-    font-size: 32px;
-    font-weight: 300;
+    font-family: var(--dm-mono);
+    font-size: 14px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    color: #5C6B7A;
-    line-height: 1.1;
-    padding-top: 2px;
+    letter-spacing: 0.1em;
+    color: var(--dm-dim);
+    line-height: 1.4;
+    padding-top: 8px;
   }
 
   .dm-reason-row:first-child .dm-reason-index {
-    color: #40BCF4;
+    color: var(--dm-accent);
   }
 
   .dm-reason-title {
-    font-size: 28px;
+    font-size: 27px;
     font-weight: 600;
-    line-height: 1.24;
-    letter-spacing: -0.014em;
-    color: #F4F7FA;
-    margin-bottom: 10px;
+    line-height: 1.26;
+    letter-spacing: -0.018em;
+    color: var(--dm-ink);
+    margin-bottom: 8px;
   }
 
   .dm-reason-desc {
-    font-size: 21px;
+    font-size: 20.5px;
     font-weight: 400;
-    line-height: 1.5;
-    color: #C8D3DF;
-    max-width: 820px;
+    line-height: 1.54;
+    color: var(--dm-body);
+    max-width: 840px;
   }
 
-  /* Slides 5-8: Clean draft slides for team collaboration */
+  /* Slide 5: Data Ingestion (Purpose/Signal first -> Source second, airy 2-line rows) */
+  .dm-ingest-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 6px;
+  }
+
+  .dm-ingest-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 0;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-ingest-row:first-child {
+    border-top: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-ingest-row:last-child {
+    border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .dm-ingest-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 32px;
+  }
+
+  .dm-ingest-purpose {
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--dm-ink);
+  }
+
+  .dm-ingest-source {
+    font-family: var(--dm-mono);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: var(--dm-blue);
+    white-space: nowrap;
+  }
+
+  .dm-ingest-sub {
+    font-size: 17.5px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: var(--dm-muted);
+  }
+
+  /* Slide 7: Agent Lette (3D glasses + popcorn) with 6 evenly spaced agent tools */
+  .dm-agent-stage {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 380px 1fr;
+    column-gap: 56px;
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  .dm-tool-col {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+  }
+
+  .dm-tool-item {
+    padding-top: 18px;
+    border-top: 1px solid var(--dm-hairline-strong);
+  }
+
+  .dm-tool-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+
+  .dm-tool-title {
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--dm-ink);
+  }
+
+  .dm-tool-name {
+    font-family: var(--dm-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--dm-blue);
+  }
+
+  .dm-tool-desc {
+    font-size: 16.5px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: var(--dm-muted);
+  }
+
+  .dm-agent-center {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dm-agent-center::before {
+    content: "";
+    position: absolute;
+    width: 390px;
+    height: 390px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(217, 98, 31, 0.09) 0%, rgba(21, 128, 61, 0.04) 45%, transparent 72%);
+    pointer-events: none;
+  }
+
+  .dm-agent-svg {
+    position: relative;
+    width: 360px;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dm-agent-ground {
+    width: 320px;
+    height: 1px;
+    margin-top: -10px;
+    background: linear-gradient(90deg, transparent 0%, rgba(23, 22, 20, 0.24) 50%, transparent 100%);
+  }
+
+  .dm-grounding-box {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 720px;
+    padding: 6px 0 6px 32px;
+    border-left: 1.5px solid var(--dm-orange);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .dm-grounding-kicker {
+    display: block;
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--dm-accent);
+    margin-bottom: 14px;
+  }
+
+  .dm-grounding-title {
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1.22;
+    letter-spacing: -0.02em;
+    color: var(--dm-ink);
+    margin-bottom: 18px;
+  }
+
+  .dm-grounding-copy {
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.56;
+    color: var(--dm-body);
+  }
+
+  /* Slides 6, 8, 9: Clean warm-paper draft structure for team collaboration */
   .dm-draft-body {
     flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    margin: 48px 0;
-    border-top: 2px solid #40BCF4;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    gap: 14px;
+    margin: 44px 0;
+    padding-left: 28px;
+    border-left: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-draft-kicker {
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--dm-accent);
   }
 
   .dm-draft-note {
-    font-size: 24px;
+    font-size: 23px;
     font-weight: 400;
-    color: #9AA8B6;
+    color: var(--dm-muted);
     max-width: 820px;
-    line-height: 1.5;
+    line-height: 1.54;
+  }
+
+  /* Slide 8: Letterboxd Export Pipeline (Horizontal 3-node flow + 2-column takeaway) */
+  .dm-flow-grid {
+    display: grid;
+    grid-template-columns: 1fr 44px 1fr 44px 1fr;
+    align-items: start;
+    margin-top: 8px;
+  }
+
+  .dm-flow-node {
+    padding: 24px 0 28px;
+    border-top: 1.5px solid var(--dm-hairline-strong);
+  }
+
+  .dm-flow-node--orange { border-top-color: var(--dm-orange); }
+  .dm-flow-node--green  { border-top-color: var(--dm-green); }
+  .dm-flow-node--blue   { border-top-color: var(--dm-blue); }
+
+  .dm-flow-tag {
+    display: block;
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    margin-bottom: 14px;
+  }
+
+  .dm-flow-node--orange .dm-flow-tag { color: var(--dm-accent); }
+  .dm-flow-node--green  .dm-flow-tag { color: var(--dm-green); }
+  .dm-flow-node--blue   .dm-flow-tag { color: var(--dm-blue); }
+
+  .dm-flow-title {
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    color: var(--dm-ink);
+    margin-bottom: 10px;
+  }
+
+  .dm-flow-desc {
+    font-size: 19.5px;
+    font-weight: 400;
+    line-height: 1.52;
+    color: var(--dm-body);
+  }
+
+  .dm-flow-arrow {
+    padding-top: 66px;
+    text-align: center;
+    font-size: 22px;
+    color: var(--dm-dim);
+  }
+
+  .dm-takeaway-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-takeaway-item {
+    padding-left: 20px;
+    border-left: 1.5px solid var(--dm-hairline-strong);
+  }
+
+  .dm-takeaway-label {
+    display: block;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--dm-ink);
+    margin-bottom: 4px;
+  }
+
+  .dm-takeaway-copy {
+    font-size: 17.5px;
+    line-height: 1.48;
+    color: var(--dm-muted);
+  }
+
+  /* Slide 9: Cold Start Engine (Asymmetric 40/56 split: principle left + 2 stacked rows right) */
+  .dm-cold-split {
+    display: grid;
+    grid-template-columns: 40fr 56fr;
+    column-gap: 88px;
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  .dm-cold-principle {
+    padding: 8px 0 8px 30px;
+    border-left: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-cold-kicker {
+    display: block;
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--dm-accent);
+    margin-bottom: 14px;
+  }
+
+  .dm-cold-heading {
+    font-size: 31px;
+    font-weight: 600;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+    color: var(--dm-ink);
+    margin-bottom: 16px;
+  }
+
+  .dm-cold-copy {
+    font-size: 20.5px;
+    line-height: 1.56;
+    color: var(--dm-body);
+  }
+
+  .dm-cold-steps {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dm-cold-row {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    column-gap: 20px;
+    padding: 30px 0;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-cold-row:first-child {
+    border-top: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-cold-row:last-child {
+    border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .dm-cold-num {
+    font-family: var(--dm-mono);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    padding-top: 8px;
+    color: var(--dm-accent);
+  }
+
+  .dm-cold-row:nth-child(2) .dm-cold-num {
+    color: var(--dm-blue);
+  }
+
+  .dm-cold-title {
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    color: var(--dm-ink);
+    margin-bottom: 8px;
+  }
+
+  .dm-cold-desc {
+    font-size: 20px;
+    line-height: 1.54;
+    color: var(--dm-body);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -489,10 +952,10 @@
       </defs>
 
       <!-- Subtle geometric background rings matching lette_bang_motion.html -->
-      <g id="cover-rings" transform="translate(960, 540)" opacity="0.12">
-        <circle r="340" fill="none" stroke="#2D3B47" stroke-width="1.5" stroke-dasharray="18 26" />
-        <circle r="540" fill="none" stroke="#26333E" stroke-width="1.5" stroke-dasharray="6 22" />
-        <circle r="760" fill="none" stroke="#1E2932" stroke-width="2" stroke-dasharray="40 35" />
+      <g id="cover-rings" transform="translate(960, 540)" opacity="0.45">
+        <circle r="340" fill="none" stroke="#D2C9B9" stroke-width="1.5" stroke-dasharray="18 26" />
+        <circle r="540" fill="none" stroke="#DCD4C6" stroke-width="1.5" stroke-dasharray="6 22" />
+        <circle r="760" fill="none" stroke="#E2DBCE" stroke-width="2" stroke-dasharray="40 35" />
       </g>
 
       <!-- Normal Letterboxd logo (3 overlapping circles + white intersections) -->
@@ -512,7 +975,7 @@
           font-size="88"
           font-weight="800"
           letter-spacing="-2.2"
-          fill="#F4F7FA"
+          fill="#171614"
           font-family="Bricolage Grotesque, system-ui, sans-serif"
         >Letterboxd</text>
       </g>
@@ -528,36 +991,30 @@
   <!-- SLIDE 3: User context sources & conversational agent -->
   <section id="slide-3" class="slide dm-slide" aria-label="Fuentes de contexto del usuario">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Un agente conversacional que te conoce en la charla y recomienda según tus pedidos y tu perfil</h2>
+      <h2 class="dm-title">Conversás con Lette, importás tu historial y recibís recomendaciones a medida</h2>
       <p class="dm-subtitle">A partir del diálogo construye tu criterio cinematográfico, integrando tres fuentes de contexto.</p>
     </header>
 
     <div class="dm-sources">
       <div class="dm-source-col dm-reveal">
-        <div>
-          <span class="dm-source-index">01</span>
-          <h3 class="dm-source-title">Contexto obtenido por el agente</h3>
-          <p class="dm-source-desc">Lo que surge de la propia charla: pedidos puntuales, matices, referencias y descartes en tiempo real.</p>
-        </div>
-        <div class="dm-source-meta">Diálogo continuo y memoria de sesión</div>
+        <span class="dm-source-index">01</span>
+        <h3 class="dm-source-title">Contexto obtenido por el agente</h3>
+        <p class="dm-source-subtitle">Diálogo continuo y memoria de sesión</p>
+        <p class="dm-source-desc">Lo que surge de la propia charla: pedidos puntuales, matices, referencias y descartes en tiempo real.</p>
       </div>
 
       <div class="dm-source-col dm-reveal">
-        <div>
-          <span class="dm-source-index">02</span>
-          <h3 class="dm-source-title">Export de Letterboxd</h3>
-          <p class="dm-source-desc">Importación directa de tu historial (notas, corazones, diario y reseñas) para calibrar tu perfil desde el inicio.</p>
-        </div>
-        <div class="dm-source-meta">Historial completo del espectador</div>
+        <span class="dm-source-index">02</span>
+        <h3 class="dm-source-title">Export de Letterboxd</h3>
+        <p class="dm-source-subtitle">Historial completo del espectador</p>
+        <p class="dm-source-desc">Importación directa de tu historial (notas, corazones, diario y reseñas) para calibrar tu perfil desde el inicio.</p>
       </div>
 
       <div class="dm-source-col dm-reveal">
-        <div>
-          <span class="dm-source-index">03</span>
-          <h3 class="dm-source-title">Para usuarios cold start</h3>
-          <p class="dm-source-desc">Unas pocas preguntas iniciales cuando todavía no tenés historial, para entender qué te atrae y qué preferís evitar.</p>
-        </div>
-        <div class="dm-source-meta">Calibración inicial sin historial</div>
+        <span class="dm-source-index">03</span>
+        <h3 class="dm-source-title">Para usuarios cold start</h3>
+        <p class="dm-source-subtitle">Calibración inicial sin historial</p>
+        <p class="dm-source-desc">Unas pocas preguntas iniciales cuando todavía no tenés historial, para entender qué te atrae y qué preferís evitar.</p>
       </div>
     </div>
 
@@ -574,13 +1031,6 @@
     </header>
 
     <div class="dm-split">
-      <aside class="dm-contrast dm-reveal">
-        <h3 class="dm-contrast-heading">De una lista cerrada a un proceso guiado</h3>
-        <p class="dm-contrast-copy">
-          Un motor convencional exige datos estructurados de entrada y devuelve puntajes sin contexto. Un motor basado en agente combina datos del catálogo, herramientas de búsqueda y diálogo continuo.
-        </p>
-      </aside>
-
       <div class="dm-reasons">
         <div class="dm-reason-row dm-reveal">
           <span class="dm-reason-index">01</span>
@@ -606,6 +1056,49 @@
           </div>
         </div>
       </div>
+
+      <aside class="dm-lette-showcase dm-reveal" aria-label="Mascota Lette">
+        <svg class="dm-lette-svg" viewBox="-140 -90 300 170" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="s4-clip-c1">
+              <circle cx="-68" cy="0" r="46" />
+            </clipPath>
+            <clipPath id="s4-clip-c2">
+              <circle cx="0" cy="0" r="46" />
+            </clipPath>
+          </defs>
+
+          <!-- Exact Lette mascot asset from lette_bang_motion.html -->
+          <g id="s4-lette-legs">
+            <path d="M-88,36 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#FF8000" />
+            <path d="M-54,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#FF8000" />
+            <path d="M-20,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#00E054" />
+            <path d="M14,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#00E054" />
+            <path d="M48,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#40BCF4" />
+            <path d="M82,36 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#40BCF4" />
+          </g>
+
+          <path d="M108,18 C120,22 128,12 123,4 C118,-2 111,6 118,12 C125,18 135,14 137,8"
+                fill="none" stroke="#40BCF4" stroke-width="5.2" stroke-linecap="round" />
+
+          <circle cx="-68" cy="0" r="46" fill="#FF8000" />
+          <circle cx="0" cy="0" r="46" fill="#00E054" />
+          <circle cx="68" cy="0" r="46" fill="#40BCF4" />
+
+          <circle cx="0" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s4-clip-c1)" />
+          <circle cx="68" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s4-clip-c2)" />
+
+          <path d="M-81,-42 C-86,-56 -93,-63 -99,-64" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+          <circle cx="-101" cy="-65" r="7.5" fill="#FF8000" />
+          <path d="M-56,-43 C-52,-56 -47,-63 -42,-65" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+          <circle cx="-41" cy="-66" r="7.5" fill="#FF8000" />
+
+          <ellipse id="s4-eye-l" cx="-95" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+          <ellipse id="s4-eye-r" cx="-60" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+          <path d="M-85,4 Q-78,12 -71,4" fill="none" stroke="#12171B" stroke-width="4.2" stroke-linecap="round" />
+        </svg>
+        <div class="dm-lette-ground"></div>
+      </aside>
     </div>
 
     <footer class="dm-footnote dm-reveal">
@@ -617,48 +1110,332 @@
   <section id="slide-5" class="slide dm-slide" aria-label="Ingesta de datos">
     <header class="dm-header dm-reveal">
       <h2 class="dm-title">Ingesta de datos</h2>
-      <p class="dm-subtitle">Pipeline de fuentes del catálogo, metadatos y señales textuales que alimentan al sistema.</p>
+      <p class="dm-subtitle dm-subtitle-lg">Cinco fuentes públicas y curadas convergen en un catálogo enriquecido</p>
     </header>
-    <div class="dm-draft-body dm-reveal">
-      <p class="dm-draft-note">Slide base en construcción para detallar fuentes, limpieza, enriquecimiento e indexación.</p>
+
+    <div class="dm-ingest-list">
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Base estructural del catálogo</span>
+          <span class="dm-ingest-source">IMDb · Datasets TSV</span>
+        </div>
+        <p class="dm-ingest-sub">Título, año, duración, género, dirección, elenco, ratings y votos.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Señal colaborativa y ~1.100 tags de subgéneros y tono</span>
+          <span class="dm-ingest-source">MovieLens 32M y 25M</span>
+        </div>
+        <p class="dm-ingest-sub">32M de valoraciones de usuarios más el Tag Genome para enriquecer dimensiones temáticas y formales.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Idioma original, sinopsis, pósters y plataformas</span>
+          <span class="dm-ingest-source">TMDB · API</span>
+        </div>
+        <p class="dm-ingest-sub">Metadatos visuales, keywords, presupuesto ajustado y disponibilidad por región.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Contexto narrativo, estilístico y recepción crítica</span>
+          <span class="dm-ingest-source">Wikipedia y Wikidata</span>
+        </div>
+        <p class="dm-ingest-sub">Secciones de trama, estilo, cinematografía y temas para construir el texto semántico.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Calibración con perfiles curados y crítica</span>
+          <span class="dm-ingest-source">Fameboxd · Sight &amp; Sound · Rotten Tomatoes</span>
+        </div>
+        <p class="dm-ingest-sub">Listas de cineastas y reseñas de críticos para validar perfiles de gusto.</p>
+      </div>
     </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
+
+    <footer class="dm-footnote dm-reveal">
+      Resultado: catálogo unificado de 36.047 películas con texto semántico, señales de gusto y metadatos listos para el agente.
+    </footer>
   </section>
 
-  <!-- SLIDE 6: Agente (la mascota Lette) -->
-  <section id="slide-6" class="slide dm-slide" aria-label="Agente (la mascota Lette)">
+  <!-- SLIDE 6: Transformación de datos (para Tomás) -->
+  <section id="slide-6" class="slide dm-slide" aria-label="Transformación de datos">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Agente (la mascota Lette)</h2>
-      <p class="dm-subtitle">Arquitectura conversacional del copiloto, selección de tools y generación de explicaciones verificables.</p>
+      <h2 class="dm-title">Transformación de datos</h2>
+      <p class="dm-subtitle">Cómo se procesan, imputan y transforman los datos crudos en señales y representaciones para el modelo.</p>
     </header>
     <div class="dm-draft-body dm-reveal">
-      <p class="dm-draft-note">Slide base en construcción para detallar el ciclo del agente, herramientas disponibles y criterio de respuesta.</p>
+      <span class="dm-draft-kicker">BORRADOR · SLIDE 06 · TOMÁS</span>
+      <p class="dm-draft-note">Espacio reservado para completar con el detalle de las transformaciones aplicadas sobre los datos.</p>
     </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
+    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por Tomás.</footer>
   </section>
 
-  <!-- SLIDE 7: Motor de export de Letterboxd -->
-  <section id="slide-7" class="slide dm-slide" aria-label="Motor de export de Letterboxd">
+  <!-- SLIDE 7: Agente (la mascota Lette) -->
+  <section id="slide-7" class="slide dm-slide" aria-label="Agente (la mascota Lette)">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Motor de export de Letterboxd</h2>
-      <p class="dm-subtitle">Construcción del retrato del espectador a partir de notas, corazones, diario y reseñas.</p>
+      <h2 class="dm-title">El agente Lette razona con seis herramientas verificables sobre el catálogo</h2>
+      <p class="dm-subtitle">En cada turno consulta evidencia real, desglosa películas y guarda tus preferencias sin inventar datos.</p>
     </header>
-    <div class="dm-draft-body dm-reveal">
-      <p class="dm-draft-note">Slide base en construcción para detallar el procesamiento en memoria del export y la personalización.</p>
+
+    <div class="dm-agent-stage">
+      <aside id="s7-grounding-box" class="dm-grounding-box" aria-hidden="true">
+        <span class="dm-grounding-kicker">BLOQUEO DETERMINÍSTICO</span>
+        <h3 class="dm-grounding-title">Sin tool no hay recomendación</h3>
+        <p class="dm-grounding-copy">
+          Una recomendación, sí o sí, para ser mostrada tiene que haber sido llamada por una tool del agente. Esto lo convierte en un agente que está completamente atado a tomar decisiones basadas en los datos.
+        </p>
+      </aside>
+
+      <!-- Left 3 tools -->
+      <div class="dm-tool-col">
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Búsqueda combinada</h3>
+            <span class="dm-tool-name">search_catalog</span>
+          </div>
+          <p class="dm-tool-desc">Cruza tema, trama, tono, similitud y filtros (año, duración, idioma, plataforma y elenco).</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Mapeo al Tag Genome</h3>
+            <span class="dm-tool-name">find_tags</span>
+          </div>
+          <p class="dm-tool-desc">Traduce conceptos en lenguaje natural a tags reales del catálogo con ejemplos concretos.</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Dossier de película</h3>
+            <span class="dm-tool-name">film_dossier</span>
+          </div>
+          <p class="dm-tool-desc">Desglosa tags temáticos, sinopsis, pasajes de subtítulos y títulos similares.</p>
+        </div>
+      </div>
+
+      <!-- Center: Lette mascot with 3D glasses & popcorn bucket -->
+      <div class="dm-agent-center dm-reveal" aria-label="Lette con anteojos 3D comiendo pochoclos">
+        <svg class="dm-agent-svg" viewBox="-175 -90 340 175" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="s6-clip-c1">
+              <circle cx="-68" cy="0" r="46" />
+            </clipPath>
+            <clipPath id="s6-clip-c2">
+              <circle cx="0" cy="0" r="46" />
+            </clipPath>
+            <clipPath id="s6-bucket-clip">
+              <polygon points="-155,14 -115,14 -120,56 -150,56" />
+            </clipPath>
+          </defs>
+
+          <!-- Exact Lette body from lette_bang_motion.html -->
+          <g id="s6-lette-body">
+            <g id="s6-lette-legs">
+              <path d="M-88,36 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#FF8000" />
+              <path d="M-54,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#FF8000" />
+              <path d="M-20,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#00E054" />
+              <path d="M14,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#00E054" />
+              <path d="M48,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#40BCF4" />
+              <path d="M82,36 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#40BCF4" />
+            </g>
+
+            <path d="M108,18 C120,22 128,12 123,4 C118,-2 111,6 118,12 C125,18 135,14 137,8"
+                  fill="none" stroke="#40BCF4" stroke-width="5.2" stroke-linecap="round" />
+
+            <circle cx="-68" cy="0" r="46" fill="#FF8000" />
+            <circle cx="0" cy="0" r="46" fill="#00E054" />
+            <circle cx="68" cy="0" r="46" fill="#40BCF4" />
+
+            <circle cx="0" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s6-clip-c1)" />
+            <circle cx="68" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s6-clip-c2)" />
+
+            <path d="M-81,-42 C-86,-56 -93,-63 -99,-64" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+            <circle cx="-101" cy="-65" r="7.5" fill="#FF8000" />
+            <path d="M-56,-43 C-52,-56 -47,-63 -42,-65" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+            <circle cx="-41" cy="-66" r="7.5" fill="#FF8000" />
+
+            <!-- Face + munching mouth -->
+            <ellipse id="s6-eye-l" cx="-95" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+            <ellipse id="s6-eye-r" cx="-60" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+            <path id="s6-smile" d="M-85,4 Q-78,12 -71,4" fill="none" stroke="#12171B" stroke-width="4.2" stroke-linecap="round" />
+            <g id="s6-mouth-munch" opacity="0">
+              <ellipse cx="-78" cy="8" rx="6.5" ry="7.2" fill="#12171B" />
+              <ellipse cx="-78" cy="12" rx="3.8" ry="2.4" fill="#FF6B7A" />
+            </g>
+
+            <!-- Exact 3D cinema glasses from LetteMascot.tsx -->
+            <g id="s6-3d-glasses">
+              <path d="M-48,-5 L-26,-2" stroke="#1B232B" stroke-width="3.2" stroke-linecap="round" />
+              <rect x="-107" y="-11" width="24" height="17" rx="4" fill="#40BCF4" fill-opacity="0.52" stroke="#1B232B" stroke-width="3.2" />
+              <path d="M-83,-5 Q-77.5,-8 -72,-5" fill="none" stroke="#1B232B" stroke-width="3.2" />
+              <rect x="-72" y="-11" width="24" height="17" rx="4" fill="#E85348" fill-opacity="0.52" stroke="#1B232B" stroke-width="3.2" />
+              <path d="M-102,-7 L-97,-2" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+              <path d="M-67,-7 L-62,-2" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+            </g>
+          </g>
+
+          <!-- Popcorn bucket in front of Lette -->
+          <g id="s6-popcorn-group">
+            <!-- Bouncing kernels -->
+            <g id="s6-pop-1">
+              <circle cx="-142" cy="8" r="5" fill="#FFF6D6" />
+              <circle cx="-138" cy="6" r="3.6" fill="#FFE082" />
+            </g>
+            <g id="s6-pop-2">
+              <circle cx="-128" cy="7" r="4.8" fill="#FFF6D6" />
+              <circle cx="-124" cy="9" r="3.4" fill="#F6C84C" />
+            </g>
+            <g id="s6-pop-3">
+              <circle cx="-135" cy="5" r="4.6" fill="#FFE082" />
+              <circle cx="-132" cy="3" r="3.5" fill="#FFF6D6" />
+            </g>
+            <!-- Kernel flying up to Lette's mouth when eating -->
+            <g id="s6-pop-bite" opacity="0">
+              <circle cx="-134" cy="8" r="4.8" fill="#FFF6D6" />
+              <circle cx="-131" cy="6" r="3.2" fill="#FFE082" />
+            </g>
+
+            <!-- Mound of popcorn inside rim -->
+            <circle cx="-147" cy="13" r="7" fill="#FFE082" />
+            <circle cx="-139" cy="10" r="8" fill="#FFF6D6" />
+            <circle cx="-130" cy="11" r="7.5" fill="#F6C84C" />
+            <circle cx="-122" cy="13" r="6.8" fill="#FFF6D6" />
+
+            <!-- Striped cinema bucket -->
+            <polygon points="-155,14 -115,14 -120,56 -150,56" fill="#F4F7FA" />
+            <g clip-path="url(#s6-bucket-clip)">
+              <rect x="-155" y="14" width="9" height="44" fill="#E85348" />
+              <rect x="-139" y="14" width="9" height="44" fill="#E85348" />
+              <rect x="-123" y="14" width="9" height="44" fill="#E85348" />
+            </g>
+            <polygon points="-155,14 -115,14 -120,56 -150,56" fill="none" stroke="#12171B" stroke-width="2.4" stroke-linejoin="round" />
+            <rect x="-157" y="11" width="44" height="5" rx="2.5" fill="#E85348" stroke="#12171B" stroke-width="2" />
+          </g>
+        </svg>
+        <div class="dm-agent-ground"></div>
+      </div>
+
+      <!-- Right 3 tools -->
+      <div class="dm-tool-col">
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Ficha de película</h3>
+            <span class="dm-tool-name">get_film_details</span>
+          </div>
+          <p class="dm-tool-desc">Recupera trama, dirección y elenco exactos a partir de título y año.</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Registro de vistas</h3>
+            <span class="dm-tool-name">log_watched_film</span>
+          </div>
+          <p class="dm-tool-desc">Guarda una breve reseña parafraseada con evidencia del usuario sobre una película ya vista.</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Memoria de usuario</h3>
+            <span class="dm-tool-name">save_user_memory</span>
+          </div>
+          <p class="dm-tool-desc">Almacena silenciosamente gustos, rechazos y contexto duradero entre sesiones; se utiliza como criterio blando.</p>
+        </div>
+      </div>
     </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
+
+    <footer class="dm-footnote dm-reveal">
+      Arquitectura basada en herramientas: el modelo decide qué consultar y explica cada recomendación con evidencia.
+    </footer>
   </section>
 
-  <!-- SLIDE 8: Motor para cold start -->
-  <section id="slide-8" class="slide dm-slide" aria-label="Motor para cold start">
+  <!-- SLIDE 8: Motor de export de Letterboxd -->
+  <section id="slide-8" class="slide dm-slide" aria-label="Motor de export de Letterboxd">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Motor para cold start</h2>
-      <p class="dm-subtitle">Calibración inicial de preferencias y rechazos cuando el usuario aún no cuenta con historial previo.</p>
+      <h2 class="dm-title">Del export de Letterboxd a tu retrato</h2>
+      <p class="dm-subtitle">Los datos calculan evidencia real sobre tu historial; el modelo solo nombra y redacta.</p>
     </header>
-    <div class="dm-draft-body dm-reveal">
-      <p class="dm-draft-note">Slide base en construcción para detallar la estrategia de arranque sin historial.</p>
+
+    <div class="dm-flow-grid">
+      <div class="dm-flow-node dm-flow-node--orange dm-reveal">
+        <span class="dm-flow-tag">01 · EVIDENCIA</span>
+        <h3 class="dm-flow-title">Hechos medidos</h3>
+        <p class="dm-flow-desc">Distingue qué elegís ver de qué disfrutás, detecta cambios de etapa y filtra la trama para rescatar tus palabras reales.</p>
+      </div>
+
+      <span class="dm-flow-arrow dm-reveal" aria-hidden="true">→</span>
+
+      <div class="dm-flow-node dm-flow-node--green dm-reveal">
+        <span class="dm-flow-tag">02 · RETRATO</span>
+        <h3 class="dm-flow-title">Lectura verificada</h3>
+        <p class="dm-flow-desc">Un modelo chico nombra tus facetas, rechazos y giros de gusto citando únicamente evidencia del export.</p>
+      </div>
+
+      <span class="dm-flow-arrow dm-reveal" aria-hidden="true">→</span>
+
+      <div class="dm-flow-node dm-flow-node--blue dm-reveal">
+        <span class="dm-flow-tag">03 · COPILOTO</span>
+        <h3 class="dm-flow-title">Charla a medida</h3>
+        <p class="dm-flow-desc">El agente usa ese retrato y tus correcciones para recomendar, evaluar películas y hablar en tus propios términos.</p>
+      </div>
     </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
+
+    <div class="dm-takeaway-strip dm-reveal">
+      <div class="dm-takeaway-item">
+        <span class="dm-takeaway-label">Vos contra vos mismo</span>
+        <p class="dm-takeaway-copy">No comprime tu gusto en un vector fijo ni te compara con otros usuarios.</p>
+      </div>
+      <div class="dm-takeaway-item">
+        <span class="dm-takeaway-label">Cero afirmaciones sueltas</span>
+        <p class="dm-takeaway-copy">Si un rasgo no tiene respaldo directo en tu historial, se descarta del retrato.</p>
+      </div>
+    </div>
+
+    <footer class="dm-footnote dm-reveal">
+      De export.zip a retrato verificable: sin arquetipos rígidos y con facetas que pueden convivir aunque contrasten.
+    </footer>
+  </section>
+
+  <!-- SLIDE 9: Motor para cold start -->
+  <section id="slide-9" class="slide dm-slide" aria-label="Motor para cold start">
+    <header class="dm-header dm-reveal">
+      <h2 class="dm-title">Cold start sin vector oculto</h2>
+      <p class="dm-subtitle">Traduce tus primeras elecciones en búsquedas reales para el copiloto.</p>
+    </header>
+
+    <div class="dm-cold-split">
+      <aside class="dm-cold-principle dm-reveal">
+        <span class="dm-cold-kicker">PRINCIPIO</span>
+        <h3 class="dm-cold-heading">Arrancás eligiendo películas reales, no llenando formularios</h3>
+        <p class="dm-cold-copy">
+          Cuando no tenés historial previo, no entrenamos un perfil matemático en frío: tus primeras anclas definen directamente hacia dónde explorar.
+        </p>
+      </aside>
+
+      <div class="dm-cold-steps">
+        <div class="dm-cold-row dm-reveal">
+          <span class="dm-cold-num">01</span>
+          <div>
+            <h3 class="dm-cold-title">Grilla diversa más contraste</h3>
+            <p class="dm-cold-desc">Desde tres o más categorías elegidas, sugiere títulos icónicos sin repetir directores y mezcla películas de contraste para evitar una burbuja obvia.</p>
+          </div>
+        </div>
+
+        <div class="dm-cold-row dm-reveal">
+          <span class="dm-cold-num">02</span>
+          <div>
+            <h3 class="dm-cold-title">Tópicos directos al agente</h3>
+            <p class="dm-cold-desc">Agrupa tus películas elegidas en dos o tres líneas temáticas concretas (más una de contraste) y las pasa directo al copiloto, excluyendo lo que ya viste.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="dm-footnote dm-reveal">
+      En pocos clics pasás de cero historial a recomendaciones conversacionales con motivo visible.
+    </footer>
   </section>
 
   <div class="vignette"></div>
@@ -685,7 +1462,8 @@
   const slide6 = $("#slide-6");
   const slide7 = $("#slide-7");
   const slide8 = $("#slide-8");
-  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide6, 7: slide7, 8: slide8 };
+  const slide9 = $("#slide-9");
+  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide6, 7: slide7, 8: slide8, 9: slide9 };
   const hud = $("#hud");
   const vignette = $(".vignette");
   const progressBar = $("#progress-bar");
@@ -729,8 +1507,9 @@
     }
   };
 
-  const TOTAL_SLIDES = 8;
+  const TOTAL_SLIDES = 9;
   let currentSlide = 1;
+  let slide7Step = 0;
   let transitioning = false;
 
   /* Place logo at cover resting state */
@@ -818,7 +1597,7 @@
       tl.to(coverCopy, { opacity: 0, y: 18, duration: 0.42, ease: "power2.in" }, 0);
       tl.to(logoCircles, { ...POS.frame0.circles, duration: 0.78, ease: "power3.inOut" }, 0.08);
       tl.to(logoWordmark, { ...POS.frame0.wordmark, duration: 0.78, ease: "power3.inOut" }, 0.08);
-      tl.to(coverRings, { opacity: 0.12, duration: 0.4 }, 0.08);
+      tl.to(coverRings, { opacity: 0.45, duration: 0.4 }, 0.08);
       tl.set(slide2, { opacity: 1 }, 0.78);
       tl.to(slide1, { opacity: 0, duration: 0.12, ease: "none" }, 0.86);
       return;
@@ -886,10 +1665,14 @@
       return;
     }
 
-    /* DeepMind slides (3 <-> 4) */
+    /* DeepMind slides (3 <-> 9) */
     const fromEl = dmSlides[currentSlide];
     const toEl = dmSlides[target];
     if (fromEl && toEl) {
+      if (target === 7) {
+        const toStep = currentSlide < 7 ? 0 : 1;
+        setSlide7State(toStep);
+      }
       fromEl.classList.remove("active");
       const tl = gsap.timeline({
         onComplete: () => {
@@ -903,8 +1686,80 @@
     }
   }
 
-  btnNext.addEventListener("click", () => goToSlide(currentSlide + 1));
-  btnPrev.addEventListener("click", () => goToSlide(currentSlide - 1));
+  function setSlide7State(step) {
+    slide7Step = step;
+    const cols = slide7.querySelectorAll(".dm-tool-col");
+    const center = slide7.querySelector(".dm-agent-center");
+    const box = $("#s7-grounding-box");
+    if (step === 0) {
+      gsap.set(cols, { opacity: 1 });
+      gsap.set(center, { x: 0, scale: 1 });
+      gsap.set(box, { opacity: 0, y: 0, pointerEvents: "none" });
+      box.setAttribute("aria-hidden", "true");
+    } else {
+      gsap.set(cols, { opacity: 0 });
+      gsap.set(center, { x: 360, scale: 1.25 });
+      gsap.set(box, { opacity: 1, y: 0, pointerEvents: "auto" });
+      box.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  function animateSlide7Step(toStep) {
+    if (transitioning || slide7Step === toStep) return;
+    transitioning = true;
+    const cols = slide7.querySelectorAll(".dm-tool-col");
+    const center = slide7.querySelector(".dm-agent-center");
+    const box = $("#s7-grounding-box");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSlide7State(toStep);
+      transitioning = false;
+      return;
+    }
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        slide7Step = toStep;
+        transitioning = false;
+      }
+    });
+
+    if (toStep === 1) {
+      box.setAttribute("aria-hidden", "false");
+      tl.to(cols, { opacity: 0, duration: 0.3, ease: "power2.out" }, 0);
+      tl.to(center, { x: 360, scale: 1.25, duration: 0.68, ease: "power3.inOut" }, 0.06);
+      tl.fromTo(
+        box,
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.42, ease: "power3.out", pointerEvents: "auto" },
+        0.26
+      );
+    } else {
+      box.setAttribute("aria-hidden", "true");
+      tl.to(box, { opacity: 0, y: 8, duration: 0.28, ease: "power2.in", pointerEvents: "none" }, 0);
+      tl.to(center, { x: 0, scale: 1, duration: 0.68, ease: "power3.inOut" }, 0.06);
+      tl.to(cols, { opacity: 1, duration: 0.38, ease: "power2.out" }, 0.34);
+    }
+  }
+
+  function stepForward() {
+    if (currentSlide === 7 && slide7Step === 0) {
+      animateSlide7Step(1);
+      return;
+    }
+    goToSlide(currentSlide + 1);
+  }
+
+  function stepBackward() {
+    if (currentSlide === 7 && slide7Step === 1) {
+      animateSlide7Step(0);
+      return;
+    }
+    goToSlide(currentSlide - 1);
+  }
+
+  btnNext.addEventListener("click", stepForward);
+  btnPrev.addEventListener("click", stepBackward);
   btnRestart.addEventListener("click", () => {
     if (currentSlide === 2) startMotionVideo();
   });
@@ -920,10 +1775,10 @@
   function handleKeyDown(e) {
     if (e.key === "ArrowRight" || e.key === "PageDown") {
       e.preventDefault();
-      goToSlide(currentSlide + 1);
+      stepForward();
     } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
       e.preventDefault();
-      goToSlide(currentSlide - 1);
+      stepBackward();
     } else if (e.code === "Space") {
       e.preventDefault();
       if (currentSlide === 2) {
@@ -933,7 +1788,7 @@
           else opener.tl.pause();
         }
       } else {
-        goToSlide(currentSlide + 1);
+        stepForward();
       }
     } else if (/^[rR]$/.test(e.key) && currentSlide === 2) {
       startMotionVideo();
@@ -950,6 +1805,39 @@
       /* Ignore cross-origin restriction on file:// */
     }
   });
+
+  /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
+    gsap.set(eyes, { transformOrigin: "50% 50%" });
+    const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 4.6 });
+    blinkTl
+      .to(eyes, { scaleY: 0.08, duration: 0.085, ease: "power2.in" })
+      .to(eyes, { scaleY: 1, duration: 0.1, ease: "power2.out" })
+      .to(eyes, { scaleY: 0.08, duration: 0.08, ease: "power2.in" }, "+=3.2")
+      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" })
+      .to(eyes, { scaleY: 0.08, duration: 0.075, ease: "power2.in" }, "+=0.18")
+      .to(eyes, { scaleY: 1, duration: 0.095, ease: "power2.out" });
+
+    /* Calm, spaced-out popcorn eating + kernel pop loop on Slide 7 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 4.8 });
+    popTl
+      .to("#s6-pop-1", { y: -9, x: -3, rotation: -8, duration: 0.42, ease: "sine.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.42)
+      .to("#s6-pop-2", { y: -11, x: 3, rotation: 9, duration: 0.44, ease: "sine.out" }, 0.25)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.45, ease: "sine.in" }, 0.69)
+      .to("#s6-pop-3", { y: -8, duration: 0.38, ease: "sine.out" }, 0.52)
+      .to("#s6-pop-3", { y: 0, duration: 0.4, ease: "sine.in" }, 0.9)
+      /* One kernel gently arcs to Lette's mouth while Lette munches calmly */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 1.15)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.78, duration: 0.68, ease: "sine.inOut" }, 1.15)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.14 }, 1.76)
+      .to("#s6-smile", { opacity: 0, duration: 0.12 }, 1.54)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.14 }, 1.58)
+      .to("#s6-lette-body", { y: -2, duration: 0.24, yoyo: true, repeat: 1, ease: "sine.inOut" }, 1.74)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.14 }, 2.34)
+      .to("#s6-smile", { opacity: 1, duration: 0.16 }, 2.4);
+  }
 
   updateHud();
 })();
