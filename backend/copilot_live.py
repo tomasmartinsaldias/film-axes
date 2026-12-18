@@ -18,6 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from backend.copilot import (
     _AGENT_FALLBACK_REPLY,
+    _QUOTA_TRACKER,
     COPILOT_FALLBACK_MODELS,
     COPILOT_MODEL,
     COPILOT_TIMEOUT_S,
@@ -26,7 +27,9 @@ from backend.copilot import (
     _build_agent_system_prompt,
     _copilot_model_chain,
     _extract_candidate_text,
+    _extract_quota_cooldown_s,
     _hydrate_film_citations,
+    _is_quota_429,
     _read_env_value,
     catalog_filter_options,
     load_gemini_api_key,
@@ -124,7 +127,8 @@ def _record_logged_film(
     if not result.get("logged"):
         return
     tc = str(result["tconst"])
-    rating_val = float(result["rating"])
+    raw_rating = result.get("rating")
+    rating_val = float(raw_rating) if raw_rating is not None else None
     card = catalog.card(tc)
     logged_films_by_tconst[tc] = LoggedFilmEntry(
         tconst=tc,
@@ -138,7 +142,8 @@ def _record_logged_film(
     if working_user is not None:
         if tc not in working_user.seen:
             working_user.seen.append(tc)
-        working_user.ratings[tc] = rating_val
+        if rating_val is not None:
+            working_user.ratings[tc] = rating_val
 
 
 async def _fallback_transcribe_audio(
@@ -177,16 +182,19 @@ async def _fallback_transcribe_audio(
         "generationConfig": {"temperature": 0.0, "maxOutputTokens": 400},
     }
 
-    for model in model_chain:
+    for model in _QUOTA_TRACKER.prioritize(model_chain):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         try:
             async with httpx.AsyncClient(timeout=timeout_s) as client:
                 resp = await client.post(url, params={"key": api_key}, json=body)
+                _QUOTA_TRACKER.record(model, resp.status_code)
                 resp.raise_for_status()
                 text = _extract_candidate_text(resp.json())
                 if text:
                     return text
         except Exception as exc:
+            if _is_quota_429(exc):
+                _QUOTA_TRACKER.record_quota_exhausted(model, cooldown_s=_extract_quota_cooldown_s(exc))
             logger.warning("Audio transcription fallback failed on %s: %s", model, exc)
     return ""
 
@@ -237,7 +245,7 @@ async def _fallback_audio_generate_content(
     working_user = user.model_copy(deep=True) if user is not None else None
     last_found: list[dict] = []
 
-    for model in model_chain:
+    for model in _QUOTA_TRACKER.prioritize(model_chain):
         if daily_budget is not None and not daily_budget.consume(1):
             return "[Mensaje de voz]", _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -252,9 +260,12 @@ async def _fallback_audio_generate_content(
             try:
                 async with httpx.AsyncClient(timeout=timeout_s) as client:
                     resp = await client.post(url, params={"key": api_key}, json=body)
+                    _QUOTA_TRACKER.record(model, resp.status_code)
                     resp.raise_for_status()
                     payload = resp.json()
             except Exception as exc:
+                if _is_quota_429(exc):
+                    _QUOTA_TRACKER.record_quota_exhausted(model, cooldown_s=_extract_quota_cooldown_s(exc))
                 logger.warning("Audio fallback failed on %s: %s", model, exc)
                 break
 

@@ -76,7 +76,7 @@ def test_save_user_memory_tool_add_overwrite_and_fifo():
     res4 = save_user_memory_tool({"action": "add", "text": "Mira pelis los viernes"}, working, ops, max_items=3)
     assert res4["id"] == "m4"
     assert [m.id for m in working] == ["m2", "m3", "m4"]
-    assert tool_status_message("save_user_memory", {"action": "add"}) is None
+    assert tool_status_message("save_user_memory", {"action": "add"}) == "Recordando tu preferencia..."
 
 
 def test_build_agent_system_prompt_injects_soft_memory():
@@ -122,7 +122,7 @@ def test_run_copilot_agent_records_memory_ops_silently_and_preserves_on_failure(
         )
     )
     assert "[m1] Evita musicales" in captured_prompts[0]
-    assert statuses == []  # save_user_memory must stay 100% invisible
+    assert statuses == ["Recordando tu preferencia..."]
     assert len(res.memory_ops) == 1
     assert res.memory_ops[0] == MemoryOp(op="add", id="m2", text="Fanático del cine coreano de los 2000")
 

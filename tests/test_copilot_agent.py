@@ -553,18 +553,17 @@ def test_log_watched_film_tool_and_agent_response(monkeypatch):
     direct = log_watched_film_tool(
         cat,
         title=sample_title,
-        rating=4.3,
-        review='El usuario dijo: "Me encantó la fotografía".',
+        review="Le encantó la fotografía.",
     )
     assert direct["logged"] is True
     assert direct["tconst"] == sample_tconst
-    assert direct["rating"] == 4.5
-    assert "Me encantó" in direct["review"]
+    assert direct["rating"] is None
+    assert "Le encantó" in direct["review"]
 
-    ratio_one = log_watched_film_tool(cat, title=sample_title, rating="1/10")
-    assert ratio_one["rating"] == 0.5
-    ratio_eight = log_watched_film_tool(cat, title=sample_title, rating="8/10")
-    assert ratio_eight["rating"] == 4.0
+    seen_only = log_watched_film_tool(cat, title=sample_title)
+    assert seen_only["logged"] is True
+    assert seen_only["rating"] is None
+    assert seen_only["review"] is None
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("COPILOT_MODEL", "gemini-primary")
@@ -589,13 +588,12 @@ def test_log_watched_film_tool_and_agent_response(monkeypatch):
                         "name": "log_watched_film",
                         "args": {
                             "title": sample_title,
-                            "rating": 4.0,
-                            "review": 'El usuario comentó: "Muy buena".',
+                            "review": "Le pareció muy buena.",
                         },
                     }
                 }
             ]
-        return [{"text": f"Anotado, guardé {sample_title} con 4 estrellas."}]
+        return [{"text": f"Anotado, registré que viste {sample_title}."}]
 
     monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
 
@@ -605,8 +603,6 @@ def test_log_watched_film_tool_and_agent_response(monkeypatch):
             json={
                 "messages": [
                     {"role": "user", "content": f"Vi {sample_title} y me pareció muy buena"},
-                    {"role": "assistant", "content": "¿Cuántas estrellas le pondrías a esa película?"},
-                    {"role": "user", "content": "4 estrellas"},
                 ]
             },
         )
@@ -616,9 +612,22 @@ def test_log_watched_film_tool_and_agent_response(monkeypatch):
     assert body["fallback"] is False
     assert len(body["logged_films"]) == 1
     assert body["logged_films"][0]["tconst"] == sample_tconst
-    assert body["logged_films"][0]["rating"] == 4.0
-    assert body["logged_films"][0]["review"] == 'El usuario comentó: "Muy buena".'
-    assert "¿Cuántas estrellas le pondrías a esa película?" in captured["system_prompt"]
+    assert body["logged_films"][0]["rating"] is None
+    assert body["logged_films"][0]["review"] == "Le pareció muy buena."
+    assert "sin pedir puntaje" in captured["system_prompt"]
+
+    # Watched films in seen / user.seen must be excluded from search_catalog recommendations
+    from backend.copilot_tools import execute_copilot_tool
+
+    all_res = execute_copilot_tool(cat, "search_catalog", {"limit": 5})
+    top_tconst = all_res["films"][0]["tconst"]
+    filtered_res = execute_copilot_tool(
+        cat,
+        "search_catalog",
+        {"limit": 5},
+        seen=[top_tconst],
+    )
+    assert all(f["tconst"] != top_tconst for f in filtered_res["films"])
 
 
 def test_copilot_agent_rate_limit_and_daily_budget(monkeypatch):
