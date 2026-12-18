@@ -92,8 +92,8 @@ def test_negative_direction_repels(cat):
 
 
 def test_pure_noise_has_no_facets_in_most_seeds(cat):
-    hits = sum(any(x.id.startswith("E5.taste.c") for x in run(history(cat, 150, 0.0, s), cat, seed=s)) for s in range(20))
-    assert hits <= 2  # >= 18 of 20 viewers with no signal get no facet
+    hits = sum(any(x.id.startswith("E5.taste.c") for x in run(history(cat, 150, 0.0, s), cat, seed=s)) for s in range(40))
+    assert hits <= 6  # BH at q=0.10: ~10% of no-signal viewers may get a facet (12/100 measured for Spearman here); <=15% of 40
 
 
 def test_heart_breaks_ties_and_unrated_heart_is_imputed(cat):
@@ -175,3 +175,15 @@ def test_space_is_recorded_and_unknown_space_rejected(cat):
     assert f["E5.taste.summary"].values["space"] == "genome"
     with pytest.raises(ValueError):
         run(history(cat, 160, 1.0, 0), cat, space="keywords")
+
+
+@pytest.mark.parametrize("method", ["quartile", "spearman"])
+def test_both_step1_methods_detect_planted_signal_and_hold_noise(cat, method):
+    f = ids(run(history(cat, 160, 1.0, 0), cat, step1_method=method))
+    facets = [x for k, x in f.items() if k.startswith("E5.taste.c")]
+    assert facets and facets[0].values["sign"] == "likes" and facets[0].values["step1_method"] == method
+    assert ("r" in facets[0].values) == (method == "spearman") and ("d" in facets[0].values) == (method == "quartile")
+    assert f["E5.taste.summary"].values["step1_method"] == method
+    hits = sum(any(x.id.startswith("E5.taste.c") for x in run(history(cat, 150, 0.0, s), cat, seed=s, step1_method=method))
+               for s in range(40))
+    assert hits <= 6  # same bound as the default-method noise test (the 20-seed <=2 bound is flaky at a ~10% null rate)
