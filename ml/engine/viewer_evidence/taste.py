@@ -12,6 +12,8 @@ from datetime import date
 
 import numpy as np
 import polars as pl
+import scipy.sparse
+import scipy.sparse.linalg
 
 from contracts.schemas import EvidenceFact, HistoryItem
 from ml.engine.catalog import Catalog
@@ -29,29 +31,88 @@ SURPRISE_Z = 1.5
 ALPHAS = np.logspace(-2, 3, 12)
 STEP1_METHOD = "spearman"  # "quartile" (top-quartile Cohen's d) | "spearman" (rank correlation); Spearman won D-237 (A), see D-238
 
-_PCA_CACHE: dict[int, tuple[weakref.ref, dict]] = {}
+KW_MIN_DF = 5  # keywords seen in fewer catalog films are dropped from the vocabulary
+KW_MIN_FILMS_KEYWORDS = 5  # a film needs at least this many keywords to enter the keyword space
+
+_PCA_CACHE: dict[tuple[int, str], tuple[weakref.ref, dict | None]] = {}
 
 
-# ---------- genome components ----------
+# ---------- film feature spaces ----------
 
-SPACES = ("genome",)  # seam: add e.g. "keywords" (TMDB) by giving _components another branch
+SPACES = ("genome", "keywords")
 
 
 def _components(cat: Catalog, space: str = "genome") -> dict | None:
     """Film feature space -> {"scores": (N, K) with NaN where unavailable, "V": (terms, K) loadings,
     "terms": term names, "explained": variance ratios}. Cached per (catalog object, space)."""
-    if space != "genome":
+    if space not in SPACES:
         raise ValueError(f"unknown space {space!r}; available: {SPACES}")
-    return _genome_components(cat)
+    return _genome_components(cat) if space == "genome" else _keyword_components(cat)
+
+
+def _cached(cat: Catalog, space: str, build) -> dict | None:
+    key = (id(cat), space)
+    hit = _PCA_CACHE.get(key)
+    if hit is not None and hit[0]() is cat:
+        return hit[1]
+    out = build()
+    _PCA_CACHE[key] = (weakref.ref(cat, lambda _r, k=key: _PCA_CACHE.pop(k, None)), out)
+    return out
+
+
+def _keyword_components(cat: Catalog) -> dict | None:
+    """TF-IDF (binary presence, idf = log(N/df), df >= KW_MIN_DF) of TMDB keywords -> L2 rows -> truncated SVD of K=25
+    fitted on films with >= KW_MIN_FILMS_KEYWORDS keywords. Scores are NaN for the other films. Cached per catalog."""
+    if "tmdb_keywords" not in cat.df.columns or cat.df.height == 0:
+        return None
+    return _cached(cat, "keywords", lambda: _build_keywords(cat))
+
+
+def _build_keywords(cat: Catalog) -> dict | None:
+    docs = [sorted({k.strip().lower() for k in (kws or []) if isinstance(k, str) and k.strip()})
+            for kws in cat.df["tmdb_keywords"].to_list()]
+    n = len(docs)
+    counts = {}
+    for d in docs:
+        for k in d:
+            counts[k] = counts.get(k, 0) + 1
+    vocab = sorted(k for k, c in counts.items() if c >= KW_MIN_DF)
+    n_kw = np.array([len(d) for d in docs])
+    fit = np.flatnonzero(n_kw >= KW_MIN_FILMS_KEYWORDS)
+    if not vocab or len(fit) < 2:
+        return None
+    col = {k: j for j, k in enumerate(vocab)}
+    idf = np.array([np.log(n / counts[k]) for k in vocab])
+    indptr, indices = [0], []
+    for d in docs:
+        indices += [col[k] for k in d if k in col]
+        indptr.append(len(indices))
+    X = scipy.sparse.csr_matrix((np.ones(len(indices)), indices, indptr), shape=(n, len(vocab))) @ scipy.sparse.diags(idf)
+    norm = np.sqrt(np.asarray(X.multiply(X).sum(1)).ravel())
+    X = scipy.sparse.diags(1 / np.where(norm > 0, norm, 1.0)) @ X
+    fit = fit[norm[fit] > 0]
+    Xf = X[fit].tocsr()
+    k = min(K_COMPONENTS, Xf.shape[1] - 1, Xf.shape[0] - 1)
+    if k < 1:
+        return None
+    U, sv, Vt = scipy.sparse.linalg.svds(Xf, k=k, v0=np.ones(min(Xf.shape)) / np.sqrt(min(Xf.shape)))
+    order = np.argsort(sv)[::-1]
+    sv, V = sv[order], Vt[order].T
+    V = V * np.where(V[np.abs(V).argmax(0), np.arange(k)] < 0, -1.0, 1.0)  # largest-|loading| keyword positive
+    scores = np.full((n, k), np.nan, dtype=np.float32)
+    scores[fit] = (Xf @ V).astype(np.float32)
+    explained = sv ** 2 / float(Xf.multiply(Xf).sum())
+    return {"V": V, "explained": explained, "scores": scores, "terms": vocab, "n_terms": n_kw}
 
 
 def _genome_components(cat: Catalog) -> dict | None:
     """PCA of the real-genome rows (numpy, deterministic sign), cached per catalog object."""
     if cat.genome_z is None or getattr(cat, "genome_real", None) is None or not cat.genome_real.any():
         return None
-    hit = _PCA_CACHE.get(id(cat))
-    if hit is not None and hit[0]() is cat:
-        return hit[1]
+    return _cached(cat, "genome", lambda: _build_genome(cat))
+
+
+def _build_genome(cat: Catalog) -> dict:
     real = cat.genome_real
     Z = cat.genome_z[real].astype(np.float32)
     mu = Z.mean(0)
@@ -64,9 +125,7 @@ def _genome_components(cat: Catalog) -> dict | None:
     explained = w[order] / w.clip(0).sum()
     scores = np.full((cat.genome_z.shape[0], k), np.nan, dtype=np.float32)
     scores[real] = Zc @ V.astype(np.float32)
-    out = {"V": V, "explained": explained, "scores": scores, "terms": list(cat.genome_tags)}
-    _PCA_CACHE[id(cat)] = (weakref.ref(cat, lambda _r, i=id(cat): _PCA_CACHE.pop(i, None)), out)
-    return out
+    return {"V": V, "explained": explained, "scores": scores, "terms": list(cat.genome_tags)}
 
 
 # ---------- target ----------
@@ -265,9 +324,9 @@ def _insufficient(n: int, reason: str, scope: str | None = None) -> list[Evidenc
     return [_fact("E5.taste.insufficient", "taste", {"n": n, "reason": reason, "min_n": MIN_N, "scope": scope}, n, [])]
 
 
-def _scope_records(recs: list[dict], cat: Catalog) -> tuple[list[dict], str]:
-    real = cat.genome_real
-    ok = [r for r in recs if r["row"] is not None and real[r["row"]]]
+def _scope_records(recs: list[dict], comp: dict) -> tuple[list[dict], str]:
+    avail = np.isfinite(comp["scores"][:, 0])  # films that exist in this space (real genome / enough keywords)
+    ok = [r for r in recs if r["row"] is not None and avail[r["row"]]]
     cur = [r for r in ok if r["group"] == "cur"]
     return (cur, "current_stage") if len(cur) >= MIN_N else (ok, "all")
 
@@ -277,11 +336,11 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
                 step1_method: str | None = None) -> list[EvidenceFact]:
     comp = _components(cat, space)
     if comp is None:
-        return _insufficient(0, "no_real_genome")
+        return _insufficient(0, "no_real_genome" if space == "genome" else "no_keywords")
     recs = _eligible(history, cat, stage_start)
-    scope, name = _scope_records(recs, cat)
+    scope, name = _scope_records(recs, comp)
     if len(scope) < MIN_N:
-        return _insufficient(len(scope), "too_few_films_with_real_genome", name)
+        return _insufficient(len(scope), "too_few_films_with_real_genome" if space == "genome" else "too_few_films_with_keywords", name)
 
     if extras is None:
         extras = load_extras(cat.data_dir) if cat.data_dir else pl.DataFrame(schema={"tconst": pl.Utf8, "collection": pl.Utf8})
@@ -290,7 +349,10 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     rows = np.array([r["row"] for r in scope])
     S = comp["scores"][rows].astype(np.float64)
     y = _target(scope)
-    ctrl = _standardize(_control_matrix(rows, cat))
+    ctrl = _control_matrix(rows, cat)
+    if space == "keywords":  # editorial volume of keywords must not be read as taste
+        ctrl = np.concatenate([ctrl, np.log1p(comp["n_terms"][rows])[:, None]], 1)
+    ctrl = _standardize(ctrl)
     clusters = np.array([coll.get(r["tconst"], r["tconst"]) for r in scope])
     clusters = np.unique(clusters, return_inverse=True)[1]
     n = len(scope)
@@ -317,7 +379,7 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
             **({"d": _r(s1["d"][k])} if s1["method"] == "quartile" else {"r": _r(s1["eff"][k])}),
             "effect_ci": list(_ci(s1["boots"][:, k]) or []), "p": _r(s1["p"][k]), "q": _r(s1["q"][k]),
             "beta": _r(res["beta"][j]), "beta_ci": [_r(res["beta_ci"][0][j]), _r(res["beta_ci"][1][j])],
-            "scope": name, "n": n, "explained_variance": _r(comp["explained"][k]),
+            "scope": name, "n": n, "space": space, "explained_variance": _r(comp["explained"][k]),
             "pole_note": "sign refers to the side of the positive-loading tags",
             "tags_positive": [str(t) for t in tags[order[:TOP_TAGS]]],
             "tags_negative": [str(t) for t in tags[order[::-1][:BOTTOM_TAGS]]],
