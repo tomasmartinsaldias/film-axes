@@ -3,7 +3,8 @@
 Gate: the crew graph (director, writer, cinematographer, editor, composer) must predict the viewer's own percentile
 out of fold, above IMDb consensus; otherwise no person is reported. Then people with >= 3 films from >= 2 franchise
 units are tested with a shrunken effect, a permutation p with BH, a size floor and a consistency filter.
-Thresholds are the pre-registered ones: never tuned.
+The D-250 thresholds are the pre-registered ones and define the "firm" tier. D-253 (amendment made after seeing the
+data) adds the lower "probable" and "hint" tiers; gate, candidates, effect, p and BH are unchanged.
 """
 
 from datetime import date
@@ -26,6 +27,11 @@ SHRINK = 3.0
 BH_Q = 0.10
 MIN_EFFECT = 0.15
 MIN_CONSISTENCY = 2 / 3
+PROBABLE_Q = 0.35  # D-253
+HINT_P = 0.10  # D-253, uncorrected
+HINT_EFFECT = 0.10  # D-253
+MAX_HINTS = 8  # D-253: hint facts kept, so they never push taste/choice past the 120-fact cap
+TIERS = ("firm", "probable", "hint")
 
 
 def _adjacency(cat: Catalog, rows: np.ndarray) -> np.ndarray:
@@ -103,8 +109,19 @@ def _candidates(cat: Catalog, rows: np.ndarray, units: np.ndarray) -> list[dict]
     return out
 
 
+def _tier(effect: float, p: float, q: float) -> str | None:
+    """Exclusive level of a consistent candidate (D-250 "firm"; D-253 "probable" and "hint")."""
+    if q <= BH_Q and abs(effect) >= MIN_EFFECT:
+        return "firm"
+    if q <= PROBABLE_Q and abs(effect) >= MIN_EFFECT:
+        return "probable"
+    if p <= HINT_P and abs(effect) >= HINT_EFFECT:
+        return "hint"
+    return None
+
+
 def _person_step(cands: list[dict], y: np.ndarray, rng, n_perm: int) -> list[dict]:
-    """Effect, permutation p, BH, size and consistency; returns the reported candidates (unsorted)."""
+    """Effect, permutation p, BH, consistency and tier; returns the candidates that reach a tier (unsorted)."""
     if not cands:
         return []
     P = np.zeros((len(cands), len(y)))
@@ -121,9 +138,15 @@ def _person_step(cands: list[dict], y: np.ndarray, rng, n_perm: int) -> list[dic
         above = effect[i] > 0
         yy = y[c["ix"]]
         side = float(np.mean(yy > med) if above else np.mean(yy < med))
-        if q[i] <= BH_Q and abs(effect[i]) >= MIN_EFFECT and side >= MIN_CONSISTENCY - 1e-12:
-            out.append({**c, "effect": float(effect[i]), "p": float(p[i]), "q": float(q[i]), "above": bool(above)})
+        tier = _tier(effect[i], p[i], q[i])
+        if tier and side >= MIN_CONSISTENCY - 1e-12:
+            out.append({**c, "effect": float(effect[i]), "p": float(p[i]), "q": float(q[i]), "above": bool(above),
+                        "tier": tier})
     return out
+
+
+def _count_tiers(reported: list[dict]) -> dict[str, int]:
+    return {t: sum(c["tier"] == t for c in reported) for t in TIERS}
 
 
 def _names(cat: Catalog) -> dict[str, str]:
@@ -166,17 +189,20 @@ def crew_facts(history, cat: Catalog, *, stage_start: date | None, extras: pl.Da
     cands = _candidates(cat, rows, units)
     reported = _person_step(cands, y, np.random.default_rng([seed, 12]), n_perm)
     summary = {"gate_rho": _r(gate_rho), "gate_p": _r(gate_p), "n_candidates": len(cands), "n_reported": len(reported),
-               "scope": name, "n": n}
+               "n_by_tier": _count_tiers(reported), "scope": name, "n": n}
     if n_placebo > 0:
-        hits = [bool(_person_step(cands, np.random.default_rng([seed, 1000 + s]).permutation(y),
-                                  np.random.default_rng([seed, 2000 + s]), n_perm)) for s in range(n_placebo)]
-        summary.update(placebo_share=_r(np.mean(hits)), n_placebo=n_placebo)
+        null = [_count_tiers(_person_step(cands, np.random.default_rng([seed, 1000 + s]).permutation(y),
+                                          np.random.default_rng([seed, 2000 + s]), n_perm)) for s in range(n_placebo)]
+        summary.update(placebo_share=_r(np.mean([c["firm"] > 0 for c in null])),  # D-250 (8): firm only
+                       placebo_mean_by_tier={t: _r(np.mean([c[t] for c in null])) for t in TIERS}, n_placebo=n_placebo)
 
     names = _names(cat)  # directors only; other roles stay unnamed until the IMDb names file is wired (pending)
     out = []
-    for c in sorted(reported, key=lambda c: -abs(c["effect"])):
+    ranked = sorted(reported, key=lambda c: (TIERS.index(c["tier"]), -abs(c["effect"])))
+    n_firm_probable = sum(c["tier"] != "hint" for c in ranked)
+    for c in ranked[:n_firm_probable + MAX_HINTS]:
         order = sorted(c["ix"], key=lambda i: y[i] if not c["above"] else -y[i])  # most telling films first
-        values = {"person_id": c["person_id"], "name": names.get(c["person_id"]), "roles": c["roles"],
+        values = {"person_id": c["person_id"], "name": names.get(c["person_id"]), "roles": c["roles"], "tier": c["tier"],
                   "effect": _r(c["effect"]), "direction": "above" if c["above"] else "below", "n": len(c["ix"]),
                   "p": _r(c["p"]), "q": _r(c["q"]),
                   # descriptive (not a filter, D-251): share of the person's films from their largest franchise unit

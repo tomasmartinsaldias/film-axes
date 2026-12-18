@@ -63,7 +63,9 @@ def test_planted_directors_are_reported_with_wording_keys_only(cat):
     facts = crew_facts(history(True), cat, stage_start=None, extras=extras(), n_perm_gate=40, n_perm=300, n_placebo=3)
     summ = next(f for f in facts if f.id == "E11.summary")
     people = [f for f in facts if f.id.startswith("E11.crew.")]
-    assert people and summ.values["n_reported"] == len(people) and "placebo_share" in summ.values
+    by_tier = summ.values["n_by_tier"]
+    assert people and summ.values["n_reported"] == sum(by_tier.values()) >= len(people)
+    assert {"placebo_share", "placebo_mean_by_tier"} <= set(summ.values)
     assert {f.values["direction"] for f in people} == {"above", "below"}
     for f in people:
         assert f.kind == "crew" and f.values["name"].startswith("Dir ") and f.films and f.values["roles"] == ["director"]
@@ -103,6 +105,31 @@ def test_gate_fails_closed_on_non_finite_statistics(monkeypatch):
 def test_effect_floor_excludes_significant_but_small_effect(monkeypatch):
     y = np.concatenate([np.full(40, 0.65), np.linspace(0.0, 1.0, 201)])  # shrunken effect 40*0.15/43 = 0.14 < 0.15
     small = {"person_id": "small", "roles": ["director"], "ix": np.arange(40)}
-    assert _person_step([small], y, np.random.default_rng(0), 400) == []
+    assert [c["tier"] for c in _person_step([small], y, np.random.default_rng(0), 400)] == ["hint"]  # never firm
     monkeypatch.setattr(crew, "MIN_EFFECT", 0.0)
-    assert [c["person_id"] for c in _person_step([small], y, np.random.default_rng(0), 400)] == ["small"]
+    assert [c["tier"] for c in _person_step([small], y, np.random.default_rng(0), 400)] == ["firm"]
+
+
+def test_tiers_are_exclusive_with_their_thresholds():
+    assert crew._tier(0.15, 0.001, 0.10) == "firm"
+    assert crew._tier(-0.15, 0.001, 0.11) == "probable"
+    assert crew._tier(0.15, 0.5, 0.35) == "probable"
+    assert crew._tier(0.15, 0.10, 0.36) == "hint"
+    assert crew._tier(-0.10, 0.10, 0.01) == "hint"  # small effect never goes above hint
+    assert crew._tier(0.15, 0.11, 0.36) is None
+    assert crew._tier(0.09, 0.001, 0.001) is None
+
+
+def test_only_hints_are_capped_and_tiers_come_first(cat, monkeypatch):
+    def fake(cands, y, rng, n_perm):
+        tiers = ["hint"] * 12 + ["probable", "firm"]
+        return [{**cands[i], "tier": t, "effect": 0.1 + i / 100, "p": 0.05, "q": 0.5, "above": True}
+                for i, t in enumerate(tiers)]
+
+    monkeypatch.setattr(crew, "_person_step", fake)
+    facts = crew_facts(history(True), cat, stage_start=None, extras=extras(), n_perm_gate=40)
+    people, summ = facts[:-1], facts[-1]
+    assert [f.values["tier"] for f in people] == ["firm", "probable"] + ["hint"] * crew.MAX_HINTS
+    assert [f.values["effect"] for f in people[2:]] == sorted((f.values["effect"] for f in people[2:]), reverse=True)
+    assert min(f.values["effect"] for f in people[2:]) == pytest.approx(0.14)  # the 4 weakest hints are dropped
+    assert summ.values["n_by_tier"] == {"firm": 1, "probable": 1, "hint": 12} and summ.values["n_reported"] == 14
