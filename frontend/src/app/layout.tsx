@@ -11,37 +11,26 @@ import "@fontsource/ibm-plex-mono/600.css";
 import "@fontsource/courier-prime/400.css";
 import "@fontsource/courier-prime/700.css";
 import type { ReactNode } from "react";
-import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "film-axes — Recomendación por sensibilidad",
+  title: "Lette — Copiloto de cine basado en datos",
   description:
-    "Motor B2B white-label que proyecta películas y espectadores en 7 ejes estéticos y narrativos.",
+    "Encontrá películas por lo que cuentan a partir de datos verificables del catálogo.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="es"
-      data-theme="sala-sur"
-      data-color-scheme="dark"
+      data-theme="lette"
+      data-color-scheme="light"
       suppressHydrationWarning
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "(function(){try{var t=localStorage.getItem('film-axes:theme');if(t==='cinedoc'||t==='sala-sur'){document.documentElement.dataset.theme=t;document.documentElement.dataset.colorScheme=t==='cinedoc'?'light':'dark';}}catch(e){}})();",
-          }}
-        />
-      </head>
       <body className="min-h-screen antialiased">
-        <ThemeProvider>
-          <div className="flex min-h-screen flex-col">
-            <main className="w-full flex-1">{children}</main>
-          </div>
-        </ThemeProvider>
+        <div className="flex min-h-screen flex-col">
+          <main className="w-full flex-1">{children}</main>
+        </div>
       </body>
     </html>
   );

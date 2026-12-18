@@ -1,6 +1,7 @@
 """FastAPI stateless app delegating all scoring and modeling to ml.engine."""
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -10,7 +11,7 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -29,13 +30,31 @@ from backend.errors import APIError, register_exception_handlers
 from backend.media import enrich_film_media
 from backend.models import (
     MEMORY_MAX_ITEMS,
+    ConsolidatedTopicResult,
     CopilotAgentMessage,
     CopilotAgentRequest,
     CopilotAgentResponse,
     FilmDetail,
     MemoryItem,
+    FilmSearchResult,
+    OnboardingCandidatesRequest,
+    OnboardingCandidatesResponse,
+    OnboardingCategory,
+    OnboardingConsolidateRequest,
+    OnboardingConsolidateResponse,
+    OnboardingLetterboxdResponse,
 )
+from backend.onboarding import (
+    consolidate_onboarding_topics,
+    extract_letterboxd_onboarding_inputs,
+    extract_topic_recommendations,
+    list_onboarding_categories,
+    select_onboarding_candidates,
+)
+from contracts.schemas import UserVector
 from ml.engine.catalog import Catalog, load_catalog
+from ml.engine.copilot_session import search_titles
+from ml.engine.letterboxd_parser import parse_letterboxd_zip
 from ml.engine.reranker_explainer import similar_films
 
 logger = logging.getLogger(__name__)
@@ -272,6 +291,205 @@ def create_app(
                 await websocket.close()
             except Exception:
                 pass
+
+    @application.get("/films/search", response_model=list[FilmSearchResult])
+    async def search_films(
+        request: Request,
+        q: str = Query(min_length=2),
+        limit: int = Query(default=8, ge=1, le=20),
+    ) -> list[FilmSearchResult]:
+        cat = _catalog(request)
+        lexical = await run_in_threadpool(
+            functools.partial(search_titles, q, cat, limit, allow_fuzzy=False, allow_semantic=False)
+        )
+        matches = (
+            lexical
+            if len(lexical) >= limit
+            else await run_in_threadpool(search_titles, q, cat, limit)
+        )
+        return [FilmSearchResult(film=cat.card(tc), matched_alias=alias) for tc, alias in matches]
+
+    @application.get("/onboarding/categories", response_model=list[OnboardingCategory])
+    def get_onboarding_categories(request: Request) -> list[OnboardingCategory]:
+        return list_onboarding_categories(_catalog(request))
+
+    @application.post("/onboarding/candidates", response_model=OnboardingCandidatesResponse)
+    async def post_onboarding_candidates(
+        req: OnboardingCandidatesRequest, request: Request
+    ) -> OnboardingCandidatesResponse:
+        cat = _catalog(request)
+        try:
+            candidates = await run_in_threadpool(
+                select_onboarding_candidates,
+                cat,
+                req.categories,
+                req.exclude_tconsts,
+                req.limit,
+            )
+        except ValueError as exc:
+            raise APIError(422, "invalid_categories", str(exc)) from exc
+        return OnboardingCandidatesResponse(candidates=candidates)
+
+    async def _run_consolidated_topics(
+        specs,
+        cat: Catalog,
+        seed_user: UserVector,
+        exclude_tconsts: set[str],
+        request: Request,
+    ) -> list[ConsolidatedTopicResult]:
+        async def _run_topic(spec):
+            res = await run_copilot_agent(
+                messages=[CopilotAgentMessage(role="user", content=spec.agent_prompt)],
+                catalog=cat,
+                user=seed_user,
+                daily_budget=request.app.state.copilot_budget,
+                semaphore=request.app.state.copilot_semaphore,
+            )
+            return spec, res
+
+        settled = await asyncio.gather(
+            *(_run_topic(spec) for spec in specs),
+            return_exceptions=True,
+        )
+
+        topics_out: list[ConsolidatedTopicResult] = []
+        for idx, outcome in enumerate(settled):
+            spec = specs[idx]
+            if isinstance(outcome, BaseException):
+                logger.warning("Onboarding topic %s agent call failed: %s", spec.id, outcome)
+                topics_out.append(
+                    ConsolidatedTopicResult(
+                        id=spec.id,
+                        title=spec.title,
+                        genres=spec.genres,
+                        keywords=spec.keywords,
+                        anchor_titles=spec.anchor_titles,
+                        agent_prompt=spec.agent_prompt,
+                        reply="En este momento el Copiloto no pudo consultar este tópico. Podés reintentar o seguirlo en el chat.",
+                        films={},
+                        recommendations=[],
+                        fallback=True,
+                    )
+                )
+                continue
+
+            _spec, agent_res = outcome
+            recs = extract_topic_recommendations(
+                agent_res.reply, agent_res.films, exclude_tconsts
+            )
+            topics_out.append(
+                ConsolidatedTopicResult(
+                    id=spec.id,
+                    title=spec.title,
+                    genres=spec.genres,
+                    keywords=spec.keywords,
+                    anchor_titles=spec.anchor_titles,
+                    agent_prompt=spec.agent_prompt,
+                    reply=agent_res.reply,
+                    films=agent_res.films,
+                    recommendations=recs,
+                    fallback=agent_res.fallback,
+                )
+            )
+        return topics_out
+
+    @application.post("/onboarding/consolidate", response_model=OnboardingConsolidateResponse)
+    async def post_onboarding_consolidate(
+        req: OnboardingConsolidateRequest, request: Request
+    ) -> OnboardingConsolidateResponse:
+        _enforce_copilot_rate_limit(request)
+        cat = _catalog(request)
+        try:
+            specs = await run_in_threadpool(
+                consolidate_onboarding_topics,
+                cat,
+                req.categories,
+                req.anchor_tconsts,
+                req.contrast_tconsts,
+            )
+        except ValueError as exc:
+            raise APIError(422, "invalid_onboarding_selection", str(exc)) from exc
+
+        valid_anchors: list[str] = []
+        seen_anchors: set[str] = set()
+        for raw_tc in req.anchor_tconsts:
+            tc = raw_tc.strip()
+            if tc and tc in cat.idx and tc not in seen_anchors:
+                seen_anchors.add(tc)
+                valid_anchors.append(tc)
+
+        seed_user = UserVector(
+            u=[0.0] * 7,
+            source="coldstart",
+            anchors_pool=valid_anchors,
+            seen=valid_anchors,
+        )
+        topics_out = await _run_consolidated_topics(
+            specs, cat, seed_user, seen_anchors, request
+        )
+        selected_anchor_cards = [cat.card(tc) for tc in valid_anchors]
+        return OnboardingConsolidateResponse(
+            source="guided",
+            selected_categories=req.categories,
+            selected_anchors=selected_anchor_cards,
+            topics=topics_out,
+        )
+
+    @application.post("/onboarding/letterboxd", response_model=OnboardingLetterboxdResponse)
+    async def post_onboarding_letterboxd(
+        request: Request, file: UploadFile = File(...)
+    ) -> OnboardingLetterboxdResponse:
+        _enforce_copilot_rate_limit(request)
+        cat = _catalog(request)
+        max_zip_bytes = 20 * 1024 * 1024
+        chunks: list[bytes] = []
+        total_size = 0
+        chunk_size = 1024 * 1024
+        while chunk := await file.read(chunk_size):
+            total_size += len(chunk)
+            if total_size > max_zip_bytes:
+                raise APIError(413, "file_too_large", "El archivo supera el límite de 20 MB.")
+            chunks.append(chunk)
+        raw = b"".join(chunks)
+
+        try:
+            history, watchlist, stats = await run_in_threadpool(parse_letterboxd_zip, raw, cat)
+        except ValueError as exc:
+            raise APIError(422, "invalid_zip", str(exc)) from exc
+
+        try:
+            derived_cats, anchor_tconsts, all_seen = await run_in_threadpool(
+                extract_letterboxd_onboarding_inputs, history, cat
+            )
+            specs = await run_in_threadpool(
+                consolidate_onboarding_topics,
+                cat,
+                derived_cats,
+                anchor_tconsts,
+            )
+        except ValueError as exc:
+            raise APIError(422, "not_enough_signal", str(exc)) from exc
+
+        seed_user = UserVector(
+            u=[0.0] * 7,
+            source="import",
+            anchors_pool=anchor_tconsts,
+            seen=all_seen,
+        )
+        topics_out = await _run_consolidated_topics(
+            specs, cat, seed_user, set(all_seen), request
+        )
+        selected_anchor_cards = [cat.card(tc) for tc in anchor_tconsts]
+        return OnboardingLetterboxdResponse(
+            source="letterboxd",
+            selected_categories=derived_cats,
+            selected_anchors=selected_anchor_cards,
+            topics=topics_out,
+            matched=stats.matched,
+            unmatched=stats.unmatched,
+            total_seen=len(all_seen),
+            watchlist_count=len(watchlist),
+        )
 
     @application.get("/films/{tconst}", response_model=FilmDetail)
     async def get_film(tconst: str, request: Request) -> FilmDetail:

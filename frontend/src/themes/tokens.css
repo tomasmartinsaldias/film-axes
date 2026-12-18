@@ -1,6 +1,26 @@
-/* Shared product tokens (do not vary by white-label brand). */
+/* Lette — single-brand warm editorial paper design tokens. */
 
-:root {
+:root,
+[data-theme="lette"] {
+  --color-background: #f6f3ec;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ede8dd;
+  --color-border: #d9d2c5;
+  --color-text: #171614;
+  --color-text-muted: #57524a;
+  --color-accent: #171614;
+  --color-accent-contrast: #fbf9f5;
+
+  /* Brand accents derived from Lette's three circles (AA contrast checked on paper). */
+  --color-lette-orange: #d9621f;
+  --color-lette-orange-text: #b84c12;
+  --color-lette-green: #15803d;
+  --color-lette-blue: #1d6fa5;
+
+  /* Shared polarity / semantic tokens for diverging charts and existing components. */
+  --color-pole-positive: #b84c12;
+  --color-pole-negative: #1d6fa5;
+
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -8,31 +28,25 @@
   --font-plus-jakarta: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-ibm-plex-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-ibm-plex-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-mono: var(--font-ibm-plex-mono);
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-body: var(--font-ibm-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
   /* Scrim & foreground tokens for text and buttons placed directly over posters/backdrops. */
-  --color-media-scrim: rgba(10, 10, 12, 0.94);
-  --color-media-scrim-mid: rgba(10, 10, 12, 0.62);
-  --color-media-text: #f5f3ee;
-  --color-media-text-muted: rgba(245, 243, 238, 0.8);
-  --color-media-pill-bg: rgba(14, 14, 18, 0.78);
-  --color-media-pill-border: rgba(255, 255, 255, 0.22);
+  --color-media-scrim: rgba(18, 17, 15, 0.92);
+  --color-media-scrim-mid: rgba(18, 17, 15, 0.62);
+  --color-media-text: #fbf9f5;
+  --color-media-text-muted: rgba(251, 249, 245, 0.84);
+  --color-media-pill-bg: rgba(23, 22, 20, 0.84);
+  --color-media-pill-border: rgba(255, 255, 255, 0.24);
   /* Subtle quota traffic-light tokens (green/amber/red). */
   --color-status-optimal: #34d399;
   --color-status-caution: #fbbf24;
   --color-status-critical: #f87171;
 }
 
-/* Colorblind-safe polarity pair (amber vs. cobalt blue, >= 4.5:1 WCAG AA). */
-[data-color-scheme="dark"] {
-  color-scheme: dark;
-  --color-pole-positive: #e0a040;
-  --color-pole-negative: #5b9be0;
-}
-
 [data-color-scheme="light"] {
   color-scheme: light;
-  --color-pole-positive: #9a5b00;
-  --color-pole-negative: #1d5fa7;
 }
 
 html,
@@ -55,12 +69,12 @@ body {
 }
 
 ::selection {
-  background-color: var(--color-accent);
+  background-color: var(--color-lette-orange);
   color: var(--color-accent-contrast);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-lette-orange);
   outline-offset: 2px;
 }
 

@@ -24,6 +24,7 @@ import {
 } from "@/lib/types";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
+import { LetteButterfly } from "./LetteButterfly";
 import { LetteMascot } from "./LetteMascot";
 
 const STARTER_PROMPTS = [
@@ -261,21 +262,6 @@ function buildChatRecommendationCard(film: FilmCard): RecommendationCard {
 export function getStreamCharDelayMs(_charIndex: number): number {
   return STREAM_CHAR_INTERVAL_MS;
 }
-
-const NoirAtmosphere = memo(function NoirAtmosphere() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
-      style={{
-        background: [
-          "radial-gradient(circle 420px at 4% 18%, color-mix(in srgb, var(--color-pole-positive) 14%, transparent) 0%, transparent 72%)",
-          "radial-gradient(circle 440px at 96% 82%, color-mix(in srgb, var(--color-accent) 12%, transparent) 0%, transparent 72%)",
-        ].join(", "),
-      }}
-    />
-  );
-});
 
 interface UserMessageProps {
   cueNumber: string;
@@ -960,8 +946,10 @@ export function CopilotChatView() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-x-clip">
-      <NoirAtmosphere />
+    <div
+      className="relative min-h-[calc(100vh-4rem)] w-full overflow-x-clip"
+      style={{ backgroundColor: "var(--color-background)" }}
+    >
       <LetteMascot active={recording} audioLevel={audioLevel} />
 
       <main
@@ -1099,7 +1087,11 @@ export function CopilotChatView() {
                   <div className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase">
                     <span>Copiloto</span>
                   </div>
-                  <div className="inline-flex items-center gap-2.5 text-sm text-[var(--color-text-muted)]">
+                  <div className="inline-flex items-center gap-3 text-sm text-[var(--color-text-muted)]">
+                    <LetteButterfly
+                      tinted={false}
+                      className="h-7 w-10 shrink-0 text-[var(--color-text)]"
+                    />
                     <Loader2 className="h-4 w-4 animate-spin text-[var(--color-pole-positive)]" />
                     <span>{statusText}</span>
                   </div>

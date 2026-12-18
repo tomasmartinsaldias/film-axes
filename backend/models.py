@@ -21,7 +21,7 @@ class AxisMeta(BaseModel):
 
 class CopilotAgentMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=2000)
+    content: str = Field(min_length=1, max_length=8000)
 
     @field_validator("content")
     @classmethod
@@ -105,3 +105,65 @@ class FilmDetail(FilmCard):
     watch_link: str | None = None
     providers: list[WatchProviderLink] = []
     similar_films: list[FilmCard] = []
+
+
+class FilmSearchResult(BaseModel):
+    film: FilmCard
+    matched_alias: str | None = None
+
+
+class OnboardingCategory(BaseModel):
+    key: str
+    label: str
+    description: str
+    count: int
+
+
+class OnboardingCandidatesRequest(BaseModel):
+    categories: list[str] = Field(min_length=3, max_length=12)
+    exclude_tconsts: list[str] = Field(default_factory=list, max_length=200)
+    limit: int = Field(default=8, ge=6, le=24)
+
+
+class OnboardingCandidate(BaseModel):
+    film: FilmCard
+    kind: Literal["category", "contrast"]
+    matched_category: str | None = None
+
+
+class OnboardingCandidatesResponse(BaseModel):
+    candidates: list[OnboardingCandidate]
+
+
+class OnboardingConsolidateRequest(BaseModel):
+    categories: list[str] = Field(min_length=3, max_length=12)
+    anchor_tconsts: list[str] = Field(min_length=1, max_length=20)
+    contrast_tconsts: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ConsolidatedTopicResult(BaseModel):
+    id: str
+    title: str
+    genres: list[str]
+    keywords: list[str]
+    anchor_titles: list[str]
+    agent_prompt: str
+    reply: str
+    films: dict[str, FilmCard] = Field(default_factory=dict)
+    recommendations: list[FilmCard] = Field(default_factory=list)
+    fallback: bool = False
+
+
+class OnboardingConsolidateResponse(BaseModel):
+    source: Literal["guided", "letterboxd"] = "guided"
+    selected_categories: list[str]
+    selected_anchors: list[FilmCard]
+    topics: list[ConsolidatedTopicResult]
+
+
+class OnboardingLetterboxdResponse(OnboardingConsolidateResponse):
+    source: Literal["guided", "letterboxd"] = "letterboxd"
+    matched: int
+    unmatched: int
+    total_seen: int
+    watchlist_count: int
