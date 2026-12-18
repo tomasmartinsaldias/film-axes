@@ -19,6 +19,6 @@ def build_viewer_evidence(history: list[HistoryItem], watchlist: list[WatchlistI
     ev = build_evidence(history, watchlist, cat, cut=result.cut_date if result.accepted else None,
                         as_of=as_of, extras=extras, seed=seed, n_boot=n_boot)
     start = ev.facts[0].values.get("stage_start")  # same stage as the descriptive facts (cut or 18-month fallback)
-    taste = taste_facts(past, cat, stage_start=date.fromisoformat(start) if start else None, extras=extras, seed=seed)
+    taste = taste_facts(past, cat, stage_start=date.fromisoformat(start) if start else None, extras=extras, seed=seed, n_boot=min(n_boot, 500))
     facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *taste]
     return ev.model_copy(update={"facts": facts[:120]})

@@ -107,6 +107,15 @@ def test_heart_breaks_ties_and_unrated_heart_is_imputed(cat):
     assert y[0] > y[1] > y[2] and y[3] == y[0]
 
 
+def test_imputed_rating_between_half_stars_keeps_heart_order(cat):  # audit #196: 3.75 must not tie with an unhearted 4.0
+    h = [HistoryItem(tt(0), 3.5, D0, None, True), HistoryItem(tt(1), 4.0, D0, None, True),
+         HistoryItem(tt(2), 4.0, D0, None, False), HistoryItem(tt(3), None, D0, None, True)]
+    recs = _eligible(h, cat, D0)
+    assert recs[3]["eff"] == 3.75
+    y = _target(recs)
+    assert y[1] > y[2] > y[3] > y[0]
+
+
 def test_small_current_scope_falls_back_to_all_and_ranks_within_group(cat):
     cur = history(cat, 30, 1.0, 2, ids=np.arange(30), start=D0)
     old = history(cat, 90, 1.0, 3, ids=np.arange(30, 120), start=D0 - timedelta(days=400))

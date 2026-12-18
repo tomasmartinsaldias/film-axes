@@ -100,7 +100,10 @@ def _target(recs: list[dict]) -> np.ndarray:
     y = np.zeros(len(recs))
     for g in {r["group"] for r in recs}:
         ix = np.array([i for i, r in enumerate(recs) if r["group"] == g])
-        key = np.array([recs[i]["eff"] * 4 + recs[i]["liked"] for i in ix])  # rating steps are 0.5 -> 2 apart > heart 1
+        eff = np.array([recs[i]["eff"] for i in ix])
+        liked = np.array([recs[i]["liked"] for i in ix], dtype=float)
+        # dense rank of the rating, then the heart: lexicographic even when an imputed rating falls between half stars
+        key = np.unique(eff, return_inverse=True)[1] * 2 + liked
         y[ix] = _midrank_pct(key)
     return y
 
