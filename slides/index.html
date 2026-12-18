@@ -324,6 +324,137 @@
     color: var(--dm-body);
   }
 
+  /* Letterboxd portrait slides: evidence-first flow and honest limits. */
+  .lb-flow {
+    display: grid;
+    grid-template-columns: 0.88fr 1.34fr 0.78fr;
+    gap: 64px;
+    align-items: start;
+    margin-top: 54px;
+  }
+
+  .lb-step {
+    position: relative;
+    padding-top: 24px;
+    border-top: 1.5px solid var(--dm-hairline-strong);
+  }
+
+  .lb-step:not(:last-child)::after {
+    content: "→";
+    position: absolute;
+    top: 5px;
+    right: -43px;
+    color: var(--dm-dim);
+    font-size: 24px;
+    font-weight: 400;
+  }
+
+  .lb-step:first-child { border-top-color: var(--dm-orange); }
+  .lb-step:last-child { border-top-color: var(--dm-blue); }
+
+  .lb-step h3,
+  .lb-side-title {
+    margin-bottom: 18px;
+    color: var(--dm-ink);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+  }
+
+  .lb-step p,
+  .lb-step li {
+    color: var(--dm-body);
+    font-size: 19px;
+    font-weight: 400;
+    line-height: 1.48;
+  }
+
+  .lb-step ul {
+    padding-left: 22px;
+    margin: 0;
+  }
+
+  .lb-step li + li { margin-top: 11px; }
+
+  .lb-process-list {
+    list-style: none;
+    padding: 0 !important;
+    counter-reset: lb-process;
+  }
+
+  .lb-process-list li {
+    position: relative;
+    padding: 0 0 16px 42px;
+    margin: 0 0 15px !important;
+    border-bottom: 1px solid var(--dm-hairline);
+    counter-increment: lb-process;
+  }
+
+  .lb-process-list li::before {
+    content: "0" counter(lb-process);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    color: var(--dm-accent);
+    font-family: var(--dm-mono);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .lb-process-list strong,
+  .lb-control-row strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--dm-ink);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .lb-source-note {
+    margin-top: 16px;
+    color: var(--dm-muted) !important;
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+  }
+
+  .lb-limits-grid {
+    display: grid;
+    grid-template-columns: 1.75fr 1fr;
+    gap: 76px;
+    align-items: start;
+    margin-top: 42px;
+  }
+
+  .lb-controls {
+    border-top: 1.5px solid var(--dm-orange);
+  }
+
+  .lb-control-row {
+    display: grid;
+    grid-template-columns: 250px 1fr;
+    gap: 30px;
+    padding: 17px 0;
+    border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .lb-control-row strong { margin: 0; }
+  .lb-control-row p,
+  .lb-limits p {
+    color: var(--dm-body);
+    font-size: 18px;
+    line-height: 1.45;
+  }
+
+  .lb-limits {
+    padding-left: 34px;
+    border-left: 1px solid var(--dm-hairline-strong);
+  }
+
+  .lb-limits .lb-side-title { color: var(--dm-accent); }
+  .lb-limits p + p { margin-top: 16px; }
+  .lb-limits strong { color: var(--dm-ink); font-weight: 600; }
+
   /* Slide 3: 3 vertical columns on flat Cosmic Dark canvas */
   .dm-sources {
     display: grid;
@@ -1338,55 +1469,78 @@
     </footer>
   </section>
 
-  <!-- SLIDE 8: Motor de export de Letterboxd -->
-  <section id="slide-8" class="slide dm-slide" aria-label="Motor de export de Letterboxd">
+  <!-- SLIDE 8: Retrato del espectador a partir de evidencia -->
+  <section id="slide-8" class="slide dm-slide" aria-label="Retrato del espectador basado en evidencia">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Del export de Letterboxd a tu retrato</h2>
-      <p class="dm-subtitle">Los datos calculan evidencia real sobre tu historial; el modelo solo nombra y redacta.</p>
+      <h2 class="dm-title">Un retrato de cine se construye con evidencia del propio historial</h2>
+      <p class="dm-subtitle">No es un recomendador: te mide contra tu propio historial o el catálogo, nunca contra otras personas, y respalda cada afirmación con películas concretas.</p>
     </header>
 
-    <div class="dm-flow-grid">
-      <div class="dm-flow-node dm-flow-node--orange dm-reveal">
-        <span class="dm-flow-tag">01 · EVIDENCIA</span>
-        <h3 class="dm-flow-title">Hechos medidos</h3>
-        <p class="dm-flow-desc">Distingue qué elegís ver de qué disfrutás, detecta cambios de etapa y filtra la trama para rescatar tus palabras reales.</p>
+    <div class="lb-flow">
+      <div class="lb-step dm-reveal">
+        <h3>Qué entra</h3>
+        <ul>
+          <li>Tu export: historial, notas, diario, corazones, reseñas y watchlist.</li>
+          <li>IMDb y TMDB: época, popularidad, duración, idioma, dirección, guion, foto, montaje y música.</li>
+          <li>MovieLens: etiquetas temáticas de las películas, resumidas en 25 dimensiones.</li>
+        </ul>
       </div>
 
-      <span class="dm-flow-arrow dm-reveal" aria-hidden="true">→</span>
-
-      <div class="dm-flow-node dm-flow-node--green dm-reveal">
-        <span class="dm-flow-tag">02 · RETRATO</span>
-        <h3 class="dm-flow-title">Lectura verificada</h3>
-        <p class="dm-flow-desc">Un modelo chico nombra tus facetas, rechazos y giros de gusto citando únicamente evidencia del export.</p>
+      <div class="lb-step dm-reveal">
+        <h3>Cómo se procesa</h3>
+        <ol class="lb-process-list">
+          <li><strong>Detecta cambios de etapa</strong>Busca cuándo cambia el gusto y distingue esos cambios de nuevos hábitos de registro.</li>
+          <li><strong>Separa elección de gusto</strong>Compara lo que ves con el catálogo y qué temas valorás más entre las películas que puntuás.</li>
+          <li><strong>Ajusta la escala propia</strong>Ordena tus estrellas dentro de tu historial: un 3,5 puede ser alto para vos y bajo para otra persona.</li>
+        </ol>
       </div>
 
-      <span class="dm-flow-arrow dm-reveal" aria-hidden="true">→</span>
-
-      <div class="dm-flow-node dm-flow-node--blue dm-reveal">
-        <span class="dm-flow-tag">03 · COPILOTO</span>
-        <h3 class="dm-flow-title">Charla a medida</h3>
-        <p class="dm-flow-desc">El agente usa ese retrato y tus correcciones para recomendar, evaluar películas y hablar en tus propios términos.</p>
-      </div>
-    </div>
-
-    <div class="dm-takeaway-strip dm-reveal">
-      <div class="dm-takeaway-item">
-        <span class="dm-takeaway-label">Vos contra vos mismo</span>
-        <p class="dm-takeaway-copy">No comprime tu gusto en un vector fijo ni te compara con otros usuarios.</p>
-      </div>
-      <div class="dm-takeaway-item">
-        <span class="dm-takeaway-label">Cero afirmaciones sueltas</span>
-        <p class="dm-takeaway-copy">Si un rasgo no tiene respaldo directo en tu historial, se descarta del retrato.</p>
+      <div class="lb-step dm-reveal">
+        <h3>Qué sale</h3>
+        <p>Un conjunto de hechos verificados, cada uno ligado a las películas que lo sostienen. Después, el retrato los redacta en palabras claras.</p>
+        <p class="lb-source-note">Ver mucho de un género no significa que te guste; los historiales son chicos y el gusto puede cambiar.</p>
       </div>
     </div>
-
-    <footer class="dm-footnote dm-reveal">
-      De export.zip a retrato verificable: sin arquetipos rígidos y con facetas que pueden convivir aunque contrasten.
-    </footer>
   </section>
 
-  <!-- SLIDE 9: Motor para cold start -->
-  <section id="slide-9" class="slide dm-slide" aria-label="Motor para cold start">
+  <!-- SLIDE 9: Cómo controlamos falsas conclusiones y límites -->
+  <section id="slide-9" class="slide dm-slide" aria-label="Controles y límites del retrato de Letterboxd">
+    <header class="dm-header dm-reveal">
+      <h2 class="dm-title">El método filtra coincidencias frágiles y deja claros sus límites</h2>
+      <p class="dm-subtitle">Los hechos y el retrato son deterministas; la IA solo propone el arquetipo y nombra temas a partir de evidencia verificada.</p>
+    </header>
+
+    <div class="lb-limits-grid">
+      <div class="lb-controls dm-reveal">
+        <h3 class="lb-side-title">Qué controlamos</h3>
+        <div class="lb-control-row">
+          <strong>Escala y etapas</strong>
+          <p>Usamos percentiles propios y detección automática de cambios de etapa para no confundir notas distintas ni hábitos nuevos.</p>
+        </div>
+        <div class="lb-control-row">
+          <strong>Gusto y elección</strong>
+          <p>Medimos temas asociados a notas altas controlando fama, época y duración; comparamos elecciones con películas de época y popularidad similares.</p>
+        </div>
+        <div class="lb-control-row">
+          <strong>Azar y franquicias</strong>
+          <p>Remuestreos, permutaciones y un filtro de falsas alarmas ponen a prueba los patrones; las sagas cuentan como unidades relacionadas.</p>
+        </div>
+        <div class="lb-control-row">
+          <strong>Palabras e IA</strong>
+          <p>Las reseñas se comparan descontando palabras raras. La IA solo propone el arquetipo y nombra temas a partir de hechos matemáticos verificados.</p>
+        </div>
+      </div>
+
+      <aside class="lb-limits dm-reveal">
+        <h3 class="lb-side-title">Qué falta y qué no afirma</h3>
+        <p>Los controles se probaron con datos falsos y mezclados, pero el sistema se evaluó con solo <strong>8 exports reales</strong>. Falta validarlo a ciegas con usuarios.</p>
+        <p>Las películas nuevas o poco conocidas tienen menos etiquetas. Las asociaciones no prueban causalidad y el retrato no reemplaza la opinión de quien lo recibe.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: Motor para cold start -->
+  <section id="slide-10" class="slide dm-slide" aria-label="Motor para cold start">
     <header class="dm-header dm-reveal">
       <h2 class="dm-title">Cold start sin vector oculto</h2>
       <p class="dm-subtitle">Traduce tus primeras elecciones en búsquedas reales para el copiloto.</p>
@@ -1449,7 +1603,8 @@
   const slide7 = $("#slide-7");
   const slide8 = $("#slide-8");
   const slide9 = $("#slide-9");
-  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide7, 7: slide8, 8: slide9 };
+  const slide10 = $("#slide-10");
+  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide7, 7: slide8, 8: slide9, 9: slide10 };
   const hud = $("#hud");
   const vignette = $(".vignette");
   const progressBar = $("#progress-bar");
@@ -1493,7 +1648,7 @@
     }
   };
 
-  const TOTAL_SLIDES = 8;
+  const TOTAL_SLIDES = 9;
   let currentSlide = 1;
   let slide7Step = 0;
   let transitioning = false;
