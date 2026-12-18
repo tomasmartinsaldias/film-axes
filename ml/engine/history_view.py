@@ -147,11 +147,10 @@ def _changes(before: ViewerPortrait, since: ViewerPortrait, skip: set[str]) -> l
 
 
 MAX_VIEW_FILMS = 3000  # ViewerHistoryView.films max_length
-_SCREEN_FACTS = ("E2.", "E6.", "E7.", "E8.", "E10.")
 
 
 def _evidence_tconsts(evidence: ViewerEvidence) -> list[str]:
-    """Film ids in the current evidence the screen reads: the facts' films and any tconst inside their values."""
+    """Film ids in the current evidence the screen or the portrait can cite: the facts' films and any tconst inside their values."""
     out: list[str] = []
 
     def walk(x) -> None:
@@ -166,9 +165,8 @@ def _evidence_tconsts(evidence: ViewerEvidence) -> list[str]:
             out.append(x)
 
     for f in evidence.facts:
-        if f.id.startswith(_SCREEN_FACTS):
-            out.extend(x.tconst for x in f.films)
-            walk(f.values)
+        out.extend(x.tconst for x in f.films)
+        walk(f.values)
     return out
 
 

@@ -158,6 +158,73 @@ export interface OnboardingConsolidateResponse {
   viewer?: Record<string, unknown> | null;
   seen_tconsts?: string[];
   watchlist_tconsts?: string[];
+  history_view?: ViewerHistoryView | null;
+}
+
+export interface PortraitItem {
+  name: string;
+  description: string;
+  evidence_ids: string[];
+  films: string[];
+  strength?: number | null;
+  tentative?: boolean;
+}
+
+export interface ViewerPortrait {
+  summary: string;
+  facets: PortraitItem[];
+  repels: PortraitItem[];
+  choices: PortraitItem[];
+  drift?: { toward: PortraitItem[]; away: PortraitItem[] };
+  blind_spots: PortraitItem[];
+  vocabulary: string[];
+  archetype?: PortraitItem | null;
+}
+
+export interface EvidenceFact {
+  id: string;
+  kind: string;
+  values: Record<string, unknown>;
+  n: number;
+  films: { tconst: string; rating?: number | null }[];
+}
+
+export type EpochDataGap = "taste" | "choice" | "crew" | "words";
+
+export interface HistoryEpoch {
+  key: "before" | "since";
+  start: string;
+  end: string;
+  portrait: ViewerPortrait;
+  not_enough_data: EpochDataGap[];
+}
+
+export interface TimelineYear {
+  year: number;
+  n: number;
+  mean_rating: number | null;
+  share_liked: number;
+  median_release_year: number | null;
+  films: string[];
+}
+
+export interface EpochChange {
+  section: "facets" | "repels" | "choices" | "blind_spots" | "vocabulary";
+  appeared: string[];
+  gone: string[];
+  kept: string[];
+}
+
+/** D-262: what the Retrato screen draws. It never reaches the agent. */
+export interface ViewerHistoryView {
+  version: number;
+  cut_date: string | null;
+  n_dated: number;
+  n_undated: number;
+  timeline: TimelineYear[];
+  epochs: HistoryEpoch[];
+  changes: EpochChange[];
+  films: Record<string, { title: string; year: number | null }>;
 }
 
 export type OnboardingLetterboxdResponse = OnboardingConsolidateResponse;

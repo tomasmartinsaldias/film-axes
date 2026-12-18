@@ -6,6 +6,7 @@ import type {
   MemoryOp,
   OnboardingConsolidateResponse,
   UserLibraryState,
+  ViewerHistoryView,
 } from "./types";
 
 const KEYS = {
@@ -13,6 +14,7 @@ const KEYS = {
   copilotChat: "film-axes:copilot-chat",
   copilotMemory: "film-axes:copilot-memory",
   filmReviews: "film-axes:film-reviews",
+  historyView: "film-axes:history-view",
   onboardingResult: "film-axes:onboarding-result",
   userLibrary: "film-axes:user-library",
   viewerContext: "film-axes:viewer-context",
@@ -255,6 +257,15 @@ export function saveViewerProfile(profile: StoredViewerProfile | null): void {
   writeJson(KEYS.viewerContext, profile);
 }
 
+export function loadHistoryView(): ViewerHistoryView | null {
+  const raw = readJson<ViewerHistoryView>(KEYS.historyView);
+  return raw && Array.isArray(raw.timeline) && Array.isArray(raw.epochs) ? raw : null;
+}
+
+export function saveHistoryView(view: ViewerHistoryView | null): void {
+  writeJson(KEYS.historyView, view);
+}
+
 export function saveOnboardingResult(result: OnboardingConsolidateResponse | null): void {
   if (typeof window === "undefined") return;
   try {
@@ -262,19 +273,25 @@ export function saveOnboardingResult(result: OnboardingConsolidateResponse | nul
       window.localStorage.removeItem(KEYS.onboardingResult);
       window.sessionStorage.removeItem(KEYS.onboardingResult);
       saveViewerProfile(null);
+      saveHistoryView(null);
     } else {
-      const encoded = JSON.stringify(result);
+      // The viewer and the history view have their own keys: don't store them twice.
+      const { viewer, history_view: historyView, ...rest } = result;
+      const encoded = JSON.stringify(rest);
       window.localStorage.setItem(KEYS.onboardingResult, encoded);
       window.sessionStorage.setItem(KEYS.onboardingResult, encoded);
-      if (result.viewer || result.seen_tconsts?.length || result.watchlist_tconsts?.length) {
+      if (viewer || result.seen_tconsts?.length || result.watchlist_tconsts?.length) {
         saveViewerProfile({
-          viewer: result.viewer ?? null,
+          viewer: viewer ?? null,
           seenTconsts: result.seen_tconsts ?? [],
           watchlistTconsts: result.watchlist_tconsts ?? [],
         });
-      } else {
+        saveHistoryView(historyView ?? null);
+      } else if (result.source === "letterboxd") {
         saveViewerProfile(null);
+        saveHistoryView(null);
       }
+      // A guided run carries no Letterboxd data and must not erase an imported profile.
     }
   } catch {
     // Ignore storage quota or private-mode errors

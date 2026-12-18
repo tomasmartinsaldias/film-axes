@@ -1,0 +1,67 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import history from "../../../../data/mocks/viewer_history_view.json";
+import viewer from "../../../../data/mocks/viewer_context.json";
+import { RetratoView } from "@/components/RetratoView";
+import { loadHistoryView, loadViewerProfile, saveOnboardingResult } from "@/lib/storage";
+import type { OnboardingConsolidateResponse, ViewerHistoryView } from "@/lib/types";
+
+const base = { selected_categories: [], selected_anchors: [], topics: [] };
+const imported: OnboardingConsolidateResponse = {
+  ...base,
+  source: "letterboxd",
+  viewer,
+  seen_tconsts: ["tt0023969"],
+  history_view: history as unknown as ViewerHistoryView,
+};
+
+describe("retrato", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("shows the empty state without a profile", () => {
+    render(<RetratoView />);
+    expect(screen.getByRole("link", { name: "Importar Letterboxd" })).toBeTruthy();
+  });
+
+  it("keeps the imported profile after a guided onboarding", () => {
+    saveOnboardingResult(imported);
+    saveOnboardingResult({ ...base, source: "guided" });
+    expect(loadViewerProfile()?.viewer).toBeTruthy();
+    expect(loadHistoryView()?.cut_date).toBe("2023-10-01");
+    saveOnboardingResult(null);
+    expect(loadViewerProfile()).toBeNull();
+    expect(loadHistoryView()).toBeNull();
+  });
+
+  it("draws one section per measurement and confirms a tentative watchlist type", () => {
+    const fact = {
+      id: "E10.type.c1",
+      kind: "watchlist",
+      values: { tier: "probable", terms_toward: ["slow"], terms_away: [], label_mismatch: false },
+      n: 40,
+      films: [],
+    };
+    const evidence = { ...viewer.evidence, facts: [...viewer.evidence.facts, fact] };
+    saveOnboardingResult({ ...imported, viewer: { ...viewer, evidence } });
+    render(<RetratoView />);
+    for (const name of [
+      "Calibración", "Corte", "Extremos", "Deriva", "Qué te gusta", "Sorpresas",
+      "Desviación del consenso", "Obsesiones", "Palabras", "Watchlist",
+    ]) {
+      expect(screen.getByRole("region", { name })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Sí: Agregás más: slow" }));
+    expect(loadViewerProfile()?.viewer?.corrections).toEqual(["Confirmo: agregás más películas del tipo slow que antes."]);
+    expect(screen.getByText("Confirmado.")).toBeTruthy();
+  });
+
+  it("switches epochs and stores a rejection in the viewer", () => {
+    saveOnboardingResult(imported);
+    render(<RetratoView />);
+    fireEvent.click(screen.getByRole("button", { name: "Antes" }));
+    expect(screen.getByRole("region", { name: "Qué te gustaba" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "No: Andrei Tarkovsky" }));
+    expect(loadViewerProfile()?.viewer?.rejected).toEqual(["E11.crew.nm0001789"]);
+    expect(screen.queryByText("A confirmar")).toBeNull();
+  });
+});
