@@ -67,7 +67,7 @@ def history(cat, n, signal, seed, ids=None, start=D0, liked=0.3):
 
 
 def run(h, cat, stage_start=D0, **kw):
-    return taste_facts(h, cat, stage_start=stage_start, extras=no_extras(), n_boot=150, **kw)
+    return taste_facts(h, cat, stage_start=stage_start, extras=no_extras(), n_boot=150, n_perm=500, **kw)
 
 
 def ids(facts):
@@ -157,7 +157,7 @@ def test_runs_fast_on_200_films(cat):
     h = history(cat, 200, 1.0, 9)
     run(h, cat)  # warm the PCA cache
     t = time.time()
-    taste_facts(h, cat, stage_start=D0, extras=no_extras())  # default n_perm=200, n_boot=500
+    taste_facts(h, cat, stage_start=D0, extras=no_extras())  # defaults n_perm=2000, n_boot=500
     assert time.time() - t < 5
 
 

@@ -24,6 +24,7 @@ BH_Q = 0.10
 MIN_DECADE = 5  # decades with fewer films are merged into "other"
 TOP_TAGS, BOTTOM_TAGS = 8, 5
 N_PLACEBO = 20
+PLACEBO_N_PERM = 1000  # placebo shuffles use fewer permutations to bound cost
 SURPRISE_Z = 1.5
 ALPHAS = np.logspace(-2, 3, 12)
 
@@ -139,10 +140,9 @@ def _step1(S: np.ndarray, y: np.ndarray, rng, n_perm: int, n_boot: int = 0) -> d
     perm = top[rng.random((n_perm, n)).argsort(1)]
     dp = _d_from_masks(perm, S)
     with np.errstate(invalid="ignore"):
-        # Null pooled over components: d is standardized, so its permutation distribution is nearly the same for every
-        # component, and per-component p-values with n_perm=200 bottom out at 1/201, which BH over K=25 can never accept.
-        null = np.sort(np.abs(dp[np.isfinite(dp)]))
-        p = (1 + len(null) - np.searchsorted(null, np.abs(d), "left")) / (1 + len(null))
+        # Per-component null: skewed components at small n do not share a distribution, so pooling is anti-conservative.
+        # Resolution comes from n_perm (p floor 1/(1+n_perm)); with n_perm=200 BH over K=25 could never accept anything.
+        p = (1 + (np.abs(dp) >= np.abs(d)).sum(0)) / (1 + n_perm)
     p = np.where(np.isfinite(d), p, 1.0)
     q = _bh(p)
     out = {"d": d, "p": p, "q": q, "survive": np.flatnonzero(q <= BH_Q), "top": top}
@@ -248,7 +248,7 @@ def _scope_records(recs: list[dict], cat: Catalog) -> tuple[list[dict], str]:
 
 
 def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
-                seed: int = 0, n_perm: int = 200, n_boot: int = 500, space: str = "genome") -> list[EvidenceFact]:
+                seed: int = 0, n_perm: int = 2000, n_boot: int = 500, space: str = "genome") -> list[EvidenceFact]:
     comp = _components(cat, space)
     if comp is None:
         return _insufficient(0, "no_real_genome")
@@ -272,7 +272,7 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     rng = np.random.default_rng([seed, 5])
     res = _analyse(S, y, ctrl, clusters, rng, n_perm, n_boot, with_ci=True)
     placebo = [len(_analyse(S, np.random.default_rng([seed, 1000 + s]).permutation(y), ctrl, clusters,
-                            np.random.default_rng([seed, 2000 + s]), n_perm, max(n_boot // 2, 100), with_ci=False)["facets"])
+                            np.random.default_rng([seed, 2000 + s]), min(n_perm, PLACEBO_N_PERM), max(n_boot // 2, 100), with_ci=False)["facets"])
                for s in range(N_PLACEBO)]
     s1 = res["s1"]
     tags = np.array(comp["terms"])
