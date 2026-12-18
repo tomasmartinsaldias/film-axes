@@ -46,7 +46,7 @@ El contexto de producto y la marca están en [`PRODUCT.md`](PRODUCT.md) (*Brand 
 
 Se decide al construir y se documenta con `/impeccable document`:
 
-- Cómo se muestran las películas en el chat (póster y *por qué*; la justificación actual no convence).
+- El contenido del *por qué* de cada película (la justificación actual no convence). La forma ya está: `FilmCarousel`, pósters grandes en fila con el porqué debajo y flechas para mouse (D-252).
 - Qué rasgos del retrato mueven qué rasgos de la mariposa en profundidad a partir de `ViewerPortrait`.
 - Diseño completo del retrato del espectador.
 
