@@ -56,3 +56,8 @@ def test_as_of_after_cut_still_finds_it(cat):
     ev = build_viewer_evidence(history, [], cat, as_of=as_of, n_boot=50)
     assert ev.cut_date is not None and ev.cut_date <= as_of
     assert ev.facts[0].values["stage_rule"] == "cut"
+
+
+def test_taste_facts_are_appended(cat):
+    ev = build_viewer_evidence(_planted(cat), [], cat, n_boot=50)
+    assert any(f.id.startswith("E5.taste") for f in ev.facts)
