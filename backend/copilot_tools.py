@@ -1124,22 +1124,37 @@ def _film_top_tags(cat: Catalog, tconst: str, limit: int = 12) -> list[str]:
     return [cat.genome_tags[int(j)] for j in top_idx if arr[int(j)] > 0]
 
 
-def _extract_facet_tags(fact_values: dict[str, Any]) -> tuple[list[str], str]:
-    tags: list[str] = []
+def split_fact_tags(fact_values: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Extract (liked_tags, repelled_tags) from E5.taste / E5.choice EvidenceFact.values."""
+    def _names(raw: Any) -> list[str]:
+        if not isinstance(raw, list):
+            return []
+        return [str(item["tag"] if isinstance(item, dict) else item) for item in raw if item]
+
+    # E5.taste (ml/engine/viewer_evidence/taste.py): tags_positive / tags_negative + sign ('likes'|'repels')
+    pos_tags = _names(fact_values.get("tags_positive"))
+    neg_tags = _names(fact_values.get("tags_negative"))
+    if pos_tags or neg_tags:
+        sign_str = str(fact_values.get("sign") or "")
+        if sign_str == "repels":
+            return neg_tags, pos_tags
+        return pos_tags, neg_tags
+
+    # E5.choice (ml/engine/viewer_evidence/choice.py): terms_toward / terms_away
+    toward = _names(fact_values.get("terms_toward"))
+    away = _names(fact_values.get("terms_away"))
+    if toward or away:
+        return toward, away
+
+    # Generic fallback
     for key in ("top_tags", "tags", "positive_tags", "negative_tags"):
-        raw = fact_values.get(key)
-        if isinstance(raw, list):
-            for item in raw:
-                if isinstance(item, str):
-                    tags.append(item)
-                elif isinstance(item, dict) and item.get("tag"):
-                    tags.append(str(item["tag"]))
-    direction = str(fact_values.get("direction") or "")
-    if not direction:
-        sign = fact_values.get("sign") or fact_values.get("slope") or fact_values.get("d")
-        if isinstance(sign, (int, float)):
-            direction = "positive" if sign > 0 else ("negative" if sign < 0 else "")
-    return tags, direction
+        tags = _names(fact_values.get(key))
+        if tags:
+            direction = str(fact_values.get("direction") or "")
+            sign = fact_values.get("sign") or fact_values.get("slope") or fact_values.get("d")
+            is_neg = direction == "negative" or (isinstance(sign, (int, float)) and sign < 0)
+            return ([], tags) if is_neg else (tags, [])
+    return [], []
 
 
 def fit_check_tool(
@@ -1184,14 +1199,9 @@ def fit_check_tool(
     for fact in viewer.evidence.facts:
         if fact.kind not in {"taste", "choice"}:
             continue
-        facet_tags, direction = _extract_facet_tags(fact.values)
-        overlap = [t for t in facet_tags if _fold_text(t) in film_tag_set]
-        if not overlap:
-            continue
-        if direction == "negative":
-            matching_repels.extend(overlap)
-        else:
-            matching_likes.extend(overlap)
+        liked_tags, repelled_tags = split_fact_tags(fact.values)
+        matching_likes.extend(t for t in liked_tags if _fold_text(t) in film_tag_set)
+        matching_repels.extend(t for t in repelled_tags if _fold_text(t) in film_tag_set)
 
     card_genres = set(card.genres or [])
     fav_refs: list[dict[str, Any]] = []

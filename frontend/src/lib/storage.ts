@@ -261,6 +261,7 @@ export function saveOnboardingResult(result: OnboardingConsolidateResponse | nul
     if (result === null) {
       window.localStorage.removeItem(KEYS.onboardingResult);
       window.sessionStorage.removeItem(KEYS.onboardingResult);
+      saveViewerProfile(null);
     } else {
       const encoded = JSON.stringify(result);
       window.localStorage.setItem(KEYS.onboardingResult, encoded);
@@ -271,6 +272,8 @@ export function saveOnboardingResult(result: OnboardingConsolidateResponse | nul
           seenTconsts: result.seen_tconsts ?? [],
           watchlistTconsts: result.watchlist_tconsts ?? [],
         });
+      } else {
+        saveViewerProfile(null);
       }
     }
   } catch {

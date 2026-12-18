@@ -564,8 +564,9 @@ export function computeButterflyIdentity(inputs: ButterflyInputs): ButterflyIden
     const latest = entries[0];
     if (!latest) continue;
     agendaSignals += 1;
-    seedParts.push(`rev:${tconst}:${latest.rating}`);
-    const weight = latest.rating >= 4 ? 3.0 : latest.rating >= 3 ? 1.6 : 0.5;
+    const rating = latest.rating;
+    seedParts.push(`rev:${tconst}:${rating ?? "seen"}`);
+    const weight = rating == null ? 1.5 : rating >= 4 ? 3.0 : rating >= 3 ? 1.6 : 0.5;
     for (const g of latest.film?.genres ?? []) {
       addWeight(g, weight, "agenda");
     }

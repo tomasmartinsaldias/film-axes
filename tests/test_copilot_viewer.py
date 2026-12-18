@@ -52,8 +52,22 @@ def _sample_viewer(cat) -> tuple[ViewerContext, str, str]:
                 id="E5.taste.c0",
                 kind="taste",
                 n=35,
-                values={"top_tags": ["atmospheric", "slow burn"], "direction": "positive"},
+                values={
+                    "sign": "likes",
+                    "tags_positive": ["atmospheric", "slow burn"],
+                    "tags_negative": ["slapstick"],
+                },
                 films=[EvidenceFilm(tconst=fav_tc, rating=5.0)],
+            ),
+            EvidenceFact(
+                id="E5.choice.c1",
+                kind="choice",
+                n=42,
+                values={
+                    "direction": "toward_positive",
+                    "terms_toward": ["neo-noir"],
+                    "terms_away": ["musical"],
+                },
             ),
         ],
     )

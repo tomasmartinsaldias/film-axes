@@ -24,6 +24,7 @@ from backend.copilot_tools import (
     _join_notes,
     execute_copilot_tool,
     gemini_tool_declarations,
+    split_fact_tags,
     tool_status_message,
 )
 from backend.models import (
@@ -124,14 +125,6 @@ class _QuotaTracker:
                         self._quota_blocked_until.pop(m, None)
                     healthy.append(m)
         return [*healthy, *blocked]
-
-    def record(self, model: str, status_code: int, *, now: float | None = None) -> None:
-        ts = time.monotonic() if now is None else now
-        with self._lock:
-            self._events.append((ts, model, status_code))
-            if status_code == 429:
-                self._last_429[model] = ts
-            self._prune(ts)
 
     def _prune(self, now: float) -> None:
         cutoff = now - self._window_s
@@ -707,13 +700,11 @@ def _build_viewer_prompt_summary(
     favs: list[str] = []
     for fact in ev.facts:
         if fact.kind in {"taste", "choice"}:
-            raw_tags = fact.values.get("top_tags") or fact.values.get("tags") or []
-            tags = [str(t["tag"] if isinstance(t, dict) else t) for t in raw_tags[:3]]
-            if tags:
-                sign = fact.values.get("sign") or fact.values.get("slope") or fact.values.get("d")
-                direction = str(fact.values.get("direction") or "")
-                is_neg = direction == "negative" or (isinstance(sign, (int, float)) and sign < 0)
-                (repels if is_neg else likes).extend(tags)
+            liked_tags, repelled_tags = split_fact_tags(fact.values)
+            if liked_tags:
+                likes.extend(liked_tags[:3])
+            if repelled_tags:
+                repels.extend(repelled_tags[:3])
         elif fact.id == "E3.favorites":
             for ef in fact.films[:3]:
                 title = catalog.card(ef.tconst).title if (catalog is not None and ef.tconst in catalog.idx) else ef.tconst
@@ -965,7 +956,8 @@ def _build_synthesis_contents(
     if logged_films:
         summary_lines.append("Películas registradas en esta conversación:")
         for entry in logged_films:
-            summary_lines.append(f"- [[film:{entry.tconst}|{entry.title}]] ({entry.rating}/5)")
+            rating_txt = f" ({entry.rating}/5)" if entry.rating is not None else ""
+            summary_lines.append(f"- [[film:{entry.tconst}|{entry.title}]]{rating_txt}")
     if not summary_lines:
         summary_lines.append("No se encontraron películas adicionales para esta consulta.")
     summary_lines.append(
