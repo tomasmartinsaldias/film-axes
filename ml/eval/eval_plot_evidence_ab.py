@@ -272,7 +272,8 @@ async def run_phase2_ab(cat, *, min_score: float, safe_fraction: float) -> None:
         if rb["ev_texts"]:
             print(f"  B plot_evidence sample: {rb['ev_texts'][0][:180]}")
 
-    out_path = REPO_ROOT / "ml" / "eval" / "last_plot_evidence_ab.json"
+    out_path = REPO_ROOT / "data" / "eval" / "last_plot_evidence_ab.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps({"arm_a": arm_a, "arm_b": arm_b}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nFull A/B trace saved to {out_path}")
 

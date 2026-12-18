@@ -286,12 +286,18 @@ def _attach_plot_evidence(cat: Catalog, films: list[dict[str, Any]], queries: li
     if not clean_qs or not films:
         return
     plots = _plots(cat)
+    try:
+        from ml.engine.text_encoder_onnx import encode_texts as _encode_texts
+
+        query_vecs = _encode_texts(clean_qs)
+    except Exception:
+        query_vecs = None
     for f in films[:PLOT_EVIDENCE_FILMS]:
         plot_text = (plots.get(f["tconst"]) or {}).get("plot") or f.get("overview_short")
         if not plot_text:
             continue
         try:
-            ev = top_plot_evidence(plot_text, clean_qs)
+            ev = top_plot_evidence(plot_text, clean_qs, query_vecs=query_vecs)
         except Exception:
             log.warning("plot_evidence unavailable for %s", f["tconst"], exc_info=True)
             ev = None

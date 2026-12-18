@@ -45,6 +45,11 @@ def test_split_and_safe_plot_sentences_cuts_last_quarter():
     assert all("twin" not in s.lower() and "double" not in s.lower() for s in safe)
     assert pe.safe_plot_sentences(None) == []
     assert pe.safe_plot_sentences("One short sentence.") == []
+    two_sent_overview = (
+        "Two rival magicians compete in Victorian London. "
+        "Their obsession escalates into dangerous sabotage."
+    )
+    assert len(pe.safe_plot_sentences(two_sent_overview)) == 2
 
 
 def test_plot_evidence_captures_premise_and_blocks_ending_spoiler(monkeypatch):

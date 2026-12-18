@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import threading
 from collections import OrderedDict
 from typing import Any
 
@@ -15,6 +16,7 @@ MAX_EVIDENCE_CHARS = 220
 PLOT_CACHE_SIZE = 64
 
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+_CACHE_LOCK = threading.Lock()
 _cache: OrderedDict[tuple[str, float], tuple[list[str], np.ndarray]] = OrderedDict()
 
 
@@ -35,7 +37,8 @@ def safe_plot_sentences(plot_text: str | None, safe_fraction: float = SAFE_PLOT_
     sents = split_plot_sentences(plot_text)
     if not sents:
         return []
-    if safe_fraction >= 1.0:
+    # Short 2-3 sentence TMDB overviews are already spoiler-free blurbs; only trim longer plots.
+    if safe_fraction >= 1.0 or len(sents) < 4:
         return sents
     cutoff = max(1, int(len(sents) * safe_fraction))
     return sents[:cutoff]
@@ -50,18 +53,20 @@ def _cap(text: str, max_chars: int = MAX_EVIDENCE_CHARS) -> str:
 def _encode_plot(plot_text: str, safe_fraction: float) -> tuple[list[str], np.ndarray]:
     digest = hashlib.blake2b(plot_text.encode("utf-8", errors="replace"), digest_size=16).hexdigest()
     key = (digest, safe_fraction)
-    if key in _cache:
-        _cache.move_to_end(key)
-        return _cache[key]
+    with _CACHE_LOCK:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return _cache[key]
     sents = safe_plot_sentences(plot_text, safe_fraction=safe_fraction)
     if not sents:
         return [], np.zeros((0, 0), dtype=np.float32)
     from ml.engine.text_encoder_onnx import encode_texts
 
     vecs = encode_texts(sents, max_chunks=1)
-    _cache[key] = (sents, vecs)
-    while len(_cache) > PLOT_CACHE_SIZE:
-        _cache.popitem(last=False)
+    with _CACHE_LOCK:
+        _cache[key] = (sents, vecs)
+        while len(_cache) > PLOT_CACHE_SIZE:
+            _cache.popitem(last=False)
     return sents, vecs
 
 
@@ -71,6 +76,7 @@ def top_plot_evidence(
     *,
     min_score: float = PLOT_EVIDENCE_MIN_SCORE,
     safe_fraction: float = SAFE_PLOT_FRACTION,
+    query_vecs: np.ndarray | None = None,
 ) -> dict[str, Any] | None:
     """Return the highest-scoring spoiler-safe plot sentence for `queries`, or None below `min_score`."""
     clean_queries = [" ".join(str(q).split()) for q in (queries or []) if str(q).strip()]
@@ -79,9 +85,12 @@ def top_plot_evidence(
     sents, sv = _encode_plot(plot_text, safe_fraction)
     if not sents or sv.size == 0:
         return None
-    from ml.engine.text_encoder_onnx import encode_texts
+    if query_vecs is not None and len(query_vecs) == len(clean_queries):
+        qv = query_vecs
+    else:
+        from ml.engine.text_encoder_onnx import encode_texts
 
-    qv = encode_texts(clean_queries)
+        qv = encode_texts(clean_queries)
     scores = qv @ sv.T  # (queries, safe_sents)
     flat_idx = int(np.argmax(scores))
     q_idx, s_idx = divmod(flat_idx, scores.shape[1])
