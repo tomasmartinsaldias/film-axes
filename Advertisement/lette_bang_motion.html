@@ -481,171 +481,115 @@
     el("line", { x1: 0, y1: -62, x2: 0, y2: -38, stroke: "#9E9587", "stroke-width": "1.2", opacity: "0.75" }, cg);
     chrysFacets.forEach(f => el("polygon", { points: f.pts, fill: f.fill, stroke: "#C2B9A9", "stroke-width": "0.9", "stroke-linejoin": "round" }, cg));
 
-    // 2. Cinema-poster collage butterflies: each butterfly has its own wing silhouette,
-    //    slightly off-register shadow ("desencajada" from the paper), and dissonant artistic
-    //    treatments per wing quadrant (Saul Bass, Noir, Bob Peak, John Alvin, Drew Struzan, Comic)
-    //    unified by a crisp outer wing contour for visual parsimony.
+    // 2. Spider-Verse shattered-panel butterflies: NO smooth outer clipPath.
+    //    Each butterfly wing is assembled from irregular, tilted rectangles, trapezoids,
+    //    and diagonal shards carrying clashing genre/sensation textures (Noir blinds,
+    //    Comic Ben-Day halftone, Sci-Fi scanlines, Expressionist ink hatch, Warm Drama wash)
+    //    with CMYK misregistration offsets — disruptive yet forming a clear wing silhouette.
     const bg = el("g", { id: `bf-${idx}`, transform: `translate(${u.x}, ${u.y}) scale(${u.scale})`, opacity: "0" }, bfLayer);
     const wingsWrap = el("g", { class: "bf-wings" }, bg);
+    const rng = mulberry32(u.seed + 77);
 
-    // Distinct wing silhouettes per butterfly (right-side geometry; left is mirrored or custom)
-    const wingShapes = [
-      { // 0: Saul Bass x Noir — bold angular-swept swallowtail
-        foreR: "M4,-8 C24,-46 82,-50 76,-14 C71,7 32,11 4,5 Z",
-        hindR: "M4,4 C28,8 58,21 44,47 C30,62 12,39 4,16 Z",
-        foreL: "M-4,-8 C-24,-46 -82,-50 -76,-14 C-71,7 -32,11 -4,5 Z",
-        hindL: "M-4,4 C-28,8 -58,21 -44,47 C-30,62 -12,39 -4,16 Z",
-      },
-      { // 1: Bob Peak x Comic — wide dynamic swept upper wing
-        foreR: "M4,-6 C26,-48 86,-42 78,-10 C72,10 34,12 4,6 Z",
-        hindR: "M4,5 C26,10 54,26 39,49 C26,60 11,36 4,15 Z",
-        foreL: "M-4,-6 C-26,-48 -86,-42 -78,-10 C-72,10 -34,12 -4,6 Z",
-        hindL: "M-4,5 C-26,10 -54,26 -39,49 C-26,60 -11,36 -4,15 Z",
-      },
-      { // 2: John Alvin x Bill Gold — tall poised silhouette
-        foreR: "M4,-9 C20,-50 74,-52 72,-16 C69,5 30,10 4,5 Z",
-        hindR: "M4,4 C30,6 62,18 48,44 C34,60 14,40 4,16 Z",
-        foreL: "M-4,-9 C-20,-50 -74,-52 -72,-16 C-69,5 -30,10 -4,5 Z",
-        hindL: "M-4,4 C-30,6 -62,18 -48,44 C-34,60 -14,40 -4,16 Z",
-      },
-      { // 3: Drew Struzan x Saul Bass — rounded painterly upper + sharp lower
-        foreR: "M4,-7 C28,-44 80,-46 76,-12 C72,9 30,12 4,5 Z",
-        hindR: "M4,4 C26,9 56,22 42,48 C28,60 12,38 4,16 Z",
-        foreL: "M-4,-7 C-28,-44 -80,-46 -76,-12 C-72,9 -30,12 -4,5 Z",
-        hindL: "M-4,4 C-26,9 -56,22 -42,48 C-28,60 -12,38 -4,16 Z",
-      }
-    ][idx];
-
-    // Helper: create a pattern/gradient in <defs> if needed
-    const makeClip = (id, d) => {
-      const cp = el("clipPath", { id }, defs);
-      el("path", { d }, cp);
+    // Build reusable SVG <pattern> textures in <defs> once per butterfly
+    const makePattern = (id, w, h, angle, drawFn) => {
+      const p = el("pattern", {
+        id, width: w, height: h,
+        patternUnits: "userSpaceOnUse",
+        patternTransform: `rotate(${angle})`
+      }, defs);
+      drawFn(p);
       return `url(#${id})`;
     };
 
-    const cForeR = makeClip(`bf-${idx}-fr`, wingShapes.foreR);
-    const cHindR = makeClip(`bf-${idx}-hr`, wingShapes.hindR);
-    const cForeL = makeClip(`bf-${idx}-fl`, wingShapes.foreL);
-    const cHindL = makeClip(`bf-${idx}-hl`, wingShapes.hindL);
-
-    // Off-register paper/ink shadow behind wings ("medio desencajados del fondo")
-    const shadowG = el("g", { transform: "translate(3.2, 3.0)", opacity: "0.22" }, wingsWrap);
-    [wingShapes.foreR, wingShapes.hindR, wingShapes.foreL, wingShapes.hindL].forEach(d => {
-      el("path", { d, fill: idx === 2 ? "#1D6FA5" : "#171614" }, shadowG);
+    const pHalftone = makePattern(`sv-dots-${idx}`, 5.5, 5.5, 18 + idx * 11, p => {
+      el("rect", { width: 5.5, height: 5.5, fill: idx === 1 ? "#F7C443" : idx === 2 ? "#EDE8DD" : "#E5A93C" }, p);
+      el("circle", { cx: 2.75, cy: 2.75, r: 1.55, fill: idx === 2 ? "#1D6FA5" : "#171614" }, p);
+    });
+    const pNoir = makePattern(`sv-noir-${idx}`, 7, 7, -28 + idx * 9, p => {
+      el("rect", { width: 7, height: 7, fill: "#F6F3EC" }, p);
+      el("rect", { width: 7, height: 3.6, fill: "#171614" }, p);
+    });
+    const pScan = makePattern(`sv-scan-${idx}`, 5, 5, 8 + idx * 15, p => {
+      el("rect", { width: 5, height: 5, fill: idx === 3 ? "#6B2D5C" : "#102A43" }, p);
+      el("rect", { width: 5, height: 1.6, fill: idx === 3 ? "#E876BA" : "#40BCF4" }, p);
+    });
+    const pHatch = makePattern(`sv-hatch-${idx}`, 6, 6, 42 - idx * 12, p => {
+      el("rect", { width: 6, height: 6, fill: idx === 0 ? "#C93B2B" : "#15803D" }, p);
+      el("line", { x1: 0, y1: 0, x2: 6, y2: 6, stroke: "#171614", "stroke-width": "1.6" }, p);
     });
 
-    // Helper for comic halftone dot pattern
-    const addHalftone = (parent, x0, y0, w, h, step, r, color, opacity = "0.75") => {
-      const g = el("g", { fill: color, opacity }, parent);
-      for (let x = x0; x <= x0 + w; x += step) {
-        for (let y = y0; y <= y0 + h; y += step) {
-          const offset = ((Math.round(y / step) % 2) * step) / 2;
-          el("circle", { cx: (x + offset).toFixed(1), cy: y.toFixed(1), r }, g);
-        }
+    const gGradId = `sv-grad-${idx}`;
+    const gg = el("linearGradient", { id: gGradId, x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, defs);
+    const gradStops = [
+      ["#D9621F", "#F7C443", "#C93B2B"],
+      ["#15803D", "#A3D941", "#1D6FA5"],
+      ["#0F2C4C", "#1D6FA5", "#F5B942"],
+      ["#6B2D5C", "#D9621F", "#E876BA"]
+    ][idx];
+    el("stop", { offset: "0%", "stop-color": gradStops[0] }, gg);
+    el("stop", { offset: "55%", "stop-color": gradStops[1] }, gg);
+    el("stop", { offset: "100%", "stop-color": gradStops[2] }, gg);
+    const pGrad = `url(#${gGradId})`;
+
+    // Helper: draw an irregular rotated comic/collage rectangle with CMYK misregistration
+    const addShardRect = (x, y, w, h, rot, fill, border = "#171614", bw = 1.4, aberration = true) => {
+      const g = el("g", { transform: `translate(${x}, ${y}) rotate(${rot})` }, wingsWrap);
+      if (aberration) {
+        const abColor = rng() > 0.5 ? "#40BCF4" : "#E85348";
+        el("rect", { x: -w / 2 + 2.6, y: -h / 2 + 2.2, width: w, height: h, fill: abColor, opacity: "0.42" }, g);
       }
+      el("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill, stroke: border, "stroke-width": bw }, g);
     };
 
-    // Helper for noir venetian-blind stripes
-    const addStripes = (parent, x0, y0, w, h, angle, step, thick, color, opacity = "0.88") => {
-      const g = el("g", { transform: `rotate(${angle} ${x0 + w / 2} ${y0 + h / 2})`, opacity }, parent);
-      for (let y = y0 - 40; y <= y0 + h + 40; y += step) {
-        el("rect", { x: x0 - 40, y, width: w + 80, height: thick, fill: color }, g);
+    // Helper: draw an irregular angular polygon shard
+    const addShardPoly = (pts, fill, border = "#171614", bw = 1.3, offset = true) => {
+      if (offset) {
+        const og = el("g", { transform: "translate(2.8, 2.4)", opacity: "0.35" }, wingsWrap);
+        el("polygon", { points: pts, fill: "#171614" }, og);
       }
+      el("polygon", { points: pts, fill, stroke: border, "stroke-width": bw, "stroke-linejoin": "miter" }, wingsWrap);
     };
 
-    // Create the 4 clipped quadrant layers
-    const qForeR = el("g", { "clip-path": cForeR }, wingsWrap);
-    const qHindR = el("g", { "clip-path": cHindR }, wingsWrap);
-    const qForeL = el("g", { "clip-path": cForeL }, wingsWrap);
-    const qHindL = el("g", { "clip-path": cHindL }, wingsWrap);
+    // Build irregular Spider-Verse wing shards for each butterfly (different genres & layouts)
+    const palettes = [
+      [pNoir, "#C93B2B", pHalftone, pHatch, "#171614", pGrad, "#40BCF4"],
+      [pHalftone, "#15803D", pScan, "#D9621F", pNoir, pGrad, "#A3D941"],
+      [pGrad, pScan, pNoir, "#1D6FA5", pHalftone, "#F5B942", "#171614"],
+      [pHatch, pGrad, pHalftone, "#6B2D5C", pNoir, "#E876BA", "#D9621F"]
+    ][idx];
+    const pick = i => palettes[(i + idx) % palettes.length];
 
-    if (idx === 0) {
-      // Butterfly 0: Saul Bass Cutout (Right Fore) + Film Noir Blinds (Left Fore) + Comic Halftone (Left Hind) + Cutout Ink (Right Hind)
-      el("rect", { x: 0, y: -55, width: 90, height: 70, fill: "#C93B2B" }, qForeR);
-      el("polygon", { points: "12,-36 74,-22 52,6 18,-4", fill: "#171614" }, qForeR);
-      el("polygon", { points: "30,-28 62,-20 44,-6", fill: "#F6F3EC" }, qForeR);
-      el("path", { d: "M16,-14 L70,-34", stroke: "#F7C443", "stroke-width": "3.2" }, qForeR);
+    // Right Forewing: jagged cluster of tilted panels & diagonal shards (no clean curve)
+    addShardRect(32, -24, 34, 20, -14 + rng() * 8, pick(0));
+    addShardRect(60, -28, 28, 18, 11 - rng() * 10, pick(1));
+    addShardPoly("8,-8 46,-18 58,2 16,6", pick(2));
+    addShardRect(46, -6, 30, 15, -7 + rng() * 8, pick(3));
+    addShardPoly("54,-38 84,-24 72,-8 48,-16", pick(4), "#171614", 1.5, true);
+    addShardRect(70, -12, 16, 12, 22, pick(5), "#171614", 1.2, false);
 
-      el("rect", { x: -90, y: -55, width: 90, height: 70, fill: "#F6F3EC" }, qForeL);
-      addStripes(qForeL, -88, -50, 88, 66, -24, 7.5, 3.8, "#171614", "0.92");
-      el("polygon", { points: "-6,-4 -76,-34 -68,-14", fill: "#D9621F", opacity: "0.92" }, qForeL);
+    // Right Hindwing: smaller irregular shards angled down-right
+    addShardRect(22, 18, 26, 18, 16 + rng() * 8, pick(4));
+    addShardPoly("12,14 48,18 36,48 16,36", pick(1));
+    addShardRect(38, 30, 20, 14, -18, pick(2), "#171614", 1.3, true);
 
-      el("rect", { x: -65, y: 0, width: 65, height: 65, fill: "#E5A93C" }, qHindL);
-      addHalftone(qHindL, -62, 2, 60, 58, 5.2, 1.5, "#171614", "0.78");
-      el("circle", { cx: -28, cy: 26, r: 9, fill: "#C93B2B" }, qHindL);
+    // Left Forewing: completely asymmetric & dissonant from Right Forewing
+    addShardRect(-28, -20, 32, 22, 13 - rng() * 8, pick(3));
+    addShardPoly("-24,-38 -78,-30 -64,-8 -18,-14", pick(5));
+    addShardRect(-56, -26, 28, 16, -16 + rng() * 8, pick(0));
+    addShardRect(-40, -6, 34, 14, 6, pick(1));
+    addShardPoly("-58,-12 -86,-16 -72,4 -48,2", pick(6), "#171614", 1.4, true);
 
-      el("rect", { x: 0, y: 0, width: 65, height: 65, fill: "#262320" }, qHindR);
-      el("polygon", { points: "6,10 46,24 26,48", fill: "#EDE8DD" }, qHindR);
-      el("circle", { cx: 28, cy: 26, r: 5.5, fill: "#D9621F" }, qHindR);
-    } else if (idx === 1) {
-      // Butterfly 1: Bob Peak Expressionist Brushstrokes (Left Fore) + Comic Pop Dots (Right Fore) + Bill Gold Block (Left Hind) + Splatter (Right Hind)
-      el("rect", { x: -92, y: -55, width: 92, height: 70, fill: "#F4EFE6" }, qForeL);
-      el("path", { d: "M-8,-6 C-30,-24 -58,-36 -80,-22", fill: "none", stroke: "#15803D", "stroke-width": "11", "stroke-linecap": "round" }, qForeL);
-      el("path", { d: "M-12,-14 C-38,-38 -62,-40 -76,-8", fill: "none", stroke: "#A3D941", "stroke-width": "6.5", "stroke-linecap": "round" }, qForeL);
-      el("path", { d: "M-6,-2 C-28,-12 -54,-18 -72,-28", fill: "none", stroke: "#171614", "stroke-width": "3.4", "stroke-linecap": "round" }, qForeL);
+    // Left Hindwing: broken comic panels & sharp diagonal cut
+    addShardPoly("-10,12 -46,16 -42,46 -14,32", pick(0));
+    addShardRect(-28, 26, 24, 15, -14, pick(5));
+    addShardRect(-42, 14, 14, 12, 24, pick(2), "#171614", 1.2, false);
 
-      el("rect", { x: 0, y: -55, width: 92, height: 70, fill: "#389CE0" }, qForeR);
-      addHalftone(qForeR, 4, -50, 84, 62, 5.4, 1.7, "#F6F3EC", "0.85");
-      el("polygon", { points: "18,-26 78,-14 38,6", fill: "#171614" }, qForeR);
-      el("path", { d: "M12,-10 L68,-32", stroke: "#F7C443", "stroke-width": "2.6" }, qForeR);
-
-      el("rect", { x: -65, y: 0, width: 65, height: 65, fill: "#15803D" }, qHindL);
-      el("polygon", { points: "-4,12 -46,36 -22,52", fill: "#171614" }, qHindL);
-      el("line", { x1: -6, y1: 18, x2: -44, y2: 34, stroke: "#F6F3EC", "stroke-width": "3" }, qHindL);
-
-      el("rect", { x: 0, y: 0, width: 65, height: 65, fill: "#EDE8DD" }, qHindR);
-      el("path", { d: "M8,10 Q34,18 40,42", fill: "none", stroke: "#D9621F", "stroke-width": "9", "stroke-linecap": "round" }, qHindR);
-      el("circle", { cx: 22, cy: 32, r: 4.5, fill: "#171614" }, qHindR);
-    } else if (idx === 2) {
-      // Butterfly 2: John Alvin Atmospheric Glow (Right Fore) + Bill Gold Mono Collage (Left Fore) + Blueprint Hatch (Right Hind) + Noir Amber (Left Hind)
-      const alvinId = `alvin-grad-${idx}`;
-      const ag = el("linearGradient", { id: alvinId, x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, defs);
-      el("stop", { offset: "0%", "stop-color": "#0F2C4C" }, ag);
-      el("stop", { offset: "62%", "stop-color": "#1D6FA5" }, ag);
-      el("stop", { offset: "100%", "stop-color": "#F5B942" }, ag);
-      el("rect", { x: 0, y: -55, width: 85, height: 70, fill: `url(#${alvinId})` }, qForeR);
-      el("circle", { cx: 50, cy: -20, r: 13, fill: "#F7D358", opacity: "0.88" }, qForeR);
-      el("path", { d: "M8,4 L72,-14 L72,10 Z", fill: "#171614", opacity: "0.85" }, qForeR);
-
-      el("rect", { x: -85, y: -55, width: 85, height: 70, fill: "#EDE8DD" }, qForeL);
-      addHalftone(qForeL, -82, -52, 80, 66, 4.6, 1.35, "#57524A", "0.75");
-      el("polygon", { points: "-10,-8 -64,-34 -56,-6", fill: "#1D6FA5" }, qForeL);
-      el("line", { x1: -12, y1: -28, x2: -68, y2: -10, stroke: "#171614", "stroke-width": "2.4" }, qForeL);
-
-      el("rect", { x: 0, y: 0, width: 65, height: 65, fill: "#1D6FA5" }, qHindR);
-      addStripes(qHindR, 0, 0, 65, 65, 35, 6.5, 1.8, "#F6F3EC", "0.55");
-      el("circle", { cx: 30, cy: 26, r: 7, fill: "#171614" }, qHindR);
-
-      el("rect", { x: -65, y: 0, width: 65, height: 65, fill: "#D9621F" }, qHindL);
-      el("polygon", { points: "-8,8 -50,24 -36,52", fill: "#171614", opacity: "0.85" }, qHindL);
-      el("circle", { cx: -24, cy: 24, r: 5, fill: "#F7D358" }, qHindL);
-    } else {
-      // Butterfly 3: Drew Struzan Warm Airbrush (Left Fore) + Saul Bass Shards (Right Fore) + Comic Crosshatch (Left Hind) + Torn Collage (Right Hind)
-      const struzId = `struz-grad-${idx}`;
-      const sg = el("linearGradient", { id: struzId, x1: "100%", y1: "0%", x2: "0%", y2: "100%" }, defs);
-      el("stop", { offset: "0%", "stop-color": "#6B2D5C" }, sg);
-      el("stop", { offset: "52%", "stop-color": "#D9621F" }, sg);
-      el("stop", { offset: "100%", "stop-color": "#F7C443" }, sg);
-      el("rect", { x: -88, y: -55, width: 88, height: 70, fill: `url(#${struzId})` }, qForeL);
-      el("path", { d: "M-14,-10 C-36,-28 -60,-30 -72,-14", fill: "none", stroke: "#FFF6D6", "stroke-width": "3.2", opacity: "0.8" }, qForeL);
-
-      el("rect", { x: 0, y: -55, width: 88, height: 70, fill: "#F4EFE6" }, qForeR);
-      el("polygon", { points: "8,-10 74,-34 62,-4", fill: "#6B2D5C" }, qForeR);
-      el("polygon", { points: "22,-32 68,-18 36,4", fill: "#171614", opacity: "0.88" }, qForeR);
-      el("circle", { cx: 48, cy: -16, r: 6.5, fill: "#E876BA" }, qForeR);
-
-      el("rect", { x: -65, y: 0, width: 65, height: 65, fill: "#B066D6" }, qHindL);
-      addHalftone(qHindL, -62, 2, 60, 58, 5.0, 1.45, "#171614", "0.72");
-
-      el("rect", { x: 0, y: 0, width: 65, height: 65, fill: "#C93B2B" }, qHindR);
-      el("polygon", { points: "6,18 48,14 34,48", fill: "#EDE8DD" }, qHindR);
-      el("path", { d: "M12,24 Q30,14 40,36", fill: "none", stroke: "#171614", "stroke-width": "2.8" }, qHindR);
-    }
-
-    // Crisp outer wing ink contour for parsimony ("forma un ala")
-    [wingShapes.foreR, wingShapes.hindR, wingShapes.foreL, wingShapes.hindL].forEach(d => {
-      el("path", { d, fill: "none", stroke: "#171614", "stroke-width": "1.15", "stroke-opacity": "0.52", "stroke-linejoin": "round" }, wingsWrap);
-    });
+    // Disruptive kinetic speed-lines / ink slashes cutting across wings
+    const slashG = el("g", { stroke: "#171614", "stroke-linecap": "round", opacity: "0.82" }, wingsWrap);
+    el("line", { x1: 18, y1: -36, x2: 78, y2: -10, "stroke-width": "1.8" }, slashG);
+    el("line", { x1: -20, y1: -32, x2: -82, y2: -12, "stroke-width": "1.8" }, slashG);
+    el("line", { x1: 14, y1: 22, x2: 46, y2: 44, "stroke-width": "1.4" }, slashG);
+    el("line", { x1: -16, y1: 28, x2: -44, y2: 46, "stroke-width": "1.4" }, slashG);
 
     // Tapered Lette body (triangle pointing down: large orange head -> medium green -> small blue)
     el("circle", { cx: 0, cy: 19, r: 7.8, fill: "#40BCF4" }, bg);
