@@ -53,7 +53,7 @@ from backend.onboarding import (
     list_onboarding_categories,
     select_onboarding_candidates,
 )
-from backend.portrait import make_generate, slim_evidence
+from backend.portrait import make_generate, slim_evidence, with_outside_genre
 from contracts.schemas import UserVector, ViewerContext, ViewerHistoryView
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.copilot_session import search_titles
@@ -533,7 +533,7 @@ def create_app(
                 logger.warning("build_history_view failed during onboarding", exc_info=history_view)
                 history_view = None
             try:
-                viewer_ctx = ViewerContext(evidence=slim_evidence(evidence), portrait=portrait)
+                viewer_ctx = ViewerContext(evidence=slim_evidence(with_outside_genre(evidence, history, cat)), portrait=portrait)
             except Exception:
                 logger.warning("viewer context failed during onboarding", exc_info=True)
         return OnboardingLetterboxdResponse(
