@@ -378,6 +378,10 @@ def parse_letterboxd_zip(raw: bytes, cat: Catalog) -> tuple[list[HistoryItem], l
 def user_from_history(items: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog) -> UserVector
     # la watchlist se copia a UserVector.watchlist pero NO entra en el cálculo de u (§8)
 
+# history_view.py · D-262: línea de tiempo y retrato antes / desde el corte, cada época solo con su ventana
+build_history_view(history, cat, *, extras=None, review_background=None, evidence=None, seed=0, n_boot=1000) -> ViewerHistoryView
+    # pasar la `evidence` del mismo historial (misma seed) reutiliza la etapa actual y el corte; sin ella se calcula acá
+
 # viewer_evidence/base.py · evidencia descriptiva del retrato (capa 1, sin LLM, cada persona contra sí misma)
 # viewer_evidence/cut.py · E2 (D-234): corte de etapas; gusto y registro por separado
 def detect_cut(history: list[HistoryItem], cat: Catalog, *, min_size=40, agree_window=20, n_perm=200, alpha=0.05,
@@ -628,6 +632,34 @@ class ViewerContext(BaseModel):
     evidence: ViewerEvidence
     portrait: ViewerPortrait | None = None
     corrections: list[str] = []         # correcciones del usuario, máx. 20 de 500 caracteres
+
+# Vista del historial (D-262), para la pantalla Retrato: va APARTE de ViewerContext y no viaja al agente.
+class HistoryFilm(BaseModel):
+    title: str; year: int | None = None
+class TimelineYear(BaseModel):          # un año de diario (solo películas con fecha)
+    year: int; n: int; n_rated: int; mean_rating: float | None = None; share_liked: float
+    median_release_year: float | None = None; share_pre_1980: float | None = None
+    films: list[str] = []               # máx. 6, las mejor puntuadas del año
+class EpochStats(BaseModel):
+    n: int; n_rated: int; mean_rating: float | None = None; share_liked: float
+    franchise_share: float | None = None; imdb_spearman: float | None = None
+class HistoryEpoch(BaseModel):
+    key: Literal["before", "since"]     # respecto del corte aceptado
+    start: date; end: date              # primera y última fecha de diario de la ventana
+    stats: EpochStats
+    portrait: ViewerPortrait            # plantilla, solo con la ventana; "before" va en pasado; drift vacío
+    not_enough_data: list[Literal["taste", "choice", "crew", "words"]] = []
+class EpochChange(BaseModel):           # por nombre de ítem (vocabulary: por palabra)
+    section: Literal["facets", "repels", "choices", "blind_spots", "vocabulary"]
+    appeared: list[str] = []; gone: list[str] = []; kept: list[str] = []
+class ViewerHistoryView(BaseModel):
+    version: int = 1; cut_date: date | None = None
+    n_dated: int; n_undated: int        # sin fecha de diario: ni en la línea de tiempo ni en las épocas
+    timeline: list[TimelineYear] = []   # ascendente, máx. 200
+    epochs: list[HistoryEpoch] = []     # [before, since]; vacío sin corte
+    changes: list[EpochChange] = []     # máx. 5; no compara lo que no tuvo datos en alguna época
+    films: dict[str, HistoryFilm] = {}  # todo tconst que la vista referencia (máx. 3000)
+# Topes: name/word 80, appeared/gone/kept ≤ 50, title 300. Con quién = ítems con evidence_ids "E11.*"; favoritas/rechazos = "E3.*"; palabras = vocabulary y el ítem "E9.words".
 ```
 
 ### Endpoints
