@@ -473,7 +473,7 @@ def test_find_tags_without_encoder_skips_bridge_min_csls(monkeypatch):
     assert res["doppelganger"]["candidates"][0].get("clues") == ["doppelganger"]
 
 
-def test_find_tags_keyword_is_concept_bypasses_bridge_min_csls(monkeypatch):
+def test_find_tags_keyword_is_concept_promotes_tmdb_bridge(monkeypatch):
     import polars as pl
     from ml.engine.catalog import Catalog
     from ml.engine.thematic import KW_EXACT_MIN_FILMS, ThematicIndex, find_tags
