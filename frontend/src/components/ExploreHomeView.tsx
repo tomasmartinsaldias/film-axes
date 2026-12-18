@@ -8,7 +8,6 @@ import {
   Eye,
   Film,
   Heart,
-  Loader2,
   Maximize2,
   MessageSquare,
   Play,
@@ -41,10 +40,12 @@ import {
   type OnboardingConsolidateResponse,
   type RecommendationCard,
 } from "@/lib/types";
+import { useButterflyIdentity } from "@/lib/useButterflyIdentity";
 import { CopilotChatView } from "./CopilotChatView";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
 import { LetteButterfly } from "./LetteButterfly";
+import { LetteMetamorphosisLoader } from "./LetteMetamorphosisLoader";
 
 type ExploreTab = "lanes" | "interact";
 
@@ -141,6 +142,7 @@ export function ExploreHomeView() {
     getUserLibraryState,
     getUserLibraryState,
   );
+  const butterflyIdentity = useButterflyIdentity();
 
   const [tab, setTab] = useState<ExploreTab>("lanes");
   const [onboardingResult, setOnboardingResult] =
@@ -386,6 +388,20 @@ export function ExploreHomeView() {
           </div>
 
           <div className="flex items-center gap-2">
+            {butterflyIdentity.totalSignals > 0 && (
+              <Link
+                href="/perfil"
+                title={`Tu mariposa · ${butterflyIdentity.stageLabel} (${butterflyIdentity.totalSignals} señales)`}
+                className="hidden items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] sm:inline-flex"
+              >
+                <LetteButterfly
+                  identity={butterflyIdentity}
+                  animatedWings={false}
+                  className="h-6 w-8 shrink-0"
+                />
+                <span>{butterflyIdentity.stageLabel}</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setMobileChatOpen((prev) => !prev)}
@@ -406,20 +422,12 @@ export function ExploreHomeView() {
               {copilotState.busy &&
               (topics.length === 0 ||
                 copilotState.statusText.toLowerCase().includes("tópico")) ? (
-                <div className="flex flex-col items-start gap-4 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] p-7 sm:flex-row sm:items-center">
-                  <div className="shrink-0 text-[var(--color-text)]">
-                    <LetteButterfly tinted={false} className="h-14 w-20" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-lette-orange-text)]">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Armando tus recomendaciones automáticas...</span>
-                    </div>
-                    <p className="text-sm text-[var(--color-text-muted)]">
-                      El Copiloto está buscando películas reales en el catálogo para cada uno de tus tópicos. Podés ver su avance en el chat al costado.
-                    </p>
-                  </div>
-                </div>
+                <LetteMetamorphosisLoader
+                  variant="inline"
+                  identity={butterflyIdentity}
+                  label="Armando tus recomendaciones automáticas..."
+                  sublabel="Lette está absorbiendo tus gustos y buscando películas reales en el catálogo."
+                />
               ) : hydratedStorage && topics.length === 0 ? (
                 <div className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] p-7">
                   <h1

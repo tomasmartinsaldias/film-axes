@@ -61,8 +61,9 @@ Se decide al construir y se documenta con `/impeccable document`:
 | Componente | Comportamiento |
 | --- | --- |
 | `LetteLogo` | Vector limpio de la oruga de Lette **sin cara** (3 círculos `#FF8000` / `#00E054` / `#40BCF4`, dos intersecciones blancas, antenas y colita enrulada). |
-| `LetteButterfly` | Mariposa adulta translúcida en tinta fina (`tinted=false` sin pintar en la espera del chat; `tinted=true` en el perfil). |
+| `LetteButterfly` | Mariposa vitral generativa: diagrama de Voronoi ponderado (Power Diagram) donde los intereses dominantes empujan bordes vecinos, subdivisión fractal interna de 2 niveles para sub-métricas (`Inicio`, `Interacciones`, `Agenda`), geometría de bordes gobernada por dispersión e intensidad (`organic` / `straight` / `fractured`), relieve en SVG y micro-animación reactiva al cursor. |
 | `LetteMetamorphosisHero` | Emblema animado de portada con entrada protagonista de la oruga que se transforma suavemente en mariposa y aletea (respeta `prefers-reduced-motion`). |
+| `LetteMetamorphosisLoader` | Loader animado en flujo (`inline`) o modal (`overlay`): stream orgánico de partículas de datos y pigmentos hacia Lette que ondula como oruga, las absorbe con ondas y despliega la mariposa personalizada del usuario. |
 | `LetterboxdFlowAnimation` | Diagrama animado vectorial que explica el flujo `.zip` → prisma de Lette → recomendaciones sin repetidas en el modo experto. |
 | `AppHeader` | Barra superior de marca única **Lette** visible solo post-onboarding (`Explorar`, `Copiloto`, `Tu perfil` con contador de guardadas). |
 | `LandingHeroView` | Pantalla principal (`/`) sin navbar, con entrada escalonada alrededor de `LetteMetamorphosisHero`, barra central redondeada estilo producto tecnológico, enlace limpio a Letterboxd y texto `"2 pasos para calibrar tus gustos"`. |

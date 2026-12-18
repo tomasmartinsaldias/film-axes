@@ -23,6 +23,7 @@ import {
   type OnboardingConsolidateResponse,
   type RecommendationCard,
 } from "@/lib/types";
+import { useButterflyIdentity } from "@/lib/useButterflyIdentity";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
 import { LetteButterfly } from "./LetteButterfly";
@@ -91,6 +92,8 @@ export function ProfileView() {
     useState<OnboardingConsolidateResponse | null>(null);
   const [reviews, setReviews] = useState<Record<string, LoggedFilmEntry[]>>({});
   const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
+  const [highlightedGenre, setHighlightedGenre] = useState<string | null>(null);
+  const identity = useButterflyIdentity();
 
   useEffect(() => {
     hydrateUserLibrary();
@@ -175,23 +178,116 @@ export function ProfileView() {
 
   const hasProfile = Boolean(onboardingResult);
 
+  const activeTrait = useMemo(
+    () =>
+      highlightedGenre
+        ? identity.traits.find((t) => t.key === highlightedGenre) ?? null
+        : null,
+    [highlightedGenre, identity.traits],
+  );
+
+  const edgeModeLabel =
+    activeTrait?.edgeMode === "fractured"
+      ? "Bordes fracturados"
+      : activeTrait?.edgeMode === "organic"
+        ? "Bordes orgánicos"
+        : "Facetas rectas";
+
   return (
     <div
       className="min-h-[calc(100vh-4rem)] w-full px-4 py-8 sm:px-8 lg:px-10"
       style={{ backgroundColor: "var(--color-background)" }}
     >
       <div className="mx-auto w-full max-w-6xl space-y-10">
-        {/* Section 1: What we know about you */}
+        {/* Section 1: What we know about you + Living Voronoi Butterfly Identity */}
         <section
           aria-label="Lo que sabemos de vos"
           className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-8"
         >
           <div className="flex flex-col justify-between gap-6 border-b border-[var(--color-border)] pb-6 lg:flex-row lg:items-center">
-            <div className="flex items-start gap-4">
-              <div className="shrink-0 text-[var(--color-text)]">
-                <LetteButterfly tinted={hasProfile} className="h-14 w-20 sm:h-16 sm:w-24" />
+            <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+              <div
+                aria-label={`Mariposa de identidad · ${identity.stageLabel}`}
+                className="flex w-full shrink-0 flex-col items-center gap-2.5 rounded-3xl border border-[var(--color-border)] bg-[var(--color-background)] px-5 py-4 sm:w-[272px]"
+              >
+                <LetteButterfly
+                  tinted={hasProfile}
+                  identity={identity}
+                  highlightedGenre={highlightedGenre}
+                  animatedWings
+                  interactive
+                  onHoverGenre={setHighlightedGenre}
+                  onSelectGenre={(g) =>
+                    setHighlightedGenre((prev) => (prev === g ? null : g))
+                  }
+                  className="h-36 w-52 text-[var(--color-text)] sm:h-40 sm:w-56"
+                />
+
+                {activeTrait ? (
+                  <div className="w-full space-y-1.5 border-t border-[var(--color-border)] pt-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-text)]">
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: activeTrait.color }}
+                        />
+                        {activeTrait.label}
+                      </span>
+                      <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)]">
+                        {edgeModeLabel}
+                      </span>
+                    </div>
+                    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]">
+                      <span
+                        title="Inicio"
+                        style={{
+                          width: `${Math.round(activeTrait.breakdown.coldStart * 100)}%`,
+                          backgroundColor: activeTrait.highlight,
+                        }}
+                      />
+                      <span
+                        title="Interacciones"
+                        style={{
+                          width: `${Math.round(activeTrait.breakdown.interactions * 100)}%`,
+                          backgroundColor: activeTrait.color,
+                        }}
+                      />
+                      <span
+                        title="Agenda"
+                        style={{
+                          width: `${Math.round(activeTrait.breakdown.agenda * 100)}%`,
+                          backgroundColor: activeTrait.ring,
+                        }}
+                      />
+                    </div>
+                    <div className="flex justify-between tabular-nums text-[10px] text-[var(--color-text-muted)]">
+                      <span>Inicio {Math.round(activeTrait.breakdown.coldStart * 100)}%</span>
+                      <span>Int. {Math.round(activeTrait.breakdown.interactions * 100)}%</span>
+                      <span>Agenda {Math.round(activeTrait.breakdown.agenda * 100)}%</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-[11px]">
+                    <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 font-semibold text-[var(--color-text)]">
+                      {identity.stageLabel}
+                    </span>
+                    <span
+                      className="tabular-nums text-[var(--color-text-muted)]"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      {identity.totalSignals} señales
+                    </span>
+                    {identity.voronoiCells.length > 0 && (
+                      <span className="tabular-nums text-[var(--color-text-muted)]">
+                        · {identity.voronoiCells.length} celdas
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="space-y-1.5">
+
+              <div className="space-y-2.5">
                 <h1
                   className="text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
                   style={{ fontFamily: "var(--font-display)" }}
@@ -199,12 +295,25 @@ export function ProfileView() {
                   Lo que sabemos de vos
                 </h1>
                 <p className="max-w-[60ch] text-sm text-[var(--color-text-muted)]">
-                  {hasProfile
+                  {hasProfile || identity.totalSignals > 0
                     ? onboardingResult?.source === "letterboxd"
-                      ? `Perfil armado desde tu exportación de Letterboxd (${onboardingResult.matched ?? onboardingResult.total_seen ?? 0} películas reconocidas y excluidas de nuevas recomendaciones).`
-                      : "Perfil armado a partir de tus categorías y películas ancla, afinado con lo que guardás o marcás como visto."
-                    : "Todavía no calibraste tus gustos iniciales. Elegí 3 categorías o subí tu Letterboxd para armar tu mapa."}
+                      ? `Tu mariposa se nutre de tu exportación de Letterboxd (${onboardingResult.matched ?? onboardingResult.total_seen ?? 0} películas excluidas), tus interacciones y tu agenda.`
+                      : "Tu mariposa evoluciona en color y tamaño de manchas a medida que sumás calibración inicial, interacciones y películas en tu agenda."
+                    : "Todavía no calibraste tus gustos iniciales. Elegí 3 categorías o subí tu Letterboxd para darle color a tu mariposa."}
                 </p>
+
+                {/* 3 nutrition sources */}
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-background)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text)] tabular-nums">
+                    Inicio · {identity.sources.coldStart}
+                  </span>
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-background)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text)] tabular-nums">
+                    Interacciones · {identity.sources.interactions}
+                  </span>
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-background)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text)] tabular-nums">
+                    Agenda y diario · {identity.sources.agenda}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -223,6 +332,64 @@ export function ProfileView() {
               </Link>
             </div>
           </div>
+
+          {identity.traits.length > 0 && (
+            <div className="mt-5 border-b border-[var(--color-border)] pb-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-xs font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
+                  Paleta de tus alas
+                </h2>
+                <span className="text-[11px] text-[var(--color-text-muted)]">
+                  Pasá o tocá un pigmento para resaltarlo en tu mariposa
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {identity.traits.map((trait) => {
+                  const active = highlightedGenre === trait.key;
+                  const swatchPx = Math.round(8 + trait.dotScale * 8);
+                  return (
+                    <button
+                      key={trait.key}
+                      type="button"
+                      onMouseEnter={() => setHighlightedGenre(trait.key)}
+                      onMouseLeave={() => setHighlightedGenre(null)}
+                      onClick={() =>
+                        setHighlightedGenre((prev) =>
+                          prev === trait.key ? null : trait.key,
+                        )
+                      }
+                      aria-pressed={active}
+                      className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors"
+                      style={{
+                        backgroundColor: active
+                          ? "var(--color-surface-raised)"
+                          : "var(--color-background)",
+                        borderColor: active ? trait.color : "var(--color-border)",
+                        color: "var(--color-text)",
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="inline-block shrink-0 rounded-full"
+                        style={{
+                          width: `${swatchPx}px`,
+                          height: `${swatchPx}px`,
+                          backgroundColor: trait.color,
+                        }}
+                      />
+                      <span>{trait.label}</span>
+                      <span
+                        className="tabular-nums text-[11px] text-[var(--color-text-muted)]"
+                        style={{ fontFamily: "var(--font-mono)" }}
+                      >
+                        {Math.round(trait.share * 100)}%
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {hasProfile && onboardingResult && (
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
