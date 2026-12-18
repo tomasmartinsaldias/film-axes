@@ -42,13 +42,20 @@ El contexto de producto y la marca están en [`PRODUCT.md`](PRODUCT.md) (*Brand 
 - **Valores visuales como variables CSS** (color, tipografía, radios, espaciado): ya no por cliente, sino para mantener un solo sistema coherente.
 - **Sin barras de scroll visibles** y sin íconos decorativos de IA.
 
+## Dirección elegida (D-244)
+
+Muestrario de gelatinas de iluminación. Tokens en `frontend/src/themes/lette.css`.
+
+- **Color:** modo claro, fondo blanco frío y tinta grafito. Gelatinas ámbar, verde, celeste, magenta y azul congo, saturadas, solo como campos y trazos grandes (no como texto); se superponen con `multiply`.
+- **Tipografía:** Archivo variable. Ancho normal para leer; comprimido y en negrita para títulos y rótulos.
+- **Películas:** carrusel de pósters grandes con el porqué en prosa debajo; una gelatina se desliza sobre el póster al entrar en foco.
+- **Mariposa sin retrato:** dibujo a lápiz, sin relleno.
+
 ## Por definir en el rediseño
 
 Se decide al construir y se documenta con `/impeccable document`:
 
-- Paleta, modo claro u oscuro y tokens de color.
-- Tipografías (la de títulos y la de cuerpo).
-- Cómo se muestran las películas en el chat (póster y *por qué*; la justificación actual no convence).
+- El contenido del *por qué* (la justificación actual no convence y depende del backend).
 - Qué rasgos del retrato mueven qué rasgos de la mariposa.
 - Diseño del retrato del espectador y de la carga del export.
-- Componentes: los actuales (`AppHeader`, `CopilotChatView`, `FilmDetailModal`, `RecommendationCard`, `DivergingBarChart`, `LetteMascot`) se revisan uno por uno.
+- Componentes: los actuales (`FilmDetailModal`, `RecommendationCard`, `DivergingBarChart`, `LetteMascot` siguen sin rediseñar) se revisan uno por uno.

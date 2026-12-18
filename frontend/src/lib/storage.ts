@@ -1,8 +1,6 @@
-import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
 import type { CopilotAgentMessage, LoggedFilmEntry } from "./types";
 
 const KEYS = {
-  theme: "film-axes:theme",
   copilotChat: "film-axes:copilot-chat",
   filmReviews: "film-axes:film-reviews",
 } as const;
@@ -32,28 +30,6 @@ function writeJson<T>(key: string, value: T | null): void {
     }
   } catch {
     // Ignore storage quota or private-mode errors
-  }
-}
-
-export function loadStoredTheme(): ThemeId {
-  if (typeof window === "undefined") return DEFAULT_THEME;
-  try {
-    const saved = window.localStorage.getItem(KEYS.theme);
-    if (saved && saved in THEMES) {
-      return saved as ThemeId;
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return DEFAULT_THEME;
-}
-
-export function saveStoredTheme(theme: ThemeId): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(KEYS.theme, theme);
-  } catch {
-    // Ignore storage errors
   }
 }
 

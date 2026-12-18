@@ -1,12 +1,12 @@
 "use client";
 
-import { AppHeader } from "@/components/AppHeader";
+import { AppSidebar } from "@/components/AppSidebar";
 import { CopilotChatView } from "@/components/CopilotChatView";
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen w-full" style={{ backgroundColor: "var(--color-background)" }}>
-      <AppHeader />
+    <div className="flex min-h-screen w-full flex-col md:flex-row">
+      <AppSidebar />
       <CopilotChatView />
     </div>
   );

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError, getFilmDetail } from "../api";
-import { loadStoredTheme, saveStoredTheme } from "../storage";
 import { AXES } from "../types";
 
 describe("contracts & api client", () => {
@@ -44,9 +43,4 @@ describe("contracts & api client", () => {
     expect(new ApiClientError(422, "invalid", "x")).toBeInstanceOf(Error);
   });
 
-  it("persists the theme in localStorage", () => {
-    expect(loadStoredTheme()).toBe("sala-sur");
-    saveStoredTheme("cinedoc");
-    expect(loadStoredTheme()).toBe("cinedoc");
-  });
 });

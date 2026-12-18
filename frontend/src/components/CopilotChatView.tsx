@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Film, Loader2, Mic, RotateCcw, Send, Square, Star, X } from "lucide-react";
+import { ArrowUpRight, Loader2, Mic, RotateCcw, Send, Square, Star, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   clearCopilotStreamingIndex,
@@ -22,6 +22,7 @@ import {
   type RecommendationCard,
 } from "@/lib/types";
 import { FilmDetailModal } from "./FilmDetailModal";
+import { ButterflyDraft } from "./ButterflyDraft";
 import { FilmPoster } from "./FilmPoster";
 import { LetteMascot } from "./LetteMascot";
 
@@ -261,35 +262,53 @@ export function getStreamCharDelayMs(_charIndex: number): number {
   return STREAM_CHAR_INTERVAL_MS;
 }
 
-const NoirAtmosphere = memo(function NoirAtmosphere() {
+const GEL_VARS = ["--gel-amber", "--gel-sky", "--gel-magenta", "--gel-green", "--gel-congo"] as const;
+
+/** Lámina del carrusel: póster grande con una gelatina que se desliza al entrar en foco. */
+function FilmSheet({
+  film,
+  index,
+  onSelect,
+  children,
+}: {
+  film: FilmCard;
+  index: number;
+  onSelect: (film: FilmCard) => void;
+  children: React.ReactNode;
+}) {
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
-      style={{
-        background: [
-          "radial-gradient(circle 420px at 4% 18%, color-mix(in srgb, var(--color-pole-positive) 14%, transparent) 0%, transparent 72%)",
-          "radial-gradient(circle 440px at 96% 82%, color-mix(in srgb, var(--color-accent) 12%, transparent) 0%, transparent 72%)",
-        ].join(", "),
-      }}
-    />
+    <li className="film-sheet w-[15.5rem] shrink-0 sm:w-[18rem]">
+      <button
+        type="button"
+        onClick={() => onSelect(film)}
+        aria-label={`Ver ficha de ${film.title} (${film.year})`}
+        className="animate-poster-in group relative block w-full cursor-pointer overflow-hidden focus-visible:outline-offset-4"
+        style={{ borderRadius: "var(--radius-sm)" }}
+      >
+        <FilmPoster film={film} resolution="w780" className="w-full" />
+        <span
+          aria-hidden="true"
+          className="gel"
+          style={{ backgroundColor: `var(${GEL_VARS[index % GEL_VARS.length]})` }}
+        />
+      </button>
+      <div className="mt-3 text-[15px] leading-[1.65] text-[var(--color-text)]">{children}</div>
+    </li>
   );
-});
+}
 
 interface UserMessageProps {
-  cueNumber: string;
   content: string;
 }
 
-const UserMessage = memo(function UserMessage({ cueNumber, content }: UserMessageProps) {
+const UserMessage = memo(function UserMessage({ content }: UserMessageProps) {
   return (
-    <article className="animate-script-cue ml-auto flex max-w-[54ch] flex-col items-end text-right">
-      <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-text-muted)] uppercase">
-        <span>ESCENA {cueNumber}</span>
-        <span>·</span>
-        <span>Vos</span>
-      </div>
-      <p className="text-[15px] leading-[1.75] whitespace-pre-wrap text-[var(--color-text)]">
+    <article className="animate-script-cue ml-auto max-w-[52ch]">
+      <span className="sr-only">Vos:</span>
+      <p
+        className="border-2 px-4 py-3 text-[16px] leading-[1.6] whitespace-pre-wrap text-[var(--color-text)]"
+        style={{ borderColor: "var(--color-border-strong)", borderRadius: "var(--radius-sm)" }}
+      >
         {content}
       </p>
     </article>
@@ -298,7 +317,6 @@ const UserMessage = memo(function UserMessage({ cueNumber, content }: UserMessag
 
 interface AssistantMessageProps {
   msgIndex: number;
-  cueNumber: string;
   msg: CopilotAgentMessage;
   isStreaming: boolean;
   onStreamingDone: (idx: number) => void;
@@ -310,7 +328,6 @@ interface AssistantMessageProps {
 
 const AssistantMessage = memo(function AssistantMessage({
   msgIndex,
-  cueNumber,
   msg,
   isStreaming,
   onStreamingDone,
@@ -391,10 +408,8 @@ const AssistantMessage = memo(function AssistantMessage({
             key={`${keyPrefix}-${tokIdx}`}
             type="button"
             onClick={() => onSelectFilm(citedFilm)}
-            className={`inline cursor-pointer font-semibold text-[var(--color-text)] transition-colors duration-150 hover:text-[var(--color-pole-positive)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-pole-positive)] ${
-              isLeadItemFilm
-                ? "underline decoration-dotted decoration-[var(--color-pole-positive)] underline-offset-4"
-                : "border-b border-[var(--color-pole-positive)]"
+            className={`inline cursor-pointer font-bold text-[var(--color-text)] underline underline-offset-4 transition-colors duration-150 hover:text-[var(--ink-congo)] ${
+              isLeadItemFilm ? "decoration-dotted decoration-2" : "decoration-1"
             } ${styleClass}`}
           >
             {partialText}
@@ -437,7 +452,7 @@ const AssistantMessage = memo(function AssistantMessage({
           render: (cursor: React.ReactNode) => (
             <h3
               key={`${msgIndex}-h-${bIdx}`}
-              className="mt-3 mb-1 text-[16px] font-bold tracking-tight text-[var(--color-text)]"
+              className="mt-4 mb-1 text-[20px] leading-tight font-extrabold text-[var(--color-text)]" style={{ fontStretch: "75%" }}
             >
               {nodes}
               {cursor}
@@ -454,7 +469,7 @@ const AssistantMessage = memo(function AssistantMessage({
           render: (cursor: React.ReactNode) => (
             <p
               key={`${msgIndex}-p-${bIdx}`}
-              className="text-[15px] leading-[1.8] whitespace-pre-wrap text-[var(--color-text)]"
+              className="max-w-[64ch] text-[16px] leading-[1.7] whitespace-pre-wrap text-[var(--color-text)]"
             >
               {nodes}
               {cursor}
@@ -478,49 +493,37 @@ const AssistantMessage = memo(function AssistantMessage({
         const hasLeadPosters = renderedItems.some((item) => item.leadFilm !== null);
         return {
           key: `${msgIndex}-ul-${bIdx}`,
-          render: (cursor: React.ReactNode) => (
-            <ul
-              key={`${msgIndex}-ul-${bIdx}`}
-              className={`${
-                hasLeadPosters ? "my-3 space-y-4" : "space-y-1.5"
-              } text-[15px] leading-[1.75] text-[var(--color-text)]`}
-            >
-              {renderedItems.map((item, idx) =>
-                item.leadFilm ? (
-                  <li
-                    key={item.key}
-                    className="flex items-start gap-4 border-b border-[color-mix(in_srgb,var(--color-border)_45%,transparent)] pb-4 last:border-b-0 last:pb-0"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectFilm(item.leadFilm!)}
-                      aria-label={`Ver ficha de ${item.leadFilm.title} (${item.leadFilm.year})`}
-                      className="animate-poster-in group w-16 shrink-0 cursor-pointer focus-visible:outline-none sm:w-[76px]"
-                    >
-                      <FilmPoster
-                        film={item.leadFilm}
-                        className="w-full shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5"
-                      />
-                    </button>
-                    <div className="min-w-0 flex-1 pt-0.5">
+          render: (cursor: React.ReactNode) =>
+            hasLeadPosters ? (
+              <ul
+                key={`${msgIndex}-ul-${bIdx}`}
+                className="film-track -mx-5 my-4 flex gap-5 overflow-x-auto px-5 pb-3 sm:-mx-8 sm:px-8"
+              >
+                {renderedItems.map((item, idx) =>
+                  item.leadFilm ? (
+                    <FilmSheet key={item.key} film={item.leadFilm} index={idx} onSelect={onSelectFilm}>
                       {item.nodes}
                       {idx === renderedItems.length - 1 ? cursor : null}
-                    </div>
-                  </li>
-                ) : (
-                  <li key={item.key} className="flex items-start gap-2.5">
-                    <span aria-hidden="true" className="mt-0.5 text-[var(--color-pole-positive)]">
-                      •
-                    </span>
+                    </FilmSheet>
+                  ) : null,
+                )}
+              </ul>
+            ) : (
+              <ul
+                key={`${msgIndex}-ul-${bIdx}`}
+                className="space-y-1.5 text-[16px] leading-[1.7] text-[var(--color-text)]"
+              >
+                {renderedItems.map((item, idx) => (
+                  <li key={item.key} className="flex items-start gap-3">
+                    <span aria-hidden="true" className="mt-[0.7em] h-[2px] w-3 shrink-0 bg-[var(--color-text)]" />
                     <span className="min-w-0 flex-1">
                       {item.nodes}
                       {idx === renderedItems.length - 1 ? cursor : null}
                     </span>
                   </li>
-                ),
-              )}
-            </ul>
-          ),
+                ))}
+              </ul>
+            ),
         };
       }
 
@@ -540,49 +543,37 @@ const AssistantMessage = memo(function AssistantMessage({
       const hasLeadPosters = renderedItems.some((item) => item.leadFilm !== null);
       return {
         key: `${msgIndex}-ol-${bIdx}`,
-        render: (cursor: React.ReactNode) => (
-          <ol
-            key={`${msgIndex}-ol-${bIdx}`}
-            className={`${
-              hasLeadPosters ? "my-3 space-y-4" : "space-y-1.5"
-            } text-[15px] leading-[1.75] text-[var(--color-text)]`}
-          >
-            {renderedItems.map((item, idx) =>
-              item.leadFilm ? (
-                <li
-                  key={item.key}
-                  className="flex items-start gap-4 border-b border-[color-mix(in_srgb,var(--color-border)_45%,transparent)] pb-4 last:border-b-0 last:pb-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectFilm(item.leadFilm!)}
-                    aria-label={`Ver ficha de ${item.leadFilm.title} (${item.leadFilm.year})`}
-                    className="animate-poster-in group w-16 shrink-0 cursor-pointer focus-visible:outline-none sm:w-[76px]"
-                  >
-                    <FilmPoster
-                      film={item.leadFilm}
-                      className="w-full shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5"
-                    />
-                  </button>
-                  <div className="min-w-0 flex-1 pt-0.5">
+        render: (cursor: React.ReactNode) =>
+          hasLeadPosters ? (
+            <ol
+              key={`${msgIndex}-ol-${bIdx}`}
+              className="film-track -mx-5 my-4 flex gap-5 overflow-x-auto px-5 pb-3 sm:-mx-8 sm:px-8"
+            >
+              {renderedItems.map((item, idx) =>
+                item.leadFilm ? (
+                  <FilmSheet key={item.key} film={item.leadFilm} index={idx} onSelect={onSelectFilm}>
                     {item.nodes}
                     {idx === renderedItems.length - 1 ? cursor : null}
-                  </div>
-                </li>
-              ) : (
-                <li key={item.key} className="flex items-start gap-2.5">
-                  <span className="font-semibold text-[var(--color-pole-positive)] tabular-nums">
-                    {item.num}.
-                  </span>
+                  </FilmSheet>
+                ) : null,
+              )}
+            </ol>
+          ) : (
+            <ol
+              key={`${msgIndex}-ol-${bIdx}`}
+              className="space-y-1.5 text-[16px] leading-[1.7] text-[var(--color-text)]"
+            >
+              {renderedItems.map((item, idx) => (
+                <li key={item.key} className="flex items-start gap-3">
+                  <span className="font-bold tabular-nums">{item.num}.</span>
                   <span className="min-w-0 flex-1">
                     {item.nodes}
                     {idx === renderedItems.length - 1 ? cursor : null}
                   </span>
                 </li>
-              ),
-            )}
-          </ol>
-        ),
+              ))}
+            </ol>
+          ),
       };
     })
     .filter((b): b is NonNullable<typeof b> => b !== null);
@@ -591,26 +582,22 @@ const AssistantMessage = memo(function AssistantMessage({
     <span
       aria-hidden="true"
       data-testid="copilot-stream-cursor"
-      className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[0.12em] animate-pulse bg-[var(--color-pole-positive)]"
+      className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[0.12em] animate-pulse bg-[var(--color-text)]"
     />
   ) : null;
 
   return (
     <article
-      className={`animate-script-cue border-t border-[color-mix(in_srgb,var(--color-border)_65%,transparent)] pt-6 text-left ${
+      className={`animate-script-cue text-left ${
         hasAnyCitations
-          ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,62ch)_1fr] lg:items-start lg:gap-12"
-          : "mr-auto max-w-[64ch]"
+          ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-10"
+          : ""
       }`}
     >
       <div className="min-w-0">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase">
-          <span>ESCENA {cueNumber}</span>
-          <span>·</span>
-          <span>Copiloto</span>
-        </div>
+        <span className="sr-only">Copiloto:</span>
         {msg.loggedFilms && msg.loggedFilms.length > 0 && (
-          <div className="mb-3 space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)]/70 px-3.5 py-2 text-xs text-[var(--color-text)]">
+          <div className="mb-3 space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3.5 py-2.5 text-sm text-[var(--color-text)]">
             {msg.loggedFilms.map((entry) => (
               <div key={entry.tconst} className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>
@@ -620,7 +607,7 @@ const AssistantMessage = memo(function AssistantMessage({
                 <button
                   type="button"
                   onClick={() => onOpenReview(entry)}
-                  className="cursor-pointer font-semibold text-[var(--color-pole-positive)] underline decoration-[var(--color-pole-positive)]/50 underline-offset-4 transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  className="cursor-pointer font-semibold text-[var(--ink-congo)] underline underline-offset-4 transition-colors hover:text-[var(--color-text)]"
                 >
                   Ver Reseña
                 </button>
@@ -628,7 +615,7 @@ const AssistantMessage = memo(function AssistantMessage({
                 <button
                   type="button"
                   onClick={() => onUndoLoggedFilm(msgIndex, entry.tconst, entry.logged_at)}
-                  className="cursor-pointer font-medium text-[var(--color-text-muted)] underline decoration-[var(--color-border)] underline-offset-4 transition-colors hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                  className="cursor-pointer font-medium text-[var(--color-text-muted)] underline decoration-[var(--color-border)] underline-offset-4 transition-colors hover:text-[var(--color-text)] "
                 >
                   Deshacer
                 </button>
@@ -665,7 +652,7 @@ const AssistantMessage = memo(function AssistantMessage({
                 film={film}
                 className="w-full shadow-md transition-transform duration-200 group-hover:-translate-y-0.5"
               />
-              <span className="mt-2 line-clamp-2 text-xs leading-snug font-semibold text-[var(--color-text)] transition-colors group-hover:text-[var(--color-pole-positive)]">
+              <span className="mt-2 line-clamp-2 text-xs leading-snug font-semibold text-[var(--color-text)] transition-colors group-hover:text-[var(--ink-congo)]">
                 {film.title}
               </span>
               <span className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
@@ -713,7 +700,7 @@ function FilmReviewModal({
           type="button"
           onClick={onClose}
           aria-label="Cerrar reseña"
-          className="absolute top-4 right-4 cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          className="absolute top-4 right-4 cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] "
         >
           <X className="h-4 w-4" />
         </button>
@@ -753,11 +740,11 @@ function FilmReviewModal({
                     <span key={idx} className="relative inline-flex h-4 w-4 shrink-0">
                       <Star className="h-4 w-4 text-[var(--color-border)]" />
                       {isFull && (
-                        <Star className="absolute inset-0 h-4 w-4 fill-[var(--color-pole-positive)] text-[var(--color-pole-positive)]" />
+                        <Star className="absolute inset-0 h-4 w-4 fill-[var(--gel-amber)] text-[var(--color-text)]" />
                       )}
                       {isHalf && (
                         <span className="absolute inset-0 w-1/2 overflow-hidden">
-                          <Star className="h-4 w-4 fill-[var(--color-pole-positive)] text-[var(--color-pole-positive)]" />
+                          <Star className="h-4 w-4 fill-[var(--gel-amber)] text-[var(--color-text)]" />
                         </span>
                       )}
                     </span>
@@ -934,35 +921,29 @@ export function CopilotChatView() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-x-clip">
-      <NoirAtmosphere />
+    <div className="relative flex min-w-0 flex-1">
       <LetteMascot active={recording} audioLevel={audioLevel} />
 
       <main
-        className={`relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-6xl flex-col px-5 pt-8 pb-4 font-['IBM_Plex_Mono',var(--font-mono),ui-monospace,monospace] text-[var(--color-text)] transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-8 ${
+        className={`relative z-10 mx-auto flex min-h-screen w-full min-w-0 max-w-4xl flex-col px-5 pt-8 pb-4 text-[var(--color-text)] transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-8 ${
           recording ? "lg:pl-48 xl:pl-52 2xl:pl-8" : ""
         }`}
       >
-        <header className="mb-8 flex items-center justify-between gap-4 border-b border-[var(--color-border)] pb-5">
-          <div className="flex items-center gap-3.5">
-            <div>
-              <h1
-                className="text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                Copiloto
-              </h1>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
-                Conversá libremente para pedir ideas y nombres de películas.
-              </p>
-            </div>
+        <header className="mb-8 flex items-end justify-between gap-4 border-b-2 border-[var(--color-border-strong)] pb-4">
+          <div>
+            <h1
+              className="text-4xl leading-none font-extrabold uppercase sm:text-5xl"
+              style={{ fontFamily: "var(--font-display)", fontStretch: "62%" }}
+            >
+              Copiloto
+            </h1>
           </div>
 
           <div className="flex items-center gap-4">
             {busy && (
-              <span className="hidden items-center gap-1.5 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase sm:inline-flex">
-                <span className="h-1.5 w-1.5 animate-pulse bg-[var(--color-pole-positive)]" />
-                En escena
+              <span className="hidden items-center gap-2 text-sm font-semibold text-[var(--color-text-muted)] sm:inline-flex">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--gel-amber)]" />
+                Pensando
               </span>
             )}
             {messages.length > 0 && (
@@ -970,9 +951,9 @@ export function CopilotChatView() {
                 type="button"
                 onClick={handleReset}
                 disabled={busy}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-none border-b border-transparent py-1 text-xs font-bold tracking-[0.14em] text-[var(--color-text-muted)] uppercase transition-all duration-200 hover:border-[var(--color-pole-positive)] hover:text-[var(--color-text)] disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent py-1 text-sm font-bold transition-colors duration-200 hover:border-[var(--color-border-strong)] disabled:opacity-40"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 Nueva charla
               </button>
             )}
@@ -983,61 +964,54 @@ export function CopilotChatView() {
           {messages.length === 0 ? (
             <section
               aria-label="Sugerencias para empezar"
-              className="animate-script-cue py-8 sm:py-16"
+              className="animate-script-cue py-6 sm:py-12"
             >
-              <div className="mb-6 inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.22em] text-[var(--color-pole-positive)] uppercase">
-                <Film className="h-3.5 w-3.5" />
-                <span>Guion abierto</span>
-              </div>
               <h2
-                className="mb-4 max-w-xl text-3xl leading-[1.15] font-semibold tracking-tight text-[var(--color-text)] sm:text-4xl"
-                style={{ fontFamily: "var(--font-display)" }}
+                className="mb-4 max-w-2xl text-5xl leading-[0.95] font-extrabold text-balance sm:text-6xl"
+                style={{ fontFamily: "var(--font-display)", fontStretch: "75%" }}
               >
                 ¿Qué tenés ganas de ver hoy?
               </h2>
-              <p className="mb-12 max-w-[58ch] text-sm leading-7 text-[var(--color-text-muted)] sm:text-[15px]">
-                Contame qué género, época, clima o película tenés en mente y charlamos opciones concretas.
+              <p className="mb-10 max-w-[56ch] text-base leading-7 text-[var(--color-text-muted)]">
+                Contame un tema, un clima o una película que te quedó dando vueltas, y te propongo
+                títulos del catálogo con el porqué de cada uno.
               </p>
 
-              <div className="divide-y divide-[var(--color-border)] border-t border-b border-[var(--color-border)]">
+              <ul className="max-w-2xl border-t-2 border-[var(--color-border-strong)]">
                 {STARTER_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => void sendMessage(prompt)}
-                    className="group flex w-full items-center justify-between gap-4 rounded-none py-4 text-left text-sm leading-relaxed text-[var(--color-text)] transition-colors duration-200 hover:text-[var(--color-pole-positive)] sm:text-[15px]"
-                  >
-                    <span className="transition-transform duration-200 ease-out group-hover:translate-x-2">
-                      {prompt}
-                    </span>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-pole-positive)]" />
-                  </button>
+                  <li key={prompt} className="border-b border-[var(--color-border)]">
+                    <button
+                      type="button"
+                      onClick={() => void sendMessage(prompt)}
+                      className="group flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left text-base leading-relaxed text-[var(--color-text)]"
+                    >
+                      <span className="underline decoration-transparent decoration-2 underline-offset-4 transition-colors duration-200 group-hover:decoration-[var(--gel-amber)]">
+                        {prompt}
+                      </span>
+                      <ArrowUpRight
+                        className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
           ) : (
             <div
-              className="space-y-8"
+              className="space-y-10"
               role="log"
               aria-live="polite"
               aria-label="Conversación con el Copiloto"
             >
               {messages.map((msg, idx) => {
-                const cueNumber = String(idx + 1).padStart(2, "0");
                 if (msg.role === "user") {
-                  return (
-                    <UserMessage
-                      key={`user-${idx}`}
-                      cueNumber={cueNumber}
-                      content={msg.content}
-                    />
-                  );
+                  return <UserMessage key={`user-${idx}`} content={msg.content} />;
                 }
                 return (
                   <AssistantMessage
                     key={`assistant-${idx}`}
                     msgIndex={idx}
-                    cueNumber={cueNumber}
                     msg={msg}
                     isStreaming={streamingMsgIndex === idx}
                     onStreamingDone={handleStreamingDone}
@@ -1050,15 +1024,9 @@ export function CopilotChatView() {
               })}
 
               {busy && (
-                <div
-                  role="status"
-                  className="animate-script-cue mr-auto max-w-[64ch] border-t border-[color-mix(in_srgb,var(--color-border)_65%,transparent)] pt-6"
-                >
-                  <div className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase">
-                    <span>Copiloto</span>
-                  </div>
-                  <div className="inline-flex items-center gap-2.5 text-sm text-[var(--color-text-muted)]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[var(--color-pole-positive)]" />
+                <div role="status" className="animate-script-cue max-w-[64ch]">
+                  <div className="inline-flex items-center gap-2.5 text-base text-[var(--color-text-muted)]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--color-text)]" aria-hidden="true" />
                     <span>{statusText}</span>
                   </div>
                 </div>
@@ -1071,7 +1039,7 @@ export function CopilotChatView() {
         {fallbackActive && (
           <p
             role="status"
-            className="mb-3 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]"
+            className="mb-3 border-t border-[var(--color-border)] pt-3 text-sm text-[var(--color-text-muted)]"
           >
             El Copiloto no pudo conectarse al modelo en este turno. Probá enviar tu mensaje nuevamente.
           </p>
@@ -1080,7 +1048,7 @@ export function CopilotChatView() {
         {errorMsg && (
           <p
             role="alert"
-            className="mb-3 border-t border-[var(--color-pole-positive)] pt-3 text-xs text-[var(--color-pole-positive)]"
+            className="mb-3 border-t-2 border-[var(--ink-magenta)] pt-3 text-sm font-semibold text-[var(--ink-magenta)]"
           >
             {errorMsg}
           </p>
@@ -1091,66 +1059,81 @@ export function CopilotChatView() {
             event.preventDefault();
             void sendMessage(draft);
           }}
-          className="sticky bottom-0 flex items-end gap-3 border-t border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-background)_84%,transparent)] pt-4 pb-6 backdrop-blur-sm"
+          className="sticky bottom-0 -mx-5 flex items-end gap-3 bg-[var(--color-background)] px-5 pt-3 pb-6 sm:-mx-8 sm:px-8"
         >
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void sendMessage(draft);
+          <div className="flex min-w-0 flex-1 items-end gap-3 border-2 border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]" style={{ borderRadius: "var(--radius-sm)" }}>
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void sendMessage(draft);
+                }
+              }}
+              placeholder={
+                recording
+                  ? "Escuchando tu voz... se va escribiendo acá"
+                  : transcribing
+                    ? "Terminando de transcribir..."
+                    : "Un tema o una película..."
               }
-            }}
-            placeholder={
-              recording
-                ? "Escuchando tu voz... se va escribiendo acá"
-                : transcribing
-                  ? "Terminando de transcribir..."
-                  : "Escribí lo que buscás, una película o un clima..."
-            }
-            readOnly={recording}
-            aria-label="Mensaje para el Copiloto"
-            className="max-h-36 min-h-[44px] flex-1 resize-none rounded-none border-b-2 border-[var(--color-border)] bg-transparent px-0 py-2 text-[15px] leading-relaxed text-[var(--color-text)] transition-colors duration-200 placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-pole-positive)] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => void handleToggleVoice()}
-            disabled={(busy || transcribing) && !recording}
-            aria-label={recording ? "Detener grabación" : "Hablar con el Copiloto"}
-            aria-pressed={recording}
-            title={recording ? "Detener grabación" : "Dictar al Copiloto"}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-none border px-3.5 text-xs font-bold tracking-[0.14em] uppercase transition-all duration-200 active:scale-[0.98] disabled:opacity-30 ${
-              recording
-                ? "border-[var(--color-pole-positive)] bg-[var(--color-pole-positive)] text-[var(--color-accent-contrast)]"
-                : "border-[var(--color-border)] bg-transparent text-[var(--color-text)] hover:border-[var(--color-pole-positive)] hover:text-[var(--color-pole-positive)]"
-            }`}
-          >
-            {recording ? (
-              <>
-                <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
-                <Square className="h-3.5 w-3.5 fill-current" />
-                <span className="hidden sm:inline">Detener</span>
-              </>
-            ) : transcribing ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Mic className="h-4 w-4" />
-            )}
-          </button>
+              readOnly={recording}
+              aria-label="Mensaje para el Copiloto"
+              className="max-h-36 min-h-[44px] flex-1 resize-none bg-transparent py-2 text-[16px] leading-relaxed text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => void handleToggleVoice()}
+              disabled={(busy || transcribing) && !recording}
+              aria-label={recording ? "Detener grabación" : "Hablar con el Copiloto"}
+              aria-pressed={recording}
+              title={recording ? "Detener grabación" : "Dictar al Copiloto"}
+              className={`mb-1 inline-flex h-10 shrink-0 items-center gap-2 px-3 text-sm font-bold transition-colors duration-200 active:scale-[0.98] disabled:opacity-30 ${
+                recording
+                  ? "bg-[var(--gel-magenta)] text-white"
+                  : "text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]"
+              }`}
+              style={{ borderRadius: "var(--radius-sm)" }}
+            >
+              {recording ? (
+                <>
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span className="hidden sm:inline">Detener</span>
+                </>
+              ) : transcribing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Mic className="h-5 w-5" />
+              )}
+            </button>
+          </div>
           <button
             type="submit"
             disabled={busy || recording || transcribing || !draft.trim()}
             aria-label="Enviar mensaje"
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-none bg-[var(--color-pole-positive)] px-5 text-xs font-bold tracking-[0.14em] text-[var(--color-accent-contrast)] uppercase transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-30"
+            className="inline-flex h-[60px] shrink-0 items-center gap-2 bg-[var(--color-accent)] px-4 text-base sm:px-6 font-bold text-[var(--color-accent-contrast)] transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98] disabled:opacity-30 disabled:hover:translate-y-0"
+            style={{ borderRadius: "var(--radius-sm)" }}
           >
-            <Send className="h-3.5 w-3.5" />
-            <span>Enviar</span>
+            <Send className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Enviar</span>
           </button>
         </form>
       </main>
+
+      <aside
+        aria-label="Tu mariposa"
+        className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col items-center justify-center gap-5 border-l px-6 xl:flex"
+        style={{ borderColor: "var(--color-border)" }}
+      >
+        <ButterflyDraft className="w-full max-w-[15rem]" />
+        <p className="max-w-[20ch] text-center text-sm leading-snug text-[var(--color-text-muted)]">
+          Todavía sin pintar: es tu copiloto, sin retrato.
+        </p>
+      </aside>
 
       {selectedCard && (
         <FilmDetailModal

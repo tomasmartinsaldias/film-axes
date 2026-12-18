@@ -1,0 +1,46 @@
+/*
+ * Lette: único mundo visual de la app (D-243).
+ * Muestrario de gelatinas de iluminación sobre fondo blanco frío y tinta grafito.
+ * Las gelatinas son saturadas y se superponen con `multiply`; nunca se usan en pastel.
+ * El texto nunca va directo sobre una gelatina: vive en una lámina lechosa o sobre blanco.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Papel y tinta */
+  --color-background: #fbfcfd;
+  --color-surface: #ffffff;
+  --color-surface-raised: #f1f3f6;
+  --color-border: #d5d9e0;
+  --color-border-strong: #1d2127;
+  --color-text: #1d2127;
+  --color-text-muted: #4b535e;
+
+  /* Acción principal: grafito. El acento visible es el trazo de grafito, no un color. */
+  --color-accent: #1d2127;
+  --color-accent-contrast: #ffffff;
+  --color-focus: #1f3fbf;
+
+  /* Gelatinas (solo como campos de color y trazos grandes, no como texto) */
+  --gel-amber: #ff8a00;
+  --gel-green: #00c853;
+  --gel-sky: #2fb4f0;
+  --gel-magenta: #b0126b;
+  --gel-congo: #1f3fbf;
+
+  /* Versiones aptas para texto sobre blanco (>= 4.5:1) */
+  --ink-amber: #9a4a00;
+  --ink-congo: #1f3fbf;
+  --ink-magenta: #a01162;
+
+  /* Lámina lechosa: opacidad calculada para sostener AA sobre la gelatina de abajo */
+  --milk: rgba(255, 255, 255, 0.92);
+
+  /* Tokens heredados que otros componentes todavía leen */
+  --color-pole-positive: var(--ink-amber);
+  --color-pole-negative: var(--ink-congo);
+
+  --font-display: var(--font-archivo);
+  --font-body: var(--font-archivo);
+}

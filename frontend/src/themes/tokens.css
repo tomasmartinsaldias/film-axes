@@ -4,11 +4,8 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --font-fraunces: "Fraunces Variable", "Fraunces", Georgia, serif;
-  --font-plus-jakarta: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-ibm-plex-sans: "IBM Plex Sans", system-ui, sans-serif;
-  --font-ibm-plex-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-mono: var(--font-ibm-plex-mono);
+  --font-archivo: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   /* Scrim & foreground tokens for text and buttons placed directly over posters/backdrops. */
   --color-media-scrim: rgba(10, 10, 12, 0.94);
   --color-media-scrim-mid: rgba(10, 10, 12, 0.62);
@@ -18,25 +15,13 @@
   --color-media-pill-border: rgba(255, 255, 255, 0.22);
 }
 
-/* Colorblind-safe polarity pair (amber vs. cobalt blue, >= 4.5:1 WCAG AA). */
-[data-color-scheme="dark"] {
-  color-scheme: dark;
-  --color-pole-positive: #e0a040;
-  --color-pole-negative: #5b9be0;
-}
-
-[data-color-scheme="light"] {
-  color-scheme: light;
-  --color-pole-positive: #9a5b00;
-  --color-pole-negative: #1d5fa7;
-}
-
 html,
 body {
   background-color: var(--color-background);
   color: var(--color-text);
   font-family: var(--font-body);
   overflow-x: clip;
+  font-stretch: 100%;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -51,17 +36,16 @@ body {
 }
 
 ::selection {
-  background-color: var(--color-accent);
-  color: var(--color-accent-contrast);
+  background-color: var(--gel-sky);
+  color: var(--color-text);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .tabular-nums {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
