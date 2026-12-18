@@ -22,7 +22,8 @@ MIN_GROUP = 5  # permutations / placebo draws with fewer adds on either side are
 RECENT_MONTHS = 12
 N_PERM = 2000
 N_PLACEBO = 200
-BH_Q = 0.10
+BH_Q = 0.10  # firm (D-257)
+BH_Q_PROBABLE = 0.20  # probable (D-259, amends D-257 after seeing the data)
 D_MIN = 0.15
 PLACEBO_WEAK = 0.10
 MAX_COMPONENTS = 6
@@ -79,10 +80,11 @@ def _perm_test(flag_day: np.ndarray, cnt: np.ndarray, sums: np.ndarray, sd: np.n
     return d[0], p, int(nr[0]), int(n - nr[0])
 
 
-def _report(d: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _report(d: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """q and the exclusive tiers: firm q <= BH_Q, probable BH_Q < q <= BH_Q_PROBABLE (both with |d| >= D_MIN)."""
     q = _bh(p)
-    ok = np.isfinite(d) & (q <= BH_Q) & (np.abs(d) >= D_MIN)
-    return q, np.flatnonzero(ok)
+    ok = np.isfinite(d) & (np.abs(d) >= D_MIN)
+    return q, np.flatnonzero(ok & (q <= BH_Q)), np.flatnonzero(ok & (q > BH_Q) & (q <= BH_Q_PROBABLE))
 
 
 def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, seed: int,
@@ -131,17 +133,24 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
 
     rng = np.random.default_rng([seed, 100])
     d, p, _, _ = _perm_test(flag, cnt, sums, sd, rng, n_perm)
-    q, cand = _report(d, p)
-    cand = cand[np.argsort(-np.abs(d[cand]), kind="stable")]
+    q, firm, probable = _report(d, p)
+    by_abs = lambda ix: ix[np.argsort(-np.abs(d[ix]), kind="stable")]
+    cand = np.concatenate([by_abs(firm), by_abs(probable)])  # firm first
+    tier_of = {int(k): "firm" for k in firm} | {int(k): "probable" for k in probable}
 
     # placebo: the same procedure with the add dates shuffled by day
-    hits = 0
+    null_firm, null_prob = [], []
     prng = np.random.default_rng([seed, 101])
     for _ in range(n_placebo):
         pf = prng.permuted(flag)
         pd_, pp, _, _ = _perm_test(pf, cnt, sums, sd, prng, n_perm)
-        hits += len(_report(pd_, pp)[1]) > 0
-    placebo_share = hits / n_placebo if n_placebo else 0.0
+        _, pf_, pp_ = _report(pd_, pp)
+        null_firm.append(len(pf_))
+        null_prob.append(len(pp_))
+    nf, npb = np.array(null_firm), np.array(null_prob)
+    placebo_share = float((nf > 0).mean()) if n_placebo else 0.0  # firm rule: share of runs with >= 1 component
+    placebo_share_probable = float(((nf + npb) > 0).mean()) if n_placebo else 0.0  # firm or probable
+    placebo_mean = {"firm": float(nf.mean()), "probable": float(npb.mean())} if n_placebo else {"firm": 0.0, "probable": 0.0}
 
     recent_mask = np.array([a[0] > start for a in adds])
     svd = np.asarray(cat.svd, dtype=np.float64)[rows] if cat.svd is not None else None
@@ -167,12 +176,13 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
         pick = cand_idx[np.argsort(-sign * S[cand_idx, k], kind="stable")[:N_EXAMPLES]]
         label_tags = set(order[:N_LABEL_TAGS].tolist())
         hits_ = sum(bool(label_tags & set(tag_top[i].tolist())) for i in pick)
-        comps.append({"component": int(k), "d": float(d[k]), "q": float(q[k]), "direction": "toward_positive" if pos else "toward_negative",
+        comps.append({"component": int(k), "d": float(d[k]), "q": float(q[k]), "tier": tier_of[int(k)], "direction": "toward_positive" if pos else "toward_negative",
                       "terms_toward": toward, "terms_away": away, "label_hits": int(hits_),
                       "label_mismatch": bool(hits_ < MIN_LABEL_HITS), "examples": [(adds[i][1], adds[i][0]) for i in pick]})
     n_no_genome = sum(x > start for x in dropped)
     return {"status": "ok", "n_no_genome": n_no_genome, "n_recent": n_recent, "n_previous": n_prev, "components": comps[:MAX_COMPONENTS],
-            "n_found": len(cand), "placebo_share": placebo_share, "shift_svd": shift, "as_of": ref, "start": start}
+            "n_found": len(cand), "placebo_share": placebo_share, "placebo_share_probable": placebo_share_probable,
+            "placebo_mean_by_tier": placebo_mean, "n_by_tier": {"firm": len(firm), "probable": len(probable)}, "shift_svd": shift, "as_of": ref, "start": start}
 
 
 def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None = None, seed: int = 0,
@@ -180,18 +190,19 @@ def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, ref: d
     a = analyse(watchlist, cat, ref=ref, seed=seed, n_perm=n_perm, n_placebo=n_placebo)
     if a["status"] != "ok":
         return _insufficient(a["n_recent"], a["n_previous"], a.get("reason", a["status"]))
-    weak = a["placebo_share"] > PLACEBO_WEAK
+    weak = {"firm": a["placebo_share"] > PLACEBO_WEAK, "probable": a["placebo_share_probable"] > PLACEBO_WEAK}  # per tier
     out = []
     for c in a["components"]:
         mism = c["label_mismatch"]  # terms do not describe the examples: name the component only with its films
-        values = {"space": "genome", "component": c["component"], "direction": c["direction"], "d": _r(c["d"]), "q": _r(c["q"]),
+        values = {"space": "genome", "component": c["component"], "tier": c["tier"], "direction": c["direction"], "d": _r(c["d"]), "q": _r(c["q"]),
                   "terms_toward": [] if mism else c["terms_toward"], "terms_away": [] if mism else c["terms_away"],
-                  "label_mismatch": mism, "n_recent": a["n_recent"], "n_previous": a["n_previous"], "evidence_weak": weak}
+                  "label_mismatch": mism, "n_recent": a["n_recent"], "n_previous": a["n_previous"], "evidence_weak": weak[c["tier"]]}
         recs = [{"tconst": t, "rating": None, "date": dt, "review": None} for t, dt in c["examples"]]
         out.append(_fact(f"E10.type.c{c['component']}", "watchlist", values, a["n_recent"], recs))
     out.append(_fact("E10.type_summary", "watchlist", {
         "n_reported": len(a["components"]), "n_found": a["n_found"], "placebo_share": _r(a["placebo_share"]),
-        "evidence_weak": weak, "shift_svd": _r(a["shift_svd"]) if a["shift_svd"] is not None else None,
+        "placebo_share_probable": _r(a["placebo_share_probable"]), "n_by_tier": a["n_by_tier"],
+        "placebo_mean_by_tier": {t: _r(v) for t, v in a["placebo_mean_by_tier"].items()}, "evidence_weak": weak, "shift_svd": _r(a["shift_svd"]) if a["shift_svd"] is not None else None,
         "n_recent": a["n_recent"], "n_previous": a["n_previous"], "n_no_genome": a["n_no_genome"], "recent_since": a["start"].isoformat(),
-        "bh_q": BH_Q, "d_min": D_MIN, "n_perm": n_perm, "n_placebo": n_placebo}, a["n_recent"], []))
+        "bh_q": BH_Q, "bh_q_probable": BH_Q_PROBABLE, "d_min": D_MIN, "n_perm": n_perm, "n_placebo": n_placebo}, a["n_recent"], []))
     return out

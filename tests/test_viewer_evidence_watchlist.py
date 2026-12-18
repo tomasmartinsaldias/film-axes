@@ -56,7 +56,7 @@ def test_null_reports_nothing(tmp_path):
         rng = np.random.default_rng(10 + seed)
         ids = rng.choice(N_REAL, 260, replace=False)
         f = {x.id: x for x in wl.watchlist_type_facts(adds(ids[:200], ids[200:]), cat, ref=AS_OF, seed=seed, n_perm=500, n_placebo=20)}
-        n += f["E10.type_summary"].values["n_reported"] > 0
+        n += f["E10.type_summary"].values["n_by_tier"]["firm"] > 0
     assert n <= 1
 
 
@@ -113,3 +113,24 @@ def test_pipeline_anchors_on_diary_and_as_of_trims_later_adds(tmp_path):
     assert meta2.values["n_recent"] == 30  # adds after as_of are trimmed
     if "recent_since" in meta2.values:
         assert meta2.values["recent_since"] == "2023-07-18" and meta2.values["n_no_genome"] == 1
+
+
+def test_tiers_by_q():
+    d = np.array([0.3])
+    for q, firm, prob in ((0.05, 1, 0), (0.15, 0, 1), (0.25, 0, 0)):
+        _, f, p = wl._report(d, np.array([q]))
+        assert (len(f), len(p)) == (firm, prob)
+    _, f, p = wl._report(np.array([0.10]), np.array([0.05]))  # |d| below 0.15 is never reported
+    assert len(f) == len(p) == 0
+
+
+def test_facts_carry_tier_and_summary_counts(tmp_path):
+    cat = make_cat(tmp_path, True)
+    s = _components(cat)["scores"][:, 0]
+    rng = np.random.default_rng(1)
+    top = np.argsort(-s[:N_REAL])[:300]
+    f = facts(adds(*split(rng, 200, top, 60)), cat, n_perm=500, n_placebo=20)
+    assert f["E10.type.c0"].values["tier"] == "firm"
+    v = f["E10.type_summary"].values
+    assert v["n_by_tier"]["firm"] >= 1 and set(v["placebo_mean_by_tier"]) == {"firm", "probable"}
+    assert isinstance(f["E10.type.c0"].values["evidence_weak"], bool)
