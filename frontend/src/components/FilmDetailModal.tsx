@@ -17,20 +17,15 @@ import { useEffect, useRef, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
 import { buildJustWatchUrl, isLesserKnown } from "@/lib/reasonBadges";
 import {
-  AXES,
-  type AxisMeta,
   type FilmCard,
   type FilmDetail,
   type RecommendationCard,
-  type Vec7,
 } from "@/lib/types";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { FilmPoster } from "./FilmPoster";
 
 interface FilmDetailModalProps {
   card: RecommendationCard;
-  userVector: Vec7;
-  axesMeta: AxisMeta[];
   variant?: "modal" | "drawer";
   onClose: () => void;
   onMarkSeen: (tconst: string) => void;
@@ -41,20 +36,12 @@ interface FilmDetailModalProps {
   onToggleWishlist?: (film: FilmCard) => void;
 }
 
-function buildAnchorCard(anchor: FilmCard, userVector: Vec7): RecommendationCard {
-  const raw = AXES.map((_axis, idx) =>
-    Math.max(0, (userVector[idx] ?? 0) * (anchor.m[idx] ?? 0)),
-  );
-  const total = raw.reduce((sum, val) => sum + val, 0);
-  const contributions: Record<string, number> = {};
-  AXES.forEach((key, idx) => {
-    contributions[key] = total > 0 ? Math.round((raw[idx] / total) * 100) : 0;
-  });
+function buildAnchorCard(anchor: FilmCard): RecommendationCard {
   return {
     film: anchor,
     score: 0,
     explanation: {
-      contributions,
+      contributions: {},
       anchors: [],
       consensus_deviation: false,
       contrasts: [],
@@ -65,7 +52,6 @@ function buildAnchorCard(anchor: FilmCard, userVector: Vec7): RecommendationCard
 
 export function FilmDetailModal({
   card,
-  userVector,
   variant = "modal",
   onClose,
   onMarkSeen,
@@ -123,7 +109,7 @@ export function FilmDetailModal({
 
   const openAnchorFilm = (anchor: FilmCard) => {
     setHistoryStack((prev) => [...prev, activeCard]);
-    setActiveCard(buildAnchorCard(anchor, userVector));
+    setActiveCard(buildAnchorCard(anchor));
     setShowTrailer(false);
     scrollDialogTop();
   };

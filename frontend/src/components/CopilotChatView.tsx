@@ -22,14 +22,13 @@ import {
 } from "@/lib/userLibraryStore";
 import { CopilotLiveVoiceClient } from "@/lib/liveAudio";
 import {
-  AXES,
-  type AxisMeta,
   type CopilotAgentMessage,
   type FilmCard,
   type LoggedFilmEntry,
   type RecommendationCard,
 } from "@/lib/types";
 import { FilmDetailModal } from "./FilmDetailModal";
+import { FilmCarousel, type CarouselItem } from "./FilmCarousel";
 import { FilmPoster } from "./FilmPoster";
 import { LetteMascot } from "./LetteMascot";
 import { LetteMetamorphosisLoader } from "./LetteMetamorphosisLoader";
@@ -42,16 +41,6 @@ const STARTER_PROMPTS = [
 ];
 
 export const STREAM_CHAR_INTERVAL_MS = 5;
-
-const DEFAULT_AXES_META: AxisMeta[] = [
-  { key: "artifice", pos_label: "Artificio / Formalismo", neg_label: "Naturalismo Observacional" },
-  { key: "myth", pos_label: "Gravedad Mítica / Trascendencia", neg_label: "Materialismo / Escepticismo" },
-  { key: "traction", pos_label: "Ingeniería / Tracción Narrativa", neg_label: "Deriva / Atmósfera" },
-  { key: "opacity", pos_label: "Sugerencia / Opacidad", neg_label: "Claridad / Dialéctica Explícita" },
-  { key: "catharsis", pos_label: "Catarsis / Pulso Emocional", neg_label: "Contención / Lucidez Analítica" },
-  { key: "ludic", pos_label: "Lúdico / Irónico", neg_label: "Solemnidad / Gravedad" },
-  { key: "epic", pos_label: "Escala Épica / Espectáculo", neg_label: "Escala Íntima / Cámara" },
-];
 
 type InlineStyle = {
   bold?: boolean;
@@ -227,6 +216,16 @@ function hasRightGalleryCitations(blocks: MarkdownBlock[]): boolean {
   return false;
 }
 
+/** Alguna lista tiene ítems que arrancan con una película: el mensaje lleva carrusel y usa todo el ancho. */
+function hasFilmLedList(blocks: MarkdownBlock[]): boolean {
+  const isFilm = (tok?: InlineToken) => tok?.kind === "film" && Boolean(tok.film);
+  return blocks.some((block) =>
+    block.kind === "ul"
+      ? block.items.some((item) => isFilm(item[0]))
+      : block.kind === "ol" && block.items.some((item) => isFilm(item.tokens[0])),
+  );
+}
+
 function getTokensVisibleCharCount(tokens: InlineToken[]): number {
   return tokens.reduce(
     (sum, tok) => sum + Array.from(tok.kind === "text" ? tok.text : tok.label).length,
@@ -249,15 +248,11 @@ function getBlocksVisibleCharCount(blocks: MarkdownBlock[]): number {
 }
 
 function buildChatRecommendationCard(film: FilmCard): RecommendationCard {
-  const contributions: Record<string, number> = {};
-  AXES.forEach((key) => {
-    contributions[key] = 0;
-  });
   return {
     film,
     score: 0,
     explanation: {
-      contributions,
+      contributions: {},
       anchors: [],
       consensus_deviation: false,
       contrasts: [],
@@ -266,24 +261,48 @@ function buildChatRecommendationCard(film: FilmCard): RecommendationCard {
   };
 }
 
+type ListItemView = { key: string; nodes: React.ReactNode; leadFilm: FilmCard | null };
+
+/** Separa los ítems que arrancan con una película (van al carrusel) del resto, sin perder texto. */
+function splitFilmItems<T extends ListItemView>(items: T[]) {
+  const sheets: CarouselItem[] = [];
+  const rest: T[] = [];
+  for (const item of items) {
+    if (item.leadFilm) sheets.push({ key: item.key, film: item.leadFilm, body: item.nodes });
+    else rest.push(item);
+  }
+  return { sheets, rest };
+}
+
+function withCursor(items: CarouselItem[], lastKey: string, cursor: React.ReactNode) {
+  return items.map((item) =>
+    item.key === lastKey && cursor
+      ? {
+          ...item,
+          body: (
+            <>
+              {item.body}
+              {cursor}
+            </>
+          ),
+        }
+      : item,
+  );
+}
+
 export function getStreamCharDelayMs(_charIndex: number): number {
   return STREAM_CHAR_INTERVAL_MS;
 }
 
 interface UserMessageProps {
-  cueNumber: string;
   content: string;
 }
 
-const UserMessage = memo(function UserMessage({ cueNumber, content }: UserMessageProps) {
+const UserMessage = memo(function UserMessage({ content }: UserMessageProps) {
   return (
-    <article className="animate-script-cue ml-auto flex max-w-[54ch] flex-col items-end text-right">
-      <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-text-muted)] uppercase">
-        <span>ESCENA {cueNumber}</span>
-        <span>·</span>
-        <span>Vos</span>
-      </div>
-      <p className="text-[15px] leading-[1.75] whitespace-pre-wrap text-[var(--color-text)]">
+    <article className="animate-script-cue ml-auto max-w-[54ch]">
+      <span className="sr-only">Vos:</span>
+      <p className="rounded-[var(--radius-md)] bg-[var(--color-surface-raised)] px-4 py-3 text-[15px] leading-[1.7] whitespace-pre-wrap text-[var(--color-text)]">
         {content}
       </p>
     </article>
@@ -292,7 +311,6 @@ const UserMessage = memo(function UserMessage({ cueNumber, content }: UserMessag
 
 interface AssistantMessageProps {
   msgIndex: number;
-  cueNumber: string;
   msg: CopilotAgentMessage;
   isStreaming: boolean;
   onStreamingDone: (idx: number) => void;
@@ -304,7 +322,6 @@ interface AssistantMessageProps {
 
 const AssistantMessage = memo(function AssistantMessage({
   msgIndex,
-  cueNumber,
   msg,
   isStreaming,
   onStreamingDone,
@@ -341,6 +358,7 @@ const AssistantMessage = memo(function AssistantMessage({
 
   const visibleLimit = isStreaming ? visibleCharCount : Number.POSITIVE_INFINITY;
   const hasAnyCitations = useMemo(() => hasRightGalleryCitations(blocks), [blocks]);
+  const hasCarousel = useMemo(() => hasFilmLedList(blocks), [blocks]);
   const revealedFilms: FilmCard[] = [];
   const seenFilmIds = new Set<string>();
   let charOffset = 0;
@@ -448,7 +466,7 @@ const AssistantMessage = memo(function AssistantMessage({
           render: (cursor: React.ReactNode) => (
             <p
               key={`${msgIndex}-p-${bIdx}`}
-              className="text-[15px] leading-[1.8] whitespace-pre-wrap text-[var(--color-text)]"
+              className="max-w-[64ch] text-[15px] leading-[1.8] whitespace-pre-wrap text-[var(--color-text)]"
             >
               {nodes}
               {cursor}
@@ -469,51 +487,31 @@ const AssistantMessage = memo(function AssistantMessage({
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
         if (renderedItems.length === 0) return null;
-        const hasLeadPosters = renderedItems.some((item) => item.leadFilm !== null);
+        const { sheets, rest } = splitFilmItems(renderedItems);
+        const lastKey = renderedItems[renderedItems.length - 1].key;
         return {
           key: `${msgIndex}-ul-${bIdx}`,
           render: (cursor: React.ReactNode) => (
-            <ul
-              key={`${msgIndex}-ul-${bIdx}`}
-              className={`${
-                hasLeadPosters ? "my-3 space-y-4" : "space-y-1.5"
-              } text-[15px] leading-[1.75] text-[var(--color-text)]`}
-            >
-              {renderedItems.map((item, idx) =>
-                item.leadFilm ? (
-                  <li
-                    key={item.key}
-                    className="flex items-start gap-4 border-b border-[color-mix(in_srgb,var(--color-border)_45%,transparent)] pb-4 last:border-b-0 last:pb-0"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectFilm(item.leadFilm!)}
-                      aria-label={`Ver ficha de ${item.leadFilm.title} (${item.leadFilm.year})`}
-                      className="animate-poster-in group w-16 shrink-0 cursor-pointer focus-visible:outline-none sm:w-[76px]"
-                    >
-                      <FilmPoster
-                        film={item.leadFilm}
-                        className="w-full shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5"
-                      />
-                    </button>
-                    <div className="min-w-0 flex-1 pt-0.5">
-                      {item.nodes}
-                      {idx === renderedItems.length - 1 ? cursor : null}
-                    </div>
-                  </li>
-                ) : (
-                  <li key={item.key} className="flex items-start gap-2.5">
-                    <span aria-hidden="true" className="mt-0.5 text-[var(--color-pole-positive)]">
-                      •
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      {item.nodes}
-                      {idx === renderedItems.length - 1 ? cursor : null}
-                    </span>
-                  </li>
-                ),
+            <Fragment key={`${msgIndex}-ul-${bIdx}`}>
+              {sheets.length > 0 && (
+                <FilmCarousel items={withCursor(sheets, lastKey, cursor)} onSelect={onSelectFilm} />
               )}
-            </ul>
+              {rest.length > 0 && (
+                <ul className="space-y-1.5 text-[15px] leading-[1.75] text-[var(--color-text)]">
+                  {rest.map((item) => (
+                    <li key={item.key} className="flex items-start gap-2.5">
+                      <span aria-hidden="true" className="mt-0.5 text-[var(--color-pole-positive)]">
+                        •
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        {item.nodes}
+                        {item.key === lastKey ? cursor : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Fragment>
           ),
         };
       }
@@ -531,51 +529,31 @@ const AssistantMessage = memo(function AssistantMessage({
         })
         .filter((x): x is NonNullable<typeof x> => x !== null);
       if (renderedItems.length === 0) return null;
-      const hasLeadPosters = renderedItems.some((item) => item.leadFilm !== null);
+      const { sheets, rest } = splitFilmItems(renderedItems);
+      const lastKey = renderedItems[renderedItems.length - 1].key;
       return {
         key: `${msgIndex}-ol-${bIdx}`,
         render: (cursor: React.ReactNode) => (
-          <ol
-            key={`${msgIndex}-ol-${bIdx}`}
-            className={`${
-              hasLeadPosters ? "my-3 space-y-4" : "space-y-1.5"
-            } text-[15px] leading-[1.75] text-[var(--color-text)]`}
-          >
-            {renderedItems.map((item, idx) =>
-              item.leadFilm ? (
-                <li
-                  key={item.key}
-                  className="flex items-start gap-4 border-b border-[color-mix(in_srgb,var(--color-border)_45%,transparent)] pb-4 last:border-b-0 last:pb-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectFilm(item.leadFilm!)}
-                    aria-label={`Ver ficha de ${item.leadFilm.title} (${item.leadFilm.year})`}
-                    className="animate-poster-in group w-16 shrink-0 cursor-pointer focus-visible:outline-none sm:w-[76px]"
-                  >
-                    <FilmPoster
-                      film={item.leadFilm}
-                      className="w-full shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5"
-                    />
-                  </button>
-                  <div className="min-w-0 flex-1 pt-0.5">
-                    {item.nodes}
-                    {idx === renderedItems.length - 1 ? cursor : null}
-                  </div>
-                </li>
-              ) : (
-                <li key={item.key} className="flex items-start gap-2.5">
-                  <span className="font-semibold text-[var(--color-pole-positive)] tabular-nums">
-                    {item.num}.
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    {item.nodes}
-                    {idx === renderedItems.length - 1 ? cursor : null}
-                  </span>
-                </li>
-              ),
+          <Fragment key={`${msgIndex}-ol-${bIdx}`}>
+            {sheets.length > 0 && (
+              <FilmCarousel items={withCursor(sheets, lastKey, cursor)} onSelect={onSelectFilm} />
             )}
-          </ol>
+            {rest.length > 0 && (
+              <ol className="space-y-1.5 text-[15px] leading-[1.75] text-[var(--color-text)]">
+                {rest.map((item) => (
+                  <li key={item.key} className="flex items-start gap-2.5">
+                    <span className="font-semibold text-[var(--color-pole-positive)] tabular-nums">
+                      {item.num}.
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      {item.nodes}
+                      {item.key === lastKey ? cursor : null}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Fragment>
         ),
       };
     })
@@ -594,15 +572,13 @@ const AssistantMessage = memo(function AssistantMessage({
       className={`animate-script-cue border-t border-[color-mix(in_srgb,var(--color-border)_65%,transparent)] pt-6 text-left ${
         hasAnyCitations
           ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,62ch)_1fr] lg:items-start lg:gap-12"
-          : "mr-auto max-w-[64ch]"
+          : hasCarousel
+            ? ""
+            : "mr-auto max-w-[64ch]"
       }`}
     >
       <div className="min-w-0">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[var(--color-pole-positive)] uppercase">
-          <span>ESCENA {cueNumber}</span>
-          <span>·</span>
-          <span>Copiloto</span>
-        </div>
+        <span className="sr-only">Copiloto:</span>
         {msg.loggedFilms && msg.loggedFilms.length > 0 && (
           <div className="mb-3 space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)]/70 px-3.5 py-2 text-xs text-[var(--color-text)]">
             {msg.loggedFilms.map((entry) => (
@@ -1084,12 +1060,10 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
               aria-label="Conversación con el Copiloto"
             >
               {messages.map((msg, idx) => {
-                const cueNumber = String(idx + 1).padStart(2, "0");
                 if (msg.role === "user") {
                   return (
                     <UserMessage
                       key={`user-${idx}`}
-                      cueNumber={cueNumber}
                       content={msg.content}
                     />
                   );
@@ -1098,7 +1072,6 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
                   <AssistantMessage
                     key={`assistant-${idx}`}
                     msgIndex={idx}
-                    cueNumber={cueNumber}
                     msg={msg}
                     isStreaming={streamingMsgIndex === idx}
                     onStreamingDone={handleStreamingDone}
@@ -1221,8 +1194,6 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
         <FilmDetailModal
           variant="drawer"
           card={selectedCard}
-          userVector={[0, 0, 0, 0, 0, 0, 0]}
-          axesMeta={DEFAULT_AXES_META}
           onClose={() => setSelectedCard(null)}
           onMarkSeen={() => setFilmFeedback(selectedCard.film, "seen")}
           onLikeFilm={(film) => setFilmFeedback(film, "like")}
