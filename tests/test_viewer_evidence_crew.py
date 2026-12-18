@@ -133,3 +133,14 @@ def test_only_hints_are_capped_and_tiers_come_first(cat, monkeypatch):
     assert [f.values["effect"] for f in people[2:]] == sorted((f.values["effect"] for f in people[2:]), reverse=True)
     assert min(f.values["effect"] for f in people[2:]) == pytest.approx(0.14)  # the 4 weakest hints are dropped
     assert summ.values["n_by_tier"] == {"firm": 1, "probable": 1, "hint": 12} and summ.values["n_reported"] == 14
+
+
+def test_placebo_share_counts_firm_only(cat, monkeypatch):
+    def fake(cands, y, rng, n_perm):  # every run, placebo included, finds hints and probables but no firm
+        return [{**cands[i], "tier": t, "effect": 0.2, "p": 0.05, "q": 0.3, "above": True}
+                for i, t in enumerate(["probable", "hint"])]
+
+    monkeypatch.setattr(crew, "_person_step", fake)
+    facts = crew_facts(history(True), cat, stage_start=None, extras=extras(), n_perm_gate=40, n_placebo=3)
+    v = next(f for f in facts if f.id == "E11.summary").values
+    assert v["placebo_share"] == 0 and v["placebo_mean_by_tier"] == {"firm": 0, "probable": 1, "hint": 1}
