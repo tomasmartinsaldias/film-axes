@@ -25,9 +25,9 @@
         ]
       },
       {
-        "id": "E3.own_tags.top",
-        "kind": "own_tags",
-        "values": {"tags": ["comedia absurda", "clasicos"]},
+        "id": "E4.drift.decade",
+        "kind": "drift",
+        "values": {"feature": "decade", "previous": 0.04, "current": 0.15},
         "n": 14,
         "ci": null,
         "films": [{"tconst": "tt0060959", "rating": 4.0, "watched_date": null, "quote": null}]
@@ -47,7 +47,7 @@
       {
         "name": "Cine europeo de los sesenta",
         "description": "Mock facet about 1960s European cinema.",
-        "evidence_ids": ["E3.own_tags.top"],
+        "evidence_ids": ["E4.drift.decade"],
         "films": ["tt0060959"],
         "strength": 0.5
       }

@@ -386,7 +386,7 @@ def cut_fact(result: CutResult, history: list[HistoryItem]) -> EvidenceFact  # i
 def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog, *,
                    cut: date | None = None, as_of: date | None = None,
                    extras: pl.DataFrame | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerEvidence
-    # hechos E0, E1, E3, E4, E7, E8, E10, E11; sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
+    # hechos E0, E1, E3, E4, E7, E8, E10 (los tags propios de Letterboxd no son evidencia, D-235); sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
 def build_viewer_evidence(history, watchlist, cat, *, as_of=None, extras=None, seed=0, n_boot=1000) -> ViewerEvidence
     # viewer_evidence/pipeline.py: corre detect_cut sobre el historial tal como estaba en as_of (history_as_of, el mismo recorte que usa
     # build_evidence), usa su cut_date si fue aceptado (si no, el fallback de 18 meses) e inserta el hecho E2.cut justo después de E0.summary
@@ -582,7 +582,7 @@ class EvidenceFilm(BaseModel):          # película que respalda un hecho
     tconst: str; rating: float | None = None; watched_date: date | None = None; quote: str | None = None
 class EvidenceFact(BaseModel):
     id: str                             # "E1.calibration.current"
-    kind: str                           # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, watchlist, own_tags
+    kind: str                           # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, watchlist
     values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
     films: list[EvidenceFilm] = []
 class ViewerEvidence(BaseModel):

@@ -374,25 +374,6 @@ def _e10(history, watchlist, ref, cat, extras) -> list[EvidenceFact]:
     return out
 
 
-def _e11(history) -> list[EvidenceFact]:
-    dated = [r for r in history if r["date"]]
-    if not dated or sum(bool(r["tags"]) for r in dated) / len(dated) < 0.2:
-        return []
-    by_tag: dict[str, list[dict]] = defaultdict(list)
-    for r in dated:
-        for t in r["tags"]:
-            by_tag[t].append(r)
-    top = sorted(((t, rs) for t, rs in by_tag.items() if len(rs) >= 3), key=lambda kv: (-len(kv[1]), kv[0]))[:15]
-    if not top:
-        return []
-    tags = []
-    for t, rs in top:
-        rated = [r["rating"] for r in rs if r["rating"] is not None]
-        tags.append({"tag": t[:40], "n": len(rs), "mean_rating": _r(np.mean(rated)) if rated else None})
-    return [_fact("E11.own_tags", "own_tags", {"tags": tags, "share_tagged": _r(sum(bool(r["tags"]) for r in dated) / len(dated))},
-                  len(top), _recent(top[0][1]))]
-
-
 def history_as_of(history: list[HistoryItem], as_of: date | None) -> list[HistoryItem]:
     """Time machine: the history as the profile held it at `as_of` (no future diary dates)."""
     if as_of is None:
@@ -449,5 +430,4 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     facts += _e7(cur, cat, rng, n_boot)
     facts += _e8(recs, cat, extras)
     facts += _e10(recs, watchlist, ref, cat, extras)
-    facts += _e11(recs)
     return ViewerEvidence(n_history=len(recs), cut_date=cut, cut_confirmed=False, facts=facts[:120])
