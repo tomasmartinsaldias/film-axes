@@ -93,16 +93,25 @@ def _cap(text: str) -> str:
     return text if len(text) <= MAX_CHARS else text[:MAX_CHARS - 3].rstrip() + "..."
 
 
-def top_passages(tconst: str, queries: list[str], k: int = 3, subs_dir: Path | None = None) -> list[dict]:
+def top_passages(
+    tconst: str,
+    queries: list[str],
+    k: int = 3,
+    subs_dir: Path | None = None,
+    safe_fraction: float = 0.75,
+) -> list[dict]:
     """Up to k passages per query: non-overlapping windows, adjacent winners merged. [] if no subtitle."""
     if not queries or k <= 0:
         return []
     sents = [s for s in load_sentences(tconst, subs_dir) if len(s["text"].split()) >= MIN_WORDS]
+    # Exclude the final 25% of subtitle lines on full-length films to avoid late-act spoilers.
+    if 0.0 < safe_fraction < 1.0 and len(sents) >= 20:
+        sents = sents[: max(1, int(len(sents) * safe_fraction))]
     wins = _windows(sents)
     if not wins:
         return []
     from ml.engine.text_encoder_onnx import encode_texts
-    vecs = _encoded(tconst, sents, wins, (str(_subs_dir(subs_dir)), tconst))
+    vecs = _encoded(tconst, sents, wins, (str(_subs_dir(subs_dir)), tconst, safe_fraction))
     qv = encode_texts(list(queries))
     scores_all = qv @ vecs.T  # (queries, windows)
     results: list[dict] = []
