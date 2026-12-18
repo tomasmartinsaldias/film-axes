@@ -27,18 +27,24 @@ import {
   type LoggedFilmEntry,
   type RecommendationCard,
 } from "@/lib/types";
+import { loadViewerProfile } from "@/lib/storage";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmCarousel, type CarouselItem } from "./FilmCarousel";
 import { FilmPoster } from "./FilmPoster";
 import { LetteMascot } from "./LetteMascot";
 import { LetteMetamorphosisLoader } from "./LetteMetamorphosisLoader";
 
+// Checked against the real agent (issue #171): topics, restrictions and a bit of plot.
 const STARTER_PROMPTS = [
-  "Busco una película de Star Wars para ver hoy",
-  "Recomendame un thriller psicológico atrapante",
-  "Quiero una comedia inteligente de los 90",
-  "Algo parecido a Blade Runner pero más íntimo",
-];
+  "Desigualdad o lucha de clases con humor negro, sin terror ni gore",
+  "Sobre dobles, perseguir lo ilusorio, ficción y realidad",
+  "Neo-noir melancólico y con lluvia, sin Blade Runner ni Batman",
+  "Una película contemplativa sobre empezar de cero en la adultez, de menos de 2 h",
+  "Un duelo callado y contenido, sin dramatismo",
+].map((prompt) => ({ label: prompt, query: prompt }));
+
+// Only offered with an imported profile, which travels with the request.
+const PROFILE_PROMPT = { label: "¿Qué veo hoy?", query: "¿Qué veo hoy? Elegime según mis gustos" };
 
 export const STREAM_CHAR_INTERVAL_MS = 5;
 
@@ -721,6 +727,12 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
     getUserLibraryState,
     getUserLibraryState,
   );
+  const hasViewer = useSyncExternalStore(
+    subscribeUserLibrary,
+    () => Boolean(loadViewerProfile()?.viewer),
+    () => false,
+  );
+  const starterPrompts = hasViewer ? [PROFILE_PROMPT, ...STARTER_PROMPTS] : STARTER_PROMPTS;
   const [draft, setDraft] = useState("");
   const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
   const [reviewModalEntry, setReviewModalEntry] = useState<LoggedFilmEntry | null>(null);
@@ -991,11 +1003,11 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
               </p>
 
               <div className="divide-y divide-[var(--color-border)] border-t border-b border-[var(--color-border)]">
-                {STARTER_PROMPTS.map((prompt) => (
+                {starterPrompts.map(({ label, query }) => (
                   <button
-                    key={prompt}
+                    key={label}
                     type="button"
-                    onClick={() => void sendMessage(prompt)}
+                    onClick={() => void sendMessage(query)}
                     className={
                       embedded
                         ? "group flex w-full items-center justify-between gap-3 rounded-none py-2.5 text-left text-xs leading-relaxed text-[var(--color-text)] transition-colors duration-200 hover:text-[var(--color-pole-positive)] sm:text-sm"
@@ -1003,7 +1015,7 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
                     }
                   >
                     <span className="transition-transform duration-200 ease-out group-hover:translate-x-2">
-                      {prompt}
+                      {label}
                     </span>
                     <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-pole-positive)]" />
                   </button>

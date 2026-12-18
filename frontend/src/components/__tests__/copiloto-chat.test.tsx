@@ -40,10 +40,11 @@ describe("CopilotChatView", () => {
     render(<CopilotChatView />);
 
     expect(screen.getByRole("heading", { name: /^copiloto$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /qué veo hoy/i })).not.toBeInTheDocument();
     expect(screen.getByText(/¿qué tenés ganas de ver hoy\?/i)).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /busco una película de star wars para ver hoy/i }),
+      screen.getByRole("button", { name: /sobre dobles, perseguir lo ilusorio/i }),
     );
 
     await act(async () => {
@@ -59,7 +60,7 @@ describe("CopilotChatView", () => {
     ).toBeInTheDocument();
     expect(spy).toHaveBeenNthCalledWith(
       1,
-      [{ role: "user", content: "Busco una película de Star Wars para ver hoy" }],
+      [{ role: "user", content: "Sobre dobles, perseguir lo ilusorio, ficción y realidad" }],
       expect.any(Function),
     );
 
@@ -81,7 +82,7 @@ describe("CopilotChatView", () => {
     expect(spy).toHaveBeenNthCalledWith(
       2,
       [
-        { role: "user", content: "Busco una película de Star Wars para ver hoy" },
+        { role: "user", content: "Sobre dobles, perseguir lo ilusorio, ficción y realidad" },
         {
           role: "assistant",
           content: "Te recomiendo Star Wars: Episode IV - A New Hope (1977) o Rogue One (2016).",
