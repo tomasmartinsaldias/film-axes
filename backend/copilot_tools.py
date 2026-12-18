@@ -1236,6 +1236,8 @@ def fit_check_tool(
         "matching_repels": list(dict.fromkeys(matching_repels))[:6],
         "similar_favorites": fav_refs[:3],
         "similar_rejections": rej_refs[:3],
+        # empty matches without tags mean "unknown", not "does not fit"
+        **({} if film_tags else {"note": "sin etiquetas medidas para esta película: no permite decir si coincide o no"}),
     }
 
 

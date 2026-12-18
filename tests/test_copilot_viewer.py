@@ -183,6 +183,9 @@ def test_fit_check_film_tags_come_from_the_genome_matrix():
     fit = execute_copilot_tool(cat, "fit_check", {"tconst": wl_tc}, viewer=viewer)
     assert fit["film_tags"] == ["neo-noir"]
     assert fit["matching_likes"] == ["neo-noir"]
+    assert "note" not in fit
 
     cat.genome_real[cat.idx[wl_tc]] = False  # imputed genome: no tags are claimed for the film
-    assert execute_copilot_tool(cat, "fit_check", {"tconst": wl_tc}, viewer=viewer)["film_tags"] == []
+    imputed = execute_copilot_tool(cat, "fit_check", {"tconst": wl_tc}, viewer=viewer)
+    assert imputed["film_tags"] == []
+    assert "sin etiquetas medidas" in imputed["note"]
