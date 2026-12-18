@@ -7,12 +7,15 @@ validation leaves archetype=None and the tag-list names; it never touches the re
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from typing import Any, Callable
 
 from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import Catalog
+
+log = logging.getLogger(__name__)
 
 MAX_COMPACT_CHARS = 12_000
 MAX_ITEMS = 12
@@ -513,9 +516,20 @@ def build_portrait(evidence: ViewerEvidence, cat: Catalog, *,
                    generate: Callable[[str], dict] | None = None) -> ViewerPortrait:
     """`generate(prompt) -> dict` is injected by the caller (no network here); any failure leaves the template as is."""
     tmpl = template_portrait(evidence, cat)
-    if generate is not None:
-        try:
-            return validate_archetype(generate(archetype_prompt(archetype_input(evidence, cat))), evidence, cat, tmpl)[0]
-        except Exception:
-            pass
-    return tmpl
+    if generate is None:
+        return tmpl
+    try:
+        prompt = archetype_prompt(archetype_input(evidence, cat))
+    except Exception:
+        log.exception("archetype_input failed; portrait without archetype")
+        return tmpl
+    try:
+        raw = generate(prompt)
+    except Exception:
+        log.warning("generate failed; portrait without archetype", exc_info=True)
+        return tmpl
+    try:
+        return validate_archetype(raw, evidence, cat, tmpl)[0]
+    except Exception:
+        log.exception("validate_archetype failed; portrait without archetype")
+        return tmpl

@@ -330,3 +330,12 @@ def test_summary_lists_every_tentative_name_or_counts_the_rest(cat):
     long = [_named(f"nx{i}", f"P{i} nombre larguísimo " + "x" * 60, "hint", (24, 25)) for i in range(12)]
     sm = template_portrait(evidence(*long), cat).summary
     assert len(sm) <= 800 and "…y " in sm and sm.endswith(" más.")
+
+
+def test_validation_bug_is_logged_and_never_breaks_the_portrait(cat, monkeypatch, caplog):
+    import ml.engine.viewer_portrait as vp
+    ev = rich_evidence()
+    monkeypatch.setattr(vp, "validate_archetype", lambda *a, **k: 1 / 0)
+    with caplog.at_level("ERROR"):
+        p = vp.build_portrait(ev, cat, generate=lambda pr: good_answer())
+    assert p == template_portrait(ev, cat) and p.archetype is None and "validate_archetype failed" in caplog.text
