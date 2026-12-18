@@ -749,6 +749,172 @@
     line-height: 1.54;
   }
 
+  /* Slide 8: Letterboxd Export Pipeline (Horizontal 3-node flow + 2-column takeaway) */
+  .dm-flow-grid {
+    display: grid;
+    grid-template-columns: 1fr 44px 1fr 44px 1fr;
+    align-items: start;
+    margin-top: 8px;
+  }
+
+  .dm-flow-node {
+    padding: 24px 0 28px;
+    border-top: 1.5px solid var(--dm-hairline-strong);
+  }
+
+  .dm-flow-node--orange { border-top-color: var(--dm-orange); }
+  .dm-flow-node--green  { border-top-color: var(--dm-green); }
+  .dm-flow-node--blue   { border-top-color: var(--dm-blue); }
+
+  .dm-flow-tag {
+    display: block;
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    margin-bottom: 14px;
+  }
+
+  .dm-flow-node--orange .dm-flow-tag { color: var(--dm-accent); }
+  .dm-flow-node--green  .dm-flow-tag { color: var(--dm-green); }
+  .dm-flow-node--blue   .dm-flow-tag { color: var(--dm-blue); }
+
+  .dm-flow-title {
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    color: var(--dm-ink);
+    margin-bottom: 10px;
+  }
+
+  .dm-flow-desc {
+    font-size: 19.5px;
+    font-weight: 400;
+    line-height: 1.52;
+    color: var(--dm-body);
+  }
+
+  .dm-flow-arrow {
+    padding-top: 66px;
+    text-align: center;
+    font-size: 22px;
+    color: var(--dm-dim);
+  }
+
+  .dm-takeaway-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-takeaway-item {
+    padding-left: 20px;
+    border-left: 1.5px solid var(--dm-hairline-strong);
+  }
+
+  .dm-takeaway-label {
+    display: block;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--dm-ink);
+    margin-bottom: 4px;
+  }
+
+  .dm-takeaway-copy {
+    font-size: 17.5px;
+    line-height: 1.48;
+    color: var(--dm-muted);
+  }
+
+  /* Slide 9: Cold Start Engine (Asymmetric 40/56 split: principle left + 2 stacked rows right) */
+  .dm-cold-split {
+    display: grid;
+    grid-template-columns: 40fr 56fr;
+    column-gap: 88px;
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  .dm-cold-principle {
+    padding: 8px 0 8px 30px;
+    border-left: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-cold-kicker {
+    display: block;
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--dm-accent);
+    margin-bottom: 14px;
+  }
+
+  .dm-cold-heading {
+    font-size: 31px;
+    font-weight: 600;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+    color: var(--dm-ink);
+    margin-bottom: 16px;
+  }
+
+  .dm-cold-copy {
+    font-size: 20.5px;
+    line-height: 1.56;
+    color: var(--dm-body);
+  }
+
+  .dm-cold-steps {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dm-cold-row {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    column-gap: 20px;
+    padding: 30px 0;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-cold-row:first-child {
+    border-top: 1.5px solid var(--dm-orange);
+  }
+
+  .dm-cold-row:last-child {
+    border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .dm-cold-num {
+    font-family: var(--dm-mono);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    padding-top: 8px;
+    color: var(--dm-accent);
+  }
+
+  .dm-cold-row:nth-child(2) .dm-cold-num {
+    color: var(--dm-blue);
+  }
+
+  .dm-cold-title {
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: -0.018em;
+    color: var(--dm-ink);
+    margin-bottom: 8px;
+  }
+
+  .dm-cold-desc {
+    font-size: 20px;
+    line-height: 1.54;
+    color: var(--dm-body);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * {
       transition-duration: 0.01ms !important;
@@ -1188,70 +1354,87 @@
   <!-- SLIDE 8: Motor de export de Letterboxd -->
   <section id="slide-8" class="slide dm-slide" aria-label="Motor de export de Letterboxd">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Tu export de Letterboxd se convierte en un retrato vivo sin comprimir tu gusto en un vector</h2>
-      <p class="dm-subtitle">Los datos hacen el trabajo pesado de forma determinista; el modelo solo nombra, redacta y conversa.</p>
+      <h2 class="dm-title">Del export de Letterboxd a tu retrato</h2>
+      <p class="dm-subtitle">Los datos calculan evidencia real sobre tu historial; el modelo solo nombra y redacta.</p>
     </header>
 
-    <div class="dm-sources">
-      <div class="dm-source-col dm-reveal">
-        <span class="dm-source-index">01</span>
-        <h3 class="dm-source-title">Evidencia determinista</h3>
-        <p class="dm-source-subtitle">Vos contra vos mismo</p>
-        <p class="dm-source-desc">Separa qué elegís ver de qué te gusta, detecta cambios de etapa en tu historial y extrae tus palabras reales.</p>
+    <div class="dm-flow-grid">
+      <div class="dm-flow-node dm-flow-node--orange dm-reveal">
+        <span class="dm-flow-tag">01 · EVIDENCIA</span>
+        <h3 class="dm-flow-title">Hechos medidos</h3>
+        <p class="dm-flow-desc">Distingue qué elegís ver de qué disfrutás, detecta cambios de etapa y filtra la trama para rescatar tus palabras reales.</p>
       </div>
 
-      <div class="dm-source-col dm-reveal">
-        <span class="dm-source-index">02</span>
-        <h3 class="dm-source-title">Retrato nombrado</h3>
-        <p class="dm-source-subtitle">Hechos verificables</p>
-        <p class="dm-source-desc">Un modelo chico redacta tus facetas, rechazos y giros de gusto citando únicamente evidencia del export.</p>
+      <span class="dm-flow-arrow dm-reveal" aria-hidden="true">→</span>
+
+      <div class="dm-flow-node dm-flow-node--green dm-reveal">
+        <span class="dm-flow-tag">02 · RETRATO</span>
+        <h3 class="dm-flow-title">Lectura verificada</h3>
+        <p class="dm-flow-desc">Un modelo chico nombra tus facetas, rechazos y giros de gusto citando únicamente evidencia del export.</p>
       </div>
 
-      <div class="dm-source-col dm-reveal">
-        <span class="dm-source-index">03</span>
-        <h3 class="dm-source-title">Copiloto personalizado</h3>
-        <p class="dm-source-subtitle">En tus propios términos</p>
-        <p class="dm-source-desc">El agente usa el retrato y tus correcciones para recomendar, evaluar películas y hablar con tu vocabulario.</p>
+      <span class="dm-flow-arrow dm-reveal" aria-hidden="true">→</span>
+
+      <div class="dm-flow-node dm-flow-node--blue dm-reveal">
+        <span class="dm-flow-tag">03 · COPILOTO</span>
+        <h3 class="dm-flow-title">Charla a medida</h3>
+        <p class="dm-flow-desc">El agente usa ese retrato y tus correcciones para recomendar, evaluar películas y hablar en tus propios términos.</p>
+      </div>
+    </div>
+
+    <div class="dm-takeaway-strip dm-reveal">
+      <div class="dm-takeaway-item">
+        <span class="dm-takeaway-label">Vos contra vos mismo</span>
+        <p class="dm-takeaway-copy">No comprime tu gusto en un vector fijo ni te compara con otros usuarios.</p>
+      </div>
+      <div class="dm-takeaway-item">
+        <span class="dm-takeaway-label">Cero afirmaciones sueltas</span>
+        <p class="dm-takeaway-copy">Si un rasgo no tiene respaldo directo en tu historial, se descarta del retrato.</p>
       </div>
     </div>
 
     <footer class="dm-footnote dm-reveal">
-      De export.zip a retrato verificable: sin arquetipos fijos y sin compararte con otros usuarios.
+      De export.zip a retrato verificable: sin arquetipos rígidos y con facetas que pueden convivir aunque contrasten.
     </footer>
   </section>
 
   <!-- SLIDE 9: Motor para cold start -->
   <section id="slide-9" class="slide dm-slide" aria-label="Motor para cold start">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">En frío no entrena un vector oculto: traduce tus primeras elecciones en tópicos para el copiloto</h2>
-      <p class="dm-subtitle">Con unas pocas referencias iniciales arma una grilla diversa, suma contraste y dispara búsquedas reales.</p>
+      <h2 class="dm-title">Cold start sin vector oculto</h2>
+      <p class="dm-subtitle">Traduce tus primeras elecciones en búsquedas reales para el copiloto.</p>
     </header>
 
-    <div class="dm-sources">
-      <div class="dm-source-col dm-reveal">
-        <span class="dm-source-index">01</span>
-        <h3 class="dm-source-title">Grilla curada y diversa</h3>
-        <p class="dm-source-subtitle">Desde tus categorías</p>
-        <p class="dm-source-desc">A partir de tres o más categorías elegidas, propone títulos icónicos y variados sin repetir directores.</p>
-      </div>
+    <div class="dm-cold-split">
+      <aside class="dm-cold-principle dm-reveal">
+        <span class="dm-cold-kicker">PRINCIPIO</span>
+        <h3 class="dm-cold-heading">Arrancás eligiendo películas reales, no llenando formularios</h3>
+        <p class="dm-cold-copy">
+          Cuando no tenés historial previo, no entrenamos un perfil matemático en frío: tus primeras anclas definen directamente hacia dónde explorar.
+        </p>
+      </aside>
 
-      <div class="dm-source-col dm-reveal">
-        <span class="dm-source-index">02</span>
-        <h3 class="dm-source-title">Títulos de contraste</h3>
-        <p class="dm-source-subtitle">Fuera de tu zona</p>
-        <p class="dm-source-desc">Intercala dos o tres películas alejadas de tus elecciones iniciales para evitar una burbuja de recomendaciones obvias.</p>
-      </div>
+      <div class="dm-cold-steps">
+        <div class="dm-cold-row dm-reveal">
+          <span class="dm-cold-num">01</span>
+          <div>
+            <h3 class="dm-cold-title">Grilla diversa más contraste</h3>
+            <p class="dm-cold-desc">Desde tres o más categorías elegidas, sugiere títulos icónicos sin repetir directores y mezcla películas de contraste para evitar una burbuja obvia.</p>
+          </div>
+        </div>
 
-      <div class="dm-source-col dm-reveal">
-        <span class="dm-source-index">03</span>
-        <h3 class="dm-source-title">Tópicos para el copiloto</h3>
-        <p class="dm-source-subtitle">Puente directo al agente</p>
-        <p class="dm-source-desc">Agrupa tus anclas en dos o tres líneas temáticas concretas y las envía al copiloto, excluyendo lo que ya viste.</p>
+        <div class="dm-cold-row dm-reveal">
+          <span class="dm-cold-num">02</span>
+          <div>
+            <h3 class="dm-cold-title">Tópicos directos al agente</h3>
+            <p class="dm-cold-desc">Agrupa tus películas elegidas en dos o tres líneas temáticas concretas (más una de contraste) y las pasa directo al copiloto, excluyendo lo que ya viste.</p>
+          </div>
+        </div>
       </div>
     </div>
 
     <footer class="dm-footnote dm-reveal">
-      Sin historial previo, convierte tus primeras anclas en caminos reales de exploración.
+      En pocos clics pasás de cero historial a recomendaciones conversacionales con motivo visible.
     </footer>
   </section>
 
