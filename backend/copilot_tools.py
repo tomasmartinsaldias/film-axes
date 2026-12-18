@@ -22,6 +22,7 @@ from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, stems, tag_keyword_map, wanted_for
 from ml.engine.plot_evidence import top_plot_evidence
 from ml.engine.text_encoder_onnx import encode_texts
+from ml.engine.similar_seen import closest_seen
 from ml.engine.viewer_portrait import drop_rejected
 from ml.engine.retrato_picks import TAG_KEYS, facet_names, profile_picks, safe_name
 from ml.engine.reranker_explainer import rank_candidates
@@ -1237,10 +1238,12 @@ def fit_check_tool(
     seen: Sequence[str] | set[str] | None = None,
     watchlist: Sequence[str] | set[str] | None = None,
 ) -> dict[str, Any]:
-    """Evaluate how well a film fits the viewer's Letterboxd evidence (seen/watchlist/facets/extremes)."""
-    if viewer is None:
-        return {"error": "El usuario no tiene un historial de Letterboxd cargado."}
-    viewer = drop_rejected(viewer)
+    """Which seen films look most like this one, plus (with a Letterboxd viewer) how it fits their evidence."""
+    seen_set = {str(t).lower() for t in (seen or ())}
+    if viewer is None and not seen_set:
+        return {"error": "El usuario no tiene un historial de Letterboxd cargado ni películas vistas."}
+    if viewer is not None:
+        viewer = drop_rejected(viewer)
     resolved_tc: str | None = None
     clean_tc = (tconst or "").strip().lower()
     if clean_tc and clean_tc in cat.idx:
@@ -1255,21 +1258,22 @@ def fit_check_tool(
     card = cat.card(resolved_tc)
     film_tags = _film_top_tags(cat, resolved_tc, limit=15)
     film_tag_set = {_fold_text(t) for t in film_tags}
-    seen_set = {str(t).lower() for t in (seen or ())}
     wl_set = {str(t).lower() for t in (watchlist or ())}
 
     evidence_rating: float | None = None
-    for fact in viewer.evidence.facts:
+    facts = viewer.evidence.facts if viewer is not None else []
+    ratings = viewer.ratings if viewer is not None else {}
+    for fact in facts:
         for ef in fact.films:
             if ef.tconst.lower() == resolved_tc.lower():
                 seen_set.add(resolved_tc.lower())
                 if ef.rating is not None:
                     evidence_rating = ef.rating
 
-    names = facet_names(viewer.evidence, viewer.portrait)
+    names = facet_names(viewer.evidence, viewer.portrait) if viewer is not None else {}
     matching_likes: list[str] = []
     matching_repels: list[str] = []
-    for fact in viewer.evidence.facts:
+    for fact in facts:
         if fact.kind not in {"taste", "choice"}:
             continue
         liked_tags, repelled_tags = split_fact_tags(fact.values)
@@ -1286,7 +1290,7 @@ def fit_check_tool(
         collection = next(iter(extras.filter(pl.col("tconst") == resolved_tc)["collection"].drop_nulls().to_list()), None)
     matching_crew: list[dict[str, Any]] = []
     franchise_links: list[dict[str, Any]] = []
-    for fact in viewer.evidence.facts:
+    for fact in facts:
         v = fact.values
         if not fact.id.startswith("E11.crew."):
             continue
@@ -1300,7 +1304,7 @@ def fit_check_tool(
     card_genres = set(card.genres or [])
     fav_refs: list[dict[str, Any]] = []
     rej_refs: list[dict[str, Any]] = []
-    for fact in viewer.evidence.facts:
+    for fact in facts:
         if fact.id == "E3.favorites":
             for ef in fact.films:
                 if ef.tconst in cat.idx and (not card_genres or set(cat.card(ef.tconst).genres) & card_genres):
@@ -1312,13 +1316,20 @@ def fit_check_tool(
                     c = cat.card(ef.tconst)
                     rej_refs.append({"tconst": c.tconst, "title": c.title, "year": c.year, "rating": ef.rating})
 
+    closest = [
+        {"title": c.title, "year": c.year, **({"user_rating": ratings[t]} if t in ratings else {})}
+        for t, _ in closest_seen(cat, resolved_tc, seen_set)
+        for c in (cat.card(t),)
+    ]
+
     return {
         "tconst": card.tconst,
         "title": card.title,
         "year": card.year,
         "genres": list(card.genres),
         "already_seen": resolved_tc.lower() in seen_set,
-        "user_rating": evidence_rating,
+        "user_rating": ratings.get(resolved_tc, evidence_rating),
+        "closest_seen": closest,  # most similar among everything they have seen, closest first
         "in_watchlist": resolved_tc.lower() in wl_set,
         "film_tags": film_tags[:8],
         "matching_likes": list(dict.fromkeys(matching_likes))[:6],
@@ -1335,6 +1346,7 @@ def fit_check_tool(
 def gemini_tool_declarations(
     available_genres: list[str] | None = None,
     has_viewer: bool = False,
+    has_seen: bool = False,
 ) -> list[dict[str, Any]]:
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
@@ -1432,9 +1444,16 @@ def gemini_tool_declarations(
                         "required": ["section"],
                     },
                 },
+            ]
+            if has_viewer
+            else []
+        ),
+        *(
+            [
                 {
                     "name": "fit_check",
-                    "description": "Check whether a specific film fits the user's Letterboxd taste/choice facets, favorites, rejections, seen status, and watchlist.",
+                    "description": "Check whether a specific film fits the user: which of the films they have seen it resembles most "
+                                   "(for 'which of mine is X like?' call this, not search_catalog, and name closest_seen), taste/choice facets, favorites, rejections, seen status, and watchlist.",
                     "parameters": {
                         "type": "OBJECT",
                         "properties": {
@@ -1444,7 +1463,7 @@ def gemini_tool_declarations(
                     },
                 },
             ]
-            if has_viewer
+            if has_viewer or has_seen
             else []
         ),
     ]}]

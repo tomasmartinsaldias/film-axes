@@ -1,4 +1,4 @@
-import { loadFilmReviews, loadViewerProfile } from "./storage";
+import { loadFilmReviews, loadUserLibrary, loadViewerProfile } from "./storage";
 import type {
   FilmCard,
   CopilotAgentMessage,
@@ -149,6 +149,10 @@ function buildAgentPayload(
   const seen = Array.from(
     new Set([
       ...Object.keys(loadFilmReviews()),
+      // Marked as watched on a card; "dislike" may mean "not interested", so it does not count.
+      ...Object.entries(loadUserLibrary().watched)
+        .filter(([, entry]) => entry.status !== "dislike")
+        .map(([tconst]) => tconst),
       ...(viewerProfile?.seenTconsts ?? []),
     ]),
   );

@@ -1032,7 +1032,7 @@ async def run_copilot_agent(
     tools: list[dict] | None = None
     if catalog is not None:
         available_genres, _ = catalog_filter_options(catalog)
-        tools = gemini_tool_declarations(available_genres, has_viewer=viewer is not None)
+        tools = gemini_tool_declarations(available_genres, has_viewer=viewer is not None, has_seen=bool(seen))
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
     excluded_seen: set[str] = {str(t) for t in (seen or []) if t}
