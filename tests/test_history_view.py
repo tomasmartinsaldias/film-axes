@@ -148,4 +148,4 @@ def test_films_map_covers_the_current_evidence_ids(cat):
              EvidenceFact(id="E10.rabbit_holes", kind="watchlist", films=[EvidenceFilm(tconst=b)]),
              EvidenceFact(id="E5.choice.c0", kind="choice", films=[EvidenceFilm(tconst=c)])]
     view = build_history_view([], cat, evidence=ViewerEvidence(n_history=0, facts=facts))
-    assert set(view.films) == {a, b}
+    assert set(view.films) == {a, b, c}

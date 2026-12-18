@@ -74,10 +74,18 @@ const INDICATORS: Record<string, string> = {
   rated: "Películas con nota",
 };
 
+const NO_CUT: Record<string, string> = {
+  too_short: "Todavía hay pocas películas con fecha de visionado para buscar un corte.",
+  habit_only: "Cambiaron tus hábitos de registro, pero no hay un corte claro en lo que mirás o cómo lo puntuás.",
+  no_candidates: "No encontramos ningún momento en que tu historial cambie de golpe.",
+  no_agreement: "No hay un corte claro: los cambios que vimos aparecen en un solo indicador.",
+  placebo: "No hay un corte claro: tus notas y elecciones no cambiaron de golpe más de lo que daría el azar.",
+};
+
 export function Cut({ facts, cutLabel, films }: { facts: EvidenceFact[]; cutLabel: string | null; films: Films }) {
   const fact = find(facts, "E2.cut");
   const v = values(fact);
-  const accepted = v?.accepted ? (v.candidates ?? []).find((c: Values) => c.accepted) : null;
+  const accepted = v?.accepted ? (v.candidates ?? []).find((c: Values) => c.accepted && c.type === "taste" && c.date === v.cut_date) : null;
   return (
     <Section
       title="Corte"
@@ -86,7 +94,7 @@ export function Cut({ facts, cutLabel, films }: { facts: EvidenceFact[]; cutLabe
         (cutLabel
           ? `Hay un corte en ${cutLabel}, pero no llegó el detalle de qué cambió.`
           : v
-            ? "No hay un corte claro: tus hábitos y notas no cambiaron de golpe más de lo que daría el azar."
+            ? (NO_CUT[v.reason as string] ?? "No encontramos un corte claro en tu historial.")
             : "Falta historial con fecha de visionado para buscar un corte.")
       }
     >
