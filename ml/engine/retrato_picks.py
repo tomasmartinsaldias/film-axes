@@ -1,7 +1,7 @@
 """Deterministic picks from the viewer's current-stage choice facets (D-263, D-266).
 
-A facet is a genome PCA component (E5.choice), so films are scored by their signed projection on it, not by adding up
-its near-duplicate top tags. The agent never sees those tags: it gets films and a Spanish facet name.
+A facet is a genome PCA component (E5.choice); films are scored by their likeness to the viewer's films behind it, not
+by adding up its near-duplicate top tags. The agent never sees those tags: it gets films and a Spanish facet name.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from ml.engine.viewer_evidence.taste import _components
 MIN_VOTES = 10_000
 OUTSIDE_MIN_VOTES = 25_000
 MAX_FACETS = 3
+CENTROID_FILMS = 6  # what slim evidence keeps, so lanes and the agent score alike
 OUTSIDE_MIN_CATALOG_SHARE = 0.05
 PICKS_PER_FACET = 2
 PICKS_OUTSIDE = 2
@@ -72,14 +73,28 @@ def current_facets(evidence: ViewerEvidence, rejected: Collection[str] = ()) -> 
 
 
 def facet_scores(cat: Catalog, fact: EvidenceFact) -> np.ndarray:
-    """(N,) standardized projection on the facet's component, signed toward what the viewer chooses; NaN = no genome."""
+    """(N,) cosine, in component space, to the centroid of the viewer's films behind the facet.
+
+    Only films on the chosen side of the facet's component score; NaN elsewhere (or without genome). A raw projection
+    rewards magnitude and the component alone need not look like the films that gave the facet its name.
+    """
+    out = np.full(cat.df.height, np.nan)
     comp = _components(cat, fact.values.get("space", "genome"))
     if comp is None:
-        return np.full(cat.df.height, np.nan)
-    col = comp["scores"][:, int(fact.values["component"])].astype(np.float64)
-    sd = np.nanstd(col)
+        return out
+    scores = comp["scores"].astype(np.float64)
+    norm = np.linalg.norm(scores, axis=1)
+    unit = scores / np.where(norm > 1e-12, norm, 1.0)[:, None]
+    base = [cat.idx[x.tconst] for x in fact.films[:CENTROID_FILMS] if x.tconst in cat.idx]
+    base = [i for i in base if np.isfinite(unit[i]).all()]
+    if not base:
+        return out
+    centre = unit[base].mean(0)
+    cos = unit @ (centre / max(float(np.linalg.norm(centre)), 1e-12))
     sign = 1.0 if (fact.values.get("d") or 0) > 0 else -1.0
-    return sign * (col - np.nanmean(col)) / (sd if sd > 1e-12 else 1.0)
+    side = sign * scores[:, int(fact.values["component"])] > 0
+    out[side] = cos[side]
+    return out
 
 
 def rank_rows(scores: np.ndarray, rows: np.ndarray) -> np.ndarray:
