@@ -52,11 +52,12 @@ from backend.onboarding import (
     list_onboarding_categories,
     select_onboarding_candidates,
 )
-from contracts.schemas import UserVector
+from contracts.schemas import UserVector, ViewerContext
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.copilot_session import search_titles
 from ml.engine.letterboxd_parser import parse_letterboxd_zip
 from ml.engine.reranker_explainer import similar_films
+from ml.engine.viewer_evidence import build_viewer_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +146,10 @@ def create_app(
             user=req.user,
             filters=req.filters,
             lanes=req.lanes,
+            viewer=req.viewer,
             memory=req.memory,
+            seen=req.seen,
+            watchlist=req.watchlist,
             daily_budget=request.app.state.copilot_budget,
             semaphore=request.app.state.copilot_semaphore,
         )
@@ -171,7 +175,10 @@ def create_app(
                         user=req.user,
                         filters=req.filters,
                         lanes=req.lanes,
+                        viewer=req.viewer,
                         memory=req.memory,
+                        seen=req.seen,
+                        watchlist=req.watchlist,
                         daily_budget=budget,
                         semaphore=sem,
                         on_status=_on_status,
@@ -500,6 +507,12 @@ def create_app(
             specs, cat, seed_user, set(all_seen), request
         )
         selected_anchor_cards = [cat.card(tc) for tc in anchor_tconsts]
+        viewer_ctx: ViewerContext | None = None
+        try:
+            evidence = await run_in_threadpool(build_viewer_evidence, history, watchlist, cat)
+            viewer_ctx = ViewerContext(evidence=evidence)
+        except Exception:
+            logger.warning("build_viewer_evidence failed during onboarding", exc_info=True)
         return OnboardingLetterboxdResponse(
             source="letterboxd",
             selected_categories=derived_cats,
@@ -509,6 +522,9 @@ def create_app(
             unmatched=stats.unmatched,
             total_seen=len(all_seen),
             watchlist_count=len(watchlist),
+            viewer=viewer_ctx,
+            seen_tconsts=list(all_seen),
+            watchlist_tconsts=[w.tconst for w in watchlist],
         )
 
     @application.get("/films/{tconst}", response_model=FilmDetail)

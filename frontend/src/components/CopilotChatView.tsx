@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Film, Loader2, Mic, RotateCcw, Send, Square, Star, X } from "lucide-react";
+import { ArrowUpRight, Film, Loader2, Mic, RotateCcw, Send, Square, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   clearCopilotStreamingIndex,
@@ -608,7 +608,7 @@ const AssistantMessage = memo(function AssistantMessage({
             {msg.loggedFilms.map((entry) => (
               <div key={entry.tconst} className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>
-                  El agente guardó tu reseña de{" "}
+                  El agente persistió que viste{" "}
                   <strong className="font-semibold">{entry.title}</strong>,
                 </span>
                 <button
@@ -616,7 +616,7 @@ const AssistantMessage = memo(function AssistantMessage({
                   onClick={() => onOpenReview(entry)}
                   className="cursor-pointer font-semibold text-[var(--color-pole-positive)] underline decoration-[var(--color-pole-positive)]/50 underline-offset-4 transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                 >
-                  Ver Reseña
+                  Ver nota
                 </button>
                 <span aria-hidden="true" className="text-[var(--color-text-muted)]">·</span>
                 <button
@@ -688,14 +688,11 @@ function FilmReviewModal({
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  const fullStars = Math.floor(entry.rating);
-  const hasHalfStar = entry.rating - fullStars >= 0.5;
-
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Reseña de ${entry.title}`}
+      aria-label={`Registro de ${entry.title}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
@@ -736,32 +733,9 @@ function FilmReviewModal({
                 ) : null}
               </h3>
 
-              <div
-                className="mt-3 flex items-center gap-1.5"
-                aria-label={`${entry.rating} de 5 estrellas`}
-              >
-                {[0, 1, 2, 3, 4].map((idx) => {
-                  const isFull = idx < fullStars;
-                  const isHalf = !isFull && hasHalfStar && idx === fullStars;
-                  return (
-                    <span key={idx} className="relative inline-flex h-4 w-4 shrink-0">
-                      <Star className="h-4 w-4 text-[var(--color-border)]" />
-                      {isFull && (
-                        <Star className="absolute inset-0 h-4 w-4 fill-[var(--color-pole-positive)] text-[var(--color-pole-positive)]" />
-                      )}
-                      {isHalf && (
-                        <span className="absolute inset-0 w-1/2 overflow-hidden">
-                          <Star className="h-4 w-4 fill-[var(--color-pole-positive)] text-[var(--color-pole-positive)]" />
-                        </span>
-                      )}
-                    </span>
-                  );
-                })}
-                <span
-                  className="ml-2 text-xs font-medium tabular-nums text-[var(--color-text-muted)]"
-                  style={{ fontFamily: "var(--font-mono)" }}
-                >
-                  {entry.rating} / 5
+              <div className="mt-3 flex items-center gap-2">
+                <span className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-0.5 text-[11px] font-medium tracking-wide text-[var(--color-text-muted)] uppercase">
+                  Vista
                 </span>
                 {entry.logged_at && (
                   <span className="ml-auto text-[11px] text-[var(--color-text-muted)]">
@@ -780,7 +754,7 @@ function FilmReviewModal({
                 <p className="max-w-[65ch] whitespace-pre-wrap">{entry.review}</p>
               ) : (
                 <p className="italic text-[var(--color-text-muted)]">
-                  Sin reseña escrita.
+                  Vista sin opinión registrada.
                 </p>
               )}
             </div>

@@ -15,7 +15,14 @@ const KEYS = {
   filmReviews: "film-axes:film-reviews",
   onboardingResult: "film-axes:onboarding-result",
   userLibrary: "film-axes:user-library",
+  viewerContext: "film-axes:viewer-context",
 } as const;
+
+export interface StoredViewerProfile {
+  viewer: Record<string, unknown> | null;
+  seenTconsts: string[];
+  watchlistTconsts: string[];
+}
 
 export const MEMORY_MAX_ITEMS = 20;
 
@@ -234,16 +241,40 @@ export function loadOnboardingResult(): OnboardingConsolidateResponse | null {
   }
 }
 
+export function loadViewerProfile(): StoredViewerProfile | null {
+  const raw = readJson<StoredViewerProfile>(KEYS.viewerContext);
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    viewer: raw.viewer ?? null,
+    seenTconsts: Array.isArray(raw.seenTconsts) ? raw.seenTconsts : [],
+    watchlistTconsts: Array.isArray(raw.watchlistTconsts) ? raw.watchlistTconsts : [],
+  };
+}
+
+export function saveViewerProfile(profile: StoredViewerProfile | null): void {
+  writeJson(KEYS.viewerContext, profile);
+}
+
 export function saveOnboardingResult(result: OnboardingConsolidateResponse | null): void {
   if (typeof window === "undefined") return;
   try {
     if (result === null) {
       window.localStorage.removeItem(KEYS.onboardingResult);
       window.sessionStorage.removeItem(KEYS.onboardingResult);
+      saveViewerProfile(null);
     } else {
       const encoded = JSON.stringify(result);
       window.localStorage.setItem(KEYS.onboardingResult, encoded);
       window.sessionStorage.setItem(KEYS.onboardingResult, encoded);
+      if (result.viewer || result.seen_tconsts?.length || result.watchlist_tconsts?.length) {
+        saveViewerProfile({
+          viewer: result.viewer ?? null,
+          seenTconsts: result.seen_tconsts ?? [],
+          watchlistTconsts: result.watchlist_tconsts ?? [],
+        });
+      } else {
+        saveViewerProfile(null);
+      }
     }
   } catch {
     // Ignore storage quota or private-mode errors

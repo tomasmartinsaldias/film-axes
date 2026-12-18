@@ -146,7 +146,7 @@ export function ProfileView() {
       items.push({
         tconst: tc,
         film: latest.film,
-        badge: `${latest.rating} ★ en Copiloto`,
+        badge: latest.rating != null ? `${latest.rating} ★ en Copiloto` : "Vista en Copiloto",
         note: latest.review,
       });
     }

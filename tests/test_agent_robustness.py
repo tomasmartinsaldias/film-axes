@@ -183,3 +183,67 @@ def test_non_film_marks_become_plain_text():
     text, films = _hydrate_film_citations("Cae en la [[tag:corruption|corrupción]] y el [[keyword:corrupt politician|poder]].", None)
     assert text == "Cae en la corrupción y el poder."
     assert films == {}
+
+
+def test_quota_exhausted_model_deprioritized_and_health_reports_fallback(monkeypatch):
+    tracker = cp._QuotaTracker()
+    tracker.record_quota_exhausted("primary-m", cooldown_s=120.0, now=100.0)
+    assert tracker.is_quota_blocked("primary-m", now=150.0)
+    assert tracker.prioritize(["primary-m", "fallback-m"], now=150.0) == ["fallback-m", "primary-m"]
+    assert not tracker.is_quota_blocked("primary-m", now=250.0)
+    assert tracker.prioritize(["primary-m", "fallback-m"], now=250.0) == ["primary-m", "fallback-m"]
+
+    tracker.record_quota_exhausted("primary-m", cooldown_s=120.0)
+    monkeypatch.setattr(cp, "_QUOTA_TRACKER", tracker)
+    monkeypatch.setenv("COPILOT_MODEL", "primary-m")
+    monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "fallback-m")
+    health = cp.get_quota_health()
+    assert health["model"] == "fallback-m"
+    assert health["state"] == "green"
+    assert "fallback-m" in health["reason"]
+
+
+def test_extract_quota_cooldown_s_parses_retry_delay():
+    req = httpx.Request("POST", "https://example.test")
+    exc_big = httpx.HTTPStatusError(
+        "x",
+        request=req,
+        response=httpx.Response(429, request=req, text='{"error": {"details": [{"retryDelay": "18866s"}]}}'),
+    )
+    exc_small = httpx.HTTPStatusError(
+        "x",
+        request=req,
+        response=httpx.Response(429, request=req, text='{"error": {"details": [{"retryDelay": "5s"}]}}'),
+    )
+    assert cp._extract_quota_cooldown_s(exc_big) == 1800.0
+    assert cp._extract_quota_cooldown_s(exc_small) == 60.0
+
+
+def test_final_round_function_call_triggers_clean_synthesis(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("COPILOT_MODEL", "a")
+    monkeypatch.setenv("COPILOT_FALLBACK_MODELS", "")
+    cat = _cat()
+    monkeypatch.setattr(cp, "catalog_filter_options", lambda c: (["Drama"], []))
+
+    seen_calls: list[tuple[bool, bool]] = []
+    call_search = [{"functionCall": {"name": "search_catalog", "args": {"limit": 2}}}]
+
+    async def fake_step(system_prompt, contents, api_key, model, timeout_s, tools=None):
+        has_fn_history = any(
+            isinstance(p, dict) and ("functionCall" in p or "functionResponse" in p)
+            for turn in contents
+            for p in turn.get("parts", [])
+        )
+        seen_calls.append((tools is not None, has_fn_history))
+        if len(seen_calls) <= cp._MAX_TOOL_ROUNDS + 1:
+            return call_search
+        return [{"text": "Te recomiendo [[film:tt0000000|Film 0]]."}]
+
+    monkeypatch.setattr(cp, "_gemini_generate_chat_step", fake_step)
+    res = asyncio.run(cp.run_copilot_agent([CopilotAgentMessage(role="user", content="Drama")], catalog=cat))
+    assert not res.fallback
+    assert "Film 0" in res.reply
+    assert "tt0000000" in res.films
+    # Final synthesis call must have tools=None and no functionCall/functionResponse history
+    assert seen_calls[-1] == (False, False)

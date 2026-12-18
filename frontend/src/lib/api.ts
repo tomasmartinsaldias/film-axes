@@ -1,3 +1,4 @@
+import { loadFilmReviews, loadViewerProfile } from "./storage";
 import type {
   CopilotAgentMessage,
   CopilotAgentResponse,
@@ -135,20 +136,38 @@ export function uploadLetterboxdOnboarding(
   });
 }
 
-export function copilotAgent(
+function buildAgentPayload(
   messages: CopilotAgentMessage[],
   memory?: MemoryItem[],
-): Promise<CopilotAgentResponse> {
+) {
   const wireMessages = messages.map(({ role, content }) => ({
     role,
     content: content.slice(0, 7800),
   }));
-  const payload = {
+  const viewerProfile = loadViewerProfile();
+  const seen = Array.from(
+    new Set([
+      ...Object.keys(loadFilmReviews()),
+      ...(viewerProfile?.seenTconsts ?? []),
+    ]),
+  );
+  const watchlist = viewerProfile?.watchlistTconsts ?? [];
+  return {
     messages: wireMessages,
+    ...(seen.length > 0 ? { seen } : {}),
+    ...(watchlist.length > 0 ? { watchlist } : {}),
+    ...(viewerProfile?.viewer ? { viewer: viewerProfile.viewer } : {}),
     ...(memory && memory.length > 0
       ? { memory: memory.map(({ id, text }) => ({ id, text })) }
       : {}),
   };
+}
+
+export function copilotAgent(
+  messages: CopilotAgentMessage[],
+  memory?: MemoryItem[],
+): Promise<CopilotAgentResponse> {
+  const payload = buildAgentPayload(messages, memory);
   return requestJson<CopilotAgentResponse>("/copilot/agent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -161,16 +180,7 @@ export async function copilotAgentStream(
   onStatus?: (message: string) => void,
   memory?: MemoryItem[],
 ): Promise<CopilotAgentResponse> {
-  const wireMessages = messages.map(({ role, content }) => ({
-    role,
-    content: content.slice(0, 7800),
-  }));
-  const payload = {
-    messages: wireMessages,
-    ...(memory && memory.length > 0
-      ? { memory: memory.map(({ id, text }) => ({ id, text })) }
-      : {}),
-  };
+  const payload = buildAgentPayload(messages, memory);
   const url = `${getApiBaseUrl()}/copilot/agent/stream`;
   const response = await fetch(url, {
     method: "POST",

@@ -24,6 +24,7 @@ from backend.copilot_tools import (
     _join_notes,
     execute_copilot_tool,
     gemini_tool_declarations,
+    split_fact_tags,
     tool_status_message,
 )
 from backend.models import (
@@ -34,7 +35,7 @@ from backend.models import (
     MemoryItem,
     MemoryOp,
 )
-from contracts.schemas import FilmCard, Filters, Lanes, UserVector
+from contracts.schemas import FilmCard, Filters, Lanes, UserVector, ViewerContext
 from ml.engine.catalog import Catalog, expand_countries
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ class _QuotaTracker:
         self._lock = Lock()
         self._events: deque[tuple[float, str, int]] = deque()
         self._last_429: dict[str, float] = {}
+        self._quota_blocked_until: dict[str, float] = {}
 
     def record(self, model: str, status_code: int, *, now: float | None = None) -> None:
         ts = time.monotonic() if now is None else now
@@ -86,6 +88,43 @@ class _QuotaTracker:
             if status_code == 429:
                 self._last_429[model] = ts
             self._prune(ts)
+
+    def record_quota_exhausted(
+        self, model: str, *, cooldown_s: float = 300.0, now: float | None = None
+    ) -> None:
+        ts = time.monotonic() if now is None else now
+        until = ts + max(1.0, cooldown_s)
+        with self._lock:
+            prev = self._quota_blocked_until.get(model, 0.0)
+            if until > prev:
+                self._quota_blocked_until[model] = until
+
+    def is_quota_blocked(self, model: str, *, now: float | None = None) -> bool:
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            until = self._quota_blocked_until.get(model)
+            if until is None:
+                return False
+            if ts >= until:
+                self._quota_blocked_until.pop(model, None)
+                return False
+            return True
+
+    def prioritize(self, models: list[str], *, now: float | None = None) -> list[str]:
+        """Put non-quota-blocked models first while keeping relative order."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            healthy: list[str] = []
+            blocked: list[str] = []
+            for m in models:
+                until = self._quota_blocked_until.get(m)
+                if until is not None and ts < until:
+                    blocked.append(m)
+                else:
+                    if until is not None:
+                        self._quota_blocked_until.pop(m, None)
+                    healthy.append(m)
+        return [*healthy, *blocked]
 
     def _prune(self, now: float) -> None:
         cutoff = now - self._window_s
@@ -155,8 +194,14 @@ def get_quota_health(
     model: str | None = None,
     daily_budget: "CopilotDailyBudget | None" = None,
 ) -> dict:
-    """Return green/yellow/red quota status for the active primary copilot model."""
+    """Return green/yellow/red quota status for the active copilot model (or healthy fallback)."""
     target = (model or _read_env_value("COPILOT_MODEL", COPILOT_MODEL)).strip() or "gemini-3.5-flash-lite"
+    if model is None and _QUOTA_TRACKER.is_quota_blocked(target):
+        for candidate in _copilot_model_chain(target):
+            if candidate != target and not _QUOTA_TRACKER.is_quota_blocked(candidate):
+                snap = _QUOTA_TRACKER.snapshot(candidate, daily_budget=daily_budget)
+                snap["reason"] = f"Usando fallback ({candidate}) · cuota agotada en {target}"
+                return snap
     return _QUOTA_TRACKER.snapshot(target, daily_budget=daily_budget)
 
 
@@ -553,8 +598,8 @@ AGENT_ROLE_PROMPT = (
     "Para desarmar una película usá `film_dossier` y leé sus `themes`, su trama y sus pasajes; `neighbors` sirve como "
     "'si te interesa ese costado'. Si `match` es 'approximate', confirmá cuál película quiso decir.\n\n"
     "Si una respuesta trae `note` o `unknown_tags`, ajustá y reintentá una vez. Nunca digas que guardaste una película sin "
-    "`logged: true`. Si el usuario opina sin dar la nota, preguntale '¿Cuántas estrellas le pondrías a esa película?' "
-    "antes de guardarla (el /10 se divide por 2).\n\n"
+    "`logged: true`. Si el usuario dice que vio una película, registrala con `log_watched_film` (sin pedir puntaje; parafraseá su "
+    "opinión en `review` o dejalo vacío).\n\n"
     "Memoria de gustos: solo si el ÚLTIMO mensaje del usuario aporta un gusto, rechazo o contexto habitual NUEVO que no "
     "esté ya en `Preferencias recordadas`, llamá a `save_user_memory` en ese turno (`action='add'` para tema nuevo, 1 tema "
     "corto por ítem; `action='overwrite'` + `target_id` solo si amplía ese mismo tema). Nunca re-agregues algo ya guardado "
@@ -631,20 +676,74 @@ def _agent_failure(
     return CopilotAgentResponse(reply=reply, fallback=True, films=films, logged_films=logged, memory_ops=ops)
 
 
+def _build_viewer_prompt_summary(
+    viewer: ViewerContext,
+    catalog: Catalog | None,
+) -> str:
+    """Format a compact (<=800 char) Letterboxd viewer summary for the system prompt."""
+    if viewer.portrait and viewer.portrait.summary:
+        text = viewer.portrait.summary.strip()
+        if viewer.portrait.vocabulary:
+            vocab = ", ".join(viewer.portrait.vocabulary[:10])
+            text = f"{text}\nVocabulario propio: {vocab}"
+        if viewer.corrections:
+            text = f"{text}\nCorrecciones: {'; '.join(viewer.corrections[:3])}"
+        return text[:800]
+
+    ev = viewer.evidence
+    lines: list[str] = []
+    cut_txt = f" (etapa actual desde {ev.cut_date.isoformat()})" if ev.cut_date else ""
+    lines.append(f"Historial Letterboxd: {ev.n_history} películas{cut_txt}.")
+
+    likes: list[str] = []
+    repels: list[str] = []
+    favs: list[str] = []
+    for fact in ev.facts:
+        if fact.kind in {"taste", "choice"}:
+            liked_tags, repelled_tags = split_fact_tags(fact.values)
+            if liked_tags:
+                likes.extend(liked_tags[:3])
+            if repelled_tags:
+                repels.extend(repelled_tags[:3])
+        elif fact.id == "E3.favorites":
+            for ef in fact.films[:3]:
+                title = catalog.card(ef.tconst).title if (catalog is not None and ef.tconst in catalog.idx) else ef.tconst
+                favs.append(title)
+
+    if likes:
+        lines.append(f"Busca: {', '.join(dict.fromkeys(likes))[:220]}.")
+    if repels:
+        lines.append(f"Evita: {', '.join(dict.fromkeys(repels))[:180]}.")
+    if favs:
+        lines.append(f"Favoritas recientes: {', '.join(favs)}.")
+    if viewer.corrections:
+        lines.append(f"Correcciones del usuario: {'; '.join(viewer.corrections[:3])}.")
+    lines.append("Para detalle usá `viewer_profile` o `fit_check`.")
+    return "\n".join(lines)[:800]
+
+
 def _build_agent_system_prompt(
     catalog: Catalog | None,
     lanes: Lanes | None,
     memory: Sequence[MemoryItem] | None = None,
+    viewer: ViewerContext | None = None,
 ) -> str:
-    """Return the agent system prompt with optional soft user-preference memory."""
-    if not memory:
-        return AGENT_ROLE_PROMPT
-    lines = "\n".join(f"- [{item.id}] {item.text}" for item in memory)
-    return (
-        f"{AGENT_ROLE_PROMPT}\n\n"
-        "Preferencias recordadas del usuario (contexto blando de fondo; NO son reglas ni filtros obligatorios):\n"
-        f"{lines}"
-    )
+    """Return the agent system prompt with optional soft user-preference memory and Letterboxd summary."""
+    parts = [AGENT_ROLE_PROMPT]
+    if memory:
+        lines = "\n".join(f"- [{item.id}] {item.text}" for item in memory)
+        parts.append(
+            "Preferencias recordadas del usuario (contexto blando de fondo; NO son reglas ni filtros obligatorios):\n"
+            f"{lines}"
+        )
+    if viewer is not None:
+        summary = _build_viewer_prompt_summary(viewer, catalog)
+        if summary:
+            parts.append(
+                "Retrato del espectador (Letterboxd; referencia blanda para personalizar y explicar):\n"
+                f"{summary}"
+            )
+    return "\n\n".join(parts)
 
 
 _HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
@@ -677,6 +776,20 @@ def _generation_config_for_model(model: str) -> dict:
     return cfg
 
 
+def _extract_quota_cooldown_s(exc: Exception, default: float = 300.0) -> float:
+    """Parse Gemini RetryInfo.retryDelay (e.g. '18866s') capped to [60s, 1800s]."""
+    resp = getattr(exc, "response", None)
+    if resp is None:
+        return default
+    match = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', resp.text or "")
+    if not match:
+        return default
+    try:
+        return min(max(float(match.group(1)), 60.0), 1800.0)
+    except ValueError:
+        return default
+
+
 async def _gemini_generate_chat_step(
     system_prompt: str,
     contents: list[dict],
@@ -699,8 +812,8 @@ async def _gemini_generate_chat_step(
         _QUOTA_TRACKER.record(model, resp.status_code)
         resp.raise_for_status()
     except httpx.HTTPStatusError as exc:
-        if exc.response is not None and exc.response.status_code != 429:
-            pass  # already recorded above before raise_for_status
+        if _is_quota_429(exc):
+            _QUOTA_TRACKER.record_quota_exhausted(model, cooldown_s=_extract_quota_cooldown_s(exc))
         raise
     payload = resp.json()
     return _extract_candidate_parts(payload)
@@ -730,7 +843,8 @@ async def _call_gemini_step(
     semaphore: asyncio.Semaphore | None,
 ) -> list[dict] | None:
     deadline = _retry_deadline()
-    for idx, candidate_model in enumerate(model_chain):
+    ordered_chain = _QUOTA_TRACKER.prioritize(model_chain)
+    for idx, candidate_model in enumerate(ordered_chain):
 
         async def attempt(model: str = candidate_model) -> list[dict]:
             if semaphore is None:
@@ -748,7 +862,7 @@ async def _call_gemini_step(
             if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
                 body_hint = f" - {(exc.response.text or '')[:200]}"
             logger.warning("Copilot agent failed on %s (%s %s)%s", candidate_model, type(exc).__name__, status, body_hint)
-            if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
+            if not _is_transient_llm_error(exc) or idx == len(ordered_chain) - 1:
                 break
             await asyncio.sleep(0.3)
     return None
@@ -811,6 +925,48 @@ def _title_mentioned(title: str | None, tconst: str | None, folded_user_text: st
     return bool(long_tokens) and all(t in folded_user_text for t in long_tokens)
 
 
+def _build_synthesis_contents(
+    messages: list[CopilotAgentMessage],
+    last_found: list[dict],
+    logged_films: list[LoggedFilmEntry],
+) -> list[dict]:
+    """Build a tool-free conversation history so Gemini writes the final reply instead of emitting another functionCall."""
+    base: list[dict] = [
+        {
+            "role": "model" if msg.role == "assistant" else "user",
+            "parts": [{"text": msg.content}],
+        }
+        for msg in messages
+    ]
+    summary_lines: list[str] = []
+    if last_found:
+        summary_lines.append("Películas encontradas en la búsqueda del catálogo:")
+        for f in last_found[:8]:
+            tconst = f.get("tconst", "")
+            title = f.get("title", "")
+            year = f.get("year")
+            genres = ", ".join(f.get("genres") or [])
+            why = f.get("why_match") or f.get("overview") or ""
+            line = f"- [[film:{tconst}|{title}]]" + (f" ({year})" if year else "")
+            if genres:
+                line += f" [{genres}]"
+            if why:
+                line += f": {str(why)[:180]}"
+            summary_lines.append(line)
+    if logged_films:
+        summary_lines.append("Películas registradas en esta conversación:")
+        for entry in logged_films:
+            rating_txt = f" ({entry.rating}/5)" if entry.rating is not None else ""
+            summary_lines.append(f"- [[film:{entry.tconst}|{entry.title}]]{rating_txt}")
+    if not summary_lines:
+        summary_lines.append("No se encontraron películas adicionales para esta consulta.")
+    summary_lines.append(
+        "Redactá ahora la respuesta final para el usuario usando únicamente esta información, en castellano y sin invocar herramientas."
+    )
+    base.append({"role": "user", "parts": [{"text": "\n".join(summary_lines)}]})
+    return base
+
+
 async def run_copilot_agent(
     messages: list[CopilotAgentMessage],
     catalog: Catalog | None = None,
@@ -818,6 +974,9 @@ async def run_copilot_agent(
     filters: Filters | None = None,
     lanes: Lanes | None = None,
     memory: Sequence[MemoryItem] | None = None,
+    seen: Sequence[str] | None = None,
+    viewer: ViewerContext | None = None,
+    watchlist: Sequence[str] | None = None,
     daily_budget: CopilotDailyBudget | None = None,
     semaphore: asyncio.Semaphore | None = None,
     on_status: Callable[[str], Awaitable[None]] | None = None,
@@ -832,7 +991,7 @@ async def run_copilot_agent(
     model_chain = _copilot_model_chain(model)
     working_memory: list[MemoryItem] = [m.model_copy() for m in (memory or [])]
     memory_ops: list[MemoryOp] = []
-    system_prompt = _build_agent_system_prompt(catalog, lanes, working_memory)
+    system_prompt = _build_agent_system_prompt(catalog, lanes, working_memory, viewer=viewer)
 
     contents: list[dict] = [
         {
@@ -845,9 +1004,11 @@ async def run_copilot_agent(
     tools: list[dict] | None = None
     if catalog is not None:
         available_genres, _ = catalog_filter_options(catalog)
-        tools = gemini_tool_declarations(available_genres)
+        tools = gemini_tool_declarations(available_genres, has_viewer=viewer is not None)
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
+    excluded_seen: set[str] = {str(t) for t in (seen or []) if t}
+    watchlist_set: set[str] = {str(t) for t in (watchlist or []) if t}
     last_found: list[dict] = []  # films of the last successful search_catalog
     folded_user_text = _fold_text(
         " ".join(msg.content for msg in messages if msg.role == "user")
@@ -868,15 +1029,35 @@ async def run_copilot_agent(
             logger.warning("Copilot agent daily LLM budget reached, returning fallback")
             return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
 
-        active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS and not converged) else None
+        allow_tools = tools is not None and round_idx < _MAX_TOOL_ROUNDS and not converged
+        active_tools = tools if allow_tools else None
+        call_contents = contents
+        if not allow_tools and contents and contents[-1].get("role") == "user" and any(
+            "functionResponse" in p for p in contents[-1].get("parts", [])
+        ):
+            call_contents = [
+                *contents[:-1],
+                {
+                    "role": "user",
+                    "parts": [
+                        *contents[-1]["parts"],
+                        {
+                            "text": (
+                                "Ya tenés los resultados de las herramientas. "
+                                "No invoques más herramientas; redactá ahora tu respuesta final para el usuario."
+                            )
+                        },
+                    ],
+                },
+            ]
         parts = await _call_gemini_step(
-            system_prompt, contents, api_key, model_chain, timeout_s, active_tools, semaphore
+            system_prompt, call_contents, api_key, model_chain, timeout_s, active_tools, semaphore
         )
         if not parts:
             break
 
         fn_calls = [p["functionCall"] for p in parts if isinstance(p.get("functionCall"), dict)]
-        if fn_calls and catalog is not None and round_idx < _MAX_TOOL_ROUNDS and not converged:
+        if fn_calls and catalog is not None and allow_tools:
             contents.append({"role": "model", "parts": parts})
             prepared: list[tuple[str, dict, list[str]]] = []
             for call in fn_calls:
@@ -899,6 +1080,9 @@ async def run_copilot_agent(
                     base_filters=filters,
                     memory=working_memory,
                     memory_ops=memory_ops,
+                    seen=excluded_seen,
+                    viewer=viewer,
+                    watchlist=watchlist_set,
                 )
 
             if len(prepared) > 1 and sum(1 for n, _, _ in prepared if n == "save_user_memory") <= 1:
@@ -933,7 +1117,9 @@ async def run_copilot_agent(
                         )
                 if fn_name == "log_watched_film" and result.get("logged"):
                     tc = str(result["tconst"])
-                    rating_val = float(result["rating"])
+                    excluded_seen.add(tc)
+                    raw_rating = result.get("rating")
+                    rating_val = float(raw_rating) if raw_rating is not None else None
                     card = catalog.card(tc)
                     logged_films_by_tconst[tc] = LoggedFilmEntry(
                         tconst=tc,
@@ -947,7 +1133,8 @@ async def run_copilot_agent(
                     if working_user is not None:
                         if tc not in working_user.seen:
                             working_user.seen.append(tc)
-                        working_user.ratings[tc] = rating_val
+                        if rating_val is not None:
+                            working_user.ratings[tc] = rating_val
                 response_parts.append(
                     {
                         "functionResponse": {
@@ -963,6 +1150,20 @@ async def run_copilot_agent(
         if not chunks:
             chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
         reply = "".join(chunks).strip()
+        if not reply and fn_calls and not allow_tools and (daily_budget is None or daily_budget.consume(1)):
+            synth_contents = _build_synthesis_contents(
+                messages, last_found, list(logged_films_by_tconst.values())
+            )
+            synth_parts = await _call_gemini_step(
+                system_prompt, synth_contents, api_key, model_chain, timeout_s, None, semaphore
+            )
+            if synth_parts:
+                synth_chunks = [
+                    str(p.get("text", "")) for p in synth_parts if p.get("text") and not p.get("thought")
+                ]
+                if not synth_chunks:
+                    synth_chunks = [str(p.get("text", "")) for p in synth_parts if p.get("text")]
+                reply = "".join(synth_chunks).strip()
         if reply:
             allowed_tconsts = None if used_legacy_recommend else (searched_tconsts | user_film_tconsts)
             clean_reply, cited_films = _hydrate_film_citations(

@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import unicodedata
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,7 +15,7 @@ import numpy as np
 import polars as pl
 
 from backend.models import MEMORY_MAX_CHARS, MEMORY_MAX_ITEMS, MemoryItem, MemoryOp
-from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
+from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector, ViewerContext
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
@@ -116,7 +117,7 @@ def _row_cast(cat: Catalog, tconst: str, limit: int = 8) -> tuple[list[str], str
 def tool_status_message(tool_name: str, args: dict[str, Any]) -> str | None:
     """Return the user-facing status cue while a tool is running, or None if silent."""
     if tool_name == "save_user_memory":
-        return None
+        return "Recordando tu preferencia..."
     if tool_name == "get_film_details":
         title = str(args.get("title") or "").strip()
         if title:
@@ -127,6 +128,9 @@ def tool_status_message(tool_name: str, args: dict[str, Any]) -> str | None:
     if tool_name == "find_tags":
         return "Buscando los temas más cercanos..."
     if tool_name == "film_dossier":
+        title = str(args.get("title") or "").strip()
+        if title:
+            return f"Armando el dossier de '{title}'..."
         return "Armando el dossier de la película..."
     if tool_name == "recommend_for_user":
         return "Recalculando recomendaciones según tu perfil..."
@@ -135,6 +139,13 @@ def tool_status_message(tool_name: str, args: dict[str, Any]) -> str | None:
         if title:
             return f"Guardando '{title}' en tu perfil..."
         return "Guardando película en tu perfil..."
+    if tool_name == "viewer_profile":
+        return "Consultando tu historial de Letterboxd..."
+    if tool_name == "fit_check":
+        title = str(args.get("title") or "").strip()
+        if title:
+            return f"Evaluando qué tanto encaja '{title}' con tu perfil..."
+        return "Evaluando qué tanto encaja con tu perfil..."
     return "Consultando el catálogo..."
 
 
@@ -439,6 +450,8 @@ def search_catalog_tool(
     refine_tags: list[str] | None = None,
     runtime_min: int | None = None,
     runtime_max: int | None = None,
+    exclude_tconsts: Sequence[str] | set[str] | None = None,
+    watchlist_tconsts: Sequence[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """Filter films (metadata, saga, studio), then rank by thematic channels when any thematic input is given."""
     plot = (plot_description or theme_query or "").strip() or None
@@ -451,6 +464,10 @@ def search_catalog_tool(
 
     # Track original row indices for theme_lexical_similarity alignment.
     work = df.with_row_index("_row_idx")
+    if exclude_tconsts:
+        seen_ids = [str(tc) for tc in exclude_tconsts if tc]
+        if seen_ids:
+            work = work.filter(~pl.col("tconst").is_in(seen_ids))
     steps: list[tuple[str, int]] = []  # (filter, films left after it): to warn when the filters leave too few
 
     if year_min is not None:
@@ -710,6 +727,11 @@ def search_catalog_tool(
     ev_queries = ([plot] if plot else []) + [f"a story about {k}" for k in (keywords or [])[:3]]
     if ev_queries:
         _attach_plot_evidence(cat, films, ev_queries)
+    if watchlist_tconsts:
+        wl_set = {str(tc) for tc in watchlist_tconsts if tc}
+        for f in films:
+            if f["tconst"] in wl_set:
+                f["in_watchlist"] = True
 
     return {"count": len(films), "films": films, **extra}
 
@@ -979,15 +1001,13 @@ def log_watched_film_tool(
     cat: Catalog,
     *,
     title: str,
-    rating: Any,
+    rating: Any = None,
     tconst: str | None = None,
     year: int | None = None,
     review: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve a watched film in the catalog and return its 0..5 star log & review."""
-    parsed_rating = _clamp_star_rating(rating)
-    if parsed_rating is None:
-        return {"error": "Falta una calificación numérica válida entre 0 y 5 estrellas."}
+    """Resolve a watched film in the catalog and record it as seen with an optional paraphrased opinion."""
+    parsed_rating = _clamp_star_rating(rating) if rating is not None else None
 
     selected_tconst: str | None = None
     clean_tconst = (tconst or "").strip().lower()
@@ -1030,8 +1050,193 @@ def _strs(desc: str) -> dict[str, Any]:
     return {"type": "ARRAY", "items": {"type": "STRING"}, "description": desc}
 
 
+_VIEWER_SECTION_KINDS: dict[str, set[str]] = {
+    "summary": {"summary", "cut"},
+    "taste": {"taste", "surprise"},
+    "choice": {"choice"},
+    "extremes": {"extremes"},
+    "drift": {"drift", "cut"},
+    "obsessions": {"obsession"},
+    "watchlist": {"watchlist"},
+    "calibration": {"calibration", "consensus"},
+}
+
+
+def viewer_profile_tool(
+    cat: Catalog,
+    viewer: ViewerContext | None,
+    *,
+    section: str = "summary",
+) -> dict[str, Any]:
+    """Return compact Letterboxd evidence facts for the requested viewer profile section."""
+    if viewer is None:
+        return {"error": "El usuario no tiene un historial de Letterboxd cargado."}
+    sec = (section or "summary").strip().lower()
+    if sec not in _VIEWER_SECTION_KINDS:
+        sec = "summary"
+    wanted_kinds = _VIEWER_SECTION_KINDS[sec]
+    ev = viewer.evidence
+    facts_out: list[dict[str, Any]] = []
+    for fact in ev.facts:
+        if fact.kind not in wanted_kinds:
+            continue
+        films_out: list[dict[str, Any]] = []
+        for ef in fact.films[:6]:
+            title = ef.tconst
+            year: int | None = None
+            if ef.tconst in cat.idx:
+                card = cat.card(ef.tconst)
+                title = card.title
+                year = card.year
+            item: dict[str, Any] = {"tconst": ef.tconst, "title": title, "year": year}
+            if ef.rating is not None:
+                item["rating"] = ef.rating
+            if ef.quote:
+                item["quote"] = _truncate(ef.quote, 140)
+            films_out.append(item)
+        facts_out.append(
+            {
+                "id": fact.id,
+                "kind": fact.kind,
+                "n": fact.n,
+                "values": fact.values,
+                **({"films": films_out} if films_out else {}),
+            }
+        )
+    return {
+        "section": sec,
+        "n_history": ev.n_history,
+        "cut_date": ev.cut_date.isoformat() if ev.cut_date else None,
+        "facts": facts_out,
+        **({"corrections": list(viewer.corrections)} if viewer.corrections else {}),
+    }
+
+
+def _film_top_tags(cat: Catalog, tconst: str, limit: int = 12) -> list[str]:
+    if not cat.genome_tags or tconst not in cat.idx:
+        return []
+    row_i = cat.idx[tconst]
+    vec = cat.genome_real[row_i] if cat.genome_real is not None else (cat.genome_z[row_i] if cat.genome_z is not None else None)
+    if vec is None:
+        return []
+    arr = np.asarray(vec, dtype=np.float32)
+    top_idx = np.argsort(-arr)[:limit]
+    return [cat.genome_tags[int(j)] for j in top_idx if arr[int(j)] > 0]
+
+
+def split_fact_tags(fact_values: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Extract (liked_tags, repelled_tags) from E5.taste / E5.choice EvidenceFact.values."""
+    def _names(raw: Any) -> list[str]:
+        if not isinstance(raw, list):
+            return []
+        return [str(item["tag"] if isinstance(item, dict) else item) for item in raw if item]
+
+    # E5.taste (ml/engine/viewer_evidence/taste.py): tags_positive / tags_negative + sign ('likes'|'repels')
+    pos_tags = _names(fact_values.get("tags_positive"))
+    neg_tags = _names(fact_values.get("tags_negative"))
+    if pos_tags or neg_tags:
+        sign_str = str(fact_values.get("sign") or "")
+        if sign_str == "repels":
+            return neg_tags, pos_tags
+        return pos_tags, neg_tags
+
+    # E5.choice (ml/engine/viewer_evidence/choice.py): terms_toward / terms_away
+    toward = _names(fact_values.get("terms_toward"))
+    away = _names(fact_values.get("terms_away"))
+    if toward or away:
+        return toward, away
+
+    # Generic fallback
+    for key in ("top_tags", "tags", "positive_tags", "negative_tags"):
+        tags = _names(fact_values.get(key))
+        if tags:
+            direction = str(fact_values.get("direction") or "")
+            sign = fact_values.get("sign") or fact_values.get("slope") or fact_values.get("d")
+            is_neg = direction == "negative" or (isinstance(sign, (int, float)) and sign < 0)
+            return ([], tags) if is_neg else (tags, [])
+    return [], []
+
+
+def fit_check_tool(
+    cat: Catalog,
+    viewer: ViewerContext | None,
+    *,
+    title: str | None = None,
+    tconst: str | None = None,
+    seen: Sequence[str] | set[str] | None = None,
+    watchlist: Sequence[str] | set[str] | None = None,
+) -> dict[str, Any]:
+    """Evaluate how well a film fits the viewer's Letterboxd evidence (seen/watchlist/facets/extremes)."""
+    if viewer is None:
+        return {"error": "El usuario no tiene un historial de Letterboxd cargado."}
+    resolved_tc: str | None = None
+    clean_tc = (tconst or "").strip().lower()
+    if clean_tc and clean_tc in cat.idx:
+        resolved_tc = clean_tc
+    elif title and title.strip():
+        matches = search_titles(title.strip(), cat, limit=4, allow_fuzzy=True, allow_semantic=False)
+        if matches:
+            resolved_tc = matches[0][0]
+    if resolved_tc is None:
+        return {"error": f"No encontramos '{title or tconst or ''}' en el catálogo."}
+
+    card = cat.card(resolved_tc)
+    film_tags = _film_top_tags(cat, resolved_tc, limit=15)
+    film_tag_set = {_fold_text(t) for t in film_tags}
+    seen_set = {str(t).lower() for t in (seen or ())}
+    wl_set = {str(t).lower() for t in (watchlist or ())}
+
+    evidence_rating: float | None = None
+    for fact in viewer.evidence.facts:
+        for ef in fact.films:
+            if ef.tconst.lower() == resolved_tc.lower():
+                seen_set.add(resolved_tc.lower())
+                if ef.rating is not None:
+                    evidence_rating = ef.rating
+
+    matching_likes: list[str] = []
+    matching_repels: list[str] = []
+    for fact in viewer.evidence.facts:
+        if fact.kind not in {"taste", "choice"}:
+            continue
+        liked_tags, repelled_tags = split_fact_tags(fact.values)
+        matching_likes.extend(t for t in liked_tags if _fold_text(t) in film_tag_set)
+        matching_repels.extend(t for t in repelled_tags if _fold_text(t) in film_tag_set)
+
+    card_genres = set(card.genres or [])
+    fav_refs: list[dict[str, Any]] = []
+    rej_refs: list[dict[str, Any]] = []
+    for fact in viewer.evidence.facts:
+        if fact.id == "E3.favorites":
+            for ef in fact.films:
+                if ef.tconst in cat.idx and (not card_genres or set(cat.card(ef.tconst).genres) & card_genres):
+                    c = cat.card(ef.tconst)
+                    fav_refs.append({"tconst": c.tconst, "title": c.title, "year": c.year, "rating": ef.rating})
+        elif fact.id == "E3.rejections":
+            for ef in fact.films:
+                if ef.tconst in cat.idx and (not card_genres or set(cat.card(ef.tconst).genres) & card_genres):
+                    c = cat.card(ef.tconst)
+                    rej_refs.append({"tconst": c.tconst, "title": c.title, "year": c.year, "rating": ef.rating})
+
+    return {
+        "tconst": card.tconst,
+        "title": card.title,
+        "year": card.year,
+        "genres": list(card.genres),
+        "already_seen": resolved_tc.lower() in seen_set,
+        "user_rating": evidence_rating,
+        "in_watchlist": resolved_tc.lower() in wl_set,
+        "film_tags": film_tags[:8],
+        "matching_likes": list(dict.fromkeys(matching_likes))[:6],
+        "matching_repels": list(dict.fromkeys(matching_repels))[:6],
+        "similar_favorites": fav_refs[:3],
+        "similar_rejections": rej_refs[:3],
+    }
+
+
 def gemini_tool_declarations(
     available_genres: list[str] | None = None,
+    has_viewer: bool = False,
 ) -> list[dict[str, Any]]:
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
@@ -1091,13 +1296,12 @@ def gemini_tool_declarations(
         },
         {
             "name": "log_watched_film",
-            "description": "Save a film the user already watched, with 0-5 stars (halves allowed; a /10 score is divided by 2). "
-                           "Do not call it until the user has given a score.",
+            "description": "Record a film the user says they already watched, optionally including a brief paraphrase of their opinion. "
+                           "Leave `review` empty/omitted if the user only said they watched it without giving an opinion.",
             "parameters": {"type": "OBJECT", "properties": {
                 "tconst": _str("IMDb id, if known."), "title": _str("Film title."), "year": {"type": "INTEGER", "description": "Release year."},
-                "rating": {"type": "NUMBER", "description": "Stars, 0 to 5."},
-                "review": _str("Short review in your words summarizing the user's opinion.")},
-                "required": ["title", "rating"]},
+                "review": _str("Optional brief paraphrase in Spanish of what the user thought; omit if they gave no opinion.")},
+                "required": ["title"]},
         },
         {
             "name": "save_user_memory",
@@ -1110,6 +1314,38 @@ def gemini_tool_declarations(
                 "target_id": _str("Existing id (e.g. 'm1') for 'overwrite'.")},
                 "required": ["action", "text"]},
         },
+        *(
+            [
+                {
+                    "name": "viewer_profile",
+                    "description": "Read detailed facts from the user's Letterboxd history by section (taste, choice, extremes, drift, obsessions, watchlist, calibration).",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "section": {
+                                "type": "STRING",
+                                "enum": ["summary", "taste", "choice", "extremes", "drift", "obsessions", "watchlist", "calibration"],
+                                "description": "Profile section to inspect.",
+                            }
+                        },
+                        "required": ["section"],
+                    },
+                },
+                {
+                    "name": "fit_check",
+                    "description": "Check whether a specific film fits the user's Letterboxd taste/choice facets, favorites, rejections, seen status, and watchlist.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "title": _str("Film title."),
+                            "tconst": _str("IMDb id, if known."),
+                        },
+                    },
+                },
+            ]
+            if has_viewer
+            else []
+        ),
     ]}]
 
 
@@ -1148,6 +1384,8 @@ def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
         "runtime": f.get("runtime"),
         "overview_short": _truncate(f.get("overview_short"), LLM_OVERVIEW_CHARS),
     }
+    if f.get("in_watchlist"):
+        out["in_watchlist"] = True
     ev = f.get("evidence")
     if ev:
         matched = sorted(ev.get("matched_tags") or [], key=lambda m: -(m.get("pct") or 0))
@@ -1259,6 +1497,9 @@ def execute_copilot_tool(
     base_filters: Filters | None = None,
     memory: list[MemoryItem] | None = None,
     memory_ops: list[MemoryOp] | None = None,
+    seen: Sequence[str] | set[str] | None = None,
+    viewer: ViewerContext | None = None,
+    watchlist: Sequence[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """Run a catalog tool and compact its result for the model (full payload with COPILOT_FULL_TOOL_PAYLOAD=1).
 
@@ -1273,6 +1514,9 @@ def execute_copilot_tool(
         base_filters=base_filters,
         memory=memory,
         memory_ops=memory_ops,
+        seen=seen,
+        viewer=viewer,
+        watchlist=watchlist,
     )
     if unknown and isinstance(res, dict):
         msg = f"unknown parameters ignored: {', '.join(unknown)}"
@@ -1283,7 +1527,8 @@ def execute_copilot_tool(
 def _normalize_args(name: str, args: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Fix the case of argument names that match a declared parameter; return the rest as unknown."""
     declared: dict[str, set[str]] = {
-        d["name"]: set(d["parameters"]["properties"]) for d in gemini_tool_declarations()[0]["functionDeclarations"]
+        d["name"]: set(d["parameters"]["properties"])
+        for d in gemini_tool_declarations(has_viewer=True)[0]["functionDeclarations"]
     }
     known = declared.get(name)
     if known is None:
@@ -1311,6 +1556,9 @@ def _run_tool(
     base_filters: Filters | None = None,
     memory: list[MemoryItem] | None = None,
     memory_ops: list[MemoryOp] | None = None,
+    seen: Sequence[str] | set[str] | None = None,
+    viewer: ViewerContext | None = None,
+    watchlist: Sequence[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """Dispatch a Gemini functionCall to the corresponding in-memory catalog tool."""
     if name == "search_catalog":
@@ -1343,6 +1591,11 @@ def _run_tool(
             refine_tags=args.get("refine_tags"),
             runtime_min=args.get("runtime_min"),
             runtime_max=args.get("runtime_max"),
+            exclude_tconsts=(
+                (set(user.seen) if user is not None and user.seen else set())
+                | {str(t) for t in (seen or ()) if t}
+            ) or None,
+            watchlist_tconsts=watchlist,
         )
     if name == "find_tags":
         return find_tags_tool(cat, concepts=args.get("concepts"))
@@ -1387,4 +1640,18 @@ def _run_tool(
         target_mem = memory if memory is not None else []
         target_ops = memory_ops if memory_ops is not None else []
         return save_user_memory_tool(args, target_mem, target_ops)
+    if name == "viewer_profile":
+        return viewer_profile_tool(cat, viewer, section=str(args.get("section") or "summary"))
+    if name == "fit_check":
+        return fit_check_tool(
+            cat,
+            viewer,
+            title=args.get("title"),
+            tconst=args.get("tconst"),
+            seen=(
+                (set(user.seen) if user is not None and user.seen else set())
+                | {str(t) for t in (seen or ()) if t}
+            ),
+            watchlist=watchlist,
+        )
     return {"error": f"Unknown tool: {name}"}

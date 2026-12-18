@@ -71,13 +71,15 @@ class CopilotAgentRequest(BaseModel):
     lanes: Lanes | None = None
     viewer: ViewerContext | None = None
     memory: list[MemoryItem] = Field(default_factory=list, max_length=MEMORY_MAX_ITEMS)
+    seen: list[str] = Field(default_factory=list)
+    watchlist: list[str] = Field(default_factory=list)
 
 
 class LoggedFilmEntry(BaseModel):
     tconst: str
     title: str
     year: int | None = None
-    rating: float = Field(ge=0.0, le=5.0)
+    rating: float | None = Field(default=None, ge=0.0, le=5.0)
     review: str | None = None
     logged_at: str | None = None
     film: FilmCard | None = None
@@ -168,3 +170,6 @@ class OnboardingLetterboxdResponse(OnboardingConsolidateResponse):
     unmatched: int
     total_seen: int
     watchlist_count: int
+    viewer: ViewerContext | None = None
+    seen_tconsts: list[str] = Field(default_factory=list)
+    watchlist_tconsts: list[str] = Field(default_factory=list)

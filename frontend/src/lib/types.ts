@@ -84,7 +84,7 @@ export interface LoggedFilmEntry {
   tconst: string;
   title: string;
   year?: number | null;
-  rating: number;
+  rating?: number | null;
   review?: string | null;
   logged_at?: string | null;
   film?: FilmCard | null;
@@ -161,6 +161,9 @@ export interface OnboardingConsolidateResponse {
   unmatched?: number;
   total_seen?: number;
   watchlist_count?: number;
+  viewer?: Record<string, unknown> | null;
+  seen_tconsts?: string[];
+  watchlist_tconsts?: string[];
 }
 
 export type OnboardingLetterboxdResponse = OnboardingConsolidateResponse;

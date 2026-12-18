@@ -448,15 +448,15 @@ describe("CopilotChatView", () => {
 
   it("persists logged films and opens review modal from banner", async () => {
     vi.spyOn(api, "copilotAgentStream").mockResolvedValueOnce({
-      reply: "Listo, guardé tu reseña.",
+      reply: "Listo, anoté que la viste.",
       fallback: false,
       logged_films: [
         {
           tconst: "tt0133093",
           title: "The Matrix",
           year: 1999,
-          rating: 4.5,
-          review: 'El usuario dijo: "Me voló la cabeza".',
+          rating: null,
+          review: "Le voló la cabeza.",
           film: {
             tconst: "tt0133093",
             title: "The Matrix",
@@ -475,26 +475,25 @@ describe("CopilotChatView", () => {
 
     render(<CopilotChatView />);
     const textarea = screen.getByLabelText("Mensaje para el Copiloto");
-    fireEvent.change(textarea, { target: { value: "4.5 estrellas" } });
+    fireEvent.change(textarea, { target: { value: "Ya vi The Matrix y me voló la cabeza" } });
     fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/El agente guardó tu reseña de/i)).toBeInTheDocument();
+      expect(screen.getByText(/El agente persistió que viste/i)).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Ver Reseña" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver nota" })).toBeInTheDocument();
 
     const storedReviews = JSON.parse(window.localStorage.getItem("film-axes:film-reviews") || "{}");
-    expect(storedReviews.tt0133093[0].rating).toBe(4.5);
+    expect(storedReviews.tt0133093[0].review).toBe("Le voló la cabeza.");
 
-    fireEvent.click(screen.getByRole("button", { name: "Ver Reseña" }));
-    expect(screen.getByRole("dialog", { name: /Reseña de The Matrix/i })).toBeInTheDocument();
-    expect(screen.getByText("4.5 / 5")).toBeInTheDocument();
-    expect(screen.getByText(/Me voló la cabeza/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver nota" }));
+    expect(screen.getByRole("dialog", { name: /Registro de The Matrix/i })).toBeInTheDocument();
+    expect(screen.getByText(/Le voló la cabeza/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar reseña" }));
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
 
-    expect(screen.queryByText(/El agente guardó tu reseña de/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/El agente persistió que viste/i)).not.toBeInTheDocument();
     expect(window.localStorage.getItem("film-axes:film-reviews")).toBeNull();
   });
 
