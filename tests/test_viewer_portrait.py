@@ -9,7 +9,7 @@ import pytest
 from contracts.schemas import AXES, EvidenceFact, EvidenceFilm, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import load_catalog
 from ml.engine.viewer_portrait import (MAX_COMPACT_CHARS, build_portrait, compact_evidence, portrait_prompt,
-                                       template_portrait, validate_portrait)
+                                       portrait_items, template_portrait, validate_portrait)
 
 N = 60
 
@@ -80,65 +80,14 @@ def test_compact_drops_redundant_surprise(cat):
     assert any(f["kind"] == "surprise" for f in compact_evidence(evidence(s2), cat)["facts"])
 
 
-def test_validate_discards_and_reasons():
-    ev = evidence()
-    raw = {"summary": "texto libre", "facets": [
-        raw_item("ok", ids=("E3.favorites",), fl=(1, 2)),
-        raw_item("sin id", ids=("E9.nope",)),
-        raw_item("film ajena", ids=("E3.favorites",), fl=(1, 50)),
-        raw_item("kind prohibido", ids=("E8.x", "E4.drift.decade")),   # drift is not allowed in facets
-        raw_item("signo", ids=("E5.taste.c1",)),                        # repels-taste cited in facets
-    ], "repels": [raw_item("rep", ids=("E5.taste.c1",), fl=(6,))],
-        "vocabulary": ["ghost"]}
-    p, discards = validate_portrait(raw, ev)
-    assert p.source == "llm" and [i.name for i in p.facets] == ["ok", "film ajena"]
-    assert p.facets[0].films == [tc(1), tc(2)] and p.facets[1].films == [tc(1)] and [i.name for i in p.repels] == ["rep"]
-    reasons = {(d["item"], d["reason"]) for d in discards}
-    assert ("sin id", "id_inexistente") in reasons and ("film ajena", "pelicula_fuera_de_hechos") in reasons
-    assert ("kind prohibido", "kind_no_permitido") in reasons and ("signo", "sin_evidencia") in reasons
-    assert "texto libre" not in p.summary and "ok" in p.summary and p.vocabulary == []
 
 
-def test_validate_tentative_is_forced_by_code():
-    ev = evidence()
-    p, _ = validate_portrait({"facets": [raw_item("hint", ids=("E11.crew.nm2",), fl=(12,), tentative=False),
-                                         raw_item("firm", ids=("E11.crew.nm1",), fl=(1,), tentative=True)],
-                              "repels": [raw_item("prob", ids=("E11.crew.nm3",), fl=(15,))]}, ev)
-    assert [(i.name, i.tentative) for i in p.facets] == [("firm", False), ("hint", True)]  # firm first
-    assert p.repels[0].tentative is True
-    p2, d2 = validate_portrait({"repels": [raw_item("wrong way", ids=("E11.crew.nm1",))]}, ev)  # above-average person in repels
-    assert not p2.repels and d2
 
 
-def test_validate_vocabulary_and_strength():
-    ev = evidence(fact("E9.words", "words", {"words": ["Absurdo", "ritmo"]}, (20,)))
-    raw = {"vocabulary": ["absurdo", "invented", "RITMO"], "choices": [raw_item("c", ids=("E5.choice.c0", "E5.taste.c0"), fl=(8,), strength=0.5)]}
-    p, _ = validate_portrait(raw, ev)
-    assert p.vocabulary == ["Absurdo", "ritmo"]
-    assert p.choices[0].evidence_ids == ["E5.choice.c0"]  # taste is not allowed in choices: only the choice fact survives
-    p, _ = validate_portrait({"facets": [raw_item("f", ids=("E5.taste.c0", "E5.choice.c0"), fl=(4,))]}, ev)
-    assert p.facets[0].evidence_ids == ["E5.taste.c0"]  # and the other way round
 
 
-def test_validate_truncates_instead_of_failing():
-    p, _ = validate_portrait({"facets": [{"name": "n" * 500, "description": "d" * 900, "evidence_ids": ["E3.favorites"] * 3,
-                                          "films": [tc(1)] * 30, "strength": 7}]}, evidence())
-    it = p.facets[0]
-    assert len(it.name) <= 80 and len(it.description) <= 400 and it.strength == 1.0 and it.films == [tc(1)]
-    ViewerPortrait.model_validate(p.model_dump())
 
 
-def test_build_portrait_falls_back(cat):
-    ev = evidence()
-
-    def boom(prompt):
-        raise RuntimeError("quota")
-    assert build_portrait(ev, cat, generate=boom).source == "template"
-    assert build_portrait(ev, cat, generate=lambda p: {"facets": [raw_item(ids=("nope",))]}).source == "template"
-    assert build_portrait(ev, cat).source == "template"
-    seen = []
-    p = build_portrait(ev, cat, generate=lambda pr: seen.append(pr) or {"facets": [raw_item("ok")]})
-    assert p.source == "llm" and "E3.favorites" in seen[0] and "Film 1" in seen[0]
 
 
 def test_template_wording_and_contract(cat):
@@ -162,9 +111,6 @@ def test_template_wording_and_contract(cat):
     assert [i.name for i in p.blind_spots] == ["Ves menos cine de los 2010"]
 
 
-def test_prompt_has_evidence_and_no_cases(cat):
-    pr = portrait_prompt(compact_evidence(evidence(), cat))
-    assert "E3.favorites" in pr and "evidence_ids" in pr
 
 
 def _by(items, prefix):
@@ -190,17 +136,12 @@ def test_summary_is_faithful_and_second_person(cat):
     firm, tent = sm.split("A confirmar:")
     assert "nm1" in firm and "nm2" not in firm and "nm3" not in firm and "Gusto parejo" not in firm
     assert "nm2" in tent and "nm3" in tent
-    p2, _ = validate_portrait({"facets": [raw_item("seguro", ids=("E11.crew.nm1",)), raw_item("dudoso", ids=("E11.crew.nm2",), fl=(12,))]}, ev)
-    assert "seguro" in p2.summary.split("A confirmar:")[0] and "dudoso" not in p2.summary.split("A confirmar:")[0]
 
 
 def test_sections_ordered_by_strength_tentative_last(cat):
     p = template_portrait(evidence(), cat)
     keys = [(i.tentative, i.strength is None, -(i.strength or 0)) for i in p.facets]
     assert keys == sorted(keys) and any(i.tentative for i in p.facets)
-    q, _ = validate_portrait({"facets": [raw_item("a", ids=("E3.favorites",), strength=0.2), raw_item("b", ids=("E11.crew.nm2",), fl=(12,), strength=0.9),
-                                         raw_item("c", ids=("E3.favorites",), strength=0.8), raw_item("d", ids=("E3.favorites",))]}, evidence())
-    assert [i.name for i in q.facets] == ["c", "a", "d", "b"]
 
 
 def test_below_consensus_is_a_repel_and_agreement_change_is_drift(cat):
@@ -214,20 +155,18 @@ def test_below_consensus_is_a_repel_and_agreement_change_is_drift(cat):
     assert p.drift.away[0].name == "Coincidís menos con IMDb" and "0.63" in p.drift.away[0].description
     ag["change"]["significant"] = False
     assert not [i for i in template_portrait(evidence(fact("E7.agreement_by_stage", "consensus", ag, (2,))), cat).drift.away if "IMDb" in i.name]
-    q, d = validate_portrait({"facets": [raw_item("mal", ids=("E7.below_consensus",))], "repels": [raw_item("bien", ids=("E7.below_consensus",))]}, ev)
-    assert not q.facets and [i.name for i in q.repels] == ["bien"]
 
 
 def test_director_burst_inside_franchise_burst_is_dropped(cat):
     bursts = [{"type": "collection", "name": "Saga", "count": 3, "start": "a", "end": "b", "tconsts": [tc(1), tc(2), tc(3)]},
-              {"type": "director", "name": "Dir", "count": 2, "start": "a", "end": "b", "tconsts": [tc(1), tc(2)]},
+              {"type": "director", "name": "Dir", "count": 4, "start": "a", "end": "b", "tconsts": [tc(1), tc(2), tc(40), tc(41)]},
               {"type": "director", "name": "Otro", "count": 2, "start": "a", "end": "b", "tconsts": [tc(7), tc(8)]}]
     p = template_portrait(evidence(fact("E8.bursts", "obsession", {"bursts": bursts}, (1, 2, 3))), cat)
     assert [i.name for i in p.choices if i.name.startswith("Maratón")] == ["Maratón: Saga", "Maratón: Otro"]
 
 
 def test_prompt_does_not_claim_popularity_baseline_for_all_choice(cat):
-    pr = portrait_prompt(compact_evidence(evidence(), cat))
+    pr = portrait_prompt(portrait_items(evidence(), cat))
     assert "en los demás contra el catálogo en general" in pr
 
 
@@ -248,7 +187,98 @@ def test_old_stage_burst_is_left_out_of_compact_and_template(cat):
     assert {x["tconst"] for x in c["films"]} == {tc(30), tc(31), tc(32)}
 
 
-def test_validate_discards_films_of_old_stage_bursts():
-    p, d = validate_portrait({"choices": [raw_item("m", ids=("E8.bursts",), fl=(20, 30))]}, evidence(_bursts_fact()))
-    assert p.choices[0].films == [tc(30)]
-    assert [x["reason"] for x in d] == ["fuera_de_etapa"]
+
+def _llm(ev, cat, **over):
+    """A well-behaved LLM answer for every template item, with per-item overrides."""
+    items = portrait_items(ev, cat)
+    out = {i["id"]: {"name": "N " + i["borrador"]["name"][:20], "description": "Texto del modelo sobre " + i["id"]} for i in items}
+    out.update(over)
+    return items, out
+
+
+def test_llm_rewrites_fixed_template_items_and_code_marks_tentative(cat):
+    ev = evidence()
+    items, raw = _llm(ev, cat)
+    p, d = validate_portrait(raw, ev, cat)
+    t = template_portrait(ev, cat)
+    assert d == [] and p.source == "llm" and p.summary
+    assert [i.evidence_ids for i in p.facets] == [i.evidence_ids for i in t.facets]  # same items, same order
+    assert [i.tentative for i in p.facets] == [i.tentative for i in t.facets] and any(i.tentative for i in p.facets)
+    assert all(i.description.startswith("Texto del modelo") for i in p.facets + p.choices)
+    assert p.vocabulary == t.vocabulary
+    ViewerPortrait.model_validate(p.model_dump())
+
+
+def test_omitted_item_keeps_template_text(cat):
+    ev = evidence()
+    items, raw = _llm(ev, cat)
+    gone = next(i["id"] for i in items if i["id"].startswith("facets.E11.crew.nm2"))
+    del raw[gone]
+    p, d = validate_portrait(raw, ev, cat)
+    t = template_portrait(ev, cat)
+    assert d == [{"item_id": gone, "reason": "no_devuelto"}]
+    kept = next(i for i in p.facets if i.evidence_ids == ["E11.crew.nm2"])
+    assert kept.description == next(i for i in t.facets if i.evidence_ids == ["E11.crew.nm2"]).description and kept.tentative
+    assert len(p.facets) == len(t.facets)  # coverage: nothing lost
+
+
+def test_foreign_film_title_sends_item_back_to_template(cat):
+    ev = evidence()
+    items, raw = _llm(ev, cat)
+    iid = "facets.E3.favorites"
+    raw[iid] = {"name": "Favoritas", "description": "Te marcaron Film 1 y también Film 8."}  # Film 8 is in the package but not among this item's films
+    ok = "facets.E11.crew.nm1"
+    raw[ok] = {"name": "Equipo", "description": "Sube tus notas en Film 1, Film 2 y Film 3."}  # its own films
+    p, d = validate_portrait(raw, ev, cat)
+    assert {"item_id": iid, "reason": "titulo_ajeno", "detail": "Film 8"} in d
+    fav = next(i for i in p.facets if i.evidence_ids == ["E3.favorites"])
+    assert fav.description.startswith("Tus notas más altas")  # template text
+    assert next(i for i in p.facets if i.evidence_ids == ["E11.crew.nm1"]).description.startswith("Sube tus notas")
+
+
+def test_extra_item_ignored_and_firm_item_cannot_hedge(cat):
+    ev = evidence()
+    items, raw = _llm(ev, cat)
+    raw["facets.E9.inventado"] = {"name": "x", "description": "y"}
+    raw["facets.E11.crew.nm1"] = {"name": "Equipo", "description": "Parece que sube tus notas."}  # firm: must be affirmed
+    raw["facets.E11.crew.nm2"] = {"name": "Otro", "description": "Parece que sube tus notas. ¿Es así?"}  # tentative: fine
+    p, d = validate_portrait(raw, ev, cat)
+    reasons = {(x["item_id"], x["reason"]) for x in d}
+    assert ("facets.E9.inventado", "item_extra") in reasons and ("facets.E11.crew.nm1", "tono_incorrecto") in reasons
+    assert len(p.facets) == len(template_portrait(ev, cat).facets)
+    assert next(i for i in p.facets if i.evidence_ids == ["E11.crew.nm2"]).name == "Otro"
+
+
+def test_invalid_and_overlong_text(cat):
+    ev = evidence()
+    items, raw = _llm(ev, cat)
+    raw["facets.E3.favorites"] = {"name": "n" * 500, "description": "d" * 900}
+    raw["repels.E5.taste.c1"] = {"name": "", "description": "x"}
+    p, d = validate_portrait(raw, ev, cat)
+    fav = next(i for i in p.facets if i.evidence_ids == ["E3.favorites"])
+    assert len(fav.name) <= 80 and len(fav.description) <= 400
+    assert [x for x in d if x["reason"] == "item_invalido"] == [{"item_id": "repels.E5.taste.c1", "reason": "item_invalido"}]
+    q, _ = validate_portrait([{"id": i["id"], "name": "a", "description": "b"} for i in items], ev, cat)  # list form (structured output)
+    assert q.source == "llm"
+
+
+def test_build_portrait_flow_and_fallbacks(cat):
+    ev = evidence()
+
+    def boom(prompt):
+        raise RuntimeError("quota")
+    assert build_portrait(ev, cat, generate=boom).source == "template"
+    assert build_portrait(ev, cat, generate=lambda p: {"nada": {}}).source == "template"
+    assert build_portrait(ev, cat).source == "template"
+    seen = []
+    items, raw = _llm(ev, cat)
+    p = build_portrait(ev, cat, generate=lambda pr: seen.append(pr) or raw)
+    assert p.source == "llm" and "facets.E3.favorites" in seen[0] and "Film 1" in seen[0] and '"tentative": true' in seen[0]
+
+
+def test_item_ids_are_stable_and_unique(cat):
+    ev = evidence(fact("E4.choice.decade", "choice", {"buckets": ["<1960", "1980-99"], "diff": [0.1, 0.2],
+                                                       "significant_buckets": ["<1960", "1980-99"]}, (1, 2)))
+    ids = [i["id"] for i in portrait_items(ev, cat)]
+    assert len(ids) == len(set(ids)) and "facets.E11.crew.nm1" in ids and "choices.E4.choice.decade#2" in ids
+    assert ids == [i["id"] for i in portrait_items(ev, cat)]

@@ -1,12 +1,15 @@
-"""Layer 2 of the viewer portrait (D-255): the LLM only names and words; the code validates.
+"""Layer 2 of the viewer portrait (D-255, D-258): the template fixes the items; the LLM only rewrites name and description.
 
-compact_evidence -> portrait_prompt -> generate (injected, no network here) -> validate_portrait.
-template_portrait is the deterministic fallback and the control arm.
+template_portrait -> portrait_items -> portrait_prompt -> generate (injected, no network here) -> validate_portrait.
+An item the LLM omits, mangles or fills with a foreign film title keeps the template text, so coverage is guaranteed.
 """
 
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
+from collections import Counter
 from typing import Any, Callable
 
 from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerEvidence, ViewerPortrait
@@ -17,15 +20,6 @@ MAX_ITEMS = 12
 SURPRISE_OVERLAP = 0.5
 FRANCHISE_SHARE = 0.5
 
-# What each section may cite (D-255). taste sign / crew direction are checked in _allowed.
-SECTION_KINDS = {
-    "facets": {"taste", "crew", "extremes", "words", "surprise", "consensus"},
-    "repels": {"taste", "crew", "extremes", "surprise", "consensus"},
-    "choices": {"choice", "obsession", "watchlist", "drift"},
-    "drift.toward": {"drift", "cut", "consensus", "calibration", "choice"},
-    "drift.away": {"drift", "cut", "consensus", "calibration", "choice"},
-    "blind_spots": {"choice", "drift"},
-}
 _KIND_RANK = ["summary", "cut", "calibration", "extremes", "taste", "choice", "crew", "words", "drift", "surprise",
               "consensus", "obsession", "watchlist"]  # budget trimming drops from the end first
 _DROP = {"diff_ci", "baseline_n", "tconsts", "examples", "candidates", "indicators_used", "ci", "effect_ci", "beta",
@@ -85,7 +79,15 @@ def _fact_values(f: EvidenceFact, cat: Catalog) -> dict:
 
 
 def _stage_bursts(v: dict) -> list[dict]:
-    return [b for b in v.get("bursts", []) if b.get("in_current_stage", True)]
+    """Current-stage bursts, collections first; a burst sharing >= 50 % of the smaller one's films with a kept one is dropped."""
+    cand = [b for b in v.get("bursts", []) if b.get("in_current_stage", True)]
+    cand.sort(key=lambda b: b.get("type") != "collection")  # stable
+    kept: list[dict] = []
+    for b in cand:
+        ts = set(b.get("tconsts") or [])
+        if not any(ts and (k_ts := set(k.get("tconsts") or [])) and len(ts & k_ts) >= 0.5 * min(len(ts), len(k_ts)) for k in kept):
+            kept.append(b)
+    return kept
 
 
 def _old_stage(f: EvidenceFact) -> set[str]:
@@ -303,58 +305,65 @@ def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
 
 # ---------------------------------------------------------------- LLM arm
 
-def portrait_prompt(compact: dict) -> str:
-    return (
-        "Sos un analista de cine. Recibís hechos medidos sobre el historial de una persona (cada uno con id, tipo, valores y "
-        "películas con su nota). Escribí su retrato en castellano rioplatense, hablándole de vos, nombrando rasgos concretos.\n\n"
-        "Secciones (JSON):\n"
-        '- "facets": qué le gusta de lo que ve (gusto, equipo de cine, notas altas, palabras, sorpresas, consenso)\n'
-        '- "repels": qué puntúa más bajo (gusto, equipo, notas bajas, sorpresas)\n'
-        '- "choices": qué elige ver (tipo "choice", maratones, relecturas, watchlist)\n'
-        '- "drift": {"toward": [...], "away": [...]} hacia dónde cambió su cine y de qué se alejó\n'
-        '- "blind_spots": lo que casi no ve\n'
-        '- "vocabulary": palabras de sus reseñas, solo las que figuren en el hecho de palabras\n'
-        'Cada ítem: {"name", "description" (hasta 400 caracteres), "evidence_ids", "films" (tconst), "strength" (0 a 1)}.\n\n'
-        "Criterios: citá solo ids y tconst del paquete; cada afirmación se apoya en los hechos que citás. Lo que elige ver "
-        "se compara con el catálogo, nunca con otras personas: en los hechos E5.choice.* contra películas igual de populares y de la "
-        "misma época, y en los demás contra el catálogo en general. "
-        "Los rasgos del equipo con nivel probable o hint se plantean como pregunta (\"parece que...\"), con las películas y sus "
-        "notas, para que la persona confirme. Si una persona del equipo es casi toda una franquicia, nombrá la franquicia. Si no "
-        "hay facetas de gusto, decí que dentro de lo que elige le gusta parejo. Un rasgo que aparece en lo que elige y en lo "
-        "que le gusta es más fuerte. Respondé solo el JSON.\n\n"
-        "Hechos:\n" + json.dumps(compact, ensure_ascii=False)
-    )
-
-
-def _tconsts(f: EvidenceFact) -> set[str]:
-    out = _fact_films(f) - _old_stage(f)
-
-    def walk(x):
-        if isinstance(x, dict):
-            for k, v in x.items():
-                if k == "tconst" and isinstance(v, str):
-                    out.add(v)
-                elif k == "tconsts" and isinstance(v, list):
-                    out.update(t for t in v if isinstance(t, str) and t not in _old_stage(f))
-                else:
-                    walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-    walk(f.values)
+def _keyed(p: ViewerPortrait) -> list[tuple[str, str, PortraitItem]]:
+    """(section, stable id, item) in template order; id = section + first cited fact, '#n' on repeats."""
+    secs = (("facets", p.facets), ("repels", p.repels), ("choices", p.choices), ("drift.toward", p.drift.toward),
+            ("drift.away", p.drift.away), ("blind_spots", p.blind_spots))
+    seen: Counter = Counter()
+    out = []
+    for sec, items in secs:
+        for it in items:
+            base = f"{sec}.{it.evidence_ids[0]}"
+            seen[base] += 1
+            out.append((sec, base if seen[base] == 1 else f"{base}#{seen[base]}", it))
     return out
 
 
-def _allowed(section: str, f: EvidenceFact) -> bool:
-    if f.kind not in SECTION_KINDS[section]:
-        return False
-    if f.kind == "taste" and section in ("facets", "repels"):
-        return f.values.get("sign") == ("likes" if section == "facets" else "repels")
-    if f.kind == "consensus" and section in ("facets", "repels"):
-        return f.id == ("E7.above_consensus" if section == "facets" else "E7.below_consensus")
-    if f.kind == "crew" and section in ("facets", "repels"):
-        return f.values.get("direction") == ("above" if section == "facets" else "below")
-    return True
+def portrait_items(evidence: ViewerEvidence, cat: Catalog, tmpl: ViewerPortrait | None = None) -> list[dict]:
+    """What the LLM sees: the template's fixed items with their facts (compact values) and films (title, year, rating)."""
+    tmpl = tmpl or template_portrait(evidence, cat)
+    by_id = {f.id: f for f in evidence.facts}
+    out = []
+    for sec, iid, it in _keyed(tmpl):
+        facts = [by_id[i] for i in it.evidence_ids if i in by_id]
+        rating = {x.tconst: x.rating for f in facts for x in f.films}
+        old = set().union(*(_old_stage(f) for f in facts)) if facts else set()
+        ts = list(dict.fromkeys(it.films + [x.tconst for f in facts for x in f.films[:4] if x.tconst not in old]))[:8]
+        out.append({"id": iid, "section": sec, "tentative": it.tentative, "borrador": {"name": it.name, "description": it.description},
+                    "hechos": [{"id": f.id, "kind": f.kind, "values": _fact_values(f, cat)} for f in facts],
+                    "peliculas": [_film(cat, t, rating.get(t)) for t in ts]})
+    return out
+
+
+def portrait_prompt(items: list[dict]) -> str:
+    return (
+        "Sos un analista de cine. Recibís los ítems de un retrato de espectador, ya decididos: cada uno con su sección, los hechos "
+        "medidos que lo respaldan, las películas con su nota y un borrador. Para cada ítem escribí un nombre (hasta 80 caracteres) y "
+        "una descripción (hasta 400) en castellano rioplatense, hablándole de vos, apoyada solo en esos hechos y en esas películas; "
+        "no menciones otras películas. Si tentative es true, planteala como pregunta para que la persona confirme; si es false, "
+        "afirmala. Lo que elige ver se compara con el catálogo, nunca con otras personas: en los hechos E5.choice.* contra películas "
+        "igual de populares y de la misma época, y en los demás contra el catálogo en general. En los ítems de gusto y de elección "
+        "(hechos E5.*) el nombre lo ponés vos: nombrá el rasgo a partir de sus tags y sus películas. Respondé un objeto JSON "
+        "{id: {\"name\", \"description\"}} con todos los ids.\n\nÍtems:\n" + json.dumps(items, ensure_ascii=False))
+
+
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", str(s).lower())
+    return " " + re.sub(r"[^a-z0-9]+", " ", "".join(c for c in s if not unicodedata.combining(c))).strip() + " "
+
+
+def _strings(x: Any, keys: tuple[str, ...]) -> set[str]:
+    out: set[str] = set()
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k in keys and isinstance(v, str):
+                out.add(v)
+            else:
+                out |= _strings(v, keys)
+    elif isinstance(x, list):
+        for v in x:
+            out |= _strings(v, keys)
+    return out
 
 
 def _vocab(evidence: ViewerEvidence) -> list[str]:
@@ -365,89 +374,75 @@ def _vocab(evidence: ViewerEvidence) -> list[str]:
 def _summary(p: ViewerPortrait) -> str:
     """Second person, strongest first, tentative items only as a separate "to confirm" tail, never asserted."""
     even = any(i.evidence_ids == ["E5.taste.summary"] for i in p.facets)
-    firm = lambda xs: [i.name for i in _order(xs) if not i.tentative and i.evidence_ids != ["E5.taste.summary"]][:4]  # noqa: E731
+    firm = lambda xs: list(dict.fromkeys(i.name for i in _order(xs) if not i.tentative and i.evidence_ids != ["E5.taste.summary"]))[:4]  # noqa: E731
     parts = [(lab, firm(items)) for lab, items in (
         ("Te gusta", p.facets), ("Puntuás más bajo", p.repels), ("Elegís ver", p.choices),
         ("Te movés hacia", p.drift.toward), ("Te alejás de", p.drift.away))]
     out = [f"{lab}: {'; '.join(n)}." for lab, n in parts if n]
     if even:
         out.insert(0, "Dentro de lo que elegís ver, te gusta parejo.")
-    tent = [i.name for sec in (p.facets, p.repels) for i in sec if i.tentative][:4]
+    tent = list(dict.fromkeys(i.name for sec in (p.facets, p.repels) for i in sec if i.tentative))[:4]
     if tent:
         out.append(f"A confirmar: {'; '.join(tent)}.")
     return _cut(" ".join(out), 800)
 
 
-def validate_portrait(raw: dict, evidence: ViewerEvidence) -> tuple[ViewerPortrait, list[dict]]:
-    """Keep only what the evidence supports; returns (portrait, discards with reason) so the loss can be measured."""
-    by_id = {f.id: f for f in evidence.facts}
-    discards: list[dict] = []
+def _rebuild(tmpl: ViewerPortrait, repl: dict[str, tuple[str, str]]) -> ViewerPortrait:
+    sec: dict[str, list[PortraitItem]] = {}
+    for s_, iid, it in _keyed(tmpl):
+        sec.setdefault(s_, []).append(it.model_copy(update=dict(zip(("name", "description"), repl[iid]))) if iid in repl else it)
+    p = tmpl.model_copy(update={"facets": sec.get("facets", []), "repels": sec.get("repels", []), "choices": sec.get("choices", []),
+                                "blind_spots": sec.get("blind_spots", []),
+                                "drift": PortraitDrift(toward=sec.get("drift.toward", []), away=sec.get("drift.away", [])),
+                                "source": "llm" if repl else "template"})
+    return p.model_copy(update={"summary": _summary(p)})
+
+
+def validate_portrait(raw: Any, evidence: ViewerEvidence, cat: Catalog) -> tuple[ViewerPortrait, list[dict]]:
+    """Template items with the LLM's name/description where they hold; discards say why an item kept the template text.
+
+    A text is rejected if it names a film title from the package that is not among that item's own films/facts, if it
+    leaves the item's tentative/firm tone (a firm item never says "parece que"), or if it is missing or empty.
+    """
+    tmpl = template_portrait(evidence, cat)
+    items = portrait_items(evidence, cat, tmpl)
+    if isinstance(raw, list):
+        raw = {x.get("id"): x for x in raw if isinstance(x, dict)}
     raw = raw if isinstance(raw, dict) else {}
-
-    def section(name: str, items: Any) -> list[PortraitItem]:
-        out: list[PortraitItem] = []
-        for it in items if isinstance(items, list) else []:
-            if not isinstance(it, dict) or not str(it.get("name") or "").strip() or not str(it.get("description") or "").strip():
-                discards.append({"section": name, "item": str(it)[:60], "reason": "item_invalido"})
-                continue
-            nm = str(it["name"])
-            facts = []
-            for i in it.get("evidence_ids") or []:
-                f = by_id.get(i)
-                if f is None:
-                    discards.append({"section": name, "item": nm, "reason": "id_inexistente", "detail": str(i)})
-                elif not _allowed(name, f):
-                    discards.append({"section": name, "item": nm, "reason": "kind_no_permitido", "detail": i})
-                elif f not in facts:
-                    facts.append(f)
-            if not facts:
-                discards.append({"section": name, "item": nm, "reason": "sin_evidencia"})
-                continue
-            ok = set().union(*(_tconsts(f) for f in facts))
-            films = [t for t in dict.fromkeys(it.get("films") or []) if isinstance(t, str)]
-            old = set().union(*(_old_stage(f) for f in facts))
-            for t in films:
-                if t not in ok:
-                    discards.append({"section": name, "item": nm, "detail": t,
-                                     "reason": "fuera_de_etapa" if t in old else "pelicula_fuera_de_hechos"})
-            try:
-                st = min(1.0, max(0.0, float(it.get("strength"))))
-            except (TypeError, ValueError):
-                st = None
-            tentative = any(f.id.startswith("E11.crew.") and f.values.get("tier") in ("probable", "hint") for f in facts)
-            out.append(PortraitItem(name=_cut(nm, 80), description=_cut(it["description"], 400),
-                                    evidence_ids=[f.id for f in facts][:10], films=[t for t in films if t in ok][:10],
-                                    strength=st if st is None else _r(st), tentative=tentative))
-        return _order(out)[:MAX_ITEMS]
-
-    drift = raw.get("drift") if isinstance(raw.get("drift"), dict) else {}
-    allowed_words = {w.lower(): w for w in _vocab(evidence)}
-    vocab = []
-    for w in raw.get("vocabulary") or []:
-        if isinstance(w, str) and w.lower() in allowed_words:
-            vocab.append(allowed_words[w.lower()][:40])
+    package = {t for f in compact_evidence(evidence, cat)["facts"] for t in
+               _strings(f, ("title",))}
+    discards: list[dict] = []
+    repl: dict[str, tuple[str, str]] = {}
+    for it in items:
+        r = raw.get(it["id"])
+        name, desc = (r.get("name"), r.get("description")) if isinstance(r, dict) else (None, None)
+        if r is None:
+            discards.append({"item_id": it["id"], "reason": "no_devuelto"})
+            continue
+        if not (isinstance(name, str) and isinstance(desc, str) and name.strip() and desc.strip()):
+            discards.append({"item_id": it["id"], "reason": "item_invalido"})
+            continue
+        name, desc = _cut(name, 80), _cut(desc, 400)
+        text = _norm(name + " " + desc)
+        own = _norm(" | ".join(_strings(it["peliculas"], ("title",)) | _strings(it["hechos"], ("title", "top_franchise", "name"))))
+        foreign = [t for t in sorted(package) if len(_norm(t).strip()) >= 4 and _norm(t) in text and _norm(t) not in own]
+        if foreign:
+            discards.append({"item_id": it["id"], "reason": "titulo_ajeno", "detail": foreign[0]})
+        elif not it["tentative"] and " parece que " in text:
+            discards.append({"item_id": it["id"], "reason": "tono_incorrecto"})
         else:
-            discards.append({"section": "vocabulary", "item": str(w)[:40], "reason": "palabra_fuera_de_E9"})
-    p = ViewerPortrait(
-        facets=section("facets", raw.get("facets")), repels=section("repels", raw.get("repels")),
-        choices=section("choices", raw.get("choices")), blind_spots=section("blind_spots", raw.get("blind_spots")),
-        drift=PortraitDrift(toward=section("drift.toward", drift.get("toward")), away=section("drift.away", drift.get("away"))),
-        vocabulary=list(dict.fromkeys(vocab))[:50], source="llm")
-    return p.model_copy(update={"summary": _summary(p)}), discards
-
-
-def _empty(p: ViewerPortrait) -> bool:
-    return not (p.facets or p.repels or p.choices or p.blind_spots or p.drift.toward or p.drift.away)
+            repl[it["id"]] = (name, desc)
+    discards += [{"item_id": str(k), "reason": "item_extra"} for k in raw if k not in {i["id"] for i in items}]
+    return _rebuild(tmpl, repl), discards
 
 
 def build_portrait(evidence: ViewerEvidence, cat: Catalog, *,
                    generate: Callable[[str], dict] | None = None) -> ViewerPortrait:
-    """`generate(prompt) -> dict` is injected by the caller (the engine does no network); any failure -> template."""
+    """`generate(prompt) -> {item_id: {name, description}}` is injected by the caller (no network here); failure -> template."""
+    tmpl = template_portrait(evidence, cat)
     if generate is not None:
         try:
-            portrait, _ = validate_portrait(generate(portrait_prompt(compact_evidence(evidence, cat))), evidence)
-            if not _empty(portrait):
-                return portrait
+            return validate_portrait(generate(portrait_prompt(portrait_items(evidence, cat, tmpl))), evidence, cat)[0]
         except Exception:
             pass
-    return template_portrait(evidence, cat)
+    return tmpl
