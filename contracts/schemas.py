@@ -180,7 +180,7 @@ class EvidenceFilm(BaseModel):
 
 class EvidenceFact(BaseModel):
     id: ShortText  # e.g. "E1.calibration.current"
-    kind: ShortText  # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, watchlist
+    kind: ShortText  # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words (E9.words / E9.insufficient, D-247), watchlist
     values: dict[str, Any] = Field(default_factory=dict)  # serialized size capped by MAX_FACT_VALUES_CHARS
     n: int = Field(default=0, ge=0)
     ci: tuple[float, float] | None = None  # (low, high)
