@@ -386,7 +386,7 @@ def cut_fact(result: CutResult, history: list[HistoryItem]) -> EvidenceFact  # i
 def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], cat: Catalog, *,
                    cut: date | None = None, as_of: date | None = None,
                    extras: pl.DataFrame | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerEvidence
-    # hechos E0, E1, E3, E4, E7, E8, E10 (los tags propios de Letterboxd no son evidencia, D-235); sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
+    # hechos E0, E1, E3, E4, E7 (incluye E7.agreement_by_stage: Spearman vs IMDb por etapa actual/previa/sin fecha y su cambio, D-249), E8, E10 (los tags propios de Letterboxd no son evidencia, D-235); sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
 def build_viewer_evidence(history, watchlist, cat, *, as_of=None, extras=None, seed=0, n_boot=1000, review_background=None) -> ViewerEvidence
     # E9 (D-247, kind "words"): E9.words (values words, unit "film", quotes [{tconst,words}]; films = las citas, con el texto en films[].quote) o E9.insufficient (values.reason "too_few_loved_reviews" | "no_review_background");
     # review_background None = review_words.load_background(cat.data_dir); contexto de película cacheado por catálogo; usa el historial de as_of

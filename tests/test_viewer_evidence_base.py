@@ -221,3 +221,45 @@ def test_bursts_do_not_chain_past_30_days(cat):
     items = [(D0 + timedelta(days=14 * k), {"tconst": tt(k)}) for k in range(10)]
     for films, start, end in _bursts(items):
         assert (end - start).days <= 30
+
+
+def _stage_hist(cat, n_prev, n_cur, n_undated=0, seed=3):
+    df = cat.df
+    pop = [i for i in range(N) if df["num_votes"][i] >= 5000]
+    rng = np.random.default_rng(seed)
+    pick = rng.permutation(pop)[: n_prev + n_cur + n_undated]
+    cut = D0 + timedelta(days=1000)
+    h = []
+    for k, i in enumerate(pick):
+        imdb = df["average_rating"][int(i)]
+        if k < n_prev:  # previous stage tracks IMDb
+            r, d = float(np.clip(np.round(imdb - 4) / 2 + 0.5, 0.5, 5)), cut - timedelta(days=1 + k)
+        elif k < n_prev + n_cur:  # current stage unrelated to IMDb
+            r, d = float(rng.integers(1, 11)) / 2, cut + timedelta(days=k)
+        else:
+            r, d = float(rng.integers(1, 11)) / 2, None
+        h.append(HistoryItem(tt(int(i)), r, d, None))
+    return h, cut
+
+
+def test_e7_by_stage_detects_drop_in_agreement(cat):
+    h, cut = _stage_hist(cat, 60, 60)
+    v = by_id(run(h, cat=cat, cut=cut))["E7.agreement_by_stage"].values
+    assert v["previous"]["spearman"] > 0.8 and abs(v["current"]["spearman"]) < 0.4
+    assert v["change"]["value"] < -0.4 and v["change"]["significant"] is True
+    assert v["change"]["ci"][1] < 0 and v["previous"]["n"] >= 20 and v["current"]["ci"] is not None
+
+
+def test_e7_by_stage_small_group_is_skipped_and_has_no_change(cat):
+    h, cut = _stage_hist(cat, 60, 12, n_undated=25)
+    v = by_id(run(h, cat=cat, cut=cut))["E7.agreement_by_stage"].values
+    assert "current" not in v and v["skipped"] == {"current": 12}
+    assert "previous" in v and "undated" in v and "change" not in v
+
+
+def test_e7_by_stage_deterministic_and_keeps_agreement(cat):
+    h, cut = _stage_hist(cat, 40, 40)
+    a = by_id(run(h, cat=cat, cut=cut, seed=5))
+    b = by_id(run(h, cat=cat, cut=cut, seed=5))
+    assert a["E7.agreement_by_stage"].model_dump() == b["E7.agreement_by_stage"].model_dump() if hasattr(a["E7.agreement_by_stage"], "model_dump") else a["E7.agreement_by_stage"] == b["E7.agreement_by_stage"]
+    assert "E7.agreement" in a
