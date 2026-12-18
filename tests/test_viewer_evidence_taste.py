@@ -159,3 +159,10 @@ def test_runs_fast_on_200_films(cat):
     t = time.time()
     taste_facts(h, cat, stage_start=D0, extras=no_extras())  # default n_perm=200, n_boot=500
     assert time.time() - t < 5
+
+
+def test_space_is_recorded_and_unknown_space_rejected(cat):
+    f = ids(run(history(cat, 160, 1.0, 0), cat))
+    assert f["E5.taste.summary"].values["space"] == "genome"
+    with pytest.raises(ValueError):
+        run(history(cat, 160, 1.0, 0), cat, space="keywords")

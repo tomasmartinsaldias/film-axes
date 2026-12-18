@@ -32,7 +32,18 @@ _PCA_CACHE: dict[int, tuple[weakref.ref, dict]] = {}
 
 # ---------- genome components ----------
 
-def _components(cat: Catalog) -> dict | None:
+SPACES = ("genome",)  # seam: add e.g. "keywords" (TMDB) by giving _components another branch
+
+
+def _components(cat: Catalog, space: str = "genome") -> dict | None:
+    """Film feature space -> {"scores": (N, K) with NaN where unavailable, "V": (terms, K) loadings,
+    "terms": term names, "explained": variance ratios}. Cached per (catalog object, space)."""
+    if space != "genome":
+        raise ValueError(f"unknown space {space!r}; available: {SPACES}")
+    return _genome_components(cat)
+
+
+def _genome_components(cat: Catalog) -> dict | None:
     """PCA of the real-genome rows (numpy, deterministic sign), cached per catalog object."""
     if cat.genome_z is None or getattr(cat, "genome_real", None) is None or not cat.genome_real.any():
         return None
@@ -51,7 +62,7 @@ def _components(cat: Catalog) -> dict | None:
     explained = w[order] / w.clip(0).sum()
     scores = np.full((cat.genome_z.shape[0], k), np.nan, dtype=np.float32)
     scores[real] = Zc @ V.astype(np.float32)
-    out = {"V": V, "explained": explained, "scores": scores}
+    out = {"V": V, "explained": explained, "scores": scores, "terms": list(cat.genome_tags)}
     _PCA_CACHE[id(cat)] = (weakref.ref(cat, lambda _r, i=id(cat): _PCA_CACHE.pop(i, None)), out)
     return out
 
@@ -237,8 +248,8 @@ def _scope_records(recs: list[dict], cat: Catalog) -> tuple[list[dict], str]:
 
 
 def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
-                seed: int = 0, n_perm: int = 200, n_boot: int = 500) -> list[EvidenceFact]:
-    comp = _components(cat)
+                seed: int = 0, n_perm: int = 200, n_boot: int = 500, space: str = "genome") -> list[EvidenceFact]:
+    comp = _components(cat, space)
     if comp is None:
         return _insufficient(0, "no_real_genome")
     recs = _eligible(history, cat, stage_start)
@@ -264,7 +275,7 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
                             np.random.default_rng([seed, 2000 + s]), n_perm, max(n_boot // 2, 100), with_ci=False)["facets"])
                for s in range(N_PLACEBO)]
     s1 = res["s1"]
-    tags = np.array(cat.genome_tags)
+    tags = np.array(comp["terms"])
     V = comp["V"]
     hi_y, lo_y = y >= np.quantile(y, 0.75), y <= np.quantile(y, 0.25)
     out = []
@@ -286,7 +297,7 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
         }
         out.append(_fact(f"E5.taste.c{k}", "taste", values, n, [scope[i] for i in pick], ci=_ci(s1["boots"][:, k])))
     out.append(_fact("E5.taste.summary", "taste", {
-        "components": int(S.shape[1]), "scope": name, "n": n, "n_survived_step1": int(len(s1["survive"])),
+        "space": space, "components": int(S.shape[1]), "scope": name, "n": n, "n_survived_step1": int(len(s1["survive"])),
         "n_facets": len(res["facets"]), "alpha": _r(res["alpha"]) if res["alpha"] is not None else None,
         "n_facets_placebo": _r(np.mean(placebo)), "n_placebo_shuffles": N_PLACEBO, "bh_q": BH_Q,
         "explained_variance_total": _r(comp["explained"].sum())}, n, []))
