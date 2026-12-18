@@ -333,7 +333,7 @@ describe("Lette Landing, Onboarding, Explore & Profile", () => {
       screen.getByRole("heading", { name: /drama y thriller · neo-noir, heist/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText(/tensión seca y pulso cronometrado/i).length,
+      screen.getAllByText(/^por neo-noir, heist.*, a partir de/i).length,
     ).toBeGreaterThanOrEqual(1);
 
     // Save a film from the lane and switch to Interactuar

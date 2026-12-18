@@ -383,6 +383,14 @@ export function formatConsolidatedTopicsReply(result: OnboardingConsolidateRespo
       lines.push(`*Etiquetas del catálogo: ${topic.keywords.join(", ")}*`);
     }
     lines.push(topic.reply.trim());
+    if (!topic.reply.includes("[[film:")) {
+      lines.push(
+        (topic.recommendations ?? [])
+          .slice(0, 5)
+          .map((card) => `- [[film:${card.tconst}|${card.title}]]`)
+          .join("\n"),
+      );
+    }
     sections.push(lines.join("\n\n"));
   }
 
@@ -457,7 +465,7 @@ export function runOnboardingInCopilot(payload: {
 
   return executeOnboardingConsolidation(
     userSummary,
-    "Consolidando tus etiquetas en tópicos y consultando al Copiloto...",
+    "Consolidando tus etiquetas en tópicos...",
     () =>
       consolidateOnboarding({
         categories: payload.categories,
@@ -471,7 +479,7 @@ export function runLetterboxdOnboardingInCopilot(file: File): Promise<boolean> {
   const userSummary = `Subí mi exportación de Letterboxd (${file.name}) para armar recomendaciones por tópico sin repetir películas que ya vi.`;
   return executeOnboardingConsolidation(
     userSummary,
-    "Leyendo tu historial de Letterboxd y consultando al Copiloto por tópico...",
+    "Leyendo tu historial de Letterboxd y armando cada tópico...",
     () => uploadLetterboxdOnboarding(file),
   );
 }
