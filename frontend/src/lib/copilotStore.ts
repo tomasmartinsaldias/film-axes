@@ -5,7 +5,7 @@ import {
   saveCopilotChatSession,
   undoLoggedFilmFromProfile,
 } from "@/lib/storage";
-import type { CopilotAgentMessage } from "@/lib/types";
+import type { CopilotAgentMessage, CopilotAgentResponse } from "@/lib/types";
 
 export interface CopilotStoreState {
   messages: CopilotAgentMessage[];
@@ -116,6 +116,74 @@ export function hydrateCopilotStore(): void {
     });
 }
 
+function commitCopilotResponse(
+  res: CopilotAgentResponse,
+  userMessageToAppend?: string,
+): void {
+  const loggedFilms = res.logged_films?.length ? res.logged_films : undefined;
+  if (loggedFilms) {
+    applyLoggedFilmsToProfile(loggedFilms);
+  }
+
+  const assistantMessage: CopilotAgentMessage = {
+    role: "assistant",
+    content: res.reply,
+    films: res.films,
+    ...(loggedFilms ? { loggedFilms } : {}),
+  };
+
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Only animate typewriter reveal if CopilotChatView is currently mounted.
+  const shouldStream =
+    listeners.size > 0 && !prefersReducedMotion && res.reply.trim().length > 0;
+
+  let updatedMessages: CopilotAgentMessage[] = [];
+  setState((prev) => {
+    const baseMessages = userMessageToAppend
+      ? [...prev.messages, { role: "user" as const, content: userMessageToAppend }]
+      : prev.messages;
+    const assistantIndex = baseMessages.length;
+    updatedMessages = [...baseMessages, assistantMessage];
+    return {
+      ...prev,
+      fallbackActive: res.fallback,
+      messages: updatedMessages,
+      streamingMsgIndex: shouldStream ? assistantIndex : null,
+    };
+  });
+  persistMessages(updatedMessages, state.bootId);
+}
+
+export function setCopilotVoiceStatus(busy: boolean, statusText = "Escuchando..."): void {
+  setState((prev) => ({
+    ...prev,
+    busy,
+    statusText,
+    ...(busy ? { errorMsg: null } : {}),
+  }));
+}
+
+export function setCopilotError(message: string | null): void {
+  setState((prev) => ({
+    ...prev,
+    busy: false,
+    errorMsg: message,
+  }));
+}
+
+export function commitVoiceCopilotTurn(
+  transcript: string,
+  response: CopilotAgentResponse,
+): void {
+  const cleanTranscript = transcript.trim() || "[Mensaje de voz]";
+  commitCopilotResponse(response, cleanTranscript);
+  setState((prev) => ({ ...prev, busy: false }));
+}
+
 export async function sendCopilotMessage(rawText: string): Promise<boolean> {
   const clean = rawText.trim();
   if (!clean || state.busy) return false;
@@ -141,40 +209,7 @@ export async function sendCopilotMessage(rawText: string): Promise<boolean> {
     };
 
     const res = await copilotAgentStream(nextMessages, onStatus);
-
-    const loggedFilms = res.logged_films?.length ? res.logged_films : undefined;
-    if (loggedFilms) {
-      applyLoggedFilmsToProfile(loggedFilms);
-    }
-
-    const assistantMessage: CopilotAgentMessage = {
-      role: "assistant",
-      content: res.reply,
-      films: res.films,
-      ...(loggedFilms ? { loggedFilms } : {}),
-    };
-
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    // Only animate typewriter reveal if CopilotChatView is currently mounted.
-    const shouldStream =
-      listeners.size > 0 && !prefersReducedMotion && res.reply.trim().length > 0;
-
-    let updatedMessages: CopilotAgentMessage[] = [];
-    setState((prev) => {
-      const assistantIndex = prev.messages.length;
-      updatedMessages = [...prev.messages, assistantMessage];
-      return {
-        ...prev,
-        fallbackActive: res.fallback,
-        messages: updatedMessages,
-        streamingMsgIndex: shouldStream ? assistantIndex : null,
-      };
-    });
-    persistMessages(updatedMessages, state.bootId);
+    commitCopilotResponse(res);
     return true;
   } catch (err) {
     const detail =

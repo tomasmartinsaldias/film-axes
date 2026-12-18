@@ -10,7 +10,7 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -22,10 +22,12 @@ from backend.copilot import (
     _env_int,
     run_copilot_agent,
 )
+from backend.copilot_live import GeminiLiveSession, LiveMode, resolve_live_model
 from backend.copilot_tools import execute_copilot_tool
 from backend.errors import APIError, register_exception_handlers
 from backend.media import enrich_film_media
 from backend.models import (
+    CopilotAgentMessage,
     CopilotAgentRequest,
     CopilotAgentResponse,
     FilmDetail,
@@ -169,6 +171,90 @@ def create_app(
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    @application.websocket("/copilot/live")
+    async def ws_copilot_live(websocket: WebSocket) -> None:
+        await websocket.accept()
+        client_ip = websocket.client.host if websocket.client else "unknown"
+        allowed, retry_after = websocket.app.state.copilot_limiter.check(client_ip)
+        if not allowed:
+            await websocket.send_json({
+                "type": "error",
+                "detail": f"Hiciste demasiadas consultas al copiloto. Esperá {retry_after} segundos y probá de nuevo.",
+            })
+            await websocket.close(code=1008)
+            return
+
+        session: GeminiLiveSession | None = None
+        try:
+            start_raw = await websocket.receive_text()
+            start_msg = json.loads(start_raw)
+            if not isinstance(start_msg, dict) or start_msg.get("type") != "start":
+                await websocket.send_json({"type": "error", "detail": "Se esperaba el evento inicial 'start'."})
+                await websocket.close(code=1003)
+                return
+
+            raw_mode = start_msg.get("mode", "live")
+            mode: LiveMode = "translate" if raw_mode == "translate" else "live"
+            sample_rate = int(start_msg.get("sample_rate") or 16000)
+            transcribe_only = bool(start_msg.get("transcribe_only", True))
+            raw_messages = start_msg.get("messages") or []
+            parsed_messages = [CopilotAgentMessage.model_validate(m) for m in raw_messages[-40:]]
+
+            async def _on_status(message: str) -> None:
+                await websocket.send_json({"type": "status", "message": message})
+
+            async def _on_transcript(text: str) -> None:
+                await websocket.send_json({"type": "transcript", "text": text})
+
+            session = GeminiLiveSession(
+                mode=mode,
+                sample_rate=sample_rate,
+                messages=parsed_messages,
+                catalog=websocket.app.state.catalog,
+                daily_budget=websocket.app.state.copilot_budget,
+                on_status=_on_status,
+                on_transcript=_on_transcript,
+                transcribe_only=transcribe_only,
+            )
+            await session.start()
+            await websocket.send_json({"type": "ready", "model": resolve_live_model(mode)})
+
+            while True:
+                msg = await websocket.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                if msg.get("bytes") is not None:
+                    await session.send_audio_chunk(msg["bytes"])
+                elif msg.get("text") is not None:
+                    ctrl = json.loads(msg["text"])
+                    if isinstance(ctrl, dict) and ctrl.get("type") == "stop":
+                        break
+
+            transcript, res = await session.finish_turn()
+            await websocket.send_json({
+                "type": "done",
+                "transcript": transcript,
+                "response": res.model_dump() if res is not None else None,
+            })
+        except WebSocketDisconnect:
+            logger.info("Copilot live client disconnected")
+        except Exception as exc:
+            logger.exception("Copilot live session failed: %s", exc)
+            try:
+                await websocket.send_json({
+                    "type": "error",
+                    "detail": "No pudimos procesar el audio con el Copiloto en este momento.",
+                })
+            except Exception:
+                pass
+        finally:
+            if session is not None:
+                await session._close_ws()
+            try:
+                await websocket.close()
+            except Exception:
+                pass
 
     @application.get("/films/{tconst}", response_model=FilmDetail)
     async def get_film(tconst: str, request: Request) -> FilmDetail:
