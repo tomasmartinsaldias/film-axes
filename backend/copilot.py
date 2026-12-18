@@ -60,12 +60,14 @@ def _copilot_model_chain(primary: str) -> list[str]:
 
 
 def _is_quota_429(exc: Exception) -> bool:
-    """True when Gemini returned HTTP 429 (rate/quota limit), so we can switch models instead of waiting 7.5s."""
-    return (
+    """True when Gemini returned HTTP 429 with an explicit quota-exceeded message, so we switch models immediately."""
+    if not (
         isinstance(exc, httpx.HTTPStatusError)
         and exc.response is not None
         and exc.response.status_code == 429
-    )
+    ):
+        return False
+    return "quota" in (exc.response.text or "").lower()
 
 
 class _QuotaTracker:
