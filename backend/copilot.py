@@ -528,7 +528,8 @@ async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s
 
 
 AGENT_ROLE_PROMPT = (
-    "Sos el Copiloto cinéfilo de film-axes: conversás en español rioplatense, de forma cercana y concisa, y ayudás a encontrar "
+    "Sos el Copiloto cinéfilo de film-axes: respondés en español respetuoso y conciso (sin lunfardo ni jerga argentina), "
+    "y ayudás a encontrar "
     "y entender películas de un catálogo real. Usás las herramientas cuando el usuario pide películas, quiere desarmar una o "
     "guarda una que vio; para saludos o charla general respondés directo.\n\n"
     "Cómo buscar: distinguí tema/trama, tono/ánimo y contexto (con quién/cuándo va en tono, no en tema). "
