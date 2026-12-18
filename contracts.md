@@ -622,6 +622,7 @@ class ViewerPortrait(BaseModel):
     choices: list[PortraitItem] = []    # qué elige ver (facets = qué le gusta entre lo que ve), D-255
     drift: PortraitDrift = PortraitDrift(); blind_spots: list[PortraitItem] = []
     vocabulary: list[str] = []
+    archetype: PortraitItem | None = None   # nombre libre + justificación que define el LLM solo con evidencia firme (D-258)
     source: Literal["llm", "template"] = "template"
 class ViewerContext(BaseModel):
     evidence: ViewerEvidence

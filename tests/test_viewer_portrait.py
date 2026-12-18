@@ -8,8 +8,8 @@ import pytest
 
 from contracts.schemas import AXES, EvidenceFact, EvidenceFilm, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import load_catalog
-from ml.engine.viewer_portrait import (MAX_COMPACT_CHARS, build_portrait, compact_evidence, portrait_prompt,
-                                       portrait_items, template_portrait, validate_portrait)
+from ml.engine.viewer_portrait import (MAX_COMPACT_CHARS, build_portrait, compact_evidence,
+                                       archetype_input, archetype_prompt, template_portrait, validate_archetype)
 
 N = 60
 
@@ -165,9 +165,6 @@ def test_director_burst_inside_franchise_burst_is_dropped(cat):
     assert [i.name for i in p.choices if i.name.startswith("Maratón")] == ["Maratón: Saga", "Maratón: Otro"]
 
 
-def test_prompt_does_not_claim_popularity_baseline_for_all_choice(cat):
-    pr = portrait_prompt(portrait_items(evidence(), cat))
-    assert "en los demás contra el catálogo en general" in pr
 
 
 def _bursts_fact():
@@ -187,98 +184,93 @@ def test_old_stage_burst_is_left_out_of_compact_and_template(cat):
     assert {x["tconst"] for x in c["films"]} == {tc(30), tc(31), tc(32)}
 
 
+def rich_evidence():
+    return evidence(
+        fact("E5.choice.c5", "choice", {"terms_toward": ["memory loss", "tricky"], "terms_away": ["silly"], "direction": "toward_positive", "d": 0.4}, (20, 21)),
+        fact("E9.words", "words", {"words": ["absurdo", "ritmo"]}, (22,)),
+        fact("E4.drift.decade", "drift", {"buckets": ["<1960"], "diff": [0.1], "significant_buckets": ["<1960"]}, (23,)),
+        crew("nm4", "firm", share=0.8, top_franchise="Misión X", fl=(24, 25)))
 
-def _llm(ev, cat, **over):
-    """A well-behaved LLM answer for every template item, with per-item overrides."""
-    items = portrait_items(ev, cat)
-    out = {i["id"]: {"name": "N " + i["borrador"]["name"][:20], "description": "Texto del modelo sobre " + i["id"]} for i in items}
-    out.update(over)
-    return items, out
+
+def good_answer(**over):
+    a = {"name": "Espectador de giros", "description": "Te mueven las tramas con memoria y engaño, como Film 20 y Film 21.",
+         "evidence_ids": ["E5.choice.c5", "E3.favorites"], "films": [tc(20), tc(1)],
+         "component_names": [{"id": "E5.choice.c5", "name": "Intriga y memoria"}, {"id": "E5.taste.c0", "name": "Atmósfera densa"}]}
+    a.update(over)
+    return a
 
 
-def test_llm_rewrites_fixed_template_items_and_code_marks_tentative(cat):
-    ev = evidence()
-    items, raw = _llm(ev, cat)
-    p, d = validate_portrait(raw, ev, cat)
+def test_archetype_input_is_firm_evidence_only(cat):
+    inp = archetype_input(rich_evidence(), cat)
+    ids = [p["id"] for p in inp["piezas"]]
+    assert "E3.favorites" in ids and "E5.choice.c5" in ids and "E5.taste.c0" in ids and "E9.words" in ids
+    assert "E11.crew.nm1" in ids and "E11.crew.nm4" in ids          # firm only: nm2 (hint) and nm3 (probable) stay out
+    assert "E11.crew.nm2" not in ids and "E11.crew.nm3" not in ids and not any(i.startswith("E4.") for i in ids)
+    assert next(p for p in inp["piezas"] if p["id"] == "E11.crew.nm4")["franquicia"] == "Misión X"
+    assert "franquicia" not in next(p for p in inp["piezas"] if p["id"] == "E11.crew.nm1")  # share 0.2 < 0.5
+    assert "Film 20" in archetype_prompt(inp) and "E5.choice.c5" in archetype_prompt(inp)
+
+
+def test_valid_archetype_and_component_names(cat):
+    ev = rich_evidence()
+    p, d = validate_archetype(good_answer(), ev, cat)
     t = template_portrait(ev, cat)
-    assert d == [] and p.source == "llm" and p.summary
-    assert [i.evidence_ids for i in p.facets] == [i.evidence_ids for i in t.facets]  # same items, same order
-    assert [i.tentative for i in p.facets] == [i.tentative for i in t.facets] and any(i.tentative for i in p.facets)
-    assert all(i.description.startswith("Texto del modelo") for i in p.facets + p.choices)
-    assert p.vocabulary == t.vocabulary
+    assert d == [] and p.source == "llm" and p.archetype.name == "Espectador de giros" and p.archetype.tentative is False
+    assert [i.evidence_ids for i in p.facets] == [i.evidence_ids for i in t.facets]  # the rest is the template's
+    assert next(i for i in p.choices if i.evidence_ids == ["E5.choice.c5"]).name == "Intriga y memoria"
+    assert next(i for i in p.facets if i.evidence_ids == ["E5.taste.c0"]).name == "Atmósfera densa"
+    assert p.summary and "Intriga y memoria" in p.summary
     ViewerPortrait.model_validate(p.model_dump())
 
 
-def test_omitted_item_keeps_template_text(cat):
-    ev = evidence()
-    items, raw = _llm(ev, cat)
-    gone = next(i["id"] for i in items if i["id"].startswith("facets.E11.crew.nm2"))
-    del raw[gone]
-    p, d = validate_portrait(raw, ev, cat)
+@pytest.mark.parametrize("over,reason", [
+    ({"films": [tc(1), tc(50)]}, "pelicula_fuera_del_input"),                       # film not in any piece
+    ({"evidence_ids": ["E5.choice.c5", "E4.drift.decade"]}, "id_inexistente"),       # drift is not in the input
+    ({"evidence_ids": ["E11.crew.nm2"]}, "id_inexistente"),                          # hint never reaches the LLM
+    ({"description": "Te gustó Film 30, que no está en lo que se le pasó."}, "titulo_ajeno"),  # in the package, not the input
+    ({"evidence_ids": []}, "sin_evidencia"), ({"name": ""}, "arquetipo_invalido")])
+def test_bad_archetype_leaves_portrait_untouched(cat, over, reason):
+    ev = rich_evidence(); ev = ev.model_copy(update={"facts": ev.facts + [fact("E7.above_consensus", "consensus", {"gaps": [{"tconst": tc(30), "title": "Film 30", "rating": 3.0}]}, (30,))]})
     t = template_portrait(ev, cat)
-    assert d == [{"item_id": gone, "reason": "no_devuelto"}]
-    kept = next(i for i in p.facets if i.evidence_ids == ["E11.crew.nm2"])
-    assert kept.description == next(i for i in t.facets if i.evidence_ids == ["E11.crew.nm2"]).description and kept.tentative
-    assert len(p.facets) == len(t.facets)  # coverage: nothing lost
+    p, d = validate_archetype(good_answer(**over), ev, cat)
+    assert p == t and p.archetype is None and p.source == "template" and d[0]["reason"] == reason
 
 
-def test_foreign_film_title_sends_item_back_to_template(cat):
-    ev = evidence()
-    items, raw = _llm(ev, cat)
-    iid = "facets.E3.favorites"
-    raw[iid] = {"name": "Favoritas", "description": "Te marcaron Film 1 y también Film 8."}  # Film 8 is in the package but not among this item's films
-    ok = "facets.E11.crew.nm1"
-    raw[ok] = {"name": "Equipo", "description": "Sube tus notas en Film 1, Film 2 y Film 3."}  # its own films
-    p, d = validate_portrait(raw, ev, cat)
-    assert {"item_id": iid, "reason": "titulo_ajeno", "detail": "Film 8"} in d
-    fav = next(i for i in p.facets if i.evidence_ids == ["E3.favorites"])
-    assert fav.description.startswith("Tus notas más altas")  # template text
-    assert next(i for i in p.facets if i.evidence_ids == ["E11.crew.nm1"]).description.startswith("Sube tus notas")
-
-
-def test_extra_item_ignored_and_firm_item_cannot_hedge(cat):
-    ev = evidence()
-    items, raw = _llm(ev, cat)
-    raw["facets.E9.inventado"] = {"name": "x", "description": "y"}
-    raw["facets.E11.crew.nm1"] = {"name": "Equipo", "description": "Parece que sube tus notas."}  # firm: must be affirmed
-    raw["facets.E11.crew.nm2"] = {"name": "Otro", "description": "Parece que sube tus notas. ¿Es así?"}  # tentative: fine
-    p, d = validate_portrait(raw, ev, cat)
-    reasons = {(x["item_id"], x["reason"]) for x in d}
-    assert ("facets.E9.inventado", "item_extra") in reasons and ("facets.E11.crew.nm1", "tono_incorrecto") in reasons
-    assert len(p.facets) == len(template_portrait(ev, cat).facets)
-    assert next(i for i in p.facets if i.evidence_ids == ["E11.crew.nm2"]).name == "Otro"
-
-
-def test_invalid_and_overlong_text(cat):
-    ev = evidence()
-    items, raw = _llm(ev, cat)
-    raw["facets.E3.favorites"] = {"name": "n" * 500, "description": "d" * 900}
-    raw["repels.E5.taste.c1"] = {"name": "", "description": "x"}
-    p, d = validate_portrait(raw, ev, cat)
-    fav = next(i for i in p.facets if i.evidence_ids == ["E3.favorites"])
-    assert len(fav.name) <= 80 and len(fav.description) <= 400
-    assert [x for x in d if x["reason"] == "item_invalido"] == [{"item_id": "repels.E5.taste.c1", "reason": "item_invalido"}]
-    q, _ = validate_portrait([{"id": i["id"], "name": "a", "description": "b"} for i in items], ev, cat)  # list form (structured output)
-    assert q.source == "llm"
+def test_invalid_component_name_is_dropped_alone(cat):
+    ev = rich_evidence()
+    p, d = validate_archetype(good_answer(component_names=[{"id": "E5.choice.c5", "name": "Intriga"}, {"id": "E3.favorites", "name": "Mal"}, {"id": "zzz", "name": "x"}]), ev, cat)
+    assert p.archetype is not None and [x["reason"] for x in d] == ["nombre_de_componente_invalido"] * 2
+    assert next(i for i in p.choices if i.evidence_ids == ["E5.choice.c5"]).name == "Intriga"
 
 
 def test_build_portrait_flow_and_fallbacks(cat):
-    ev = evidence()
+    ev = rich_evidence()
+    t = template_portrait(ev, cat)
 
     def boom(prompt):
         raise RuntimeError("quota")
-    assert build_portrait(ev, cat, generate=boom).source == "template"
-    assert build_portrait(ev, cat, generate=lambda p: {"nada": {}}).source == "template"
-    assert build_portrait(ev, cat).source == "template"
+    assert build_portrait(ev, cat, generate=boom) == t and build_portrait(ev, cat) == t
+    assert build_portrait(ev, cat, generate=lambda p: {"name": "x"}) == t
     seen = []
-    items, raw = _llm(ev, cat)
-    p = build_portrait(ev, cat, generate=lambda pr: seen.append(pr) or raw)
-    assert p.source == "llm" and "facets.E3.favorites" in seen[0] and "Film 1" in seen[0] and '"tentative": true' in seen[0]
+    p = build_portrait(ev, cat, generate=lambda pr: seen.append(pr) or good_answer())
+    assert p.archetype and "E3.favorites" in seen[0] and "E11.crew.nm2" not in seen[0]
 
 
-def test_item_ids_are_stable_and_unique(cat):
-    ev = evidence(fact("E4.choice.decade", "choice", {"buckets": ["<1960", "1980-99"], "diff": [0.1, 0.2],
-                                                       "significant_buckets": ["<1960", "1980-99"]}, (1, 2)))
-    ids = [i["id"] for i in portrait_items(ev, cat)]
-    assert len(ids) == len(set(ids)) and "facets.E11.crew.nm1" in ids and "choices.E4.choice.decade#2" in ids
-    assert ids == [i["id"] for i in portrait_items(ev, cat)]
+def test_summary_and_choice_names_dedupe(cat):
+    ev = evidence(crew("nm4", "firm", share=0.8, top_franchise="Misión X", fl=(24, 25)), crew("nm5", "firm", share=0.8, top_franchise="Misión X", fl=(24, 26)))
+    assert template_portrait(ev, cat).summary.count("Franquicia Misión X") == 1
+
+
+def test_watchlist_type_items_by_tier(cat):
+    wt = lambda k, **v: fact(f"E10.type.c{k}", "watchlist", {"terms_toward": ["slow burn", "noir"], "terms_away": ["silly"], "d": 0.3, **v}, (40 + k, 41 + k))  # noqa: E731
+    ev = evidence(wt(0, tier="firm"), wt(1, tier="probable"), wt(2), wt(3, tier="firm", label_mismatch=True))
+    p = template_portrait(ev, cat)
+    by = {i.evidence_ids[0]: i for i in p.choices if i.evidence_ids[0].startswith("E10.type")}
+    assert not by["E10.type.c0"].tentative and by["E10.type.c0"].description.startswith("Agregás más películas del tipo slow burn, noir y menos del tipo silly")
+    assert by["E10.type.c1"].tentative and by["E10.type.c1"].description.startswith("Parece que agregás más") and "¿Es así?" in by["E10.type.c1"].description
+    assert not by["E10.type.c2"].tentative  # no tier = firm
+    assert "slow burn" not in by["E10.type.c3"].description and "slow burn" not in by["E10.type.c3"].name and by["E10.type.c3"].films
+    ids = [x["id"] for x in archetype_input(ev, cat)["piezas"]]
+    assert "E10.type.c0" in ids and "E10.type.c2" in ids and "E10.type.c1" not in ids
+    assert "tags" not in next(x for x in archetype_input(ev, cat)["piezas"] if x["id"] == "E10.type.c3")
+    template_portrait(evidence(), cat)  # no watchlist kind: still fine

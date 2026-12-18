@@ -228,7 +228,8 @@ class ViewerPortrait(BaseModel):
     drift: PortraitDrift = Field(default_factory=PortraitDrift)
     blind_spots: PortraitItems
     vocabulary: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=50)
-    source: Literal["llm", "template"] = "template"
+    archetype: PortraitItem | None = None  # free name + justification the LLM defines from firm evidence only (D-258); None if it fails validation
+    source: Literal["llm", "template"] = "template"  # "llm" iff archetype is set
 
 
 class ViewerContext(BaseModel):

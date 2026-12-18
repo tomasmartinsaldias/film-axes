@@ -1,7 +1,7 @@
-"""Layer 2 of the viewer portrait (D-255, D-258): the template fixes the items; the LLM only rewrites name and description.
+"""Layer 2 of the viewer portrait (D-255, D-258): the whole portrait is deterministic (the template, summary included).
 
-template_portrait -> portrait_items -> portrait_prompt -> generate (injected, no network here) -> validate_portrait.
-An item the LLM omits, mangles or fills with a foreign film title keeps the template text, so coverage is guaranteed.
+The LLM does one thing: define the viewer's archetype from their firm evidence and name the E5 components. A failed
+validation leaves archetype=None and the tag-list names; it never touches the rest of the portrait.
 """
 
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections import Counter
 from typing import Any, Callable
 
 from contracts.schemas import EvidenceFact, PortraitDrift, PortraitItem, ViewerEvidence, ViewerPortrait
@@ -272,6 +271,20 @@ def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
     if "E10.rabbit_holes" in F and F["E10.rabbit_holes"].values.get("count"):
         choices.append(_item("Tu watchlist sigue lo que ves", f"Después de ver una película sumás parecidas a tu watchlist ({F['E10.rabbit_holes'].values['count']} veces).", [F["E10.rabbit_holes"]], 0.4))
 
+    for f in kind("watchlist"):  # E10.type.c<k>: what they add to the watchlist more/less than before (tier absent = firm)
+        v = f.values
+        if not f.id.startswith("E10.type.c"):
+            continue
+        tent = v.get("tier") == "probable"
+        more, less = v.get("terms_toward") or [], v.get("terms_away") or []
+        if v.get("label_mismatch") or not more:  # tags do not describe it: name it by its films only
+            name, core = "Lo que sumás a tu watchlist", f"agregás más películas como {_films_txt(f, cat, 3)} que antes"
+        else:
+            name = "Agregás más: " + ", ".join(more[:3])
+            core = f"agregás más películas del tipo {', '.join(more[:5])}" + (f" y menos del tipo {', '.join(less[:3])}" if less else "") + " que antes"
+            core += f" ({_films_txt(f, cat, 3)})" if f.films else ""
+        choices.append(_item(name, f"Parece que {core}. ¿Es así?" if tent else f"{core[0].upper()}{core[1:]}.", [f], abs(v.get("d") or 0), tentative=tent))
+
     for f in kind("drift"):
         v = f.values
         if f.id == "E4.drift.decade":
@@ -303,48 +316,59 @@ def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
     return p.model_copy(update={"summary": _summary(p)})
 
 
-# ---------------------------------------------------------------- LLM arm
+# ---------------------------------------------------------------- LLM arm: the archetype
 
-def _keyed(p: ViewerPortrait) -> list[tuple[str, str, PortraitItem]]:
-    """(section, stable id, item) in template order; id = section + first cited fact, '#n' on repeats."""
-    secs = (("facets", p.facets), ("repels", p.repels), ("choices", p.choices), ("drift.toward", p.drift.toward),
-            ("drift.away", p.drift.away), ("blind_spots", p.blind_spots))
-    seen: Counter = Counter()
-    out = []
-    for sec, items in secs:
-        for it in items:
-            base = f"{sec}.{it.evidence_ids[0]}"
-            seen[base] += 1
-            out.append((sec, base if seen[base] == 1 else f"{base}#{seen[base]}", it))
-    return out
-
-
-def portrait_items(evidence: ViewerEvidence, cat: Catalog, tmpl: ViewerPortrait | None = None) -> list[dict]:
-    """What the LLM sees: the template's fixed items with their facts (compact values) and films (title, year, rating)."""
-    tmpl = tmpl or template_portrait(evidence, cat)
+def archetype_input(evidence: ViewerEvidence, cat: Catalog) -> dict:
+    """Only what defines the person most, with firm evidence: favorites, E5 components, firm crew, words, current-stage binges."""
     by_id = {f.id: f for f in evidence.facts}
-    out = []
-    for sec, iid, it in _keyed(tmpl):
-        facts = [by_id[i] for i in it.evidence_ids if i in by_id]
-        rating = {x.tconst: x.rating for f in facts for x in f.films}
-        old = set().union(*(_old_stage(f) for f in facts)) if facts else set()
-        ts = list(dict.fromkeys(it.films + [x.tconst for f in facts for x in f.films[:4] if x.tconst not in old]))[:8]
-        out.append({"id": iid, "section": sec, "tentative": it.tentative, "borrador": {"name": it.name, "description": it.description},
-                    "hechos": [{"id": f.id, "kind": f.kind, "values": _fact_values(f, cat)} for f in facts],
-                    "peliculas": [_film(cat, t, rating.get(t)) for t in ts]})
-    return out
+
+    def films(f: EvidenceFact, k: int = 5, only: list[str] | None = None) -> list[dict]:
+        old = _old_stage(f)
+        pick = [x for x in f.films if x.tconst not in old and (only is None or x.tconst in only)]
+        return [_film(cat, x.tconst, x.rating) for x in pick[:k]]
+
+    pieces: list[dict] = []
+    if "E3.favorites" in by_id:
+        pieces.append({"id": "E3.favorites", "tipo": "favoritas de la etapa actual", "peliculas": films(by_id["E3.favorites"], 8)})
+    for f in evidence.facts:
+        v = f.values
+        if f.id.startswith("E5.choice.c") and "terms_toward" in v:
+            pieces.append({"id": f.id, "tipo": "rasgo de lo que elige ver", "tags": v["terms_toward"][:8], "peliculas": films(f)})
+        elif f.id.startswith("E5.taste.c") and "tags_positive" in v:
+            pieces.append({"id": f.id, "tipo": "rasgo de gusto (puntúa " + ("más alto" if v.get("sign") == "likes" else "más bajo") + ")",
+                           "tags": v["tags_positive"][:8], "peliculas": films(f)})
+        elif f.id.startswith("E11.crew.") and v.get("tier") == "firm":
+            fr = v.get("top_franchise") if (v.get("top_franchise_share") or 0) >= FRANCHISE_SHARE else None
+            pieces.append({"id": f.id, "tipo": "equipo de cine " + ("por encima" if v.get("direction") == "above" else "por debajo") + " de su promedio",
+                           "nombre": v.get("name") or v.get("person_id"), "roles": v.get("roles"),
+                           **({"franquicia": fr} if fr else {}), "peliculas": films(f, 4)})
+    for f in evidence.facts:
+        if f.id.startswith("E10.type.c") and f.values.get("tier", "firm") == "firm":
+            lab = f.values.get("label_mismatch")
+            pieces.append({"id": f.id, "tipo": "lo que suma a su watchlist más que antes", **({} if lab else {"tags": (f.values.get("terms_toward") or [])[:8]}),
+                           "peliculas": films(f)})
+    if "E9.words" in by_id:
+        pieces.append({"id": "E9.words", "tipo": "palabras de sus reseñas", "palabras": _vocab(evidence)[:12]})
+    if "E8.bursts" in by_id:
+        bf = by_id["E8.bursts"]
+        for b in _stage_bursts(bf.values)[:3]:
+            pieces.append({"id": "E8.bursts", "tipo": "maratón de la etapa actual", "nombre": b["name"], "cantidad": b["count"],
+                           "peliculas": films(bf, 4, b.get("tconsts") or [])})
+    rw = by_id.get("E8.rewatches")
+    if rw and rw.values.get("count_current_stage"):
+        pieces.append({"id": "E8.rewatches", "tipo": "relecturas de la etapa actual", "cantidad": rw.values["count_current_stage"], "peliculas": films(rw, 4)})
+    return {"piezas": pieces}
 
 
-def portrait_prompt(items: list[dict]) -> str:
+def archetype_prompt(inp: dict) -> str:
     return (
-        "Sos un analista de cine. Recibís los ítems de un retrato de espectador, ya decididos: cada uno con su sección, los hechos "
-        "medidos que lo respaldan, las películas con su nota y un borrador. Para cada ítem escribí un nombre (hasta 80 caracteres) y "
-        "una descripción (hasta 400) en castellano rioplatense, hablándole de vos, apoyada solo en esos hechos y en esas películas; "
-        "no menciones otras películas. Si tentative es true, planteala como pregunta para que la persona confirme; si es false, "
-        "afirmala. Lo que elige ver se compara con el catálogo, nunca con otras personas: en los hechos E5.choice.* contra películas "
-        "igual de populares y de la misma época, y en los demás contra el catálogo en general. En los ítems de gusto y de elección "
-        "(hechos E5.*) el nombre lo ponés vos: nombrá el rasgo a partir de sus tags y sus películas. Respondé un objeto JSON "
-        "{id: {\"name\", \"description\"}} con todos los ids.\n\nÍtems:\n" + json.dumps(items, ensure_ascii=False))
+        "Sos un analista de cine. Recibís lo que más define a un espectador, con evidencia firme: sus películas favoritas, rasgos de lo "
+        "que elige ver y de lo que le gusta (tags con sus películas), el equipo de cine con el que mejor puntúa, las palabras de sus "
+        "reseñas y sus maratones. Cada pieza trae un id. Definí qué clase de espectador es: un nombre libre y breve (hasta 80 "
+        "caracteres) y 2 o 3 oraciones (hasta 400 caracteres) que lo justifiquen con sus películas, en castellano rioplatense, "
+        "hablándole de vos y apoyada solo en estas piezas. Citá los ids y los tconst en que te apoyás. Además, para cada pieza de rasgo "
+        "(ids E5.*) devolvé un nombre legible de pocas palabras a partir de sus tags y sus películas. Respondé un JSON: "
+        "{name, description, evidence_ids, films, component_names: [{id, name}]}.\n\nPiezas:\n" + json.dumps(inp, ensure_ascii=False))
 
 
 def _norm(s: str) -> str:
@@ -387,62 +411,62 @@ def _summary(p: ViewerPortrait) -> str:
     return _cut(" ".join(out), 800)
 
 
-def _rebuild(tmpl: ViewerPortrait, repl: dict[str, tuple[str, str]]) -> ViewerPortrait:
-    sec: dict[str, list[PortraitItem]] = {}
-    for s_, iid, it in _keyed(tmpl):
-        sec.setdefault(s_, []).append(it.model_copy(update=dict(zip(("name", "description"), repl[iid]))) if iid in repl else it)
-    p = tmpl.model_copy(update={"facets": sec.get("facets", []), "repels": sec.get("repels", []), "choices": sec.get("choices", []),
-                                "blind_spots": sec.get("blind_spots", []),
-                                "drift": PortraitDrift(toward=sec.get("drift.toward", []), away=sec.get("drift.away", [])),
-                                "source": "llm" if repl else "template"})
-    return p.model_copy(update={"summary": _summary(p)})
+def _rename(p: ViewerPortrait, names: dict[str, str]) -> ViewerPortrait:
+    fix = lambda xs: [i.model_copy(update={"name": names[i.evidence_ids[0]]}) if i.evidence_ids[0] in names else i for i in xs]  # noqa: E731
+    q = p.model_copy(update={"facets": fix(p.facets), "repels": fix(p.repels), "choices": fix(p.choices)})
+    return q.model_copy(update={"summary": _summary(q)})
 
 
-def validate_portrait(raw: Any, evidence: ViewerEvidence, cat: Catalog) -> tuple[ViewerPortrait, list[dict]]:
-    """Template items with the LLM's name/description where they hold; discards say why an item kept the template text.
+def validate_archetype(raw: Any, evidence: ViewerEvidence, cat: Catalog, tmpl: ViewerPortrait | None = None) -> tuple[ViewerPortrait, list[dict]]:
+    """Template + archetype/component names if the LLM answer holds against the input; else the template, untouched."""
+    tmpl = tmpl or template_portrait(evidence, cat)
+    inp = archetype_input(evidence, cat)
+    ids = {p["id"] for p in inp["piezas"]}
+    tconsts = {f["tconst"] for p in inp["piezas"] for f in p.get("peliculas", [])}
+    own = _norm(" | ".join(_strings(inp, ("title", "nombre", "franquicia"))))
+    package = {t for f in compact_evidence(evidence, cat)["facts"] for t in _strings(f, ("title",))}
 
-    A text is rejected if it names a film title from the package that is not among that item's own films/facts, if it
-    leaves the item's tentative/firm tone (a firm item never says "parece que"), or if it is missing or empty.
-    """
-    tmpl = template_portrait(evidence, cat)
-    items = portrait_items(evidence, cat, tmpl)
-    if isinstance(raw, list):
-        raw = {x.get("id"): x for x in raw if isinstance(x, dict)}
-    raw = raw if isinstance(raw, dict) else {}
-    package = {t for f in compact_evidence(evidence, cat)["facts"] for t in
-               _strings(f, ("title",))}
-    discards: list[dict] = []
-    repl: dict[str, tuple[str, str]] = {}
-    for it in items:
-        r = raw.get(it["id"])
-        name, desc = (r.get("name"), r.get("description")) if isinstance(r, dict) else (None, None)
-        if r is None:
-            discards.append({"item_id": it["id"], "reason": "no_devuelto"})
-            continue
-        if not (isinstance(name, str) and isinstance(desc, str) and name.strip() and desc.strip()):
-            discards.append({"item_id": it["id"], "reason": "item_invalido"})
-            continue
-        name, desc = _cut(name, 80), _cut(desc, 400)
-        text = _norm(name + " " + desc)
-        own = _norm(" | ".join(_strings(it["peliculas"], ("title",)) | _strings(it["hechos"], ("title", "top_franchise", "name"))))
-        foreign = [t for t in sorted(package) if len(_norm(t).strip()) >= 4 and _norm(t) in text and _norm(t) not in own]
-        if foreign:
-            discards.append({"item_id": it["id"], "reason": "titulo_ajeno", "detail": foreign[0]})
-        elif not it["tentative"] and " parece que " in text:
-            discards.append({"item_id": it["id"], "reason": "tono_incorrecto"})
+    def foreign(text: str) -> str | None:
+        t = _norm(text)
+        return next((x for x in sorted(package) if len(_norm(x).strip()) >= 4 and _norm(x) in t and _norm(x) not in own), None)
+
+    def fail(reason, detail=None):
+        return tmpl, [{"reason": reason, **({"detail": detail} if detail else {})}]
+
+    if not isinstance(raw, dict):
+        return fail("respuesta_invalida")
+    name, desc = raw.get("name"), raw.get("description")
+    if not (isinstance(name, str) and isinstance(desc, str) and name.strip() and desc.strip()):
+        return fail("arquetipo_invalido")
+    cited = [i for i in raw.get("evidence_ids") or [] if isinstance(i, str)]
+    films = [t for t in dict.fromkeys(raw.get("films") or []) if isinstance(t, str)]
+    if not cited:
+        return fail("sin_evidencia")
+    if (bad := next((i for i in cited if i not in ids), None)) is not None:
+        return fail("id_inexistente", bad)
+    if (bad := next((t for t in films if t not in tconsts), None)) is not None:
+        return fail("pelicula_fuera_del_input", bad)
+    if (bad := foreign(name + " " + desc)) is not None:
+        return fail("titulo_ajeno", bad)
+    comp = raw.get("component_names") or []
+    comp = {x.get("id"): x.get("name") for x in comp if isinstance(x, dict)} if isinstance(comp, list) else comp if isinstance(comp, dict) else {}
+    discards, names = [], {}
+    for cid, nm in comp.items():
+        if cid in ids and str(cid).startswith("E5.") and isinstance(nm, str) and nm.strip() and foreign(nm) is None:
+            names[cid] = _cut(nm, 80)
         else:
-            repl[it["id"]] = (name, desc)
-    discards += [{"item_id": str(k), "reason": "item_extra"} for k in raw if k not in {i["id"] for i in items}]
-    return _rebuild(tmpl, repl), discards
+            discards.append({"reason": "nombre_de_componente_invalido", "detail": str(cid)})
+    item = PortraitItem(name=_cut(name, 80), description=_cut(desc, 400), evidence_ids=list(dict.fromkeys(cited))[:10], films=films[:10])
+    return _rename(tmpl, names).model_copy(update={"archetype": item, "source": "llm"}), discards
 
 
 def build_portrait(evidence: ViewerEvidence, cat: Catalog, *,
                    generate: Callable[[str], dict] | None = None) -> ViewerPortrait:
-    """`generate(prompt) -> {item_id: {name, description}}` is injected by the caller (no network here); failure -> template."""
+    """`generate(prompt) -> dict` is injected by the caller (no network here); any failure leaves the template as is."""
     tmpl = template_portrait(evidence, cat)
     if generate is not None:
         try:
-            return validate_portrait(generate(portrait_prompt(portrait_items(evidence, cat, tmpl))), evidence, cat)[0]
+            return validate_archetype(generate(archetype_prompt(archetype_input(evidence, cat))), evidence, cat, tmpl)[0]
         except Exception:
             pass
     return tmpl

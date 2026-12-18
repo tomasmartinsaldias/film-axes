@@ -72,7 +72,7 @@
     ],
     "blind_spots": [],
     "vocabulary": ["absurdo", "ritmo", "ironia"],
-    "source": "template"
+    "archetype": {"name": "Cinéfilo de comedia clásica", "description": "Mock archetype.", "evidence_ids": ["E2.extremes.high"], "films": ["tt0023969"], "strength": null, "tentative": false}, "source": "llm"
   },
   "corrections": []
 }
