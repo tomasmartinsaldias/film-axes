@@ -73,11 +73,28 @@ def _clean(x: Any, cat: Catalog, drop: set[str], cap: int = 8):
 
 def _fact_values(f: EvidenceFact, cat: Catalog) -> dict:
     v = f.values
+    if f.id == "E8.bursts":  # the portrait speaks about the current stage (D-256)
+        v = {**v, "bursts": _stage_bursts(v)}
+    elif f.id == "E8.rewatches" and "count_current_stage" in v:
+        v = {**v, "count": v["count_current_stage"]}
     if f.kind == "cut":
         acc = next((c for c in v.get("candidates", []) if c.get("accepted")), {})
         v = {"accepted": v.get("accepted"), "cut_date": v.get("cut_date"), "changes": acc.get("changes")}
     drop = _DROP | (_DECADE_DROP if f.id.endswith(".decade") else set())
     return _clean(v, cat, drop)
+
+
+def _stage_bursts(v: dict) -> list[dict]:
+    return [b for b in v.get("bursts", []) if b.get("in_current_stage", True)]
+
+
+def _old_stage(f: EvidenceFact) -> set[str]:
+    """Films that only belong to bursts before the current stage (E8.bursts)."""
+    if f.id != "E8.bursts":
+        return set()
+    bursts = f.values.get("bursts", [])
+    keep = {t for b in bursts if b.get("in_current_stage", True) for t in b.get("tconsts", [])}
+    return {t for b in bursts if not b.get("in_current_stage", True) for t in b.get("tconsts", [])} - keep
 
 
 def _fact_films(f: EvidenceFact) -> set[str]:
@@ -106,7 +123,8 @@ def compact_evidence(evidence: ViewerEvidence, cat: Catalog, budget: int = MAX_C
             f, vals = base[i]
             d = {"id": f.id, "kind": f.kind, "n": f.n, "values": vals}
             if f.films and films_cap:
-                d["films"] = [_film(cat, x.tconst, x.rating) for x in f.films[:films_cap]]
+                old = _old_stage(f)
+                d["films"] = [_film(cat, x.tconst, x.rating) for x in f.films if x.tconst not in old][:films_cap]
             out.append(d)
         return {"n_history": evidence.n_history, "cut_date": str(evidence.cut_date) if evidence.cut_date else None,
                 "facts": out}
@@ -241,13 +259,14 @@ def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
                                  f"Elegís películas {'más' if pop else 'menos'} populares que el catálogo en general.", [f], abs(v["diff"]), films=[]))
     for f in kind("obsession"):
         if f.id == "E8.bursts":
-            allb = f.values.get("bursts", [])
+            allb = _stage_bursts(f.values)
             colls = [set(b.get("tconsts") or []) for b in allb if b.get("type") == "collection"]
             keep = [b for b in allb if b.get("type") == "collection" or not any(set(b.get("tconsts") or []) <= c for c in colls)]
             for b in keep[:3]:
                 choices.append(_item(f"Maratón: {b['name']}", f"Viste {b['count']} películas de {b['name']} entre {b['start']} y {b['end']}.", [f], 0.5, films=b.get("tconsts")))
-        elif f.id == "E8.rewatches" and f.values.get("count"):
-            choices.append(_item("Volvés a ver películas", f"Volviste a ver {f.values['count']} películas: {_films_txt(f, cat, 3)}.", [f], 0.4))
+        elif f.id == "E8.rewatches" and f.values.get("count_current_stage", f.values.get("count")):
+            n = f.values.get("count_current_stage", f.values.get("count"))
+            choices.append(_item("Volvés a ver películas", f"En la etapa actual volviste a ver {n} películas: {_films_txt(f, cat, 3)}.", [f], 0.4))
     if "E10.rabbit_holes" in F and F["E10.rabbit_holes"].values.get("count"):
         choices.append(_item("Tu watchlist sigue lo que ves", f"Después de ver una película sumás parecidas a tu watchlist ({F['E10.rabbit_holes'].values['count']} veces).", [F["E10.rabbit_holes"]], 0.4))
 
@@ -308,7 +327,7 @@ def portrait_prompt(compact: dict) -> str:
 
 
 def _tconsts(f: EvidenceFact) -> set[str]:
-    out = _fact_films(f)
+    out = _fact_films(f) - _old_stage(f)
 
     def walk(x):
         if isinstance(x, dict):
@@ -316,7 +335,7 @@ def _tconsts(f: EvidenceFact) -> set[str]:
                 if k == "tconst" and isinstance(v, str):
                     out.add(v)
                 elif k == "tconsts" and isinstance(v, list):
-                    out.update(t for t in v if isinstance(t, str))
+                    out.update(t for t in v if isinstance(t, str) and t not in _old_stage(f))
                 else:
                     walk(v)
         elif isinstance(x, list):
@@ -386,9 +405,11 @@ def validate_portrait(raw: dict, evidence: ViewerEvidence) -> tuple[ViewerPortra
                 continue
             ok = set().union(*(_tconsts(f) for f in facts))
             films = [t for t in dict.fromkeys(it.get("films") or []) if isinstance(t, str)]
+            old = set().union(*(_old_stage(f) for f in facts))
             for t in films:
                 if t not in ok:
-                    discards.append({"section": name, "item": nm, "reason": "pelicula_fuera_de_hechos", "detail": t})
+                    discards.append({"section": name, "item": nm, "detail": t,
+                                     "reason": "fuera_de_etapa" if t in old else "pelicula_fuera_de_hechos"})
             try:
                 st = min(1.0, max(0.0, float(it.get("strength"))))
             except (TypeError, ValueError):

@@ -263,3 +263,17 @@ def test_e7_by_stage_deterministic_and_keeps_agreement(cat):
     b = by_id(run(h, cat=cat, cut=cut, seed=5))
     assert a["E7.agreement_by_stage"].model_dump() == b["E7.agreement_by_stage"].model_dump() if hasattr(a["E7.agreement_by_stage"], "model_dump") else a["E7.agreement_by_stage"] == b["E7.agreement_by_stage"]
     assert "E7.agreement" in a
+
+
+def test_e8_bursts_flag_current_stage_and_as_of_brings_old_ones_back(cat):
+    close = [HistoryItem(tt(i), 4.0, D0 + timedelta(days=10 * i), None) for i in range(3)]  # director nm000, early
+    late = [HistoryItem(tt(200), 4.0, D0 + timedelta(days=900), None), HistoryItem(tt(300), 4.0, D0 + timedelta(days=5), None, rewatch=True),
+            HistoryItem(tt(301), 4.0, D0 + timedelta(days=901), None, rewatch=True)]
+    ev = by_id(run(close + late, cat=cat))
+    assert ev["E8.bursts"].values["bursts"][0]["in_current_stage"] is False
+    assert ev["E8.rewatches"].values["count"] == 2 and ev["E8.rewatches"].values["count_current_stage"] == 1
+    early = by_id(run(close + late, cat=cat, as_of=D0 + timedelta(days=30)))
+    assert early["E8.bursts"].values["bursts"][0]["in_current_stage"] is True
+    cur = [HistoryItem(tt(10 + i), 4.0, D0 + timedelta(days=880 + 5 * i), None) for i in range(3)]  # nm001, recent
+    flags = {b["name"]: b["in_current_stage"] for b in by_id(run(close + cur, cat=cat))["E8.bursts"].values["bursts"]}
+    assert flags == {"Dir nm000": False, "Dir nm001": True}

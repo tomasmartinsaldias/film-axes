@@ -229,3 +229,26 @@ def test_director_burst_inside_franchise_burst_is_dropped(cat):
 def test_prompt_does_not_claim_popularity_baseline_for_all_choice(cat):
     pr = portrait_prompt(compact_evidence(evidence(), cat))
     assert "en los demás contra el catálogo en general" in pr
+
+
+def _bursts_fact():
+    bursts = [{"type": "collection", "name": "Vieja", "count": 3, "start": "2022-01-01", "end": "2022-01-20", "in_current_stage": False,
+               "tconsts": [tc(20), tc(21), tc(22)]},
+              {"type": "collection", "name": "Nueva", "count": 3, "start": "2026-01-01", "end": "2026-01-20", "in_current_stage": True,
+               "tconsts": [tc(30), tc(31), tc(32)]}]
+    return fact("E8.bursts", "obsession", {"bursts": bursts}, (20, 21, 22, 30, 31, 32))
+
+
+def test_old_stage_burst_is_left_out_of_compact_and_template(cat):
+    ev = evidence(_bursts_fact())
+    names = [i.name for i in template_portrait(ev, cat).choices]
+    assert "Maratón: Nueva" in names and "Maratón: Vieja" not in names
+    c = next(f for f in compact_evidence(ev, cat)["facts"] if f["id"] == "E8.bursts")
+    assert [b["name"] for b in c["values"]["bursts"]] == ["Nueva"]
+    assert {x["tconst"] for x in c["films"]} == {tc(30), tc(31), tc(32)}
+
+
+def test_validate_discards_films_of_old_stage_bursts():
+    p, d = validate_portrait({"choices": [raw_item("m", ids=("E8.bursts",), fl=(20, 30))]}, evidence(_bursts_fact()))
+    assert p.choices[0].films == [tc(30)]
+    assert [x["reason"] for x in d] == ["fuera_de_etapa"]
