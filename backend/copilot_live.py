@@ -86,7 +86,7 @@ def build_live_setup_payload(
         instruction = (
             f"{system_prompt}\n\n"
             "Modo traducción en vivo activo: si el usuario habla en otro idioma, "
-            "entendelo naturalmente y respondé en castellano rioplatense (voseo) "
+            "entendelo naturalmente y respondé en español claro, respetuoso y sin lunfardo ni jerga informal, "
             "manteniendo todas las citas [[film:tconst|Título]]."
         )
     setup: dict = {
