@@ -10,9 +10,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from backend.models import OnboardingCandidate, OnboardingCategory
-from contracts.schemas import FilmCard, HistoryItem
+from backend.models import ConsolidatedTopicResult, OnboardingCandidate, OnboardingCategory
+from contracts.schemas import FilmCard, HistoryItem, ViewerEvidence, ViewerPortrait
 from ml.engine.catalog import Catalog, is_motif_keyword
+from ml.engine.retrato_lanes import build_lanes
 
 ONBOARDING_CATEGORIES: tuple[tuple[str, str, str], ...] = (
     ("Drama", "Drama", "Conflictos humanos, vínculos y peso emocional"),
@@ -786,6 +787,34 @@ def topic_lane_phrase(spec: ConsolidatedTopicSpec) -> str:
     if not spec.keywords:
         return f"A partir de {anchors}."
     return f"Por {', '.join(spec.keywords[:3])}, a partir de {anchors}."
+
+
+def retrato_lane_topics(
+    cat: Catalog,
+    evidence: ViewerEvidence,
+    portrait: ViewerPortrait | None,
+    history: list[HistoryItem],
+    watchlist_tconsts: list[str],
+) -> list[ConsolidatedTopicResult]:
+    """Portrait lanes (D-266) in the shape Explorar already draws. [] or a single lane: the caller keeps the old path."""
+    from backend.copilot_tools import _thematic_index
+
+    ix = _thematic_index(cat)
+    if ix is None:
+        return []
+    stage = [h.tconst for h in history if evidence.cut_date is None or (h.watched_date and h.watched_date >= evidence.cut_date)]
+    lanes = build_lanes(cat, ix, evidence, seen=[h.tconst for h in history], watchlist=watchlist_tconsts,
+                        portrait=portrait, stage_history=stage, genre_label=_genre_label_es)
+    out: list[ConsolidatedTopicResult] = []
+    for lane in lanes:
+        cards = [cat.card(t) for t in lane.tconsts]
+        out.append(ConsolidatedTopicResult(
+            id=lane.id, title=lane.title, genres=[], keywords=lane.tags,
+            anchor_titles=[cat.card(t).title for t in lane.anchors],
+            agent_prompt=f"Contame por qué me proponés «{lane.title}» y qué mirar primero.",
+            reply=lane.why, recommendations=cards,
+        ))
+    return out
 
 
 def expand_topic_recommendations_zero_tokens(

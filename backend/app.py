@@ -50,6 +50,7 @@ from backend.onboarding import (
     expand_topic_recommendations_zero_tokens,
     extract_letterboxd_onboarding_inputs,
     list_onboarding_categories,
+    retrato_lane_topics,
     select_onboarding_candidates,
     topic_lane_phrase,
 )
@@ -438,10 +439,10 @@ def create_app(
         except ValueError as exc:
             raise APIError(422, "not_enough_signal", str(exc)) from exc
 
-        topics_out = await run_in_threadpool(_build_consolidated_topics, specs, cat, set(all_seen))
         selected_anchor_cards = [cat.card(tc) for tc in anchor_tconsts]
         viewer_ctx: ViewerContext | None = None
         history_view: ViewerHistoryView | None = None
+        topics_out: list[ConsolidatedTopicResult] = []
         try:
             evidence = await run_in_threadpool(build_viewer_evidence, history, watchlist, cat)
         except Exception:
@@ -461,10 +462,17 @@ def create_app(
             if isinstance(history_view, Exception):
                 logger.warning("build_history_view failed during onboarding", exc_info=history_view)
                 history_view = None
+            try:  # lanes from the portrait, no LLM (D-266)
+                topics_out = await run_in_threadpool(
+                    retrato_lane_topics, cat, evidence, portrait, history, [w.tconst for w in watchlist])
+            except Exception:
+                logger.warning("retrato lanes failed during onboarding", exc_info=True)
             try:
                 viewer_ctx = ViewerContext(evidence=slim_evidence(evidence), portrait=portrait)
             except Exception:
                 logger.warning("viewer context failed during onboarding", exc_info=True)
+        if len(topics_out) < 2:  # not enough signal for lanes: the anchor topics, also without the agent
+            topics_out = await run_in_threadpool(_build_consolidated_topics, specs, cat, set(all_seen))
         return OnboardingLetterboxdResponse(
             source="letterboxd",
             selected_categories=derived_cats,
