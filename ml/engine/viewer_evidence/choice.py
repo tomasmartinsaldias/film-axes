@@ -9,16 +9,19 @@ from datetime import date
 
 import numpy as np
 import polars as pl
+from scipy.stats import norm
 
 from contracts.schemas import EvidenceFact, HistoryItem
 from ml.engine.catalog import Catalog
 from ml.engine.film_extras import load_extras
 from ml.engine.viewer_evidence.base import _ci, _fact, _r
-from ml.engine.viewer_evidence.taste import _components
 
-MIN_N = 40
+from ml.engine.viewer_evidence.taste import _bh, _components
+
+MIN_N = 60  # amendment to D-240 (was 40): same floor as E5 taste; random viewers: 0.06 with >=1 false component at n=60
 D_MIN = 0.3  # Cohen's convention for a small-to-medium effect; fixed before running on real data (D-240)
 MAX_COMPONENTS = 4
+BH_Q = 0.10  # amendment to D-240: random viewers of 43 films got >=1 false component half of the time without it
 TERMS_TOWARD, TERMS_AWAY, N_FILMS = 7, 3, 6
 PERIOD_EDGES = (1960, 1980, 1990, 2000, 2010, 2015, 2020)  # <1960, 60-79, 80-89, 90-99, 00-09, 10-14, 15-19, >=2020
 N_DECILES = 10
@@ -109,9 +112,12 @@ def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date 
     clusters = np.unique(np.array([coll.get(r["tconst"], r["tconst"]) for r in kept]), return_inverse=True)[1]
     boots = _boot_d(S, clusters, mu, sd, np.random.default_rng([seed, 40]), n_boot)
     lo, hi = np.percentile(boots, [2.5, 97.5], axis=0)
+    se = boots.std(0)
+    p = np.where(np.isfinite(d) & (se > 0), 2 * norm.sf(np.abs(d) / np.where(se > 0, se, 1.0)), 1.0)
+    q = _bh(p)
 
     cand = [k for k in np.argsort(-np.abs(d), kind="stable")
-            if np.isfinite(d[k]) and abs(d[k]) >= D_MIN and (lo[k] > 0 or hi[k] < 0)][:MAX_COMPONENTS]
+            if np.isfinite(d[k]) and abs(d[k]) >= D_MIN and q[k] <= BH_Q][:MAX_COMPONENTS]
     terms, V = np.array(comp["terms"]), comp["V"]
     out = []
     for k in cand:
@@ -120,10 +126,10 @@ def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date 
         toward, away = [str(t) for t in terms[order[:TERMS_TOWARD]]], [str(t) for t in terms[order[::-1][:TERMS_AWAY]]]
         pick = np.argsort(-S[:, k] if pos else S[:, k], kind="stable")[:N_FILMS]
         values = {"space": space, "component": int(k), "d": _r(d[k]), "ci": list(_ci(boots[:, k]) or []),
-                  "direction": "toward_positive" if pos else "toward_negative", "terms_toward": toward, "terms_away": away,
+                  "q": _r(q[k]), "direction": "toward_positive" if pos else "toward_negative", "terms_toward": toward, "terms_away": away,
                   "n": n, "n_dropped": n_dropped, "scope": scope, "baseline": "popularity_decile_x_period"}
         out.append(_fact(f"E5.choice.c{k}", "choice", values, n, [kept[i] for i in pick], ci=_ci(boots[:, k])))
     out.append(_fact("E5.choice.summary", "choice", {
         "space": space, "n": n, "scope": scope, "n_reported": len(cand), "n_dropped": n_dropped,
-        "components": [int(k) for k in cand], "baseline": "popularity_decile_x_period"}, n, []))
+        "components": [int(k) for k in cand], "baseline": "popularity_decile_x_period", "bh_q": BH_Q}, n, []))
     return out
