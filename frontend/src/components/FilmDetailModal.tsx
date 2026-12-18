@@ -15,10 +15,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getFilmDetail } from "@/lib/api";
-import { buildJustWatchUrl, buildReasonBadges, isLesserKnown } from "@/lib/reasonBadges";
+import { buildJustWatchUrl, isLesserKnown } from "@/lib/reasonBadges";
 import {
   AXES,
-  type AxisKey,
   type AxisMeta,
   type FilmCard,
   type FilmDetail,
@@ -26,9 +25,7 @@ import {
   type Vec7,
 } from "@/lib/types";
 import { useIsMobile } from "@/lib/useIsMobile";
-import { DivergingBarChart } from "./DivergingBarChart";
 import { FilmPoster } from "./FilmPoster";
-import { formatReleaseNote } from "./RecommendationCard";
 
 interface FilmDetailModalProps {
   card: RecommendationCard;
@@ -69,7 +66,6 @@ function buildAnchorCard(anchor: FilmCard, userVector: Vec7): RecommendationCard
 export function FilmDetailModal({
   card,
   userVector,
-  axesMeta,
   variant = "modal",
   onClose,
   onMarkSeen,
@@ -94,10 +90,6 @@ export function FilmDetailModal({
   }, [card]);
 
   const { film, explanation } = activeCard;
-  const metaMap = Object.fromEntries(axesMeta.map((a) => [a.key, a])) as Record<
-    AxisKey,
-    AxisMeta | undefined
-  >;
 
   useEffect(() => {
     let cancelled = false;
@@ -153,18 +145,9 @@ export function FilmDetailModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  const contrastDescriptions = explanation.contrasts.map((axisKey) => {
-    const idx = AXES.indexOf(axisKey);
-    const meta = metaMap[axisKey];
-    if (!meta || idx < 0) return axisKey;
-    const pole = (film.m[idx] ?? 0) >= 0 ? meta.pos_label : meta.neg_label;
-    return `${meta.neg_label} / ${meta.pos_label}: tira hacia ${pole}`;
-  });
-
   const providers = detail?.providers ?? [];
   const similarFilms = detail?.similar_films ?? [];
   const lesserKnown = isLesserKnown(film);
-  const reasonBadges = buildReasonBadges(activeCard).filter((b) => b.kind !== "discovery");
   const heroBackdrop = detail?.image_urls?.[1] || detail?.backdrop_url || film.poster_url;
   const isShowingTrailer = Boolean(showTrailer && detail?.trailer_key);
   const savedInWishlist = isInWishlist ? isInWishlist(film.tconst) : false;
@@ -666,156 +649,93 @@ export function FilmDetailModal({
             </div>
           </div>
 
-          {/* 5. Por qué te la recomendamos */}
-          <div className="space-y-4 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
-            <h3 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-              Por qué te la recomendamos
-            </h3>
-
-            <div className="flex flex-wrap gap-1.5 text-xs">
-              {reasonBadges.map((badge) => (
-                <span
-                  key={badge.id}
-                  className="border px-2.5 py-1 font-medium"
-                  style={{
-                    backgroundColor: "var(--color-surface-raised)",
-                    borderColor: "var(--color-border)",
-                    color: "var(--color-text)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  {badge.label}
-                </span>
-              ))}
-            </div>
-
-            {explanation.release && (
-              <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                {formatReleaseNote(explanation.release)}
-              </p>
-            )}
-
-            <DivergingBarChart
-              axesMeta={axesMeta}
-              vector={userVector}
-              compareVector={film.m}
-              compareLabel={film.title}
-            />
-
-            <div className="grid gap-1.5 sm:grid-cols-2">
-              {AXES.map((key, idx) => {
-                const pct = explanation.contributions[key] ?? 0;
-                const meta = metaMap[key];
-                const label = meta ? ((film.m[idx] ?? 0) >= 0 ? meta.pos_label : meta.neg_label) : key;
-                return (
-                  <div
-                    key={key}
-                    className="flex items-center justify-between border px-2.5 py-1.5 text-xs"
-                    style={{
-                      backgroundColor: "var(--color-surface-raised)",
-                      borderColor: "var(--color-border)",
-                      borderRadius: "var(--radius-sm)",
-                    }}
-                  >
-                    <span className="truncate" style={{ color: "var(--color-text-muted)" }}>
-                      {label}
-                    </span>
-                    <span className="font-semibold tabular-nums" style={{ color: "var(--color-text)" }}>
-                      {Math.round(pct)}%
+          {/* 5. Anclas y películas similares */}
+          {(explanation.anchors.length > 0 || loadingOverview || similarFilms.length > 0) && (
+            <div className="space-y-4 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+              {explanation.anchors.length > 0 && (
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                      Películas ancla de tu historial
+                    </h4>
+                    <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                      Tocá una para abrir su ficha
                     </span>
                   </div>
-                );
-              })}
-            </div>
-
-            {contrastDescriptions.length > 0 && (
-              <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                <strong style={{ color: "var(--color-text)" }}>Dónde rompe con vos:</strong>{" "}
-                {contrastDescriptions.join(" · ")}.
-              </p>
-            )}
-
-            {explanation.anchors.length > 0 && (
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-                    Películas ancla de tu historial
-                  </h4>
-                  <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-                    Tocá una para abrir su ficha
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  {explanation.anchors.slice(0, 3).map((anchor) => (
-                    <button
-                      key={anchor.tconst}
-                      type="button"
-                      onClick={() => openAnchorFilm(anchor)}
-                      aria-label={`Abrir ficha de ${anchor.title} (${anchor.year})`}
-                      className="group space-y-1 text-left transition-transform hover:scale-[1.02]"
-                    >
-                      <FilmPoster film={anchor} compact />
-                      <p
-                        className="line-clamp-1 text-xs font-medium group-hover:underline"
-                        style={{ color: "var(--color-text)" }}
-                      >
-                        {anchor.title}
-                      </p>
-                      <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                        {anchor.year} · Ver ficha
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {(loadingOverview || similarFilms.length > 0) && (
-              <div
-                className="space-y-2.5 border-t pt-4"
-                style={{ borderColor: "var(--color-border)" }}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
-                    Películas similares
-                  </h4>
-                  {similarFilms.length > 0 && (
-                    <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-                      Tocá una para ver su ficha
-                    </span>
-                  )}
-                </div>
-                {loadingOverview && similarFilms.length === 0 ? (
-                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                    Buscando películas similares...
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {similarFilms.slice(0, 6).map((sim) => (
+                  <div className="grid grid-cols-3 gap-3">
+                    {explanation.anchors.slice(0, 3).map((anchor) => (
                       <button
-                        key={sim.tconst}
+                        key={anchor.tconst}
                         type="button"
-                        onClick={() => openAnchorFilm(sim)}
-                        aria-label={`Abrir similar ${sim.title} (${sim.year})`}
+                        onClick={() => openAnchorFilm(anchor)}
+                        aria-label={`Abrir ficha de ${anchor.title} (${anchor.year})`}
                         className="group space-y-1 text-left transition-transform hover:scale-[1.02]"
                       >
-                        <FilmPoster film={sim} compact />
+                        <FilmPoster film={anchor} compact />
                         <p
                           className="line-clamp-1 text-xs font-medium group-hover:underline"
                           style={{ color: "var(--color-text)" }}
                         >
-                          {sim.title}
+                          {anchor.title}
                         </p>
                         <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
-                          {sim.year} · IMDb {sim.average_rating.toFixed(1)}
+                          {anchor.year} · Ver ficha
                         </p>
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+
+              {(loadingOverview || similarFilms.length > 0) && (
+                <div
+                  className={
+                    explanation.anchors.length > 0 ? "space-y-2.5 border-t pt-4" : "space-y-2.5"
+                  }
+                  style={{ borderColor: "var(--color-border)" }}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h4 className="text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>
+                      Películas similares
+                    </h4>
+                    {similarFilms.length > 0 && (
+                      <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
+                        Tocá una para ver su ficha
+                      </span>
+                    )}
+                  </div>
+                  {loadingOverview && similarFilms.length === 0 ? (
+                    <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                      Buscando películas similares...
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {similarFilms.slice(0, 6).map((sim) => (
+                        <button
+                          key={sim.tconst}
+                          type="button"
+                          onClick={() => openAnchorFilm(sim)}
+                          aria-label={`Abrir similar ${sim.title} (${sim.year})`}
+                          className="group space-y-1 text-left transition-transform hover:scale-[1.02]"
+                        >
+                          <FilmPoster film={sim} compact />
+                          <p
+                            className="line-clamp-1 text-xs font-medium group-hover:underline"
+                            style={{ color: "var(--color-text)" }}
+                          >
+                            {sim.title}
+                          </p>
+                          <p className="text-[11px] tabular-nums" style={{ color: "var(--color-text-muted)" }}>
+                            {sim.year} · IMDb {sim.average_rating.toFixed(1)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -666,6 +666,17 @@ def _extract_candidate_parts(payload: dict) -> list[dict]:
     return list((payload.get("candidates") or [{}])[0].get("content", {}).get("parts", []))
 
 
+def _generation_config_for_model(model: str) -> dict:
+    cfg: dict = {
+        "temperature": 0.6,
+        "maxOutputTokens": 1024,
+    }
+    # Only Gemini 2.5 models support thinkingBudget=0; Gemini 3.x rejects it with HTTP 400.
+    if "gemini-2.5" in (model or "").lower():
+        cfg["thinkingConfig"] = {"thinkingBudget": 0}
+    return cfg
+
+
 async def _gemini_generate_chat_step(
     system_prompt: str,
     contents: list[dict],
@@ -677,11 +688,7 @@ async def _gemini_generate_chat_step(
     body: dict = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
-        "generationConfig": {
-            "temperature": 0.6,
-            "maxOutputTokens": 1024,
-            "thinkingConfig": {"thinkingBudget": 0},
-        },
+        "generationConfig": _generation_config_for_model(model),
     }
     if tools:
         body["tools"] = tools
@@ -737,7 +744,10 @@ async def _call_gemini_step(
                 return parts
         except Exception as exc:
             status = getattr(getattr(exc, "response", None), "status_code", "")
-            logger.warning("Copilot agent failed on %s (%s %s)", candidate_model, type(exc).__name__, status)
+            body_hint = ""
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+                body_hint = f" - {(exc.response.text or '')[:200]}"
+            logger.warning("Copilot agent failed on %s (%s %s)%s", candidate_model, type(exc).__name__, status, body_hint)
             if not _is_transient_llm_error(exc) or idx == len(model_chain) - 1:
                 break
             await asyncio.sleep(0.3)

@@ -2,16 +2,33 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
+import {
+  getUserLibraryState,
+  hydrateUserLibrary,
+  subscribeUserLibrary,
+} from "@/lib/userLibraryStore";
 import { LetteLogo } from "./LetteLogo";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Inicio" },
-  { href: "/onboarding", label: "Tu perfil" },
+  { href: "/explorar", label: "Explorar" },
   { href: "/copiloto", label: "Copiloto" },
+  { href: "/perfil", label: "Tu perfil" },
 ] as const;
 
 export function AppHeader() {
-  const pathname = usePathname() || "/";
+  const pathname = usePathname() || "/explorar";
+  const library = useSyncExternalStore(
+    subscribeUserLibrary,
+    getUserLibraryState,
+    getUserLibraryState,
+  );
+
+  useEffect(() => {
+    hydrateUserLibrary();
+  }, []);
+
+  const savedCount = library.saved.length;
 
   return (
     <header
@@ -23,8 +40,8 @@ export function AppHeader() {
     >
       <div className="mx-auto flex h-full w-full max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-10">
         <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 rounded-sm py-1 transition-opacity hover:opacity-85"
+          href="/explorar"
+          className="inline-flex items-center gap-2.5 rounded-full py-1 transition-opacity hover:opacity-85"
         >
           <LetteLogo className="h-6 w-11 shrink-0" />
           <span
@@ -35,27 +52,42 @@ export function AppHeader() {
           </span>
         </Link>
 
-        <nav aria-label="Navegación principal" className="flex items-center gap-5 sm:gap-7">
+        <nav aria-label="Navegación principal" className="flex items-center gap-2 sm:gap-3">
           {NAV_ITEMS.map((item) => {
             const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              item.href === "/explorar"
+                ? pathname === "/" || pathname.startsWith("/explorar")
+                : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className="relative py-1.5 text-xs font-medium tracking-wide transition-colors sm:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors sm:text-sm"
                 style={{
-                  color: active ? "var(--color-text)" : "var(--color-text-muted)",
+                  backgroundColor: active
+                    ? "var(--color-accent)"
+                    : "transparent",
+                  color: active
+                    ? "var(--color-accent-contrast)"
+                    : "var(--color-text-muted)",
                 }}
               >
-                {item.label}
-                {active && (
+                <span>{item.label}</span>
+                {item.href === "/perfil" && savedCount > 0 && (
                   <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-0.5 h-0.5"
-                    style={{ backgroundColor: "var(--color-lette-orange)" }}
-                  />
+                    className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--color-lette-orange)"
+                        : "var(--color-surface-raised)",
+                      color: active
+                        ? "var(--color-accent-contrast)"
+                        : "var(--color-text)",
+                    }}
+                  >
+                    {savedCount}
+                  </span>
                 )}
               </Link>
             );

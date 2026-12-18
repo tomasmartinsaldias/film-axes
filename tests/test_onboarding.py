@@ -54,9 +54,12 @@ def test_onboarding_categories_lists_available_genres(client):
     res = client.get("/onboarding/categories")
     assert res.status_code == 200
     cats = res.json()
-    assert len(cats) >= 10
+    featured = [c for c in cats if c.get("featured", True)]
+    extra = [c for c in cats if not c.get("featured", True)]
+    assert len(featured) >= 10
+    assert len(extra) >= 5
     keys = {c["key"] for c in cats}
-    assert {"Drama", "Thriller", "Sci-Fi", "Comedy"}.issubset(keys)
+    assert {"Drama", "Thriller", "Sci-Fi", "Comedy", "Adventure", "Western"}.issubset(keys)
     assert all(c["count"] > 0 and c["label"] and c["description"] for c in cats)
 
 
@@ -166,13 +169,41 @@ def test_post_onboarding_consolidate_calls_agent_per_topic(monkeypatch):
     topics = body["topics"]
     assert 2 <= len(topics) <= 3
     assert len(calls) == len(topics)
+    seen_across_topics: set[str] = set()
     for idx, topic in enumerate(topics):
         assert len(calls[idx]["messages"]) == 1
         assert calls[idx]["messages"][0].content == topic["agent_prompt"]
         assert calls[idx]["user"].anchors_pool == ["tt0048021", "tt0079944", "tt0060959"]
         rec_tconsts = [r["tconst"] for r in topic["recommendations"]]
-        assert "tt0048021" not in rec_tconsts
-        assert rec_tconsts == ["tt0069947", "tt0072251"]
+        assert not ({"tt0048021", "tt0079944", "tt0060959"} & set(rec_tconsts))
+        assert len(rec_tconsts) == 12
+        assert len(set(rec_tconsts)) == len(rec_tconsts)
+        assert not (seen_across_topics & set(rec_tconsts))
+        seen_across_topics.update(rec_tconsts)
+        if idx == 0:
+            assert rec_tconsts[:2] == ["tt0069947", "tt0072251"]
+
+
+def test_expand_topic_recommendations_zero_tokens_fallback_when_llm_returns_empty():
+    from backend.onboarding import expand_topic_recommendations_zero_tokens
+
+    cat = load_catalog(MOCKS_DIR)
+    specs = consolidate_onboarding_topics(
+        cat,
+        categories=["Crime", "Thriller", "Sci-Fi"],
+        anchor_tconsts=["tt0048021", "tt0079944", "tt0060959"],
+    )
+    recs = expand_topic_recommendations_zero_tokens(
+        cat,
+        specs[0],
+        existing_recs=[],
+        exclude_tconsts={"tt0048021", "tt0079944", "tt0060959"},
+        target_count=12,
+    )
+    rec_tconsts = [c.tconst for c in recs]
+    assert len(rec_tconsts) == 12
+    assert len(set(rec_tconsts)) == 12
+    assert not ({"tt0048021", "tt0079944", "tt0060959"} & set(rec_tconsts))
 
 
 def _make_letterboxd_zip(rows: list[tuple[str, int, str]]) -> bytes:
@@ -249,9 +280,38 @@ def test_post_onboarding_letterboxd_consolidates_and_excludes_seen(monkeypatch):
     assert len(body["selected_anchors"]) == 4
     assert 2 <= len(body["topics"]) <= 3
     assert len(calls) == len(body["topics"])
+    seen_lbx: set[str] = set()
     for idx, topic in enumerate(body["topics"]):
         assert calls[idx]["user"].source == "import"
-        assert set(calls[idx]["user"].seen) == {"tt0048021", "tt0079944", "tt0060959", "tt0037558"}
+        seen_set = {"tt0048021", "tt0079944", "tt0060959", "tt0037558"}
+        assert set(calls[idx]["user"].seen) == seen_set
         rec_tconsts = [r["tconst"] for r in topic["recommendations"]]
-        assert "tt0048021" not in rec_tconsts
-        assert rec_tconsts == ["tt0069947", "tt0072251"]
+        assert not (seen_set & set(rec_tconsts))
+        assert len(rec_tconsts) == 12
+        assert len(set(rec_tconsts)) == len(rec_tconsts)
+        assert not (seen_lbx & set(rec_tconsts))
+        seen_lbx.update(rec_tconsts)
+        if idx == 0:
+            assert rec_tconsts[:2] == ["tt0069947", "tt0072251"]
+
+
+def test_expand_topic_recommendations_zero_tokens_fallback_when_llm_returns_empty():
+    from backend.onboarding import expand_topic_recommendations_zero_tokens
+
+    cat = load_catalog(MOCKS_DIR)
+    specs = consolidate_onboarding_topics(
+        cat,
+        categories=["Crime", "Thriller", "Sci-Fi"],
+        anchor_tconsts=["tt0048021", "tt0079944", "tt0060959"],
+    )
+    recs = expand_topic_recommendations_zero_tokens(
+        cat,
+        specs[0],
+        existing_recs=[],
+        exclude_tconsts={"tt0048021", "tt0079944", "tt0060959"},
+        target_count=12,
+    )
+    rec_tconsts = [c.tconst for c in recs]
+    assert len(rec_tconsts) == 12
+    assert len(set(rec_tconsts)) == 12
+    assert not ({"tt0048021", "tt0079944", "tt0060959"} & set(rec_tconsts))

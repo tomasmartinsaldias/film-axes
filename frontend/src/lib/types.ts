@@ -126,6 +126,7 @@ export interface OnboardingCategory {
   label: string;
   description: string;
   count: number;
+  featured?: boolean;
 }
 
 export interface OnboardingCandidate {
@@ -163,3 +164,16 @@ export interface OnboardingConsolidateResponse {
 }
 
 export type OnboardingLetterboxdResponse = OnboardingConsolidateResponse;
+
+export type FilmFeedbackStatus = "seen" | "like" | "dislike";
+
+export interface WatchedFilmEntry {
+  film: FilmCard;
+  status: FilmFeedbackStatus;
+  updatedAt: string;
+}
+
+export interface UserLibraryState {
+  saved: FilmCard[];
+  watched: Record<string, WatchedFilmEntry>;
+}

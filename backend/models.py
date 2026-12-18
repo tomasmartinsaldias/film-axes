@@ -117,6 +117,7 @@ class OnboardingCategory(BaseModel):
     label: str
     description: str
     count: int
+    featured: bool = True
 
 
 class OnboardingCandidatesRequest(BaseModel):

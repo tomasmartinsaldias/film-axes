@@ -46,6 +46,7 @@ from backend.models import (
 )
 from backend.onboarding import (
     consolidate_onboarding_topics,
+    expand_topic_recommendations_zero_tokens,
     extract_letterboxd_onboarding_inputs,
     extract_topic_recommendations,
     list_onboarding_categories,
@@ -353,10 +354,20 @@ def create_app(
         )
 
         topics_out: list[ConsolidatedTopicResult] = []
+        used_across_topics: set[str] = set(exclude_tconsts)
         for idx, outcome in enumerate(settled):
             spec = specs[idx]
             if isinstance(outcome, BaseException):
                 logger.warning("Onboarding topic %s agent call failed: %s", spec.id, outcome)
+                recs = await run_in_threadpool(
+                    expand_topic_recommendations_zero_tokens,
+                    cat,
+                    spec,
+                    [],
+                    used_across_topics,
+                    target_count=12,
+                )
+                used_across_topics.update(card.tconst for card in recs)
                 topics_out.append(
                     ConsolidatedTopicResult(
                         id=spec.id,
@@ -365,18 +376,27 @@ def create_app(
                         keywords=spec.keywords,
                         anchor_titles=spec.anchor_titles,
                         agent_prompt=spec.agent_prompt,
-                        reply="En este momento el Copiloto no pudo consultar este tópico. Podés reintentar o seguirlo en el chat.",
+                        reply="En este momento el Copiloto no pudo redactar el detalle, pero armamos sugerencias locales del catálogo para este tópico.",
                         films={},
-                        recommendations=[],
+                        recommendations=recs,
                         fallback=True,
                     )
                 )
                 continue
 
             _spec, agent_res = outcome
-            recs = extract_topic_recommendations(
-                agent_res.reply, agent_res.films, exclude_tconsts
+            base_recs = extract_topic_recommendations(
+                agent_res.reply, agent_res.films, used_across_topics
             )
+            recs = await run_in_threadpool(
+                expand_topic_recommendations_zero_tokens,
+                cat,
+                spec,
+                base_recs,
+                used_across_topics,
+                target_count=12,
+            )
+            used_across_topics.update(card.tconst for card in recs)
             topics_out.append(
                 ConsolidatedTopicResult(
                     id=spec.id,

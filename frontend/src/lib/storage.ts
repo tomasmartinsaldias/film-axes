@@ -5,6 +5,7 @@ import type {
   MemoryItem,
   MemoryOp,
   OnboardingConsolidateResponse,
+  UserLibraryState,
 } from "./types";
 
 const KEYS = {
@@ -13,6 +14,7 @@ const KEYS = {
   copilotMemory: "film-axes:copilot-memory",
   filmReviews: "film-axes:film-reviews",
   onboardingResult: "film-axes:onboarding-result",
+  userLibrary: "film-axes:user-library",
 } as const;
 
 export const MEMORY_MAX_ITEMS = 20;
@@ -220,7 +222,9 @@ export function undoLoggedFilmFromProfile(tconst: string, loggedAt?: string | nu
 export function loadOnboardingResult(): OnboardingConsolidateResponse | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.sessionStorage.getItem(KEYS.onboardingResult);
+    const raw =
+      window.localStorage.getItem(KEYS.onboardingResult) ??
+      window.sessionStorage.getItem(KEYS.onboardingResult);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as OnboardingConsolidateResponse | null;
     if (!parsed || !Array.isArray(parsed.topics)) return null;
@@ -234,9 +238,12 @@ export function saveOnboardingResult(result: OnboardingConsolidateResponse | nul
   if (typeof window === "undefined") return;
   try {
     if (result === null) {
+      window.localStorage.removeItem(KEYS.onboardingResult);
       window.sessionStorage.removeItem(KEYS.onboardingResult);
     } else {
-      window.sessionStorage.setItem(KEYS.onboardingResult, JSON.stringify(result));
+      const encoded = JSON.stringify(result);
+      window.localStorage.setItem(KEYS.onboardingResult, encoded);
+      window.sessionStorage.setItem(KEYS.onboardingResult, encoded);
     }
   } catch {
     // Ignore storage quota or private-mode errors
@@ -245,4 +252,20 @@ export function saveOnboardingResult(result: OnboardingConsolidateResponse | nul
 
 export function clearOnboardingResult(): void {
   saveOnboardingResult(null);
+}
+
+export function loadUserLibrary(): UserLibraryState {
+  const parsed = readJson<Partial<UserLibraryState>>(KEYS.userLibrary);
+  if (!parsed || typeof parsed !== "object") {
+    return { saved: [], watched: {} };
+  }
+  return {
+    saved: Array.isArray(parsed.saved) ? parsed.saved : [],
+    watched:
+      parsed.watched && typeof parsed.watched === "object" ? parsed.watched : {},
+  };
+}
+
+export function saveUserLibrary(library: UserLibraryState): void {
+  writeJson(KEYS.userLibrary, library);
 }

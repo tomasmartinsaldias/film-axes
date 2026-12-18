@@ -48,6 +48,20 @@ CATEGORY_LABELS_ES.update(
     }
 )
 
+_EXTRA_CATEGORY_DESCRIPTIONS: dict[str, str] = {
+    "Adventure": "Viajes, búsquedas, expediciones y mundos por descubrir",
+    "Biography": "Vidas reales, retratos íntimos y trayectorias históricas",
+    "Family": "Relatos compartidos, calidez y aventuras para todo público",
+    "Film-Noir": "Sombras urbanas, fatalismo y detectives en claroscuro",
+    "History": "Épocas, reconstrucción histórica y memoria colectiva",
+    "Music": "Músicos, escenas sonoras y pulso musical",
+    "Musical": "Números cantados, coreografía y emoción escénica",
+    "News": "Periodismo, crónica real y detrás de escena",
+    "Sport": "Competencia, esfuerzo físico y épica deportiva",
+    "War": "Frentes, supervivencia y heridas de la guerra",
+    "Western": "Fronteras, duelos, desiertos y códigos de honor",
+}
+
 _CITATION_RE = re.compile(r"\[\[film:(tt\d{5,10})\|[^\[\]|]+\]\]", re.IGNORECASE)
 _TONAL_INVADER_GENRES = frozenset(
     {"Animation", "Comedy", "Musical", "Horror", "War", "Western", "Documentary", "Family"}
@@ -87,7 +101,7 @@ def _normalize_categories(cat: Catalog, categories: list[str]) -> list[str]:
 
 
 def list_onboarding_categories(cat: Catalog) -> list[OnboardingCategory]:
-    """Return curated main categories that exist in the active catalog with counts."""
+    """Return curated featured categories plus searchable extra genres present in the catalog."""
     counts: Counter[str] = Counter()
     if "genres" in cat.df.columns:
         for gs in cat.df["genres"].to_list():
@@ -96,10 +110,30 @@ def list_onboarding_categories(cat: Catalog) -> list[OnboardingCategory]:
                     counts[g.strip()] += 1
 
     out: list[OnboardingCategory] = []
+    seen: set[str] = set()
     for key, label, desc in ONBOARDING_CATEGORIES:
         cnt = counts.get(key, 0)
         if cnt > 0:
-            out.append(OnboardingCategory(key=key, label=label, description=desc, count=cnt))
+            out.append(
+                OnboardingCategory(
+                    key=key, label=label, description=desc, count=cnt, featured=True
+                )
+            )
+            seen.add(key)
+
+    extra_keys = sorted(k for k, cnt in counts.items() if k not in seen and cnt > 0)
+    for key in extra_keys:
+        out.append(
+            OnboardingCategory(
+                key=key,
+                label=_genre_label_es(key),
+                description=_EXTRA_CATEGORY_DESCRIPTIONS.get(
+                    key, "Exploración de género del catálogo"
+                ),
+                count=counts[key],
+                featured=False,
+            )
+        )
     return out
 
 
@@ -483,12 +517,12 @@ def _build_topic_prompt(
 
     return (
         f"{angle} "
-        f"Buscá 4 películas reales del catálogo para este tópico concreto:\n"
+        f"Buscá 5 películas reales del catálogo para este tópico concreto:\n"
         f"- Géneros principales: {genres_es} (nombres de filtro en inglés: {genres_en})\n"
         f"- Etiquetas y motivos clave del catálogo: {kw_text}\n"
         f"- Películas ancla de referencia para este tópico: {anchors_text}\n"
         f"- No repitas ninguna de las películas ya elegidas por el usuario: {exclude_text}\n"
-        f"Respondé en castellano rioplatense con 4 recomendaciones concretas y explicá en una línea por qué cada una encaja con este tópico usando datos verificables."
+        f"Respondé en castellano rioplatense con 5 recomendaciones concretas y explicá en una línea por qué cada una encaja con este tópico usando datos verificables."
     )
 
 
@@ -771,6 +805,105 @@ def extract_topic_recommendations(
         ordered.append(card)
 
     return ordered
+
+
+def expand_topic_recommendations_zero_tokens(
+    cat: Catalog,
+    spec: ConsolidatedTopicSpec,
+    existing_recs: list[FilmCard],
+    exclude_tconsts: set[str],
+    *,
+    target_count: int = 12,
+) -> list[FilmCard]:
+    """Expand a topic's lane recommendations locally without any extra LLM calls."""
+    out: list[FilmCard] = []
+    seen: set[str] = {tc.lower() for tc in exclude_tconsts} | set(exclude_tconsts)
+
+    def _try_add(card: FilmCard) -> None:
+        tc_low = card.tconst.lower()
+        if tc_low in seen or card.tconst in seen:
+            return
+        seen.add(tc_low)
+        seen.add(card.tconst)
+        out.append(card)
+
+    for card in existing_recs:
+        _try_add(card)
+        if len(out) >= target_count:
+            return out[:target_count]
+
+    clean_anchors = [
+        re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
+        for title in spec.anchor_titles
+        if title and title.strip()
+    ]
+
+    # Stage A: Local hybrid/thematic search using catalog embeddings and keywords (0 LLM tokens).
+    try:
+        from backend.copilot_tools import search_catalog_tool
+
+        res = search_catalog_tool(
+            cat,
+            genres=spec.genres or None,
+            keywords=spec.keywords[:4] or None,
+            seed_titles=clean_anchors[:3] or None,
+            limit=min(15, max(target_count + 4, 12)),
+        )
+        for item in res.get("films") or []:
+            tc = str(item.get("tconst") or "")
+            if tc and tc in cat.idx:
+                _try_add(cat.card(tc))
+                if len(out) >= target_count:
+                    return out[:target_count]
+    except Exception:
+        pass
+
+    # Stage B: Local neighborhood similarity from already matched recommendations (0 LLM tokens).
+    if len(out) < target_count:
+        try:
+            from ml.engine.reranker_explainer import similar_films
+
+            spec_genres = set(spec.genres)
+            seeds = [card.tconst for card in out[:3]]
+            for seed_tc in seeds:
+                neighbors = similar_films(seed_tc, cat, k=6)
+                if spec_genres:
+                    neighbors = sorted(
+                        neighbors,
+                        key=lambda c: len(set(c.genres) & spec_genres),
+                        reverse=True,
+                    )
+                for neighbor in neighbors:
+                    _try_add(neighbor)
+                    if len(out) >= target_count:
+                        return out[:target_count]
+        except Exception:
+            pass
+
+    # Stage C: Deterministic iconic genre ranking fallback across the catalog (0 LLM tokens).
+    if len(out) < target_count:
+        rows = _catalog_row_snapshot(cat)
+        spec_genres = set(spec.genres)
+        genre_matches = [
+            item
+            for item in rows
+            if not spec_genres or (item["genre_set"] & spec_genres)
+        ]
+        genre_matches.sort(
+            key=lambda item: (
+                0 if len((item["genre_set"] - spec_genres) & _TONAL_INVADER_GENRES) == 0 else 1,
+                -len(item["genre_set"] & spec_genres),
+                -item["iconic_score"],
+            )
+        )
+        for item in genre_matches:
+            tc = item["tconst"]
+            if tc in cat.idx:
+                _try_add(cat.card(tc))
+                if len(out) >= target_count:
+                    return out[:target_count]
+
+    return out[:target_count]
 
 
 def extract_letterboxd_onboarding_inputs(

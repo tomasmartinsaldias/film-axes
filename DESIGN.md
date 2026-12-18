@@ -54,15 +54,18 @@ Se decide al construir y se documenta con `/impeccable document`:
 
 - **Paleta diurna sobre papel cálido (`frontend/src/themes/tokens.css`):** fondo `#F6F3EC`, superficies `#FFFFFF` / `#EDE8DD`, bordes `#D9D2C5`, tinta `#171614` / `#57524A`, acento naranja Lette (`--color-lette-orange: #D9621F`, texto accesible `#B84C12`), verde `#15803D` y azul de contraste `#1D6FA5`.
 - **Tipografías:** `--font-display` (`Fraunces Variable`), `--font-body` (`IBM Plex Sans`) y `--font-mono` (`IBM Plex Mono` con `tabular-nums` exclusivamente para datos).
-- **Rutas actuales:** `/` (landing sin barra de navegación superior, con metamorfosis oruga → mariposa y disparador hacia `/onboarding`), `/onboarding` (flujo compacto de 1 pantalla por paso, sin navbar global: Modo guiado de categorías + grilla de 8 películas con pureza tonal + contraste, y Modo experto `.zip` de Letterboxd) y `/copiloto` (chat del agente con `AppHeader`, donde aterrizan directamente los tópicos consolidados y pósters).
+- **Rutas actuales:** `/` (landing sin navbar con entrada de oruga gigante + metamorfosis cuando no hay perfil, o `ExploreHomeView` con `AppHeader` cuando ya completó el proceso), `/onboarding` (flujo estilo Spotify con barra de progreso, búsqueda no invasiva de géneros extra, grilla 2×4 y modo experto animado), `/explorar` (carriles streaming automáticos por tópico + modo `Interactuar` con tráilers + Copiloto integrado), `/copiloto` (chat a pantalla completa) y `/perfil` (lo que sabemos de vos, guardadas y vistas).
 
 ## Componentes nuevos y actualizados
 
 | Componente | Comportamiento |
 | --- | --- |
 | `LetteLogo` | Vector limpio de la oruga de Lette **sin cara** (3 círculos `#FF8000` / `#00E054` / `#40BCF4`, dos intersecciones blancas, antenas y colita enrulada). |
-| `LetteButterfly` | Mariposa adulta translúcida en tinta fina (`tinted=false` sin pintar en la espera del chat). |
-| `LetteMetamorphosisHero` | Emblema animado de portada: la oruga sin cara de Lette se transforma suavemente en la mariposa adulta y aletea (respeta `prefers-reduced-motion`). |
-| `AppHeader` | Barra superior de marca única **Lette** visible solo en `/copiloto` (`LetteLogo` + navegación editorial), sin selector white-label. |
-| `LandingHeroView` | Pantalla principal (`/`) sin navbar, en papel cálido con `LetteMetamorphosisHero`, input central grande estilo editorial con placeholders disparadores animados hacia `/onboarding`, enlace al modo experto (`/onboarding?mode=expert`) y franja inferior sobria de 3 pilares. |
-| `OnboardingFlowView` | Flujo compacto `/onboarding` (mínimo scroll, sin navbar global) con titular destacado, salto directo a `/copiloto`, selector **Modo guiado** (≥ 3 categorías, buscador con dropdown flotante + grilla 2×4 de 8 películas con títulos de contraste) y **Modo experto · Letterboxd** (dropzone `.zip`). Al confirmar dispara la consolidación en `copilotStore` y redirige directo a `/copiloto`. |
+| `LetteButterfly` | Mariposa adulta translúcida en tinta fina (`tinted=false` sin pintar en la espera del chat; `tinted=true` en el perfil). |
+| `LetteMetamorphosisHero` | Emblema animado de portada con entrada protagonista de la oruga que se transforma suavemente en mariposa y aletea (respeta `prefers-reduced-motion`). |
+| `LetterboxdFlowAnimation` | Diagrama animado vectorial que explica el flujo `.zip` → prisma de Lette → recomendaciones sin repetidas en el modo experto. |
+| `AppHeader` | Barra superior de marca única **Lette** visible solo post-onboarding (`Explorar`, `Copiloto`, `Tu perfil` con contador de guardadas). |
+| `LandingHeroView` | Pantalla principal (`/`) sin navbar, con entrada escalonada alrededor de `LetteMetamorphosisHero`, barra central redondeada estilo producto tecnológico, enlace limpio a Letterboxd y texto `"2 pasos para calibrar tus gustos"`. |
+| `OnboardingFlowView` | Flujo `/onboarding` sin navbar global, con barra de progreso dinámica, tarjetas redondeadas estilo Spotify + buscador inline de categorías extra, grilla 2×4 con contraste y modo experto marketinero. Redirige a `/explorar` alimentando `copilotStore`. |
+| `ExploreHomeView` | Home post-onboarding (`/explorar`) con sub-tabs **Para vos** (hero compacto + carriles streaming automáticos de hasta 12 títulos por tópico con motivo visible, cards clickeables y `CopilotChatView` fijo en `lg+` o drawer lateral en `< lg`) e **Interactuar** (tarjetas una a una con tráiler YouTube `16:9` y encolado de similares). `FilmDetailModal` omite el gráfico de ejes divergentes retirado. |
+| `ProfileView` | Vista `/perfil` con **Lo que sabemos de vos** (incluido acceso explícito a `?recalibrate=1`), **Películas que guardaste** y **Películas que viste** (interacciones, reseñas del Copiloto y anclas iniciales), todas clickeables para abrir ficha. |

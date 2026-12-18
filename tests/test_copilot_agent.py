@@ -818,3 +818,14 @@ def test_agent_convergence_stops_redundant_search_rounds(monkeypatch):
     assert resp.status_code == 200
     # Round 1 & 2 had tools; Round 3 forced synthesis (tools=None) because search_catalog converged
     assert tools_seen == [True, True, False]
+
+
+def test_generation_config_omits_thinking_budget_for_gemini_3():
+    from backend.copilot import _generation_config_for_model
+
+    cfg_3 = _generation_config_for_model("gemini-3.5-flash-lite")
+    assert "thinkingConfig" not in cfg_3
+    assert cfg_3["maxOutputTokens"] == 1024
+
+    cfg_25 = _generation_config_for_model("gemini-2.5-flash")
+    assert cfg_25["thinkingConfig"] == {"thinkingBudget": 0}
