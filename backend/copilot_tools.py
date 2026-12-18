@@ -393,6 +393,7 @@ def search_catalog_tool(
     company: str | None = None,
     plot_description: str | None = None,
     tags: list[str] | None = None,
+    soft_tags: list[str] | None = None,
     exclude_tags: list[str] | None = None,
     tone: str | None = None,
     seed_titles: list[str] | None = None,
@@ -473,7 +474,7 @@ def search_catalog_tool(
         steps.append(("provider", work.height))
     tone = (tone or "").strip() or None
     seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
-    thematic_asked = bool(plot or tags or exclude_tags or tone or seeds or refine_tags)
+    thematic_asked = bool(plot or tags or soft_tags or exclude_tags or tone or seeds or refine_tags)
     if keywords and not thematic_asked:  # with thematic input keywords are a ranking signal instead (see thematic_search)
         kw_needles = [set(s) for s in (stems(k) for k in keywords if k and k.strip()) if s]  # a film matches when it has all the stems
         if kw_needles:
@@ -534,7 +535,7 @@ def search_catalog_tool(
         else:
             if (seeds or tags) and (refine_tags or tone):  # "like X but more Y": themes of X first, modifiers inside
                 res = two_stage_search(
-                    cat, ix, seed_tconsts=seeds, base_tags=tags, refine_tags=refine_tags, tone_text=tone, plot_text=plot,
+                    cat, ix, seed_tconsts=seeds, base_tags=tags, refine_tags=refine_tags, soft_tags=soft_tags, tone_text=tone, plot_text=plot,
                     exclude_tags=exclude_tags, candidates=row_indices, keywords=keywords, limit=capped_limit,
                 )
                 if res.get("base_tags"):
@@ -542,12 +543,12 @@ def search_catalog_tool(
             else:
                 res = thematic_search(
                     cat, ix, candidates=row_indices, plot_text=plot, tags=([*(tags or []), *(refine_tags or [])] or None),
-                    exclude_tags=exclude_tags, tone_text=tone, seed_tconsts=seeds, keywords=keywords, allow_obscure=allow_obscure, limit=capped_limit,
+                    soft_tags=soft_tags, exclude_tags=exclude_tags, tone_text=tone, seed_tconsts=seeds, keywords=keywords, allow_obscure=allow_obscure, limit=capped_limit,
                 )
             if res["unknown_tags"]:
                 extra["unknown_tags"] = res["unknown_tags"]
             if res["results"]:
-                films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(refine_tags or [])], keywords=keywords)
+                films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(soft_tags or []), *(refine_tags or [])], keywords=keywords)
                 return {"count": len(films), "channels_used": res["channels_used"], "films": films, **extra}
             extra["note"] = _join_notes(extra.get("note"), "thematic search matched nothing: results are in metadata order")
     theme_scores: np.ndarray | None = None
@@ -917,6 +918,7 @@ def gemini_tool_declarations(
         "plot_description": _str("Short synopsis in English that paraphrases what the user asked, adding no motives, genres or films they did not "
                                  "mention. If a word is ambiguous, cover its plausible readings in general terms."),
         "tags": _strs("Genome tags for the theme; only names returned by find_tags."),
+        "soft_tags": _strs("Secondary/uncertain tags from find_tags (lower weight)."),
         "exclude_tags": _strs("Genome tags to avoid (from find_tags)."),
         "tone": _str("Mood or tone in English. Use it for viewing context (who with, when) instead of theme."),
         "seed_titles": _strs("Films the user wants something like."),
@@ -947,9 +949,9 @@ def gemini_tool_declarations(
         },
         {
             "name": "find_tags",
-            "description": "Real genome tags for concepts. Call before using tags, exclude_tags or refine_tags. Candidates are suggestions "
-                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> describe it in plot_description. "
-                           "`examples` show what each tag or keyword means in this catalog: choose the candidates whose examples match what the user asked. "
+            "description": "Real genome tags for concepts. Call before tags/soft_tags/exclude_tags/refine_tags. Candidates are suggestions "
+                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> plot_description. "
+                           "`examples` and `clues` show what each tag means here: choose ones matching the request. "
                            "`readings` appear when a concept means different things (unrelated groups of tags, each with examples).",
             "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
                            "required": ["concepts"]},
@@ -1049,7 +1051,8 @@ def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
     if name == "find_tags" and "concepts" in res:
         out = dict(res)
         out["concepts"] = [
-            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"], "examples": _bare_titles(t.get("examples"))}
+            {"concept": c["concept"], "candidates": [{"tag": t["tag"], "match": t["match"], "examples": _bare_titles(t.get("examples")),
+                                                      **({"clues": t["clues"]} if t.get("clues") else {})}
                                                      for t in _loose_candidates(c)],
              **({"readings": [{"tags": r["tags"][:LLM_READING_TAGS], "examples": _bare_titles(r.get("examples"))[:LLM_READING_EXAMPLES]}
                               for r in c["readings"]]} if c.get("readings") else {}),
@@ -1139,6 +1142,7 @@ def _run_tool(
             company=args.get("company"),
             plot_description=args.get("plot_description"),
             tags=args.get("tags"),
+            soft_tags=args.get("soft_tags"),
             exclude_tags=args.get("exclude_tags"),
             tone=args.get("tone"),
             seed_titles=args.get("seed_titles"),

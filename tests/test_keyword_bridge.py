@@ -164,4 +164,5 @@ def test_dossier_keywords_capped_and_find_tags_payload(monkeypatch):
     assert d["keywords"] == ["shared by three", "based on novel or book"] and len(d["keywords"]) <= ct.DOSSIER_KEYWORDS
     compact = ct.compact_tool_result("find_tags", {"concepts": th.find_tags(cat, ix, ["doppelganger"])})
     c = compact["concepts"][0]
-    assert c["keywords"][0]["keyword"] == "Doppelgänger" and set(c["candidates"][0]) == {"tag", "match", "examples"}
+    assert c["keywords"][0]["keyword"] == "Doppelgänger" and set(c["candidates"][0]) <= {"tag", "match", "examples", "clues"}
+    assert {"tag", "match", "examples"} <= set(c["candidates"][0])
