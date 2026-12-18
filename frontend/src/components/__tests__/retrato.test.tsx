@@ -66,4 +66,43 @@ describe("retrato", () => {
     expect(loadViewerProfile()?.viewer?.rejected).toEqual(["E11.crew.nm0001789"]);
     expect(screen.queryByText("A confirmar")).toBeNull();
   });
+
+  it("toggles calibration view mode and collapses pending confirmations", () => {
+    const prevCal = {
+      id: "E1.calibration.previous",
+      kind: "calibration",
+      values: { n_rated: 20, mean: 3.2, share_liked: 0.2, counts: { "3.0": 8, "4.0": 12 } },
+      n: 20,
+      films: [],
+    };
+    const curCal = {
+      id: "E1.calibration.current",
+      kind: "calibration",
+      values: { n_rated: 30, mean: 3.8, share_liked: 0.4, counts: { "3.5": 10, "4.5": 20 } },
+      n: 30,
+      films: [],
+    };
+    const evidence = {
+      ...viewer.evidence,
+      facts: [...viewer.evidence.facts.filter((f) => f.id !== "E1.calibration.current"), prevCal, curCal],
+    };
+    saveOnboardingResult({ ...imported, viewer: { ...viewer, evidence } });
+    render(<RetratoView />);
+    expect(screen.getByRole("list", { name: "Comparación de distribución de notas" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Por etapa" }));
+    expect(screen.getByRole("list", { name: "Distribución de notas: Antes" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Distribución de notas: Ahora" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar" }));
+    expect(screen.queryByRole("button", { name: "No: Andrei Tarkovsky" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Revisar" }));
+    expect(screen.getByRole("button", { name: "No: Andrei Tarkovsky" })).toBeTruthy();
+
+    const details2021 = screen.getByText("2021").closest("details")!;
+    details2021.open = true;
+    fireEvent(details2021, new Event("toggle"));
+    const [filmButton] = screen.getAllByRole("button", { name: /Ver ficha de/ });
+    fireEvent.click(filmButton);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
 });
