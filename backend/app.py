@@ -54,7 +54,7 @@ from backend.onboarding import (
     select_onboarding_candidates,
     topic_lane_phrase,
 )
-from backend.portrait import make_generate, slim_evidence
+from backend.portrait import make_generate, slim_evidence, with_outside_genre
 from contracts.schemas import UserVector, ViewerContext, ViewerHistoryView
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.copilot_session import search_titles
@@ -468,7 +468,7 @@ def create_app(
             except Exception:
                 logger.warning("retrato lanes failed during onboarding", exc_info=True)
             try:
-                viewer_ctx = ViewerContext(evidence=slim_evidence(evidence), portrait=portrait)
+                viewer_ctx = ViewerContext(evidence=slim_evidence(with_outside_genre(evidence, history, cat)), portrait=portrait)
             except Exception:
                 logger.warning("viewer context failed during onboarding", exc_info=True)
         if len(topics_out) < 2:  # not enough signal for lanes: the anchor topics, also without the agent

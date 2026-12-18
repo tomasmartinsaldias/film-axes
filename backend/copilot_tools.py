@@ -23,6 +23,7 @@ from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, ste
 from ml.engine.plot_evidence import top_plot_evidence
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.viewer_portrait import drop_rejected
+from ml.engine.retrato_picks import TAG_KEYS, facet_names, profile_picks, safe_name
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
 from ml.engine.thematic import (
@@ -1072,6 +1073,34 @@ _VIEWER_SECTION_KINDS: dict[str, set[str]] = {
 _TENTATIVE_TIERS = {"probable", "hint"}
 
 
+# Names used when a portrait item is only a list of genome tags: the model never sees profile tags (D-263).
+_GENERIC = {"E5.choice": "un rasgo de lo que elegís ver", "E5.taste": "un rasgo de lo que te gusta",
+            "E10.type": "un tipo de película que sumás a tu watchlist"}
+GENERIC_NAMES = frozenset(_GENERIC.values())
+
+
+def model_portrait(viewer: ViewerContext):
+    """The portrait as the model may read it: no genome tags in names nor descriptions."""
+    p = viewer.portrait
+    if p is None:
+        return None
+    facts = {f.id: f for f in viewer.evidence.facts}
+
+    def clean(item):
+        fid = item.evidence_ids[0] if item.evidence_ids else ""
+        kind = next((k for k in _GENERIC if fid.startswith(k)), None)
+        if kind is None:
+            return item
+        fact = facts.get(fid)
+        name = safe_name(item.name, fact) if p.source == "llm" and fact is not None else None
+        return item.model_copy(update={"name": name or _GENERIC[kind], "description": ""})
+
+    fix = lambda xs: [clean(i) for i in xs]  # noqa: E731
+    return p.model_copy(update={"facets": fix(p.facets), "repels": fix(p.repels), "choices": fix(p.choices),
+                                "blind_spots": fix(p.blind_spots), "summary": "",
+                                "drift": p.drift.model_copy(update={"toward": fix(p.drift.toward), "away": fix(p.drift.away)})})
+
+
 def viewer_profile_tool(
     cat: Catalog,
     viewer: ViewerContext | None,
@@ -1090,6 +1119,7 @@ def viewer_profile_tool(
     if sec == "portrait":
         return _portrait_section(cat, viewer)
     facts_out: list[dict[str, Any]] = []
+    names = facet_names(ev, viewer.portrait)
     for fact in ev.facts:
         if fact.kind not in wanted_kinds:
             continue
@@ -1107,12 +1137,14 @@ def viewer_profile_tool(
             if ef.quote:
                 item["quote"] = _truncate(ef.quote, 140)
             films_out.append(item)
+        facet = names.get(fact.id)
         facts_out.append(
             {
                 "id": fact.id,
                 "kind": fact.kind,
                 "n": fact.n,
-                "values": fact.values,
+                "values": {k: v for k, v in fact.values.items() if k not in TAG_KEYS},
+                **({"facet": facet} if facet else {}),
                 **({"tentative": True} if fact.values.get("tier") in _TENTATIVE_TIERS else {}),
                 **({"films": films_out} if films_out else {}),
             }
@@ -1127,13 +1159,13 @@ def viewer_profile_tool(
 
 
 def _portrait_section(cat: Catalog, viewer: ViewerContext) -> dict[str, Any]:
-    p = viewer.portrait
+    p = model_portrait(viewer)
     if p is None:
         return {"error": "No hay retrato armado; usá las otras secciones."}
 
     def item(i) -> dict[str, Any]:
         films = [cat.card(t).title for t in i.films[:4] if t in cat.idx]
-        return {"name": i.name, "description": i.description, **({"films": films} if films else {}),
+        return {"name": i.name, **({"description": i.description} if i.description else {}), **({"films": films} if films else {}),
                 **({"tentative": True} if i.tentative else {})}
 
     lists = {"facets": p.facets, "repels": p.repels, "choices": p.choices,
@@ -1234,14 +1266,18 @@ def fit_check_tool(
                 if ef.rating is not None:
                     evidence_rating = ef.rating
 
+    names = facet_names(viewer.evidence, viewer.portrait)
     matching_likes: list[str] = []
     matching_repels: list[str] = []
     for fact in viewer.evidence.facts:
         if fact.kind not in {"taste", "choice"}:
             continue
         liked_tags, repelled_tags = split_fact_tags(fact.values)
-        matching_likes.extend(t for t in liked_tags if _fold_text(t) in film_tag_set)
-        matching_repels.extend(t for t in repelled_tags if _fold_text(t) in film_tag_set)
+        label = names.get(fact.id) or _GENERIC.get(fact.id.rsplit(".", 1)[0], "un rasgo de tu perfil")
+        if any(_fold_text(t) in film_tag_set for t in liked_tags):
+            matching_likes.append(label)
+        if any(_fold_text(t) in film_tag_set for t in repelled_tags):
+            matching_repels.append(label)
 
     crew_ids = _film_crew(cat, resolved_tc) if cat.credits else set()
     extras = load_extras(cat.data_dir) if cat.data_dir else None
@@ -1302,6 +1338,8 @@ def gemini_tool_declarations(
 ) -> list[dict[str, Any]]:
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
+    profile_prop = {"use_profile": {"type": "BOOLEAN", "description":
+                    "True ONLY for an open request naming no genre, theme, tone, person or film: the server picks from the user's profile. Send it alone."}}
     search_props = {
         "plot_description": _str("English plot paraphrase, adding no motives/films."),
         "concepts": _strs("1-5 short English theme concepts (auto-resolves tags in 1 step)."),
@@ -1329,6 +1367,7 @@ def gemini_tool_declarations(
         "allow_obscure": {"type": "BOOLEAN", "description": "True to stop demoting films with few votes."},
         "sort_by": {"type": "STRING", "enum": ["relevance", "rating", "popularity", "year_desc"], "description": "Ordering."},
         "limit": {"type": "INTEGER", "description": "Results, 1 to 12 (default 6)."},
+        **(profile_prop if has_viewer else {}),
     }
     return [{"functionDeclarations": [
         {
@@ -1448,6 +1487,8 @@ def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
     }
     if f.get("in_watchlist"):
         out["in_watchlist"] = True
+    if f.get("profile_trait"):
+        out["profile_trait"] = f["profile_trait"]
     ev = f.get("evidence")
     if ev:
         matched = sorted(ev.get("matched_tags") or [], key=lambda m: -(m.get("pct") or 0))
@@ -1609,6 +1650,36 @@ def _normalize_args(name: str, args: dict[str, Any]) -> tuple[dict[str, Any], li
     return out, unknown
 
 
+# Any of these is the request's own criterion: use_profile is then ignored, so a themed search cannot be contaminated.
+_THEMATIC_ARGS = ("genres", "tags", "soft_tags", "exclude_tags", "concepts", "plot_description", "theme_query", "tone",
+                  "keywords", "seed_titles", "refine_tags", "actor", "exclude_actor", "director", "exclude_director",
+                  "collection", "company")
+
+
+def _profile_search(cat: Catalog, viewer: ViewerContext, args: dict[str, Any], exclude: set[str],
+                    watchlist: Sequence[str] | set[str] | None) -> dict[str, Any] | None:
+    viewer = drop_rejected(viewer)
+    filters = [(args.get("year_min"), "year", True), (args.get("year_max"), "year", False),
+               (args.get("runtime_min"), "runtime_minutes", True), (args.get("runtime_max"), "runtime_minutes", False)]
+    work = cat.df
+    for value, col, lower in filters:
+        if value is not None and col in work.columns:
+            work = work.filter(pl.col(col) >= int(value) if lower else pl.col(col) <= int(value))
+    if args.get("language") and "original_language" in work.columns:
+        work = work.filter(pl.col("original_language").str.to_lowercase() == str(args["language"]).strip().lower())
+    if args.get("provider") and "providers" in work.columns:
+        needle = _fold_text(str(args["provider"]))
+        work = work.filter(pl.col("providers").map_elements(
+            lambda ps: any(needle in _fold_text(str(p)) for p in (ps if ps is not None else [])), return_dtype=pl.Boolean))
+    picks = profile_picks(cat, viewer.evidence, viewer.portrait, seen=exclude, allowed=work["tconst"].to_list(),
+                          rejected=viewer.rejected)
+    if not picks:
+        return None
+    films = [{**_film_dict(cat, cat.df.row(cat.idx[t], named=True)), "profile_trait": trait} for t, trait in picks]
+    _mark_watchlist(films, watchlist)
+    return {"count": len(films), "films": films}
+
+
 def _run_tool(
     cat: Catalog,
     name: str,
@@ -1624,6 +1695,10 @@ def _run_tool(
 ) -> dict[str, Any]:
     """Dispatch a Gemini functionCall to the corresponding in-memory catalog tool."""
     if name == "search_catalog":
+        if viewer is not None and str(args.get("use_profile")).lower() == "true" and not any(args.get(k) for k in _THEMATIC_ARGS):
+            exclude = (set(user.seen) if user is not None and user.seen else set()) | {str(t) for t in (seen or ()) if t}
+            if picked := _profile_search(cat, viewer, args, exclude, watchlist):
+                return picked
         return search_catalog_tool(
             cat,
             genres=args.get("genres"),

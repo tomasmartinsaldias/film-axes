@@ -10,7 +10,9 @@ from collections.abc import Callable
 
 import httpx
 
-from contracts.schemas import EvidenceFact, ViewerEvidence
+from contracts.schemas import EvidenceFact, HistoryItem, ViewerEvidence
+from ml.engine.catalog import Catalog
+from ml.engine.retrato_picks import OUTSIDE_FACT_ID, rare_genre
 
 log = logging.getLogger(__name__)
 
@@ -85,3 +87,13 @@ def _slim_fact(f: EvidenceFact) -> EvidenceFact:
 def slim_evidence(evidence: ViewerEvidence) -> ViewerEvidence:
     """What travels back and forth with every agent turn. Apply AFTER the portrait and the history view are built."""
     return evidence.model_copy(update={"facts": [_slim_fact(f) for f in evidence.facts]})
+
+
+def with_outside_genre(evidence: ViewerEvidence, history: list[HistoryItem], cat: Catalog) -> ViewerEvidence:
+    """Note the genre the current stage watches least: the agent only gets the evidence, not the stage's films."""
+    cut = evidence.cut_date
+    genre = rare_genre(cat, [h.tconst for h in history if cut is None or (h.watched_date and h.watched_date >= cut)])
+    if not genre or len(evidence.facts) >= 120:
+        return evidence
+    fact = EvidenceFact(id=OUTSIDE_FACT_ID, kind="outside", values={"genre": genre})
+    return evidence.model_copy(update={"facts": [*evidence.facts, fact]})
