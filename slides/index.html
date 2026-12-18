@@ -1160,19 +1160,6 @@
     </footer>
   </section>
 
-  <!-- SLIDE 6: Transformación de datos (para Tomás) -->
-  <section id="slide-6" class="slide dm-slide" aria-label="Transformación de datos">
-    <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Transformación de datos</h2>
-      <p class="dm-subtitle">Cómo se procesan, imputan y transforman los datos crudos en señales y representaciones para el modelo.</p>
-    </header>
-    <div class="dm-draft-body dm-reveal">
-      <span class="dm-draft-kicker">BORRADOR · SLIDE 06 · TOMÁS</span>
-      <p class="dm-draft-note">Espacio reservado para completar con el detalle de las transformaciones aplicadas sobre los datos.</p>
-    </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por Tomás.</footer>
-  </section>
-
   <!-- SLIDE 7: Agente (la mascota Lette) -->
   <section id="slide-7" class="slide dm-slide" aria-label="Agente (la mascota Lette)">
     <header class="dm-header dm-reveal">
@@ -1459,11 +1446,10 @@
   const slide3 = $("#slide-3");
   const slide4 = $("#slide-4");
   const slide5 = $("#slide-5");
-  const slide6 = $("#slide-6");
   const slide7 = $("#slide-7");
   const slide8 = $("#slide-8");
   const slide9 = $("#slide-9");
-  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide6, 7: slide7, 8: slide8, 9: slide9 };
+  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide7, 7: slide8, 8: slide9 };
   const hud = $("#hud");
   const vignette = $(".vignette");
   const progressBar = $("#progress-bar");
@@ -1507,7 +1493,7 @@
     }
   };
 
-  const TOTAL_SLIDES = 9;
+  const TOTAL_SLIDES = 8;
   let currentSlide = 1;
   let slide7Step = 0;
   let transitioning = false;
@@ -1665,12 +1651,12 @@
       return;
     }
 
-    /* DeepMind slides (3 <-> 9) */
+    /* DeepMind slides (3 <-> 8) */
     const fromEl = dmSlides[currentSlide];
     const toEl = dmSlides[target];
     if (fromEl && toEl) {
-      if (target === 7) {
-        const toStep = currentSlide < 7 ? 0 : 1;
+      if (target === 6) {
+        const toStep = currentSlide < 6 ? 0 : 1;
         setSlide7State(toStep);
       }
       fromEl.classList.remove("active");
@@ -1743,7 +1729,7 @@
   }
 
   function stepForward() {
-    if (currentSlide === 7 && slide7Step === 0) {
+    if (currentSlide === 6 && slide7Step === 0) {
       animateSlide7Step(1);
       return;
     }
@@ -1751,7 +1737,7 @@
   }
 
   function stepBackward() {
-    if (currentSlide === 7 && slide7Step === 1) {
+    if (currentSlide === 6 && slide7Step === 1) {
       animateSlide7Step(0);
       return;
     }
