@@ -557,7 +557,93 @@
     color: var(--dm-muted);
   }
 
-  /* Slides 6-8: Clean DeepMind-dark draft structure for team collaboration */
+  /* Slide 6: Agent Lette (3D glasses + popcorn) surrounded by 6 agent tools */
+  .dm-agent-stage {
+    display: grid;
+    grid-template-columns: 1fr 440px 1fr;
+    column-gap: 44px;
+    align-items: center;
+    margin-top: 4px;
+  }
+
+  .dm-tool-col {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .dm-tool-item {
+    padding-top: 16px;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-tool-col:first-child .dm-tool-item:first-child {
+    border-top: 1px solid rgba(138, 180, 248, 0.45);
+  }
+
+  .dm-tool-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+
+  .dm-tool-title {
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--dm-ink);
+  }
+
+  .dm-tool-name {
+    font-family: var(--dm-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--dm-accent);
+    opacity: 0.88;
+  }
+
+  .dm-tool-desc {
+    font-size: 16.5px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: var(--dm-muted);
+  }
+
+  .dm-agent-center {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dm-agent-center::before {
+    content: "";
+    position: absolute;
+    width: 390px;
+    height: 390px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(138, 180, 248, 0.085) 0%, rgba(64, 188, 244, 0.03) 45%, transparent 72%);
+    pointer-events: none;
+  }
+
+  .dm-agent-svg {
+    position: relative;
+    width: 410px;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dm-agent-ground {
+    width: 320px;
+    height: 1px;
+    margin-top: -10px;
+    background: linear-gradient(90deg, transparent 0%, rgba(232, 234, 237, 0.22) 50%, transparent 100%);
+  }
+
+  /* Slides 7-8: Clean DeepMind-dark draft structure for team collaboration */
   .dm-draft-body {
     flex: 1;
     display: flex;
@@ -833,14 +919,171 @@
   <!-- SLIDE 6: Agente (la mascota Lette) -->
   <section id="slide-6" class="slide dm-slide" aria-label="Agente (la mascota Lette)">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Agente (la mascota Lette)</h2>
-      <p class="dm-subtitle">Arquitectura conversacional del copiloto, selección de tools y generación de explicaciones verificables.</p>
+      <h2 class="dm-title">El agente Lette razona con seis herramientas verificables sobre el catálogo</h2>
+      <p class="dm-subtitle">En cada turno consulta evidencia real, desglosa películas y guarda tus preferencias sin inventar datos.</p>
     </header>
-    <div class="dm-draft-body dm-reveal">
-      <span class="dm-draft-kicker">BORRADOR · SLIDE 06</span>
-      <p class="dm-draft-note">Slide base en construcción para detallar el ciclo del agente, herramientas disponibles y criterio de respuesta.</p>
+
+    <div class="dm-agent-stage">
+      <!-- Left 3 tools -->
+      <div class="dm-tool-col">
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Búsqueda combinada</h3>
+            <span class="dm-tool-name">search_catalog</span>
+          </div>
+          <p class="dm-tool-desc">Cruza tema, trama, tono, similitud y filtros (año, duración, idioma, plataforma y elenco).</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Mapeo al Tag Genome</h3>
+            <span class="dm-tool-name">find_tags</span>
+          </div>
+          <p class="dm-tool-desc">Traduce conceptos en lenguaje natural a tags reales del catálogo con ejemplos concretos.</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Dossier de película</h3>
+            <span class="dm-tool-name">film_dossier</span>
+          </div>
+          <p class="dm-tool-desc">Desglosa tags temáticos, sinopsis, pasajes de subtítulos y títulos similares.</p>
+        </div>
+      </div>
+
+      <!-- Center: Lette mascot with 3D glasses & popcorn bucket -->
+      <div class="dm-agent-center dm-reveal" aria-label="Lette con anteojos 3D comiendo pochoclos">
+        <svg class="dm-agent-svg" viewBox="-175 -90 340 175" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="s6-clip-c1">
+              <circle cx="-68" cy="0" r="46" />
+            </clipPath>
+            <clipPath id="s6-clip-c2">
+              <circle cx="0" cy="0" r="46" />
+            </clipPath>
+            <clipPath id="s6-bucket-clip">
+              <polygon points="-155,14 -115,14 -120,56 -150,56" />
+            </clipPath>
+          </defs>
+
+          <!-- Exact Lette body from lette_bang_motion.html -->
+          <g id="s6-lette-body">
+            <g id="s6-lette-legs">
+              <path d="M-88,36 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#FF8000" />
+              <path d="M-54,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#FF8000" />
+              <path d="M-20,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#00E054" />
+              <path d="M14,39 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#00E054" />
+              <path d="M48,39 v13 c0,5 -4,7 -10,7 h-6 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h5 v-10 z" fill="#40BCF4" />
+              <path d="M82,36 v13 c0,5 -4,7 -10,7 h-4 c-4,0 -6,-2 -6,-5 c0,-3 2,-5 6,-5 h3 v-10 z" fill="#40BCF4" />
+            </g>
+
+            <path d="M108,18 C120,22 128,12 123,4 C118,-2 111,6 118,12 C125,18 135,14 137,8"
+                  fill="none" stroke="#40BCF4" stroke-width="5.2" stroke-linecap="round" />
+
+            <circle cx="-68" cy="0" r="46" fill="#FF8000" />
+            <circle cx="0" cy="0" r="46" fill="#00E054" />
+            <circle cx="68" cy="0" r="46" fill="#40BCF4" />
+
+            <circle cx="0" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s6-clip-c1)" />
+            <circle cx="68" cy="0" r="46" fill="#FFFFFF" clip-path="url(#s6-clip-c2)" />
+
+            <path d="M-81,-42 C-86,-56 -93,-63 -99,-64" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+            <circle cx="-101" cy="-65" r="7.5" fill="#FF8000" />
+            <path d="M-56,-43 C-52,-56 -47,-63 -42,-65" fill="none" stroke="#FF8000" stroke-width="5.2" stroke-linecap="round" />
+            <circle cx="-41" cy="-66" r="7.5" fill="#FF8000" />
+
+            <!-- Face + munching mouth -->
+            <ellipse id="s6-eye-l" cx="-95" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+            <ellipse id="s6-eye-r" cx="-60" cy="-2" rx="4.4" ry="5.6" fill="#12171B" />
+            <path id="s6-smile" d="M-85,4 Q-78,12 -71,4" fill="none" stroke="#12171B" stroke-width="4.2" stroke-linecap="round" />
+            <g id="s6-mouth-munch" opacity="0">
+              <ellipse cx="-78" cy="8" rx="6.5" ry="7.2" fill="#12171B" />
+              <ellipse cx="-78" cy="12" rx="3.8" ry="2.4" fill="#FF6B7A" />
+            </g>
+
+            <!-- Exact 3D cinema glasses from LetteMascot.tsx -->
+            <g id="s6-3d-glasses">
+              <path d="M-48,-5 L-26,-2" stroke="#1B232B" stroke-width="3.2" stroke-linecap="round" />
+              <rect x="-107" y="-11" width="24" height="17" rx="4" fill="#40BCF4" fill-opacity="0.52" stroke="#1B232B" stroke-width="3.2" />
+              <path d="M-83,-5 Q-77.5,-8 -72,-5" fill="none" stroke="#1B232B" stroke-width="3.2" />
+              <rect x="-72" y="-11" width="24" height="17" rx="4" fill="#E85348" fill-opacity="0.52" stroke="#1B232B" stroke-width="3.2" />
+              <path d="M-102,-7 L-97,-2" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+              <path d="M-67,-7 L-62,-2" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+            </g>
+          </g>
+
+          <!-- Popcorn bucket in front of Lette -->
+          <g id="s6-popcorn-group">
+            <!-- Bouncing kernels -->
+            <g id="s6-pop-1">
+              <circle cx="-142" cy="8" r="5" fill="#FFF6D6" />
+              <circle cx="-138" cy="6" r="3.6" fill="#FFE082" />
+            </g>
+            <g id="s6-pop-2">
+              <circle cx="-128" cy="7" r="4.8" fill="#FFF6D6" />
+              <circle cx="-124" cy="9" r="3.4" fill="#F6C84C" />
+            </g>
+            <g id="s6-pop-3">
+              <circle cx="-135" cy="5" r="4.6" fill="#FFE082" />
+              <circle cx="-132" cy="3" r="3.5" fill="#FFF6D6" />
+            </g>
+            <!-- Kernel flying up to Lette's mouth when eating -->
+            <g id="s6-pop-bite" opacity="0">
+              <circle cx="-134" cy="8" r="4.8" fill="#FFF6D6" />
+              <circle cx="-131" cy="6" r="3.2" fill="#FFE082" />
+            </g>
+
+            <!-- Mound of popcorn inside rim -->
+            <circle cx="-147" cy="13" r="7" fill="#FFE082" />
+            <circle cx="-139" cy="10" r="8" fill="#FFF6D6" />
+            <circle cx="-130" cy="11" r="7.5" fill="#F6C84C" />
+            <circle cx="-122" cy="13" r="6.8" fill="#FFF6D6" />
+
+            <!-- Striped cinema bucket -->
+            <polygon points="-155,14 -115,14 -120,56 -150,56" fill="#F4F7FA" />
+            <g clip-path="url(#s6-bucket-clip)">
+              <rect x="-155" y="14" width="9" height="44" fill="#E85348" />
+              <rect x="-139" y="14" width="9" height="44" fill="#E85348" />
+              <rect x="-123" y="14" width="9" height="44" fill="#E85348" />
+            </g>
+            <polygon points="-155,14 -115,14 -120,56 -150,56" fill="none" stroke="#12171B" stroke-width="2.4" stroke-linejoin="round" />
+            <rect x="-157" y="11" width="44" height="5" rx="2.5" fill="#E85348" stroke="#12171B" stroke-width="2" />
+          </g>
+        </svg>
+        <div class="dm-agent-ground"></div>
+      </div>
+
+      <!-- Right 3 tools -->
+      <div class="dm-tool-col">
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Ficha de película</h3>
+            <span class="dm-tool-name">get_film_details</span>
+          </div>
+          <p class="dm-tool-desc">Recupera trama, dirección y elenco exactos a partir de título y año.</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Registro de vistas</h3>
+            <span class="dm-tool-name">log_watched_film</span>
+          </div>
+          <p class="dm-tool-desc">Guarda películas ya vistas con puntaje de 0 a 5 estrellas y una breve reseña.</p>
+        </div>
+
+        <div class="dm-tool-item dm-reveal">
+          <div class="dm-tool-head">
+            <h3 class="dm-tool-title">Memoria de usuario</h3>
+            <span class="dm-tool-name">save_user_memory</span>
+          </div>
+          <p class="dm-tool-desc">Almacena silenciosamente gustos, rechazos y contexto duradero entre sesiones.</p>
+        </div>
+      </div>
     </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
+
+    <footer class="dm-footnote dm-reveal">
+      Arquitectura basada en herramientas: el modelo decide qué consultar y explica cada recomendación con evidencia.
+    </footer>
   </section>
 
   <!-- SLIDE 7: Motor de export de Letterboxd -->
@@ -1018,9 +1261,9 @@
           transitioning = false;
           slide1.classList.add("hidden");
           slide2.classList.add("active");
-          /* Natural blink loop for Lette mascot on Slide 4 */
+          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r"];
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
     gsap.set(eyes, { transformOrigin: "50% 50%" });
     const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 3.4 });
     blinkTl
@@ -1030,6 +1273,25 @@
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" })
       .to(eyes, { scaleY: 0.08, duration: 0.065, ease: "power2.in" }, "+=0.14")
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" });
+
+    /* Simple popcorn eating + kernel pop loop on Slide 6 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 1.4 });
+    popTl
+      .to("#s6-pop-1", { y: -14, x: -4, rotation: -12, duration: 0.24, ease: "power2.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.24)
+      .to("#s6-pop-2", { y: -17, x: 4, rotation: 14, duration: 0.26, ease: "power2.out" }, 0.14)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.4)
+      .to("#s6-pop-3", { y: -12, duration: 0.22, ease: "power2.out" }, 0.3)
+      .to("#s6-pop-3", { y: 0, duration: 0.22, ease: "power2.in" }, 0.52)
+      /* One kernel arcs to Lette's mouth while Lette munches */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 0.7)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.75, duration: 0.42, ease: "power2.inOut" }, 0.7)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.1 }, 1.08)
+      .to("#s6-smile", { opacity: 0, duration: 0.08 }, 0.92)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.1 }, 0.94)
+      .to("#s6-lette-body", { y: -3, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.06)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.1 }, 1.62)
+      .to("#s6-smile", { opacity: 1, duration: 0.12 }, 1.66);
   }
 
   updateHud();
@@ -1056,9 +1318,9 @@
           currentSlide = 1;
           transitioning = false;
           resetMotionVideo();
-          /* Natural blink loop for Lette mascot on Slide 4 */
+          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r"];
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
     gsap.set(eyes, { transformOrigin: "50% 50%" });
     const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 3.4 });
     blinkTl
@@ -1068,6 +1330,25 @@
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" })
       .to(eyes, { scaleY: 0.08, duration: 0.065, ease: "power2.in" }, "+=0.14")
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" });
+
+    /* Simple popcorn eating + kernel pop loop on Slide 6 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 1.4 });
+    popTl
+      .to("#s6-pop-1", { y: -14, x: -4, rotation: -12, duration: 0.24, ease: "power2.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.24)
+      .to("#s6-pop-2", { y: -17, x: 4, rotation: 14, duration: 0.26, ease: "power2.out" }, 0.14)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.4)
+      .to("#s6-pop-3", { y: -12, duration: 0.22, ease: "power2.out" }, 0.3)
+      .to("#s6-pop-3", { y: 0, duration: 0.22, ease: "power2.in" }, 0.52)
+      /* One kernel arcs to Lette's mouth while Lette munches */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 0.7)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.75, duration: 0.42, ease: "power2.inOut" }, 0.7)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.1 }, 1.08)
+      .to("#s6-smile", { opacity: 0, duration: 0.08 }, 0.92)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.1 }, 0.94)
+      .to("#s6-lette-body", { y: -3, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.06)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.1 }, 1.62)
+      .to("#s6-smile", { opacity: 1, duration: 0.12 }, 1.66);
   }
 
   updateHud();
@@ -1097,9 +1378,9 @@
           currentSlide = 3;
           transitioning = false;
           resetMotionVideo();
-          /* Natural blink loop for Lette mascot on Slide 4 */
+          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r"];
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
     gsap.set(eyes, { transformOrigin: "50% 50%" });
     const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 3.4 });
     blinkTl
@@ -1109,6 +1390,25 @@
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" })
       .to(eyes, { scaleY: 0.08, duration: 0.065, ease: "power2.in" }, "+=0.14")
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" });
+
+    /* Simple popcorn eating + kernel pop loop on Slide 6 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 1.4 });
+    popTl
+      .to("#s6-pop-1", { y: -14, x: -4, rotation: -12, duration: 0.24, ease: "power2.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.24)
+      .to("#s6-pop-2", { y: -17, x: 4, rotation: 14, duration: 0.26, ease: "power2.out" }, 0.14)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.4)
+      .to("#s6-pop-3", { y: -12, duration: 0.22, ease: "power2.out" }, 0.3)
+      .to("#s6-pop-3", { y: 0, duration: 0.22, ease: "power2.in" }, 0.52)
+      /* One kernel arcs to Lette's mouth while Lette munches */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 0.7)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.75, duration: 0.42, ease: "power2.inOut" }, 0.7)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.1 }, 1.08)
+      .to("#s6-smile", { opacity: 0, duration: 0.08 }, 0.92)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.1 }, 0.94)
+      .to("#s6-lette-body", { y: -3, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.06)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.1 }, 1.62)
+      .to("#s6-smile", { opacity: 1, duration: 0.12 }, 1.66);
   }
 
   updateHud();
@@ -1127,9 +1427,9 @@
         onComplete: () => {
           currentSlide = 2;
           transitioning = false;
-          /* Natural blink loop for Lette mascot on Slide 4 */
+          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r"];
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
     gsap.set(eyes, { transformOrigin: "50% 50%" });
     const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 3.4 });
     blinkTl
@@ -1139,6 +1439,25 @@
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" })
       .to(eyes, { scaleY: 0.08, duration: 0.065, ease: "power2.in" }, "+=0.14")
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" });
+
+    /* Simple popcorn eating + kernel pop loop on Slide 6 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 1.4 });
+    popTl
+      .to("#s6-pop-1", { y: -14, x: -4, rotation: -12, duration: 0.24, ease: "power2.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.24)
+      .to("#s6-pop-2", { y: -17, x: 4, rotation: 14, duration: 0.26, ease: "power2.out" }, 0.14)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.4)
+      .to("#s6-pop-3", { y: -12, duration: 0.22, ease: "power2.out" }, 0.3)
+      .to("#s6-pop-3", { y: 0, duration: 0.22, ease: "power2.in" }, 0.52)
+      /* One kernel arcs to Lette's mouth while Lette munches */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 0.7)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.75, duration: 0.42, ease: "power2.inOut" }, 0.7)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.1 }, 1.08)
+      .to("#s6-smile", { opacity: 0, duration: 0.08 }, 0.92)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.1 }, 0.94)
+      .to("#s6-lette-body", { y: -3, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.06)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.1 }, 1.62)
+      .to("#s6-smile", { opacity: 1, duration: 0.12 }, 1.66);
   }
 
   updateHud();
@@ -1159,9 +1478,9 @@
         onComplete: () => {
           currentSlide = target;
           transitioning = false;
-          /* Natural blink loop for Lette mascot on Slide 4 */
+          /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r"];
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
     gsap.set(eyes, { transformOrigin: "50% 50%" });
     const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 3.4 });
     blinkTl
@@ -1171,6 +1490,25 @@
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" })
       .to(eyes, { scaleY: 0.08, duration: 0.065, ease: "power2.in" }, "+=0.14")
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" });
+
+    /* Simple popcorn eating + kernel pop loop on Slide 6 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 1.4 });
+    popTl
+      .to("#s6-pop-1", { y: -14, x: -4, rotation: -12, duration: 0.24, ease: "power2.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.24)
+      .to("#s6-pop-2", { y: -17, x: 4, rotation: 14, duration: 0.26, ease: "power2.out" }, 0.14)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.4)
+      .to("#s6-pop-3", { y: -12, duration: 0.22, ease: "power2.out" }, 0.3)
+      .to("#s6-pop-3", { y: 0, duration: 0.22, ease: "power2.in" }, 0.52)
+      /* One kernel arcs to Lette's mouth while Lette munches */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 0.7)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.75, duration: 0.42, ease: "power2.inOut" }, 0.7)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.1 }, 1.08)
+      .to("#s6-smile", { opacity: 0, duration: 0.08 }, 0.92)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.1 }, 0.94)
+      .to("#s6-lette-body", { y: -3, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.06)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.1 }, 1.62)
+      .to("#s6-smile", { opacity: 1, duration: 0.12 }, 1.66);
   }
 
   updateHud();
@@ -1229,9 +1567,9 @@
     }
   });
 
-  /* Natural blink loop for Lette mascot on Slide 4 */
+  /* Natural blink loop for Lette mascot on Slide 4 & Slide 6 + popcorn eating on Slide 6 */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const eyes = ["#s4-eye-l", "#s4-eye-r"];
+    const eyes = ["#s4-eye-l", "#s4-eye-r", "#s6-eye-l", "#s6-eye-r"];
     gsap.set(eyes, { transformOrigin: "50% 50%" });
     const blinkTl = gsap.timeline({ repeat: -1, repeatDelay: 3.4 });
     blinkTl
@@ -1241,6 +1579,25 @@
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" })
       .to(eyes, { scaleY: 0.08, duration: 0.065, ease: "power2.in" }, "+=0.14")
       .to(eyes, { scaleY: 1, duration: 0.085, ease: "power2.out" });
+
+    /* Simple popcorn eating + kernel pop loop on Slide 6 */
+    const popTl = gsap.timeline({ repeat: -1, repeatDelay: 1.4 });
+    popTl
+      .to("#s6-pop-1", { y: -14, x: -4, rotation: -12, duration: 0.24, ease: "power2.out" }, 0)
+      .to("#s6-pop-1", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.24)
+      .to("#s6-pop-2", { y: -17, x: 4, rotation: 14, duration: 0.26, ease: "power2.out" }, 0.14)
+      .to("#s6-pop-2", { y: 0, x: 0, rotation: 0, duration: 0.26, ease: "power2.in" }, 0.4)
+      .to("#s6-pop-3", { y: -12, duration: 0.22, ease: "power2.out" }, 0.3)
+      .to("#s6-pop-3", { y: 0, duration: 0.22, ease: "power2.in" }, 0.52)
+      /* One kernel arcs to Lette's mouth while Lette munches */
+      .set("#s6-pop-bite", { x: 0, y: 0, scale: 1, opacity: 1 }, 0.7)
+      .to("#s6-pop-bite", { x: 52, y: -4, scale: 0.75, duration: 0.42, ease: "power2.inOut" }, 0.7)
+      .to("#s6-pop-bite", { opacity: 0, duration: 0.1 }, 1.08)
+      .to("#s6-smile", { opacity: 0, duration: 0.08 }, 0.92)
+      .to("#s6-mouth-munch", { opacity: 1, duration: 0.1 }, 0.94)
+      .to("#s6-lette-body", { y: -3, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.06)
+      .to("#s6-mouth-munch", { opacity: 0, duration: 0.1 }, 1.62)
+      .to("#s6-smile", { opacity: 1, duration: 0.12 }, 1.66);
   }
 
   updateHud();
