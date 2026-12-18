@@ -67,7 +67,7 @@ function buildModalCard(film: FilmCard): RecommendationCard {
   };
 }
 
-/** One short line per lane; also fine for results stored before D-266, whose `reply` was long. */
+/** One short line per lane; also fine for results stored before D-267, whose `reply` was long. */
 function laneReason(topic: ConsolidatedTopicResult): string {
   const anchors = topic.anchor_titles.slice(0, 2).join(" y ");
   if (topic.keywords.length === 0) return `A partir de ${anchors}.`;
