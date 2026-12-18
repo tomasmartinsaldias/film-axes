@@ -5,9 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  FileArchive,
   Loader2,
-  Lock,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -28,6 +26,7 @@ import {
   runLetterboxdOnboardingInCopilot,
   runOnboardingInCopilot,
 } from "@/lib/copilotStore";
+import { loadOnboardingResult } from "@/lib/storage";
 import type {
   FilmCard,
   FilmSearchResult,
@@ -36,6 +35,7 @@ import type {
 } from "@/lib/types";
 import { FilmPoster } from "./FilmPoster";
 import { LetteLogo } from "./LetteLogo";
+import { LetterboxdFlowAnimation } from "./LetterboxdFlowAnimation";
 
 type OnboardingMode = "guided" | "expert";
 type OnboardingStep = "categories" | "anchors";
@@ -75,6 +75,8 @@ function genreLabelEs(genre: string): string {
 
 export function OnboardingFlowView() {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [mode, setMode] = useState<OnboardingMode>("guided");
   const [step, setStep] = useState<OnboardingStep>("categories");
 
@@ -82,6 +84,8 @@ export function OnboardingFlowView() {
   const [catsLoading, setCatsLoading] = useState(true);
   const [catsError, setCatsError] = useState<string | null>(null);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [catFilterQuery, setCatFilterQuery] = useState("");
+  const [showExtraCats, setShowExtraCats] = useState(false);
 
   const [candidates, setCandidates] = useState<OnboardingCandidate[]>([]);
   const [candsLoading, setCandsLoading] = useState(false);
@@ -100,6 +104,7 @@ export function OnboardingFlowView() {
   const [zipFileName, setZipFileName] = useState<string | null>(null);
   const [zipError, setZipError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [redirectingToExplore, setRedirectingToExplore] = useState(false);
 
   const searchAbortRef = useRef(0);
   const zipInputRef = useRef<HTMLInputElement | null>(null);
@@ -124,7 +129,15 @@ export function OnboardingFlowView() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("mode") === "expert") {
+      const modeParam = params.get("mode");
+      const recalibrate = params.get("recalibrate") === "1";
+      const storedProfile = loadOnboardingResult();
+      if (storedProfile && !recalibrate && modeParam !== "expert") {
+        setRedirectingToExplore(true);
+        routerRef.current.push("/explorar");
+        return;
+      }
+      if (modeParam === "expert") {
         setMode("expert");
       }
     }
@@ -190,6 +203,25 @@ export function OnboardingFlowView() {
     return () => window.clearTimeout(timer);
   }, [searchQuery, step, mode]);
 
+  const featuredCategories = useMemo(
+    () => categories.filter((c) => c.featured !== false),
+    [categories],
+  );
+  const extraCategories = useMemo(
+    () => categories.filter((c) => c.featured === false),
+    [categories],
+  );
+  const filteredExtraCategories = useMemo(() => {
+    const q = catFilterQuery.trim().toLowerCase();
+    if (!q) return extraCategories;
+    return categories.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.key.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q),
+    );
+  }, [catFilterQuery, categories, extraCategories]);
+
   const selectedAnchorSet = useMemo(
     () => new Set(selectedAnchors.map((f) => f.tconst)),
     [selectedAnchors],
@@ -227,7 +259,7 @@ export function OnboardingFlowView() {
     void fetchCandidates(selectedCategories, seenCandidateIds);
   };
 
-  const handleSendToCopilot = () => {
+  const handleSendToExplore = () => {
     if (
       submitting ||
       selectedCategories.length < MIN_CATEGORIES ||
@@ -246,7 +278,7 @@ export function OnboardingFlowView() {
       anchors: selectedAnchors,
       contrastTconsts: contrastAnchorIds,
     });
-    router.push("/copiloto");
+    router.push("/explorar");
   };
 
   const handleZipFile = (file: File | null) => {
@@ -267,11 +299,39 @@ export function OnboardingFlowView() {
     setZipFileName(file.name);
     setSubmitting(true);
     void runLetterboxdOnboardingInCopilot(file);
-    router.push("/copiloto");
+    router.push("/explorar");
   };
 
   const categoriesReady = selectedCategories.length >= MIN_CATEGORIES;
   const anchorsReady = selectedAnchors.length >= 1;
+
+  const progressPct =
+    mode === "expert"
+      ? zipFileName
+        ? 100
+        : 50
+      : step === "categories"
+        ? Math.min(50, 15 + Math.round((selectedCategories.length / MIN_CATEGORIES) * 35))
+        : Math.min(100, 55 + Math.min(selectedAnchors.length, 3) * 15);
+
+  const selectedExtraChips = categories.filter(
+    (c) => c.featured === false && selectedCategories.includes(c.key),
+  );
+
+  if (redirectingToExplore) {
+    return (
+      <section
+        aria-label="Redirigiendo a tus recomendaciones"
+        className="mx-auto flex min-h-dvh w-full max-w-6xl items-center justify-center px-4 py-8"
+        style={{ backgroundColor: "var(--color-background)" }}
+      >
+        <p className="inline-flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--color-lette-orange-text)]" />
+          <span>Ya tenés tu perfil calibrado. Abriendo tus recomendaciones...</span>
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -279,14 +339,14 @@ export function OnboardingFlowView() {
       className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-4 sm:px-8 sm:py-6"
       style={{ backgroundColor: "var(--color-background)" }}
     >
-      {/* Compact inline bar without global navbar */}
-      <div className="mb-4 flex items-center justify-between gap-3">
+      {/* Lightweight inline bar without global navbar */}
+      <div className="mb-3 flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] sm:text-sm"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] sm:text-sm"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          <LetteLogo className="h-5 w-9 shrink-0" />
+          <LetteLogo className="h-4 w-7 shrink-0" />
           <span
             className="font-semibold text-[var(--color-text)]"
             style={{ fontFamily: "var(--font-display)" }}
@@ -297,16 +357,44 @@ export function OnboardingFlowView() {
 
         <Link
           href="/copiloto"
-          className="inline-flex shrink-0 items-center gap-2 border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] hover:text-[var(--color-lette-orange-text)]"
-          style={{ borderRadius: "var(--radius-sm)" }}
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] hover:text-[var(--color-lette-orange-text)] sm:text-sm"
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Saltar e ir directo al chat</span>
         </Link>
       </div>
 
-      {/* Compact headline + mode switcher on one band */}
-      <header className="mb-5 flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
+      {/* Animated Spotify-like progress bar */}
+      <div className="mb-4 space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] font-medium text-[var(--color-text-muted)]">
+          <span>
+            {mode === "expert"
+              ? "Importación rápida · Letterboxd"
+              : step === "categories"
+                ? "Paso 1 de 2 · Tus géneros"
+                : "Paso 2 de 2 · Películas ancla"}
+          </span>
+          <span className="tabular-nums" style={{ fontFamily: "var(--font-mono)" }}>
+            {progressPct}%
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Progreso de calibración"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct}
+          className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-raised)]"
+        >
+          <div
+            className="h-full rounded-full bg-[var(--color-lette-orange)] transition-all duration-500 ease-out"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Compact headline + mode tabs */}
+      <header className="mb-4 flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl space-y-1">
           <h1
             className="text-xl leading-tight font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
@@ -316,25 +404,24 @@ export function OnboardingFlowView() {
           </h1>
           <p className="text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
             {mode === "expert"
-              ? "Modo experto · Subí tu archivo .zip de Letterboxd para que el Copiloto responda en el chat."
+              ? "Subí tu historial y en segundos tenés carriles personalizados + chat sin repetir películas vistas."
               : step === "categories"
-                ? "Paso 1 de 2 · Elegí al menos 3 categorías principales."
-                : "Paso 2 de 2 · Marcá tus películas ancla entre búsqueda y grilla (incluye contraste fuera de tu selección)."}
+                ? "Elegí al menos 3 categorías que disfrutes ver. Podés sumar géneros extra si querés."
+                : "Marcá tus favoritas y algún contraste para que Lette entienda tu perfil."}
           </p>
         </div>
 
         <div
           role="tablist"
           aria-label="Modo de configuración"
-          className="inline-flex shrink-0 gap-1 self-start border border-[var(--color-border)] bg-[var(--color-surface)] p-1 lg:self-end"
-          style={{ borderRadius: "var(--radius-md)" }}
+          className="inline-flex shrink-0 gap-1 self-start rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-1 lg:self-end"
         >
           <button
             type="button"
             role="tab"
             aria-selected={mode === "guided"}
             onClick={() => setMode("guided")}
-            className="px-3.5 py-1.5 text-xs font-semibold transition-colors"
+            className="rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
             style={{
               backgroundColor:
                 mode === "guided" ? "var(--color-accent)" : "transparent",
@@ -342,10 +429,9 @@ export function OnboardingFlowView() {
                 mode === "guided"
                   ? "var(--color-accent-contrast)"
                   : "var(--color-text-muted)",
-              borderRadius: "var(--radius-sm)",
             }}
           >
-            Modo guiado
+            Calibrar en 2 pasos
           </button>
           <button
             type="button"
@@ -355,7 +441,7 @@ export function OnboardingFlowView() {
               setMode("expert");
               setZipError(null);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold transition-colors"
+            className="rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
             style={{
               backgroundColor:
                 mode === "expert" ? "var(--color-accent)" : "transparent",
@@ -363,18 +449,18 @@ export function OnboardingFlowView() {
                 mode === "expert"
                   ? "var(--color-accent-contrast)"
                   : "var(--color-text-muted)",
-              borderRadius: "var(--radius-sm)",
             }}
           >
-            <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Modo experto · Letterboxd</span>
+            Tengo Letterboxd
           </button>
         </div>
       </header>
 
-      {/* EXPERT MODE */}
+      {/* EXPERT MODE (clean, marketing-friendly, animated explainer, no weird icons) */}
       {mode === "expert" && (
         <div className="animate-script-cue flex flex-1 flex-col justify-between gap-4">
+          <LetterboxdFlowAnimation />
+
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -386,7 +472,7 @@ export function OnboardingFlowView() {
               setZipDragging(false);
               handleZipFile(e.dataTransfer.files?.[0] ?? null);
             }}
-            className="flex flex-col items-center justify-center gap-3.5 border-2 border-dashed px-6 py-9 text-center transition-colors"
+            className="flex flex-col items-center justify-center gap-3.5 rounded-3xl border-2 border-dashed px-6 py-8 text-center transition-colors"
             style={{
               backgroundColor: zipDragging
                 ? "color-mix(in srgb, var(--color-lette-orange) 8%, var(--color-surface))"
@@ -394,33 +480,26 @@ export function OnboardingFlowView() {
               borderColor: zipDragging
                 ? "var(--color-lette-orange)"
                 : "var(--color-border)",
-              borderRadius: "var(--radius-md)",
             }}
           >
             <div
-              className="flex h-11 w-11 items-center justify-center border"
-              style={{
-                backgroundColor: "var(--color-surface-raised)",
-                borderColor: "var(--color-border)",
-                color: "var(--color-lette-orange-text)",
-                borderRadius: "var(--radius-sm)",
-              }}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-lette-orange-text)]"
               aria-hidden="true"
             >
               <Upload className="h-5 w-5" />
             </div>
 
-            <div className="max-w-md space-y-1">
+            <div className="max-w-lg space-y-1">
               <h2
                 className="text-lg font-semibold text-[var(--color-text)] sm:text-xl"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                Subí tu exportación de Letterboxd (.zip)
+                Traé tu cuenta de Letterboxd
               </h2>
               <p className="text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
                 {zipFileName
-                  ? `Archivo seleccionado: ${zipFileName}`
-                  : "Arrastrá el archivo .zip completo acá o elegilo desde tu dispositivo (máx. 20 MB)."}
+                  ? `Archivo elegido: ${zipFileName}`
+                  : "Bajalo desde Letterboxd (Settings → Data → Export your data) y soltá el .zip acá."}
               </p>
             </div>
 
@@ -437,71 +516,30 @@ export function OnboardingFlowView() {
               type="button"
               disabled={submitting}
               onClick={() => zipInputRef.current?.click()}
-              className="inline-flex items-center gap-2 bg-[var(--color-accent)] px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)] disabled:opacity-40"
-              style={{ borderRadius: "var(--radius-sm)" }}
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--color-accent)] px-6 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)] disabled:opacity-40 sm:text-sm"
             >
-              <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Elegir archivo .zip</span>
+              <span>Subir archivo .zip</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <p className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Se procesa en memoria, no se guarda y abre directo el chat.</span>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Se procesa en memoria y no se guarda en ningún servidor.
             </p>
           </div>
 
           {zipError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 border border-[var(--color-lette-orange)] bg-[var(--color-surface)] p-3.5 text-sm text-[var(--color-lette-orange-text)]"
-              style={{ borderRadius: "var(--radius-sm)" }}
+              className="flex items-start gap-2.5 rounded-2xl border border-[var(--color-lette-orange)] bg-[var(--color-surface)] p-3.5 text-sm text-[var(--color-lette-orange-text)]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{zipError}</span>
             </div>
           )}
-
-          <div
-            className="grid gap-4 border p-4 sm:grid-cols-3"
-            style={{
-              backgroundColor: "var(--color-surface)",
-              borderColor: "var(--color-border)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
-            <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-[var(--color-lette-orange-text)]">
-                1 · Exportá tus datos
-              </p>
-              <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-                Letterboxd →{" "}
-                <span className="font-medium text-[var(--color-text)]">
-                  Settings → Import &amp; Export → Export your data
-                </span>
-                .
-              </p>
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-[var(--color-lette-orange-text)]">
-                2 · Tomamos tus favoritas
-              </p>
-              <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-                Usamos tus mejor puntuadas, corazones y rewatches como anclas del catálogo.
-              </p>
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-[var(--color-lette-orange-text)]">
-                3 · Respuesta en el chat
-              </p>
-              <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-                El Copiloto arma tus tópicos sin repetir películas que ya viste.
-              </p>
-            </div>
-          </div>
         </div>
       )}
 
-      {/* GUIDED STEP 1: CATEGORIES (compact 1-screen grid) */}
+      {/* GUIDED STEP 1: SPOTIFY-STYLE CATEGORIES + NON-INVASIVE EXTRA GENRE SEARCH */}
       {mode === "guided" && step === "categories" && (
         <div className="animate-script-cue flex flex-1 flex-col justify-between gap-4">
           {catsLoading ? (
@@ -510,24 +548,24 @@ export function OnboardingFlowView() {
               <span>Cargando categorías del catálogo...</span>
             </div>
           ) : catsError ? (
-            <div className="border border-[var(--color-lette-orange)] bg-[var(--color-surface)] p-5">
+            <div className="rounded-2xl border border-[var(--color-lette-orange)] bg-[var(--color-surface)] p-5">
               <p className="text-sm text-[var(--color-text)]">{catsError}</p>
               <button
                 type="button"
                 onClick={() => void fetchCategories()}
-                className="mt-3 inline-flex items-center gap-2 bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-[var(--color-accent-contrast)]"
+                className="mt-3 inline-flex items-center gap-2 rounded-full bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-[var(--color-accent-contrast)]"
               >
                 Reintentar
               </button>
             </div>
           ) : (
-            <>
+            <div className="space-y-3">
               <div
                 role="group"
                 aria-label="Categorías principales"
                 className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4"
               >
-                {categories.map((cat) => {
+                {featuredCategories.map((cat) => {
                   const selected = selectedCategories.includes(cat.key);
                   return (
                     <button
@@ -535,15 +573,14 @@ export function OnboardingFlowView() {
                       type="button"
                       aria-pressed={selected}
                       onClick={() => toggleCategory(cat.key)}
-                      className="flex flex-col justify-between gap-1.5 border p-3 text-left transition-colors duration-150"
+                      className="flex flex-col justify-between gap-1 rounded-2xl border p-3 text-left transition-all duration-150 active:scale-[0.98]"
                       style={{
                         backgroundColor: selected
-                          ? "color-mix(in srgb, var(--color-lette-orange) 10%, var(--color-surface))"
+                          ? "color-mix(in srgb, var(--color-lette-orange) 11%, var(--color-surface))"
                           : "var(--color-surface)",
                         borderColor: selected
                           ? "var(--color-lette-orange)"
                           : "var(--color-border)",
-                        borderRadius: "var(--radius-md)",
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -551,7 +588,7 @@ export function OnboardingFlowView() {
                           {cat.label}
                         </span>
                         <span
-                          className="flex h-4 w-4 shrink-0 items-center justify-center border transition-colors"
+                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors"
                           style={{
                             borderColor: selected
                               ? "var(--color-lette-orange)"
@@ -562,7 +599,6 @@ export function OnboardingFlowView() {
                             color: selected
                               ? "var(--color-accent-contrast)"
                               : "transparent",
-                            borderRadius: "var(--radius-sm)",
                           }}
                           aria-hidden="true"
                         >
@@ -573,17 +609,91 @@ export function OnboardingFlowView() {
                       <p className="line-clamp-1 text-xs text-[var(--color-text-muted)]">
                         {cat.description}
                       </p>
-
-                      <span
-                        className="tabular-nums text-[11px] text-[var(--color-text-muted)]"
-                        style={{ fontFamily: "var(--font-mono)" }}
-                      >
-                        {cat.count.toLocaleString("es-AR")} títulos
-                      </span>
                     </button>
                   );
                 })}
               </div>
+
+              {/* Non-invasive searchable drawer for extra genres */}
+              <div className="flex flex-wrap items-center gap-2">
+                {extraCategories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowExtraCats((prev) => !prev)}
+                    aria-expanded={showExtraCats}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] hover:text-[var(--color-lette-orange-text)]"
+                  >
+                    <Search className="h-3 w-3" aria-hidden="true" />
+                    <span>
+                      {showExtraCats ? "Ocultar géneros extra" : "Buscar más categorías"}
+                    </span>
+                  </button>
+                )}
+
+                {selectedExtraChips.map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => toggleCategory(cat.key)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-lette-orange)] bg-[var(--color-surface)] px-3 py-1 text-xs font-semibold text-[var(--color-text)]"
+                  >
+                    <span>{cat.label}</span>
+                    <X className="h-3 w-3 text-[var(--color-text-muted)]" />
+                  </button>
+                ))}
+              </div>
+
+              {showExtraCats && (
+                <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+                  <div className="relative mb-2.5">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-muted)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={catFilterQuery}
+                      onChange={(e) => setCatFilterQuery(e.target.value)}
+                      placeholder="Filtrar géneros (ej.: Aventura, Western, Cine negro, Bélico...)"
+                      aria-label="Buscar más categorías"
+                      className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] py-1.5 pr-3 pl-8 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-lette-orange)] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {filteredExtraCategories.map((cat) => {
+                      const selected = selectedCategories.includes(cat.key);
+                      return (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => toggleCategory(cat.key)}
+                          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                          style={{
+                            backgroundColor: selected
+                              ? "var(--color-accent)"
+                              : "var(--color-surface-raised)",
+                            borderColor: selected
+                              ? "var(--color-accent)"
+                              : "var(--color-border)",
+                            color: selected
+                              ? "var(--color-accent-contrast)"
+                              : "var(--color-text)",
+                          }}
+                        >
+                          <span>{cat.label}</span>
+                          {selected && <Check className="h-3 w-3" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                    {filteredExtraCategories.length === 0 && (
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        No encontramos otro género con ese nombre.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-col items-stretch justify-between gap-3 border-t border-[var(--color-border)] pt-4 sm:flex-row sm:items-center">
                 <p className="tabular-nums text-xs text-[var(--color-text-muted)] sm:text-sm">
@@ -596,22 +706,20 @@ export function OnboardingFlowView() {
                   type="button"
                   disabled={!categoriesReady}
                   onClick={handleContinueToAnchors}
-                  className="inline-flex items-center justify-center gap-2 bg-[var(--color-accent)] px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)] disabled:cursor-not-allowed disabled:opacity-35 sm:text-sm"
-                  style={{ borderRadius: "var(--radius-sm)" }}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] px-6 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)] disabled:cursor-not-allowed disabled:opacity-35 sm:text-sm"
                 >
                   <span>Elegir películas ancla</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-            </>
+            </div>
           )}
         </div>
       )}
 
-      {/* GUIDED STEP 2: COMPACT SEARCH + 2x4 FILM GRID (minimal scroll) */}
+      {/* GUIDED STEP 2: COMPACT SEARCH + 2x4 ROUNDED FILM GRID */}
       {mode === "guided" && step === "anchors" && (
         <div className="animate-script-cue flex flex-1 flex-col justify-between gap-4">
-          {/* Compact row: catalog search with floating dropdown + inline selected chips */}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
             <div className="relative">
               <label htmlFor="anchor-search-input" className="sr-only">
@@ -619,7 +727,7 @@ export function OnboardingFlowView() {
               </label>
               <div className="relative">
                 <Search
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                  className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
                   aria-hidden="true"
                 />
                 <input
@@ -628,11 +736,11 @@ export function OnboardingFlowView() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Sumá una favorita por título (ej.: Drive, Parasite, Nueve reinas...)"
-                  className="w-full border border-[var(--color-border)] border-b-2 border-b-[var(--color-lette-orange)] bg-[var(--color-surface)] py-2.5 pr-9 pl-10 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
+                  className="w-full rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] py-2.5 pr-9 pl-10 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-lette-orange)] focus:outline-none"
                 />
                 {searching && (
                   <Loader2
-                    className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--color-lette-orange-text)]"
+                    className="absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--color-lette-orange-text)]"
                     aria-label="Buscando películas"
                   />
                 )}
@@ -644,13 +752,11 @@ export function OnboardingFlowView() {
                 </p>
               )}
 
-              {/* Floating dropdown so it doesn't push the grid down */}
               {searchQuery.trim().length >= 2 && (searchResults.length > 0 || (!searching && !searchError)) && (
                 <div
-                  className="absolute right-0 left-0 z-20 mt-1 max-h-64 overflow-y-auto border border-[var(--color-border)] bg-[var(--color-surface)]"
+                  className="absolute right-0 left-0 z-20 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]"
                   style={{
-                    borderRadius: "var(--radius-md)",
-                    boxShadow: "0 14px 28px -12px rgba(23, 22, 20, 0.25)",
+                    boxShadow: "0 18px 32px -12px rgba(23, 22, 20, 0.25)",
                   }}
                 >
                   {searchResults.length === 0 ? (
@@ -694,7 +800,7 @@ export function OnboardingFlowView() {
                                 setSearchQuery("");
                                 setSearchResults([]);
                               }}
-                              className="inline-flex shrink-0 items-center gap-1 border px-2.5 py-1 text-xs font-semibold transition-colors"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
                               style={{
                                 borderColor: picked
                                   ? "var(--color-lette-orange)"
@@ -705,7 +811,6 @@ export function OnboardingFlowView() {
                                 color: picked
                                   ? "var(--color-accent-contrast)"
                                   : "var(--color-text)",
-                                borderRadius: "var(--radius-sm)",
                               }}
                             >
                               {picked ? (
@@ -740,13 +845,12 @@ export function OnboardingFlowView() {
                   return (
                     <span
                       key={film.tconst}
-                      className="inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium text-[var(--color-text)]"
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium text-[var(--color-text)]"
                       style={{
                         backgroundColor: "var(--color-surface)",
                         borderColor: isContrast
                           ? "var(--color-lette-blue)"
                           : "var(--color-lette-orange)",
-                        borderRadius: "var(--radius-sm)",
                       }}
                     >
                       <span className="max-w-[140px] truncate">{film.title}</span>
@@ -765,21 +869,19 @@ export function OnboardingFlowView() {
             </div>
           </div>
 
-          {/* 8-film grid (2 rows x 4 on desktop) */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[var(--color-text-muted)]">
-                Selección de tus categorías más{" "}
+                Selección fiel a tus géneros más{" "}
                 <span className="font-semibold text-[var(--color-lette-blue)]">Contraste</span>{" "}
-                fuera de ellas para calibrar el perfil.
+                para afinar tu perfil.
               </p>
 
               <button
                 type="button"
                 disabled={candsLoading}
                 onClick={handleRefreshCandidates}
-                className="inline-flex items-center gap-1.5 border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] disabled:opacity-40"
-                style={{ borderRadius: "var(--radius-sm)" }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] disabled:opacity-40"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${candsLoading ? "animate-spin" : ""}`}
@@ -795,7 +897,7 @@ export function OnboardingFlowView() {
                 <span>Buscando películas representativas...</span>
               </div>
             ) : candsError ? (
-              <div className="border border-[var(--color-lette-orange)] bg-[var(--color-surface)] p-4 text-sm">
+              <div className="rounded-2xl border border-[var(--color-lette-orange)] bg-[var(--color-surface)] p-4 text-sm">
                 <p className="text-[var(--color-text)]">{candsError}</p>
               </div>
             ) : (
@@ -810,7 +912,7 @@ export function OnboardingFlowView() {
                       type="button"
                       aria-pressed={picked}
                       onClick={() => toggleAnchor(film, isContrast)}
-                      className="group relative flex flex-col border p-2 text-left transition-colors duration-150"
+                      className="group relative flex flex-col rounded-2xl border p-2 text-left transition-all duration-150 active:scale-[0.98]"
                       style={{
                         backgroundColor: picked
                           ? "color-mix(in srgb, var(--color-lette-orange) 10%, var(--color-surface))"
@@ -818,7 +920,6 @@ export function OnboardingFlowView() {
                         borderColor: picked
                           ? "var(--color-lette-orange)"
                           : "var(--color-border)",
-                        borderRadius: "var(--radius-md)",
                       }}
                     >
                       <div className="relative w-full">
@@ -826,12 +927,11 @@ export function OnboardingFlowView() {
 
                         {isContrast && (
                           <span
-                            className="absolute top-1.5 left-1.5 border px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase backdrop-blur-sm"
+                            className="absolute top-1.5 left-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase backdrop-blur-sm"
                             style={{
                               backgroundColor: "var(--color-media-pill-bg)",
                               borderColor: "var(--color-lette-blue)",
                               color: "var(--color-media-text)",
-                              borderRadius: "var(--radius-sm)",
                             }}
                           >
                             Contraste
@@ -839,7 +939,7 @@ export function OnboardingFlowView() {
                         )}
 
                         <span
-                          className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center border transition-colors"
+                          className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full border transition-colors"
                           style={{
                             backgroundColor: picked
                               ? "var(--color-lette-orange)"
@@ -850,7 +950,6 @@ export function OnboardingFlowView() {
                             color: picked
                               ? "var(--color-accent-contrast)"
                               : "var(--color-media-text)",
-                            borderRadius: "var(--radius-sm)",
                           }}
                           aria-hidden="true"
                         >
@@ -877,8 +976,7 @@ export function OnboardingFlowView() {
             <button
               type="button"
               onClick={() => setStep("categories")}
-              className="inline-flex items-center justify-center gap-2 border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-text-muted)] sm:text-sm"
-              style={{ borderRadius: "var(--radius-sm)" }}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-2.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-text-muted)] sm:text-sm"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Volver a categorías</span>
@@ -887,11 +985,10 @@ export function OnboardingFlowView() {
             <button
               type="button"
               disabled={!anchorsReady || submitting}
-              onClick={handleSendToCopilot}
-              className="inline-flex items-center justify-center gap-2 bg-[var(--color-accent)] px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)] disabled:cursor-not-allowed disabled:opacity-35 sm:text-sm"
-              style={{ borderRadius: "var(--radius-sm)" }}
+              onClick={handleSendToExplore}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] px-6 py-2.5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)] disabled:cursor-not-allowed disabled:opacity-35 sm:text-sm"
             >
-              <span>Ver recomendaciones en el Copiloto</span>
+              <span>Armar mis recomendaciones</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>

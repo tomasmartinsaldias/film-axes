@@ -6,10 +6,12 @@ import {
   uploadLetterboxdOnboarding,
 } from "@/lib/api";
 import {
+  MEMORY_MAX_ITEMS,
   applyLoggedFilmsToProfile,
   applyMemoryOps,
   loadCopilotChatSession,
   loadCopilotMemorySession,
+  loadOnboardingResult,
   saveCopilotChatSession,
   saveCopilotMemorySession,
   saveOnboardingResult,
@@ -33,6 +35,82 @@ export interface CopilotStoreState {
   streamingMsgIndex: number | null;
   bootId: string | null;
   hydrated: boolean;
+}
+
+const GENRE_LABELS_ES: Record<string, string> = {
+  Action: "Acción",
+  Adventure: "Aventura",
+  Animation: "Animación",
+  Biography: "Biografía",
+  Comedy: "Comedia",
+  Crime: "Policial y crimen",
+  Documentary: "Documental",
+  Drama: "Drama",
+  Family: "Familiar",
+  Fantasy: "Fantasía",
+  "Film-Noir": "Cine negro",
+  History: "Historia",
+  Horror: "Terror",
+  Music: "Música",
+  Musical: "Musical",
+  Mystery: "Misterio",
+  Romance: "Romance",
+  "Sci-Fi": "Ciencia ficción",
+  Sport: "Deporte",
+  Thriller: "Thriller",
+  War: "Bélico",
+  Western: "Western",
+};
+
+function capMemoryText(text: string, maxChars = 160): string {
+  const clean = text.trim();
+  return clean.length > maxChars ? `${clean.slice(0, maxChars - 1).trim()}…` : clean;
+}
+
+export function buildOnboardingMemoryItems(result: OnboardingConsolidateResponse): MemoryItem[] {
+  const items: MemoryItem[] = [];
+
+  if (result.selected_categories.length > 0) {
+    const labels = result.selected_categories.map((g) => GENRE_LABELS_ES[g] ?? g).join(", ");
+    items.push({
+      id: "onb-genres",
+      text: capMemoryText(`Géneros calibrados por el usuario: ${labels}`),
+    });
+  }
+
+  if (result.selected_anchors.length > 0) {
+    const anchorsText = result.selected_anchors
+      .slice(0, 6)
+      .map((a) => `${a.title} (${a.year})`)
+      .join(", ");
+    items.push({
+      id: "onb-anchors",
+      text: capMemoryText(`Películas favoritas / ancla del usuario (ya vistas): ${anchorsText}`),
+    });
+  }
+
+  const allKeywords = Array.from(
+    new Set(result.topics.flatMap((t) => t.keywords ?? []).filter(Boolean)),
+  ).slice(0, 6);
+  const topicTitles = result.topics.map((t) => t.title).slice(0, 3).join(" · ");
+  const topicSummary = allKeywords.length > 0 ? `${topicTitles} (${allKeywords.join(", ")})` : topicTitles;
+  if (topicSummary.trim()) {
+    items.push({
+      id: "onb-topics",
+      text: capMemoryText(`Motivos y climas del perfil inicial: ${topicSummary}`),
+    });
+  }
+
+  return items;
+}
+
+export function mergeOnboardingMemory(
+  existing: MemoryItem[],
+  result: OnboardingConsolidateResponse,
+): MemoryItem[] {
+  const customItems = existing.filter((item) => !item.id.startsWith("onb-"));
+  const seeded = buildOnboardingMemoryItems(result);
+  return [...seeded, ...customItems].slice(-MEMORY_MAX_ITEMS);
 }
 
 const INITIAL_STATE: CopilotStoreState = {
@@ -97,7 +175,11 @@ export function hydrateCopilotStore(): void {
 
   if (!state.hydrated) {
     const initialMessages = stored?.messages ?? [];
-    const initialMemory = storedMemory?.items ?? [];
+    let initialMemory = storedMemory?.items ?? [];
+    const storedOnboarding = loadOnboardingResult();
+    if (storedOnboarding && !initialMemory.some((item) => item.id.startsWith("onb-"))) {
+      initialMemory = mergeOnboardingMemory(initialMemory, storedOnboarding);
+    }
     const initialBootId = stored?.bootId ?? storedMemory?.bootId ?? null;
     state = {
       ...state,
@@ -330,6 +412,8 @@ async function executeOnboardingConsolidation(
   try {
     const consolidated = await runner();
     saveOnboardingResult(consolidated);
+    const nextMemory = mergeOnboardingMemory(state.memory, consolidated);
+    persistMemory(nextMemory, state.bootId);
     const { reply, films } = formatConsolidatedTopicsReply(consolidated);
     const assistantMessage: CopilotAgentMessage = {
       role: "assistant",
@@ -340,6 +424,7 @@ async function executeOnboardingConsolidation(
     setState((prev) => ({
       ...prev,
       messages: nextMessages,
+      memory: nextMemory,
       fallbackActive: consolidated.topics.some((t) => t.fallback),
       streamingMsgIndex: null,
     }));
@@ -419,10 +504,16 @@ export function seedCopilotConversation(
 
 export function resetCopilotChat(): void {
   if (state.busy) return;
+  const storedOnboarding = loadOnboardingResult();
+  const nextMemory =
+    state.memory.length === 0 && storedOnboarding
+      ? mergeOnboardingMemory([], storedOnboarding)
+      : state.memory;
   setState((prev) => ({
     ...prev,
     streamingMsgIndex: null,
     messages: [],
+    memory: nextMemory,
     errorMsg: null,
     fallbackActive: false,
   }));

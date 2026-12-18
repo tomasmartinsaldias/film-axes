@@ -13,6 +13,13 @@ import {
   undoCopilotLoggedFilm,
 } from "@/lib/copilotStore";
 import { fetchCopilotQuotaStatus, type CopilotQuotaStatus } from "@/lib/api";
+import {
+  getUserLibraryState,
+  hydrateUserLibrary,
+  setFilmFeedback,
+  subscribeUserLibrary,
+  toggleSavedFilm,
+} from "@/lib/userLibraryStore";
 import { CopilotLiveVoiceClient } from "@/lib/liveAudio";
 import {
   AXES,
@@ -784,7 +791,11 @@ function FilmReviewModal({
   );
 }
 
-export function CopilotChatView() {
+export interface CopilotChatViewProps {
+  embedded?: boolean;
+}
+
+export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {}) {
   const {
     messages,
     busy,
@@ -796,6 +807,11 @@ export function CopilotChatView() {
     subscribeCopilotStore,
     getCopilotStoreState,
     getCopilotStoreState,
+  );
+  const library = useSyncExternalStore(
+    subscribeUserLibrary,
+    getUserLibraryState,
+    getUserLibraryState,
   );
   const [draft, setDraft] = useState("");
   const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
@@ -811,6 +827,7 @@ export function CopilotChatView() {
 
   useEffect(() => {
     hydrateCopilotStore();
+    hydrateUserLibrary();
     return () => {
       liveClientRef.current?.abort();
     };
@@ -947,28 +964,48 @@ export function CopilotChatView() {
 
   return (
     <div
-      className="relative min-h-[calc(100vh-4rem)] w-full overflow-x-clip"
-      style={{ backgroundColor: "var(--color-background)" }}
+      className={
+        embedded
+          ? "relative flex h-full min-h-0 w-full flex-col overflow-hidden"
+          : "relative min-h-[calc(100vh-4rem)] w-full overflow-x-clip"
+      }
+      style={{ backgroundColor: embedded ? "transparent" : "var(--color-background)" }}
     >
       <LetteMascot active={recording} audioLevel={audioLevel} />
 
       <main
-        className={`relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-6xl flex-col px-5 pt-8 pb-4 font-['IBM_Plex_Mono',var(--font-mono),ui-monospace,monospace] text-[var(--color-text)] transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-8 ${
-          recording ? "lg:pl-48 xl:pl-52 2xl:pl-8" : ""
-        }`}
+        className={
+          embedded
+            ? "relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden text-[var(--color-text)]"
+            : `relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-6xl flex-col px-5 pt-8 pb-4 text-[var(--color-text)] transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-8 ${
+                recording ? "lg:pl-48 xl:pl-52 2xl:pl-8" : ""
+              }`
+        }
       >
-        <header className="mb-8 flex items-center justify-between gap-4 border-b border-[var(--color-border)] pb-5">
+        <header
+          className={
+            embedded
+              ? "mb-3 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] pb-2.5"
+              : "mb-8 flex items-center justify-between gap-4 border-b border-[var(--color-border)] pb-5"
+          }
+        >
           <div className="flex items-center gap-3.5">
             <div>
               <h1
-                className="text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
+                className={
+                  embedded
+                    ? "text-xl font-semibold tracking-tight text-[var(--color-text)]"
+                    : "text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
+                }
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Copiloto
               </h1>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
-                Conversá libremente para pedir ideas y nombres de películas.
-              </p>
+              {!embedded && (
+                <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-muted)] sm:text-sm">
+                  Conversá libremente para pedir ideas y nombres de películas.
+                </p>
+              )}
             </div>
           </div>
 
@@ -1009,23 +1046,39 @@ export function CopilotChatView() {
           </div>
         </header>
 
-        <div className={`flex-1 ${recording ? "pb-24 lg:pb-12" : "pb-12"}`}>
+        <div
+          className={
+            embedded
+              ? "min-h-0 flex-1 overflow-y-auto pr-1 pb-4"
+              : `flex-1 ${recording ? "pb-24 lg:pb-12" : "pb-12"}`
+          }
+        >
           {messages.length === 0 ? (
             <section
               aria-label="Sugerencias para empezar"
-              className="animate-script-cue py-8 sm:py-16"
+              className={embedded ? "animate-script-cue py-3 sm:py-4" : "animate-script-cue py-8 sm:py-16"}
             >
-              <div className="mb-6 inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.22em] text-[var(--color-pole-positive)] uppercase">
+              <div className={embedded ? "mb-3 inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.22em] text-[var(--color-pole-positive)] uppercase" : "mb-6 inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.22em] text-[var(--color-pole-positive)] uppercase"}>
                 <Film className="h-3.5 w-3.5" />
                 <span>Guion abierto</span>
               </div>
               <h2
-                className="mb-4 max-w-xl text-3xl leading-[1.15] font-semibold tracking-tight text-[var(--color-text)] sm:text-4xl"
+                className={
+                  embedded
+                    ? "mb-2 max-w-xl text-2xl leading-[1.15] font-semibold tracking-tight text-[var(--color-text)]"
+                    : "mb-4 max-w-xl text-3xl leading-[1.15] font-semibold tracking-tight text-[var(--color-text)] sm:text-4xl"
+                }
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 ¿Qué tenés ganas de ver hoy?
               </h2>
-              <p className="mb-12 max-w-[58ch] text-sm leading-7 text-[var(--color-text-muted)] sm:text-[15px]">
+              <p
+                className={
+                  embedded
+                    ? "mb-5 max-w-[58ch] text-xs leading-6 text-[var(--color-text-muted)] sm:text-sm"
+                    : "mb-12 max-w-[58ch] text-sm leading-7 text-[var(--color-text-muted)] sm:text-[15px]"
+                }
+              >
                 Contame qué género, época, clima o película tenés en mente y charlamos opciones concretas.
               </p>
 
@@ -1035,7 +1088,11 @@ export function CopilotChatView() {
                     key={prompt}
                     type="button"
                     onClick={() => void sendMessage(prompt)}
-                    className="group flex w-full items-center justify-between gap-4 rounded-none py-4 text-left text-sm leading-relaxed text-[var(--color-text)] transition-colors duration-200 hover:text-[var(--color-pole-positive)] sm:text-[15px]"
+                    className={
+                      embedded
+                        ? "group flex w-full items-center justify-between gap-3 rounded-none py-2.5 text-left text-xs leading-relaxed text-[var(--color-text)] transition-colors duration-200 hover:text-[var(--color-pole-positive)] sm:text-sm"
+                        : "group flex w-full items-center justify-between gap-4 rounded-none py-4 text-left text-sm leading-relaxed text-[var(--color-text)] transition-colors duration-200 hover:text-[var(--color-pole-positive)] sm:text-[15px]"
+                    }
                   >
                     <span className="transition-transform duration-200 ease-out group-hover:translate-x-2">
                       {prompt}
@@ -1125,64 +1182,75 @@ export function CopilotChatView() {
             event.preventDefault();
             void sendMessage(draft);
           }}
-          className="sticky bottom-0 flex items-end gap-3 border-t border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-background)_84%,transparent)] pt-4 pb-6 backdrop-blur-sm"
+          className={
+            embedded
+              ? "shrink-0 border-t border-[var(--color-border)] pt-2.5 pb-0"
+              : "sticky bottom-0 pt-3 pb-6"
+          }
         >
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void sendMessage(draft);
-              }
+          <div
+            className="flex items-end gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 transition-colors duration-200 focus-within:border-[var(--color-lette-orange)]"
+            style={{
+              boxShadow: "0 12px 26px -18px rgba(23, 22, 20, 0.22)",
             }}
-            placeholder={
-              recording
-                ? "Escuchando tu voz... se va escribiendo acá"
-                : transcribing
-                  ? "Terminando de transcribir..."
-                  : "Escribí lo que buscás, una película o un clima..."
-            }
-            readOnly={recording}
-            aria-label="Mensaje para el Copiloto"
-            className="max-h-36 min-h-[44px] flex-1 resize-none rounded-none border-b-2 border-[var(--color-border)] bg-transparent px-0 py-2 text-[15px] leading-relaxed text-[var(--color-text)] transition-colors duration-200 placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-pole-positive)] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => void handleToggleVoice()}
-            disabled={(busy || transcribing) && !recording}
-            aria-label={recording ? "Detener grabación" : "Hablar con el Copiloto"}
-            aria-pressed={recording}
-            title={recording ? "Detener grabación" : "Dictar al Copiloto"}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-none border px-3.5 text-xs font-bold tracking-[0.14em] uppercase transition-all duration-200 active:scale-[0.98] disabled:opacity-30 ${
-              recording
-                ? "border-[var(--color-pole-positive)] bg-[var(--color-pole-positive)] text-[var(--color-accent-contrast)]"
-                : "border-[var(--color-border)] bg-transparent text-[var(--color-text)] hover:border-[var(--color-pole-positive)] hover:text-[var(--color-pole-positive)]"
-            }`}
           >
-            {recording ? (
-              <>
-                <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
-                <Square className="h-3.5 w-3.5 fill-current" />
-                <span className="hidden sm:inline">Detener</span>
-              </>
-            ) : transcribing ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Mic className="h-4 w-4" />
-            )}
-          </button>
-          <button
-            type="submit"
-            disabled={busy || recording || transcribing || !draft.trim()}
-            aria-label="Enviar mensaje"
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-none bg-[var(--color-pole-positive)] px-5 text-xs font-bold tracking-[0.14em] text-[var(--color-accent-contrast)] uppercase transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-30"
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span>Enviar</span>
-          </button>
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void sendMessage(draft);
+                }
+              }}
+              placeholder={
+                recording
+                  ? "Escuchando tu voz... se va escribiendo acá"
+                  : transcribing
+                    ? "Terminando de transcribir..."
+                    : "Escribí lo que buscás, una película o un clima..."
+              }
+              readOnly={recording}
+              aria-label="Mensaje para el Copiloto"
+              className="max-h-36 min-h-[42px] flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => void handleToggleVoice()}
+              disabled={(busy || transcribing) && !recording}
+              aria-label={recording ? "Detener grabación" : "Hablar con el Copiloto"}
+              aria-pressed={recording}
+              title={recording ? "Detener grabación" : "Dictar al Copiloto"}
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all duration-200 active:scale-[0.98] disabled:opacity-30 ${
+                recording
+                  ? "border-[var(--color-lette-orange)] bg-[var(--color-lette-orange)] text-[var(--color-accent-contrast)]"
+                  : "border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:border-[var(--color-lette-orange)] hover:text-[var(--color-lette-orange-text)]"
+              }`}
+            >
+              {recording ? (
+                <>
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span className="hidden sm:inline">Detener</span>
+                </>
+              ) : transcribing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Mic className="h-4 w-4" />
+              )}
+            </button>
+            <button
+              type="submit"
+              disabled={busy || recording || transcribing || !draft.trim()}
+              aria-label="Enviar mensaje"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-4 text-xs font-semibold text-[var(--color-accent-contrast)] transition-colors duration-200 hover:bg-[var(--color-lette-orange-text)] active:scale-[0.98] disabled:opacity-30"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Enviar</span>
+            </button>
+          </div>
         </form>
       </main>
 
@@ -1193,7 +1261,12 @@ export function CopilotChatView() {
           userVector={[0, 0, 0, 0, 0, 0, 0]}
           axesMeta={DEFAULT_AXES_META}
           onClose={() => setSelectedCard(null)}
-          onMarkSeen={() => {}}
+          onMarkSeen={() => setFilmFeedback(selectedCard.film, "seen")}
+          onLikeFilm={(film) => setFilmFeedback(film, "like")}
+          onDislikeFilm={(film) => setFilmFeedback(film, "dislike")}
+          getFeedbackStatus={(tc) => library.watched[tc]?.status}
+          isInWishlist={(tc) => library.saved.some((f) => f.tconst === tc)}
+          onToggleWishlist={(film) => toggleSavedFilm(film)}
         />
       )}
 

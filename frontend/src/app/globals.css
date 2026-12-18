@@ -493,6 +493,87 @@
   animation: letteWingFlap 7.5s ease-in-out infinite;
 }
 
+@keyframes letteIntroCaterpillar {
+  0% {
+    opacity: 0;
+    transform: scale(1.62) translateY(18px);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.38) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0px);
+  }
+}
+
+@keyframes letteStaggerReveal {
+  0%,
+  22% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.lette-intro-emblem {
+  animation: letteIntroCaterpillar 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lette-reveal-1 {
+  animation: letteStaggerReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.lette-reveal-2 {
+  animation: letteStaggerReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+}
+
+.lette-reveal-3 {
+  animation: letteStaggerReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.42s both;
+}
+
+@keyframes lbxPulseTravel {
+  0%,
+  100% {
+    transform: translateX(0px);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateX(10px);
+    opacity: 1;
+  }
+}
+
+@keyframes lbxCardFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.lbx-flow-arrow {
+  animation: lbxPulseTravel 2.4s ease-in-out infinite;
+}
+
+.lbx-flow-card-1 {
+  animation: lbxCardFloat 3.6s ease-in-out infinite;
+}
+
+.lbx-flow-card-2 {
+  animation: lbxCardFloat 3.6s ease-in-out 0.45s infinite;
+}
+
+.lbx-flow-card-3 {
+  animation: lbxCardFloat 3.6s ease-in-out 0.9s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-script-cue,
   .animate-poster-in,
@@ -501,6 +582,14 @@
   .lette-meta-butterfly,
   .lette-meta-wing-left,
   .lette-meta-wing-right,
+  .lette-intro-emblem,
+  .lette-reveal-1,
+  .lette-reveal-2,
+  .lette-reveal-3,
+  .lbx-flow-arrow,
+  .lbx-flow-card-1,
+  .lbx-flow-card-2,
+  .lbx-flow-card-3,
   .animate-noir-spotlight,
   .animate-noir-patrol-red,
   .animate-noir-patrol-blue,

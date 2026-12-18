@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FileArchive, MessageSquare, Search } from "lucide-react";
+import { ArrowRight, MessageSquare, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -61,9 +61,9 @@ export function LandingHeroView() {
       style={{ backgroundColor: "var(--color-background)" }}
     >
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center text-center">
-        {/* Centered brand metamorphosis: faceless caterpillar -> flapping translucent butterfly */}
-        <div className="mb-4 flex flex-col items-center gap-1">
-          <LetteMetamorphosisHero className="h-24 w-40 sm:h-28 sm:w-44" />
+        {/* Giant caterpillar -> butterfly emblem orchestrating the page reveal */}
+        <div className="lette-intro-emblem mb-4 flex flex-col items-center gap-1.5">
+          <LetteMetamorphosisHero className="h-28 w-44 sm:h-32 sm:w-52" />
           <span
             className="text-2xl leading-none font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl"
             style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.02em" }}
@@ -73,25 +73,25 @@ export function LandingHeroView() {
         </div>
 
         <h1
-          className="mt-2 max-w-2xl text-3xl leading-[1.08] font-semibold tracking-tight text-[var(--color-text)] sm:text-5xl"
+          className="lette-reveal-1 mt-1 max-w-2xl text-3xl leading-[1.08] font-semibold tracking-tight text-[var(--color-text)] sm:text-5xl"
           style={{ fontFamily: "var(--font-display)", letterSpacing: "-0.03em" }}
         >
           Encontrá qué ver por lo que cuenta.
         </h1>
 
-        <p className="mt-3 max-w-[56ch] text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
+        <p className="lette-reveal-1 mt-3 max-w-[56ch] text-sm leading-relaxed text-[var(--color-text-muted)] sm:text-base">
           Un copiloto cinéfilo que lee tramas, pasajes y etiquetas reales del catálogo para explicarte cada película con un porqué concreto.
         </p>
 
-        {/* Big Google-style central input matching the editorial bottom-rule bar */}
-        <div className="mt-8 w-full max-w-3xl">
+        {/* Big rounded Google-style tech product bar */}
+        <div className="lette-reveal-2 mt-8 w-full max-w-3xl">
           <button
             type="button"
             onClick={handleTriggerClick}
             aria-label="Abrir configuración de gustos para empezar con el Copiloto"
-            className="group flex min-h-[68px] w-full cursor-text items-center justify-between gap-4 border border-[var(--color-border)] border-b-2 border-b-[var(--color-lette-orange)] bg-[var(--color-surface)] px-4 py-3 text-left transition-all duration-200 hover:border-[var(--color-text-muted)] hover:border-b-[var(--color-lette-orange)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-lette-orange)] sm:min-h-[76px] sm:px-6"
+            className="group flex min-h-[68px] w-full cursor-text items-center justify-between gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-lette-orange)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-lette-orange)] sm:min-h-[76px] sm:px-6"
             style={{
-              boxShadow: "0 18px 34px -24px rgba(23, 22, 20, 0.24)",
+              boxShadow: "0 20px 38px -24px rgba(23, 22, 20, 0.24)",
             }}
           >
             <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
@@ -111,22 +111,21 @@ export function LandingHeroView() {
               </div>
             </div>
 
-            <span className="inline-flex h-10 shrink-0 items-center gap-2 bg-[var(--color-accent)] px-4 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors duration-200 group-hover:bg-[var(--color-lette-orange-text)] sm:h-11 sm:px-5 sm:text-sm">
+            <span className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[var(--color-accent)] px-5 text-xs font-semibold tracking-wide text-[var(--color-accent-contrast)] transition-colors duration-200 group-hover:bg-[var(--color-lette-orange-text)] sm:h-11 sm:px-6 sm:text-sm">
               <span>Empezar</span>
               <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </span>
           </button>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[var(--color-text-muted)] sm:text-sm">
-          <span>30 segundos para calibrar tus gustos</span>
+        <div className="lette-reveal-3 mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-[var(--color-text-muted)] sm:text-sm">
+          <span>2 pasos para calibrar tus gustos</span>
           <span aria-hidden="true">·</span>
           <Link
             href="/onboarding?mode=expert"
-            className="inline-flex items-center gap-1.5 font-medium text-[var(--color-text)] underline decoration-[var(--color-border)] underline-offset-4 transition-colors hover:text-[var(--color-lette-orange-text)] hover:decoration-[var(--color-lette-orange)]"
+            className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-1 font-medium text-[var(--color-text)] transition-colors hover:border-[var(--color-lette-orange)] hover:text-[var(--color-lette-orange-text)]"
           >
-            <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Modo experto: subí tu .zip de Letterboxd</span>
+            ¿Usás Letterboxd? Traé tu historial
           </Link>
           <span aria-hidden="true">·</span>
           <Link
@@ -139,8 +138,8 @@ export function LandingHeroView() {
         </div>
       </div>
 
-      {/* Editorial proof strip at bottom without heavy boxes */}
-      <footer className="mx-auto mt-8 grid w-full max-w-4xl grid-cols-1 gap-3 border-t border-[var(--color-border)] pt-4 text-left sm:grid-cols-3 sm:gap-6">
+      {/* Editorial proof strip at bottom */}
+      <footer className="lette-reveal-3 mx-auto mt-8 grid w-full max-w-4xl grid-cols-1 gap-3 border-t border-[var(--color-border)] pt-4 text-left sm:grid-cols-3 sm:gap-6">
         <div className="space-y-0.5">
           <p className="text-xs font-semibold text-[var(--color-text)]">
             Sin inventar títulos
@@ -162,7 +161,7 @@ export function LandingHeroView() {
             Con o sin Letterboxd
           </p>
           <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-            Empezá en dos pasos o cargá tu archivo en memoria.
+            Calibrá en 2 pasos o conectá tu historial en memoria.
           </p>
         </div>
       </footer>
