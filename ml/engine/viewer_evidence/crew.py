@@ -150,14 +150,16 @@ def _count_tiers(reported: list[dict]) -> dict[str, int]:
 
 
 def _names(cat: Catalog) -> dict[str, str]:
+    """IMDb person names (D-254) with the catalog's director_names as fallback."""
     df = cat.df
-    if "director_ids" not in df.columns or "director_names" not in df.columns:
-        return {}
     out = {}
+    if "director_ids" not in df.columns or "director_names" not in df.columns:
+        return dict(cat.person_names)
     for ids, names in zip(df["director_ids"].to_list(), df["director_names"].to_list()):
         for i, nm in zip(ids or [], names or []):
             if nm:
                 out[i] = nm
+    out.update(cat.person_names)
     return out
 
 
@@ -179,7 +181,10 @@ def crew_facts(history, cat: Catalog, *, stage_start: date | None, extras: pl.Da
         if "collection" in extras.columns else {}
     rows = np.array([r["row"] for r in scope])
     y = taste._target(scope)
-    units = np.unique([coll.get(r["tconst"], r["tconst"]) for r in scope], return_inverse=True)[1]
+    unit_keys = [coll.get(r["tconst"], r["tconst"]) for r in scope]
+    uniq, units = np.unique(unit_keys, return_inverse=True)
+    coll_names = set(coll.values())
+    is_collection = np.array([k in coll_names for k in uniq])  # a unit is a franchise iff its key is a collection name
     ctrl = taste._standardize(taste._control_matrix(rows, cat))
 
     gate_rho, gate_p = _gate(_adjacency(cat, rows), ctrl, y, units, np.random.default_rng([seed, 11]), n_perm_gate)
@@ -196,7 +201,14 @@ def crew_facts(history, cat: Catalog, *, stage_start: date | None, extras: pl.Da
         summary.update(placebo_share=_r(np.mean([c["firm"] > 0 for c in null])),  # D-250 (8): firm only
                        placebo_mean_by_tier={t: _r(np.mean([c[t] for c in null])) for t in TIERS}, n_placebo=n_placebo)
 
-    names = _names(cat)  # directors only; other roles stay unnamed until the IMDb names file is wired (pending)
+    names = _names(cat)  # person_names.parquet (D-254), director_names as fallback; unnamed ids stay None
+
+    def top_franchise(ix) -> str | None:
+        """Collection name of the person's largest unit; None if it is a standalone film or has a single film (a tie)."""
+        counts = np.bincount(units[ix])
+        u = int(counts.argmax())
+        return str(uniq[u]) if is_collection[u] and counts[u] >= 2 else None
+
     out = []
     ranked = sorted(reported, key=lambda c: (TIERS.index(c["tier"]), -abs(c["effect"])))
     n_firm_probable = sum(c["tier"] != "hint" for c in ranked)
@@ -206,6 +218,7 @@ def crew_facts(history, cat: Catalog, *, stage_start: date | None, extras: pl.Da
                   "effect": _r(c["effect"]), "direction": "above" if c["above"] else "below", "n": len(c["ix"]),
                   "p": _r(c["p"]), "q": _r(c["q"]),
                   # descriptive (not a filter, D-251): share of the person's films from their largest franchise unit
-                  "top_franchise_share": _r(float(np.bincount(units[c["ix"]]).max() / len(c["ix"])))}
+                  "top_franchise_share": _r(float(np.bincount(units[c["ix"]]).max() / len(c["ix"]))),
+                  "top_franchise": top_franchise(c["ix"])}
         out.append(_fact(f"E11.crew.{c['person_id']}", "crew", values, len(c["ix"]), [scope[i] for i in order]))
     return [*out, _fact("E11.summary", "crew", summary, n, [])]
