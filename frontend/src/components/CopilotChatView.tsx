@@ -1138,6 +1138,7 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
 
               {busy && (
                 <LetteMetamorphosisLoader
+                  variant={embedded ? "inline" : "overlay"}
                   label={statusText}
                   sublabel="Esto puede tardar unos segundos"
                 />

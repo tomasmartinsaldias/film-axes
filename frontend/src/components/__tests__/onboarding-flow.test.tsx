@@ -349,12 +349,21 @@ describe("Lette Landing, Onboarding, Explore & Profile", () => {
 
     unmount();
 
-    render(<ProfileView />);
+    const { container } = render(<ProfileView />);
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /lo que sabemos de vos/i })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: /películas que guardaste \(1\)/i })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: /películas que viste/i })).toBeInTheDocument();
       expect(screen.getAllByText(/the day of the jackal/i).length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText(/paleta de tus alas/i)).toBeInTheDocument();
+      expect(screen.getByText(/inicio ·/i)).toBeInTheDocument();
+      expect(screen.getByText(/interacciones ·/i)).toBeInTheDocument();
+      expect(screen.getByText(/agenda y diario ·/i)).toBeInTheDocument();
     });
+    const butterflySvg = container.querySelector("svg[data-tinted='true']");
+    expect(butterflySvg).not.toBeNull();
+    expect(Number(butterflySvg?.getAttribute("data-spot-count") ?? "0")).toBeGreaterThan(0);
+    expect(Number(butterflySvg?.getAttribute("data-voronoi-cells") ?? "0")).toBeGreaterThan(0);
+    expect(Number(butterflySvg?.getAttribute("data-fractal-facets") ?? "0")).toBeGreaterThan(0);
   });
 });

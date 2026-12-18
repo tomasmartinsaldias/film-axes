@@ -574,39 +574,71 @@
   animation: lbxCardFloat 3.6s ease-in-out 0.9s infinite;
 }
 
-/* ── Lette loading metamorphosis: worm eats data tokens -> cocoon -> butterfly ── */
+/* ── Lette butterfly fluid wing breath ── */
+@keyframes letteWingFluidLeft {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(-2.4deg) scaleX(0.91);
+  }
+}
+
+@keyframes letteWingFluidRight {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(2.4deg) scaleX(0.91);
+  }
+}
+
+.lette-wing-fluid-left {
+  transform-origin: 99px 72px;
+  animation: letteWingFluidLeft 4.4s ease-in-out infinite;
+}
+
+.lette-wing-fluid-right {
+  transform-origin: 101px 72px;
+  animation: letteWingFluidRight 4.4s ease-in-out infinite;
+}
+
+/* ── Lette loading metamorphosis: curved stream -> inchworm eats tokens -> chrysalis -> butterfly ── */
+@keyframes letteLoaderTrackFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
 @keyframes letteLoaderWormCycle {
   0% {
     opacity: 1;
-    transform: translateX(0px) scaleX(1) scaleY(1);
+    transform: translateX(0px) scale(1);
   }
-  16% {
+  18% {
     opacity: 1;
-    transform: translateX(12px) scaleX(0.92) scaleY(1.06);
+    transform: translateX(16px) scaleX(0.96) scaleY(1.03);
   }
-  26% {
+  34% {
     opacity: 1;
-    transform: translateX(18px) scaleX(1.04) scaleY(0.97);
+    transform: translateX(30px) scaleX(1.02) scaleY(0.98);
   }
-  36% {
+  52% {
     opacity: 1;
-    transform: translateX(30px) scaleX(0.91) scaleY(1.07);
+    transform: translateX(48px) scaleX(0.94) scaleY(1.05);
   }
-  46% {
-    opacity: 1;
-    transform: translateX(36px) scaleX(1.04) scaleY(0.97);
-  }
-  56% {
-    opacity: 1;
-    transform: translateX(48px) scaleX(0.9) scaleY(1.08);
-  }
-  65% {
+  62% {
     opacity: 0;
-    transform: translateX(58px) scale(0.76);
+    transform: translateX(62px) scale(0.72);
   }
-  95% {
+  94% {
     opacity: 0;
-    transform: translateX(0px) scale(0.94);
+    transform: translateX(0px) scale(0.92);
   }
   100% {
     opacity: 1;
@@ -614,82 +646,205 @@
   }
 }
 
-@keyframes letteLoaderBit1 {
+@keyframes letteInchSeg {
+  0%,
+  100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  35% {
+    transform: translateY(-4.5px) scaleX(0.95) scaleY(1.06);
+  }
+  70% {
+    transform: translateY(0.5px) scaleX(1.04) scaleY(0.96);
+  }
+}
+
+@keyframes letteEatHeadLunge {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(4px, -3px) rotate(6deg);
+  }
+  55% {
+    transform: translate(6px, 0px) rotate(-4deg);
+  }
+}
+
+@keyframes letteEatRipple {
+  0%,
+  12%,
+  64%,
+  100% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  22%,
+  44% {
+    opacity: 0.72;
+    transform: scale(1.1);
+  }
+  32%,
+  56% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes letteStreamBit1 {
   0% {
     opacity: 0;
-    transform: translateX(26px) scale(0.85);
+    transform: translate(24px, 4px) scale(0.82) rotate(6deg);
   }
   8% {
     opacity: 1;
-    transform: translateX(0px) scale(1);
+    transform: translate(0px, -4px) scale(1) rotate(0deg);
   }
-  16% {
+  19% {
     opacity: 1;
-    transform: translateX(-62px) scale(1);
+    transform: translate(-68px, -1px) scale(0.95) rotate(-8deg);
   }
-  22%,
+  24%,
   100% {
     opacity: 0;
-    transform: translateX(-82px) scale(0.35);
+    transform: translate(-86px, 2px) scale(0.2);
   }
 }
 
-@keyframes letteLoaderBit2 {
+@keyframes letteStreamBit2 {
   0%,
-  14% {
+  10% {
     opacity: 0;
-    transform: translateX(22px) scale(0.85);
+    transform: translate(24px, -5px) scale(0.8);
   }
-  22% {
+  18% {
     opacity: 1;
-    transform: translateX(0px) scale(1);
+    transform: translate(0px, 2px) scale(1);
   }
-  35% {
+  30% {
     opacity: 1;
-    transform: translateX(-78px) scale(1);
+    transform: translate(-88px, -5px) scale(0.96);
   }
-  41%,
+  35%,
   100% {
     opacity: 0;
-    transform: translateX(-98px) scale(0.35);
+    transform: translate(-106px, 1px) scale(0.2);
   }
 }
 
-@keyframes letteLoaderBit3 {
+@keyframes letteStreamBit3 {
   0%,
-  32% {
+  20% {
     opacity: 0;
-    transform: translateX(18px) scale(0.85);
+    transform: translate(22px, 5px) scale(0.75) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(0px, -4px) scale(1.05) rotate(24deg);
   }
   40% {
     opacity: 1;
-    transform: translateX(0px) scale(1);
+    transform: translate(-106px, 2px) scale(0.96) rotate(90deg);
   }
-  54% {
-    opacity: 1;
-    transform: translateX(-96px) scale(1);
-  }
-  60%,
+  45%,
   100% {
     opacity: 0;
-    transform: translateX(-116px) scale(0.35);
+    transform: translate(-124px, 0px) scale(0.2);
   }
 }
 
-@keyframes letteLoaderCocoon {
+@keyframes letteStreamBit4 {
   0%,
-  56% {
+  30% {
     opacity: 0;
-    transform: scale(0.65) rotate(0deg);
+    transform: translate(22px, -4px) scale(0.8);
   }
-  64% {
-    opacity: 0.9;
-    transform: scale(1.06) rotate(45deg);
+  38% {
+    opacity: 1;
+    transform: translate(0px, 4px) scale(1);
   }
-  72%,
+  50% {
+    opacity: 1;
+    transform: translate(-126px, -4px) scale(0.95);
+  }
+  55%,
   100% {
     opacity: 0;
-    transform: scale(1.28) rotate(90deg);
+    transform: translate(-142px, 2px) scale(0.2);
+  }
+}
+
+@keyframes letteStreamBit5 {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translate(18px, 4px) scale(0.78);
+  }
+  46% {
+    opacity: 1;
+    transform: translate(-18px, -5px) scale(1);
+  }
+  57% {
+    opacity: 1;
+    transform: translate(-146px, 2px) scale(0.9);
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: translate(-162px, 4px) scale(0.2);
+  }
+}
+
+@keyframes letteChrysalisOuter {
+  0%,
+  55% {
+    opacity: 0;
+    transform: scale(0.55) rotate(0deg);
+  }
+  63% {
+    opacity: 0.92;
+    transform: scale(1.05) rotate(55deg);
+  }
+  73%,
+  100% {
+    opacity: 0;
+    transform: scale(1.36) rotate(120deg);
+  }
+}
+
+@keyframes letteChrysalisInner {
+  0%,
+  57% {
+    opacity: 0;
+    transform: scale(0.6) rotate(0deg);
+  }
+  65% {
+    opacity: 0.85;
+    transform: scale(1.02) rotate(-65deg);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1.24) rotate(-130deg);
+  }
+}
+
+@keyframes letteLoaderAuraPulse {
+  0%,
+  54%,
+  96%,
+  100% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  66% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
+  84% {
+    opacity: 0.72;
+    transform: scale(1.12);
   }
 }
 
@@ -697,96 +852,163 @@
   0%,
   60% {
     opacity: 0;
-    transform: translate(70px, 8px) scale(0.72);
+    transform: translateY(10px) scale(0.68);
   }
   70% {
     opacity: 1;
-    transform: translate(70px, 0px) scale(1);
+    transform: translateY(0px) scale(1);
   }
-  84% {
+  77% {
     opacity: 1;
-    transform: translate(70px, -4px) scale(1.02);
+    transform: translateY(-4px) scale(1.03);
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(-1px) scale(0.99);
   }
   94%,
   100% {
     opacity: 0;
-    transform: translate(70px, 2px) scale(0.84);
+    transform: translateY(-8px) scale(0.84);
   }
 }
 
-@keyframes letteLoaderWingFlap {
+@keyframes lettePollenFloat {
   0%,
-  62%,
-  96%,
+  64% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.5);
+  }
+  74% {
+    opacity: 0.85;
+    transform: translateY(-4px) scale(1);
+  }
+  90%,
   100% {
-    transform: scaleX(1);
+    opacity: 0;
+    transform: translateY(-16px) scale(0.6);
   }
-  72% {
-    transform: scaleX(0.55);
-  }
-  78% {
-    transform: scaleX(1);
-  }
-  84% {
-    transform: scaleX(0.52);
-  }
-  90% {
-    transform: scaleX(1);
-  }
+}
+
+.lette-loader-track {
+  animation: letteLoaderTrackFlow 2.6s linear infinite;
+}
+
+.lette-loader-aura {
+  transform-origin: 170px 72px;
+  animation: letteLoaderAuraPulse 5.4s ease-in-out infinite;
 }
 
 .lette-loader-worm {
-  transform-origin: 102px 70px;
-  animation: letteLoaderWormCycle 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: 96px 76px;
+  animation: letteLoaderWormCycle 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lette-eat-seg-1 {
+  transform-origin: 66px 76px;
+  animation: letteInchSeg 1.35s ease-in-out infinite;
+}
+
+.lette-eat-seg-2 {
+  transform-origin: 96px 76px;
+  animation: letteInchSeg 1.35s ease-in-out 0.16s infinite;
+}
+
+.lette-eat-seg-3 {
+  transform-origin: 126px 76px;
+  animation: letteEatHeadLunge 1.35s ease-in-out 0.28s infinite;
+}
+
+.lette-eat-ripple-1 {
+  transform-origin: 154px 74px;
+  animation: letteEatRipple 5.4s ease-out infinite;
+}
+
+.lette-eat-ripple-2 {
+  transform-origin: 166px 72px;
+  animation: letteEatRipple 5.4s ease-out 0.38s infinite;
 }
 
 .lette-loader-bit-1 {
-  transform-origin: 220px 67px;
-  animation: letteLoaderBit1 5.2s ease-in-out infinite;
+  transform-origin: 225px 72px;
+  animation: letteStreamBit1 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .lette-loader-bit-2 {
-  transform-origin: 255px 67px;
-  animation: letteLoaderBit2 5.2s ease-in-out infinite;
+  transform-origin: 246px 70px;
+  animation: letteStreamBit2 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .lette-loader-bit-3 {
-  transform-origin: 284px 67px;
-  animation: letteLoaderBit3 5.2s ease-in-out infinite;
+  transform-origin: 272px 68px;
+  animation: letteStreamBit3 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-.lette-loader-cocoon {
-  transform-origin: 160px 66px;
-  animation: letteLoaderCocoon 5.2s ease-out infinite;
+.lette-loader-bit-4 {
+  transform-origin: 295px 70px;
+  animation: letteStreamBit4 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lette-loader-bit-5 {
+  transform-origin: 318px 66px;
+  animation: letteStreamBit5 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lette-chrysalis-outer {
+  transform-origin: 170px 72px;
+  animation: letteChrysalisOuter 5.4s ease-out infinite;
+}
+
+.lette-chrysalis-inner {
+  transform-origin: 170px 72px;
+  animation: letteChrysalisInner 5.4s ease-out infinite;
 }
 
 .lette-loader-butterfly {
-  transform-origin: 90px 66px;
-  animation: letteLoaderButterfly 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: letteLoaderButterfly 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-.lette-loader-wing-left,
-.lette-loader-wing-right {
-  transform-origin: 90px 66px;
-  animation: letteLoaderWingFlap 5.2s ease-in-out infinite;
+.lette-pollen-1 {
+  animation: lettePollenFloat 5.4s ease-out infinite;
+}
+
+.lette-pollen-2 {
+  animation: lettePollenFloat 5.4s ease-out 0.18s infinite;
+}
+
+.lette-pollen-3 {
+  animation: lettePollenFloat 5.4s ease-out 0.34s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-script-cue,
   .animate-poster-in,
   .animate-butterfly-breath,
+  .lette-wing-fluid-left,
+  .lette-wing-fluid-right,
   .lette-meta-caterpillar,
   .lette-meta-butterfly,
   .lette-meta-wing-left,
   .lette-meta-wing-right,
+  .lette-loader-track,
+  .lette-loader-aura,
   .lette-loader-worm,
+  .lette-eat-seg-1,
+  .lette-eat-seg-2,
+  .lette-eat-seg-3,
+  .lette-eat-ripple-1,
+  .lette-eat-ripple-2,
   .lette-loader-bit-1,
   .lette-loader-bit-2,
   .lette-loader-bit-3,
-  .lette-loader-cocoon,
+  .lette-loader-bit-4,
+  .lette-loader-bit-5,
+  .lette-chrysalis-outer,
+  .lette-chrysalis-inner,
   .lette-loader-butterfly,
-  .lette-loader-wing-left,
-  .lette-loader-wing-right {
+  .lette-pollen-1,
+  .lette-pollen-2,
+  .lette-pollen-3 {
     animation: none;
     transition: none;
   }
@@ -795,13 +1017,21 @@
   .lette-loader-bit-1,
   .lette-loader-bit-2,
   .lette-loader-bit-3,
-  .lette-loader-cocoon {
+  .lette-loader-bit-4,
+  .lette-loader-bit-5,
+  .lette-eat-ripple-1,
+  .lette-eat-ripple-2,
+  .lette-chrysalis-outer,
+  .lette-chrysalis-inner,
+  .lette-pollen-1,
+  .lette-pollen-2,
+  .lette-pollen-3 {
     opacity: 0;
   }
 
   .lette-loader-butterfly {
     opacity: 1;
-    transform: translate(70px, 0px);
+    transform: none;
   }
   .lette-intro-emblem,
   .lette-reveal-1,
