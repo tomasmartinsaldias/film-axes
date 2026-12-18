@@ -504,18 +504,18 @@
     max-width: 840px;
   }
 
-  /* Slide 5: Data Ingestion (Source -> Output flow on flat canvas) */
+  /* Slide 5: Data Ingestion (Purpose/Signal first -> Source second, airy 2-line rows) */
   .dm-ingest-list {
     display: flex;
     flex-direction: column;
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .dm-ingest-row {
-    display: grid;
-    grid-template-columns: 310px 64px 1fr;
-    align-items: center;
-    padding: 23px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 0;
     border-top: 1px solid var(--dm-hairline);
   }
 
@@ -527,39 +527,34 @@
     border-bottom: 1px solid var(--dm-hairline);
   }
 
-  .dm-ingest-source {
+  .dm-ingest-top {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 32px;
   }
 
-  .dm-ingest-name {
-    font-size: 24px;
+  .dm-ingest-purpose {
+    font-size: 23px;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--dm-ink);
   }
 
-  .dm-ingest-kind {
+  .dm-ingest-source {
     font-family: var(--dm-mono);
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--dm-dim);
-  }
-
-  .dm-ingest-arrow {
-    font-size: 22px;
+    font-size: 14px;
     font-weight: 500;
+    letter-spacing: 0.03em;
     color: var(--dm-accent);
-    text-align: center;
-    opacity: 0.85;
+    white-space: nowrap;
   }
 
-  .dm-ingest-output {
-    font-size: 20.5px;
+  .dm-ingest-sub {
+    font-size: 17.5px;
     font-weight: 400;
-    line-height: 1.48;
-    color: #BDC1C6;
+    line-height: 1.45;
+    color: var(--dm-muted);
   }
 
   /* Slides 6-8: Clean DeepMind-dark draft structure for team collaboration */
@@ -790,48 +785,43 @@
 
     <div class="dm-ingest-list">
       <div class="dm-ingest-row dm-reveal">
-        <div class="dm-ingest-source">
-          <span class="dm-ingest-name">IMDb</span>
-          <span class="dm-ingest-kind">Datasets TSV públicos</span>
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Base estructural del catálogo</span>
+          <span class="dm-ingest-source">IMDb · Datasets TSV</span>
         </div>
-        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
-        <p class="dm-ingest-output">Títulos, año, duración, géneros, dirección, guion, elenco, compositores, ratings, votos y títulos alternativos.</p>
+        <p class="dm-ingest-sub">Título, año, duración, género, dirección, elenco, ratings y votos.</p>
       </div>
 
       <div class="dm-ingest-row dm-reveal">
-        <div class="dm-ingest-source">
-          <span class="dm-ingest-name">MovieLens 32M y 25M</span>
-          <span class="dm-ingest-kind">Ratings y Tag Genome</span>
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Señal colaborativa y ~1.100 tags de subgéneros y tono</span>
+          <span class="dm-ingest-source">MovieLens 32M y 25M</span>
         </div>
-        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
-        <p class="dm-ingest-output">32 millones de valoraciones para filtrado colaborativo y atributos temáticos y de tono del Tag Genome.</p>
+        <p class="dm-ingest-sub">32M de valoraciones de usuarios más el Tag Genome para enriquecer dimensiones temáticas y formales.</p>
       </div>
 
       <div class="dm-ingest-row dm-reveal">
-        <div class="dm-ingest-source">
-          <span class="dm-ingest-name">TMDB</span>
-          <span class="dm-ingest-kind">API enriquecida</span>
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Idioma original, sinopsis, pósters y plataformas</span>
+          <span class="dm-ingest-source">TMDB · API</span>
         </div>
-        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
-        <p class="dm-ingest-output">Idioma original, sinopsis, keywords, pósters, presupuesto ajustado por inflación y plataformas disponibles por región.</p>
+        <p class="dm-ingest-sub">Metadatos visuales, keywords, presupuesto ajustado y disponibilidad por región.</p>
       </div>
 
       <div class="dm-ingest-row dm-reveal">
-        <div class="dm-ingest-source">
-          <span class="dm-ingest-name">Wikipedia y Wikidata</span>
-          <span class="dm-ingest-kind">API MediaWiki + SPARQL</span>
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Contexto narrativo, estilístico y recepción crítica</span>
+          <span class="dm-ingest-source">Wikipedia y Wikidata</span>
         </div>
-        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
-        <p class="dm-ingest-output">Secciones de trama, estilo, cinematografía, temas y recepción crítica para construir el texto semántico de cada película.</p>
+        <p class="dm-ingest-sub">Secciones de trama, estilo, cinematografía y temas para construir el texto semántico.</p>
       </div>
 
       <div class="dm-ingest-row dm-reveal">
-        <div class="dm-ingest-source">
-          <span class="dm-ingest-name">Perfiles públicos y crítica</span>
-          <span class="dm-ingest-kind">Fameboxd, Sight &amp; Sound y Rotten Tomatoes</span>
+        <div class="dm-ingest-top">
+          <span class="dm-ingest-purpose">Calibración con perfiles curados y crítica</span>
+          <span class="dm-ingest-source">Fameboxd · Sight &amp; Sound · Rotten Tomatoes</span>
         </div>
-        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
-        <p class="dm-ingest-output">Listas curadas de cineastas y reseñas de críticos para calibrar y validar perfiles de gusto.</p>
+        <p class="dm-ingest-sub">Listas de cineastas y reseñas de críticos para validar perfiles de gusto.</p>
       </div>
     </div>
 
