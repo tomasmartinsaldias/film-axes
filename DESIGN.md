@@ -46,9 +46,23 @@ El contexto de producto y la marca están en [`PRODUCT.md`](PRODUCT.md) (*Brand 
 
 Se decide al construir y se documenta con `/impeccable document`:
 
-- Paleta, modo claro u oscuro y tokens de color.
-- Tipografías (la de títulos y la de cuerpo).
 - Cómo se muestran las películas en el chat (póster y *por qué*; la justificación actual no convence).
-- Qué rasgos del retrato mueven qué rasgos de la mariposa.
-- Diseño del retrato del espectador y de la carga del export.
-- Componentes: los actuales (`AppHeader`, `CopilotChatView`, `FilmDetailModal`, `RecommendationCard`, `DivergingBarChart`, `LetteMascot`) se revisan uno por uno.
+- Qué rasgos del retrato mueven qué rasgos de la mariposa en profundidad a partir de `ViewerPortrait`.
+- Diseño completo del retrato del espectador.
+
+## Sistema visual aplicado en esta rama (papel editorial cálido · Lette)
+
+- **Paleta diurna sobre papel cálido (`frontend/src/themes/tokens.css`):** fondo `#F6F3EC`, superficies `#FFFFFF` / `#EDE8DD`, bordes `#D9D2C5`, tinta `#171614` / `#57524A`, acento naranja Lette (`--color-lette-orange: #D9621F`, texto accesible `#B84C12`), verde `#15803D` y azul de contraste `#1D6FA5`.
+- **Tipografías:** `--font-display` (`Fraunces Variable`), `--font-body` (`IBM Plex Sans`) y `--font-mono` (`IBM Plex Mono` con `tabular-nums` exclusivamente para datos).
+- **Rutas actuales:** `/` (landing sin barra de navegación superior, con metamorfosis oruga → mariposa y disparador hacia `/onboarding`), `/onboarding` (flujo compacto de 1 pantalla por paso, sin navbar global: Modo guiado de categorías + grilla de 8 películas con pureza tonal + contraste, y Modo experto `.zip` de Letterboxd) y `/copiloto` (chat del agente con `AppHeader`, donde aterrizan directamente los tópicos consolidados y pósters).
+
+## Componentes nuevos y actualizados
+
+| Componente | Comportamiento |
+| --- | --- |
+| `LetteLogo` | Vector limpio de la oruga de Lette **sin cara** (3 círculos `#FF8000` / `#00E054` / `#40BCF4`, dos intersecciones blancas, antenas y colita enrulada). |
+| `LetteButterfly` | Mariposa adulta translúcida en tinta fina (`tinted=false` sin pintar en la espera del chat). |
+| `LetteMetamorphosisHero` | Emblema animado de portada: la oruga sin cara de Lette se transforma suavemente en la mariposa adulta y aletea (respeta `prefers-reduced-motion`). |
+| `AppHeader` | Barra superior de marca única **Lette** visible solo en `/copiloto` (`LetteLogo` + navegación editorial), sin selector white-label. |
+| `LandingHeroView` | Pantalla principal (`/`) sin navbar, en papel cálido con `LetteMetamorphosisHero`, input central grande estilo editorial con placeholders disparadores animados hacia `/onboarding`, enlace al modo experto (`/onboarding?mode=expert`) y franja inferior sobria de 3 pilares. |
+| `OnboardingFlowView` | Flujo compacto `/onboarding` (mínimo scroll, sin navbar global) con titular destacado, salto directo a `/copiloto`, selector **Modo guiado** (≥ 3 categorías, buscador con dropdown flotante + grilla 2×4 de 8 películas con títulos de contraste) y **Modo experto · Letterboxd** (dropzone `.zip`). Al confirmar dispara la consolidación en `copilotStore` y redirige directo a `/copiloto`. |

@@ -1,4 +1,10 @@
-import { ApiClientError, copilotAgentStream, getHealth } from "@/lib/api";
+import {
+  ApiClientError,
+  consolidateOnboarding,
+  copilotAgentStream,
+  getHealth,
+  uploadLetterboxdOnboarding,
+} from "@/lib/api";
 import {
   applyLoggedFilmsToProfile,
   applyMemoryOps,
@@ -6,9 +12,16 @@ import {
   loadCopilotMemorySession,
   saveCopilotChatSession,
   saveCopilotMemorySession,
+  saveOnboardingResult,
   undoLoggedFilmFromProfile,
 } from "@/lib/storage";
-import type { CopilotAgentMessage, MemoryItem } from "@/lib/types";
+import type {
+  CopilotAgentMessage,
+  CopilotAgentResponse,
+  FilmCard,
+  MemoryItem,
+  OnboardingConsolidateResponse,
+} from "@/lib/types";
 
 export interface CopilotStoreState {
   messages: CopilotAgentMessage[];
@@ -252,6 +265,156 @@ export function undoCopilotLoggedFilm(
     return { ...prev, messages: updatedMessages };
   });
   persistMessages(updatedMessages, state.bootId);
+}
+
+export function formatConsolidatedTopicsReply(result: OnboardingConsolidateResponse): {
+  reply: string;
+  films: Record<string, FilmCard>;
+} {
+  const mergedFilms: Record<string, FilmCard> = {};
+  const sections: string[] = [];
+
+  if (result.source === "letterboxd") {
+    const count = result.matched ?? result.total_seen ?? 0;
+    sections.push(
+      `Leí tu exportación de Letterboxd (**${count}** películas reconocidas, todas excluidas de las recomendaciones) y armé estos tópicos para vos:`,
+    );
+  } else {
+    sections.push(
+      "Consolidé tus categorías y películas ancla en estos tópicos concretos para vos:",
+    );
+  }
+
+  for (const topic of result.topics) {
+    for (const [tc, card] of Object.entries(topic.films ?? {})) {
+      mergedFilms[tc.toLowerCase()] = card;
+    }
+    for (const card of topic.recommendations ?? []) {
+      mergedFilms[card.tconst.toLowerCase()] = card;
+    }
+
+    const lines: string[] = [`## ${topic.title}`];
+    if (topic.keywords.length > 0) {
+      lines.push(`*Etiquetas del catálogo: ${topic.keywords.join(", ")}*`);
+    }
+    lines.push(topic.reply.trim());
+    sections.push(lines.join("\n\n"));
+  }
+
+  return {
+    reply: sections.join("\n\n"),
+    films: mergedFilms,
+  };
+}
+
+async function executeOnboardingConsolidation(
+  userSummary: string,
+  statusText: string,
+  runner: () => Promise<OnboardingConsolidateResponse>,
+): Promise<boolean> {
+  if (state.busy) return false;
+  const userMessage: CopilotAgentMessage = { role: "user", content: userSummary.trim() };
+
+  setState((prev) => ({
+    ...prev,
+    messages: [userMessage],
+    busy: true,
+    statusText,
+    errorMsg: null,
+    fallbackActive: false,
+    streamingMsgIndex: null,
+    hydrated: true,
+  }));
+  persistMessages([userMessage], state.bootId);
+
+  try {
+    const consolidated = await runner();
+    saveOnboardingResult(consolidated);
+    const { reply, films } = formatConsolidatedTopicsReply(consolidated);
+    const assistantMessage: CopilotAgentMessage = {
+      role: "assistant",
+      content: reply,
+      films,
+    };
+    const nextMessages = [userMessage, assistantMessage];
+    setState((prev) => ({
+      ...prev,
+      messages: nextMessages,
+      fallbackActive: consolidated.topics.some((t) => t.fallback),
+      streamingMsgIndex: null,
+    }));
+    persistMessages(nextMessages, state.bootId);
+    return true;
+  } catch (err) {
+    const detail =
+      err instanceof ApiClientError
+        ? err.message
+        : "No pudimos consolidar tus preferencias con el Copiloto. Intentá de nuevo.";
+    setState((prev) => ({ ...prev, errorMsg: detail }));
+    return false;
+  } finally {
+    setState((prev) => ({ ...prev, busy: false }));
+  }
+}
+
+export function runOnboardingInCopilot(payload: {
+  categories: string[];
+  categoryLabels: string[];
+  anchors: FilmCard[];
+  contrastTconsts: string[];
+}): Promise<boolean> {
+  const catsText = payload.categoryLabels.join(", ");
+  const anchorsText = payload.anchors.map((a) => `${a.title} (${a.year})`).join(", ");
+  const userSummary = `Elegí mis categorías (${catsText}) y estas películas ancla: ${anchorsText}. ¿Qué tópicos y películas me recomendás?`;
+
+  return executeOnboardingConsolidation(
+    userSummary,
+    "Consolidando tus etiquetas en tópicos y consultando al Copiloto...",
+    () =>
+      consolidateOnboarding({
+        categories: payload.categories,
+        anchor_tconsts: payload.anchors.map((a) => a.tconst),
+        contrast_tconsts: payload.contrastTconsts,
+      }),
+  );
+}
+
+export function runLetterboxdOnboardingInCopilot(file: File): Promise<boolean> {
+  const userSummary = `Subí mi exportación de Letterboxd (${file.name}) para armar recomendaciones por tópico sin repetir películas que ya vi.`;
+  return executeOnboardingConsolidation(
+    userSummary,
+    "Leyendo tu historial de Letterboxd y consultando al Copiloto por tópico...",
+    () => uploadLetterboxdOnboarding(file),
+  );
+}
+
+export function seedCopilotConversation(
+  userPrompt: string,
+  response: Pick<CopilotAgentResponse, "reply" | "fallback" | "films">,
+): void {
+  const cleanPrompt = userPrompt.trim();
+  const cleanReply = response.reply.trim();
+  if (!cleanPrompt || !cleanReply) return;
+
+  const seededMessages: CopilotAgentMessage[] = [
+    { role: "user", content: cleanPrompt },
+    {
+      role: "assistant",
+      content: cleanReply,
+      films: response.films,
+    },
+  ];
+  state = {
+    ...state,
+    busy: false,
+    errorMsg: null,
+    fallbackActive: Boolean(response.fallback),
+    streamingMsgIndex: null,
+    messages: seededMessages,
+    hydrated: true,
+  };
+  persistMessages(seededMessages, state.bootId);
+  emit();
 }
 
 export function resetCopilotChat(): void {

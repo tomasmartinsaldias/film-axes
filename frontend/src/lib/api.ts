@@ -3,6 +3,11 @@ import type {
   CopilotAgentResponse,
   FilmDetail,
   MemoryItem,
+  FilmSearchResult,
+  OnboardingCandidatesResponse,
+  OnboardingCategory,
+  OnboardingConsolidateResponse,
+  OnboardingLetterboxdResponse,
 } from "./types";
 
 const DEFAULT_API_URL = "http://localhost:8000";
@@ -78,11 +83,66 @@ export function fetchCopilotQuotaStatus(): Promise<CopilotQuotaStatus> {
   return requestJson<CopilotQuotaStatus>("/copilot/quota-status");
 }
 
+export function searchFilms(q: string, limit = 8): Promise<FilmSearchResult[]> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return requestJson<FilmSearchResult[]>(`/films/search?${params.toString()}`);
+}
+
+export function getOnboardingCategories(): Promise<OnboardingCategory[]> {
+  return requestJson<OnboardingCategory[]>("/onboarding/categories");
+}
+
+export function getOnboardingCandidates(
+  categories: string[],
+  excludeTconsts: string[] = [],
+  limit = 8,
+): Promise<OnboardingCandidatesResponse> {
+  return requestJson<OnboardingCandidatesResponse>("/onboarding/candidates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      categories,
+      exclude_tconsts: excludeTconsts,
+      limit,
+    }),
+  });
+}
+
+export function consolidateOnboarding(payload: {
+  categories: string[];
+  anchor_tconsts: string[];
+  contrast_tconsts?: string[];
+}): Promise<OnboardingConsolidateResponse> {
+  return requestJson<OnboardingConsolidateResponse>("/onboarding/consolidate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      categories: payload.categories,
+      anchor_tconsts: payload.anchor_tconsts,
+      contrast_tconsts: payload.contrast_tconsts ?? [],
+    }),
+  });
+}
+
+export function uploadLetterboxdOnboarding(
+  file: File,
+): Promise<OnboardingLetterboxdResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return requestJson<OnboardingLetterboxdResponse>("/onboarding/letterboxd", {
+    method: "POST",
+    body: formData,
+  });
+}
+
 export function copilotAgent(
   messages: CopilotAgentMessage[],
   memory?: MemoryItem[],
 ): Promise<CopilotAgentResponse> {
-  const wireMessages = messages.map(({ role, content }) => ({ role, content }));
+  const wireMessages = messages.map(({ role, content }) => ({
+    role,
+    content: content.slice(0, 7800),
+  }));
   const payload = {
     messages: wireMessages,
     ...(memory && memory.length > 0
@@ -101,7 +161,10 @@ export async function copilotAgentStream(
   onStatus?: (message: string) => void,
   memory?: MemoryItem[],
 ): Promise<CopilotAgentResponse> {
-  const wireMessages = messages.map(({ role, content }) => ({ role, content }));
+  const wireMessages = messages.map(({ role, content }) => ({
+    role,
+    content: content.slice(0, 7800),
+  }));
   const payload = {
     messages: wireMessages,
     ...(memory && memory.length > 0

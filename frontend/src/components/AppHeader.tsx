@@ -1,38 +1,66 @@
 "use client";
 
-import { Film } from "lucide-react";
-import { useTheme } from "./ThemeProvider";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { LetteLogo } from "./LetteLogo";
+
+const NAV_ITEMS = [
+  { href: "/", label: "Inicio" },
+  { href: "/onboarding", label: "Tu perfil" },
+  { href: "/copiloto", label: "Copiloto" },
+] as const;
 
 export function AppHeader() {
-  const { theme } = useTheme();
+  const pathname = usePathname() || "/";
 
   return (
     <header
       className="sticky top-0 z-30 block h-16 w-full border-b backdrop-blur-md"
       style={{
-        backgroundColor: "color-mix(in srgb, var(--color-background) 84%, transparent)",
-        borderColor: "color-mix(in srgb, var(--color-border) 65%, transparent)",
+        backgroundColor: "color-mix(in srgb, var(--color-background) 88%, transparent)",
+        borderColor: "var(--color-border)",
       }}
     >
-      <div className="mx-auto flex h-full w-full max-w-[1600px] items-center gap-2.5 px-4 sm:px-8 lg:px-10">
-        <div
-          className="flex h-8 w-8 items-center justify-center border"
-          style={{
-            backgroundColor: "var(--color-surface-raised)",
-            borderColor: "var(--color-border)",
-            borderRadius: "var(--radius-sm)",
-            color: "var(--color-accent)",
-          }}
-          aria-hidden="true"
+      <div className="mx-auto flex h-full w-full max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-10">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2.5 rounded-sm py-1 transition-opacity hover:opacity-85"
         >
-          <Film className="h-4 w-4" />
-        </div>
-        <span
-          className="text-lg leading-none font-semibold tracking-tight"
-          style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
-        >
-          {theme.brand}
-        </span>
+          <LetteLogo className="h-6 w-11 shrink-0" />
+          <span
+            className="text-xl leading-none font-semibold tracking-tight"
+            style={{ fontFamily: "var(--font-display)", color: "var(--color-text)" }}
+          >
+            Lette
+          </span>
+        </Link>
+
+        <nav aria-label="Navegación principal" className="flex items-center gap-5 sm:gap-7">
+          {NAV_ITEMS.map((item) => {
+            const active =
+              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className="relative py-1.5 text-xs font-medium tracking-wide transition-colors sm:text-sm"
+                style={{
+                  color: active ? "var(--color-text)" : "var(--color-text-muted)",
+                }}
+              >
+                {item.label}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 -bottom-0.5 h-0.5"
+                    style={{ backgroundColor: "var(--color-lette-orange)" }}
+                  />
+                )}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </header>
   );

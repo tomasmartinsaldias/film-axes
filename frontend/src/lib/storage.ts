@@ -1,11 +1,18 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
-import type { CopilotAgentMessage, LoggedFilmEntry, MemoryItem, MemoryOp } from "./types";
+import type {
+  CopilotAgentMessage,
+  LoggedFilmEntry,
+  MemoryItem,
+  MemoryOp,
+  OnboardingConsolidateResponse,
+} from "./types";
 
 const KEYS = {
   theme: "film-axes:theme",
   copilotChat: "film-axes:copilot-chat",
   copilotMemory: "film-axes:copilot-memory",
   filmReviews: "film-axes:film-reviews",
+  onboardingResult: "film-axes:onboarding-result",
 } as const;
 
 export const MEMORY_MAX_ITEMS = 20;
@@ -208,4 +215,34 @@ export function undoLoggedFilmFromProfile(tconst: string, loggedAt?: string | nu
     delete reviews[tconst];
   }
   writeJson(KEYS.filmReviews, Object.keys(reviews).length > 0 ? reviews : null);
+}
+
+export function loadOnboardingResult(): OnboardingConsolidateResponse | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(KEYS.onboardingResult);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as OnboardingConsolidateResponse | null;
+    if (!parsed || !Array.isArray(parsed.topics)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveOnboardingResult(result: OnboardingConsolidateResponse | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (result === null) {
+      window.sessionStorage.removeItem(KEYS.onboardingResult);
+    } else {
+      window.sessionStorage.setItem(KEYS.onboardingResult, JSON.stringify(result));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function clearOnboardingResult(): void {
+  saveOnboardingResult(null);
 }

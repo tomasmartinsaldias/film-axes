@@ -115,3 +115,51 @@ export interface CopilotAgentResponse {
   logged_films?: LoggedFilmEntry[];
   memory_ops?: MemoryOp[];
 }
+
+export interface FilmSearchResult {
+  film: FilmCard;
+  matched_alias?: string | null;
+}
+
+export interface OnboardingCategory {
+  key: string;
+  label: string;
+  description: string;
+  count: number;
+}
+
+export interface OnboardingCandidate {
+  film: FilmCard;
+  kind: "category" | "contrast";
+  matched_category?: string | null;
+}
+
+export interface OnboardingCandidatesResponse {
+  candidates: OnboardingCandidate[];
+}
+
+export interface ConsolidatedTopicResult {
+  id: string;
+  title: string;
+  genres: string[];
+  keywords: string[];
+  anchor_titles: string[];
+  agent_prompt: string;
+  reply: string;
+  films: Record<string, FilmCard>;
+  recommendations: FilmCard[];
+  fallback: boolean;
+}
+
+export interface OnboardingConsolidateResponse {
+  source?: "guided" | "letterboxd";
+  selected_categories: string[];
+  selected_anchors: FilmCard[];
+  topics: ConsolidatedTopicResult[];
+  matched?: number;
+  unmatched?: number;
+  total_seen?: number;
+  watchlist_count?: number;
+}
+
+export type OnboardingLetterboxdResponse = OnboardingConsolidateResponse;
