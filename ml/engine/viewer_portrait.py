@@ -392,6 +392,18 @@ def archetype_prompt(inp: dict) -> str:
 
 
 _ID_IN_TEXT = re.compile(r"tt\d{7,}|\bE\d+\.")  # ids go in evidence_ids/films, never in the prose
+_TT, _EID = re.compile(r"tt\d{7,}"), re.compile(r"\bE\d+\.[\w.]*\w\s*[:,;]?\s*")
+
+
+def _sanitize(text: str, titles: dict[str, str]) -> str:
+    """Deterministic cleanup before validating: input tconsts become titles, evidence ids and empty parentheses disappear.
+    A tconst that is not in the input stays, so the validation rejects the archetype."""
+    for tt, title in titles.items():
+        text = re.sub(re.escape(title) + r"\s*\(\s*" + tt + r"\s*\)", title, text)  # "Title (tt…)" -> "Title"
+        text = text.replace(tt, title)
+    text = _EID.sub("", text)
+    text = re.sub(r"\(\s*\)", "", text)
+    return re.sub(r"\s+([,.;:])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
 
 
 def _norm(s: str) -> str:
@@ -433,10 +445,15 @@ def _summary(p: ViewerPortrait) -> str:
         out.insert(0, "Dentro de lo que elegís ver, te gusta parejo.")
     if p.archetype:
         out.insert(0, f"{p.archetype.name}.")
-    tent = list(dict.fromkeys(i.name for sec in (p.facets, p.repels) for i in sec if i.tentative))[:4]
-    if tent:
-        out.append(f"A confirmar: {'; '.join(tent)}.")
-    return _cut(" ".join(out), 800)
+    names = list(dict.fromkeys(i.name for sec in (p.facets, p.repels) for i in sec if i.tentative))
+    head = " ".join(out)
+    tail = lambda k: f"A confirmar: {'; '.join(names[:k])}{f' …y {len(names) - k} más' if k < len(names) else ''}."  # noqa: E731
+    if names:
+        k = next((k for k in range(len(names), -1, -1) if len(head) + 1 + len(tail(k)) <= 800), 0)
+        head = _cut(head, 800 - len(tail(k)) - 1) if len(head) + 1 + len(tail(k)) > 800 else head
+        return f"{head} {tail(k)}".strip()
+    return _cut(head, 800)
+
 
 
 def _rename(p: ViewerPortrait, names: dict[str, str]) -> ViewerPortrait:
@@ -466,6 +483,8 @@ def validate_archetype(raw: Any, evidence: ViewerEvidence, cat: Catalog, tmpl: V
     name, desc = raw.get("name"), raw.get("description")
     if not (isinstance(name, str) and isinstance(desc, str) and name.strip() and desc.strip()):
         return fail("arquetipo_invalido")
+    titles = {f["tconst"]: f["title"] for p in inp["piezas"] for f in p.get("peliculas", []) if f.get("title")}
+    name, desc = _sanitize(name, titles), _sanitize(desc, titles)
     cited = [i for i in raw.get("evidence_ids") or [] if isinstance(i, str)]
     films = [t for t in dict.fromkeys(raw.get("films") or []) if isinstance(t, str)]
     if not cited:

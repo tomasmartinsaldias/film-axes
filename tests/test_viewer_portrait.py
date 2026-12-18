@@ -228,7 +228,7 @@ def test_valid_archetype_and_component_names(cat):
     ({"evidence_ids": ["E5.choice.c5", "E4.drift.decade"]}, "id_inexistente"),       # drift is not in the input
     ({"evidence_ids": ["E11.crew.nm2"]}, "id_inexistente"),                          # hint never reaches the LLM
     ({"description": "Te gustó Film 30, que no está en lo que se le pasó."}, "titulo_ajeno"),  # in the package, not the input
-    ({"description": "Te mueven los giros (tt0000020)."}, "id_en_texto"), ({"name": "Rasgo E5.choice.c5"}, "id_en_texto"),
+    ({"description": "Te mueven los giros (tt0000055)."}, "id_en_texto"),  # tt not in the input: not repaired
     ({"evidence_ids": []}, "sin_evidencia"), ({"name": ""}, "arquetipo_invalido")])
 def test_bad_archetype_leaves_portrait_untouched(cat, over, reason):
     ev = rich_evidence(); ev = ev.model_copy(update={"facts": ev.facts + [fact("E7.above_consensus", "consensus", {"gaps": [{"tconst": tc(30), "title": "Film 30", "rating": 3.0}]}, (30,))]})
@@ -305,3 +305,28 @@ def test_summary_starts_with_archetype_and_skips_meta_items(cat):
     p, _ = validate_archetype(good_answer(), ev, cat)
     assert p.summary.startswith("Espectador de giros.") and "Intriga y memoria" in p.summary
     assert p.summary.index("A confirmar") > p.summary.index("Elegís ver")
+
+
+def test_ids_in_prose_are_sanitized_before_validation(cat):
+    ev = rich_evidence()
+    p, d = validate_archetype(good_answer(
+        name="Rasgo (E5.choice.c5)",
+        description=f"Te mueven Film 20 ({tc(20)}) y {tc(21)}, además de (E5.choice.c5: {tc(1)}) y E3.favorites."), ev, cat)
+    assert d == [] and p.archetype is not None
+    assert p.archetype.name == "Rasgo"
+    assert p.archetype.description == "Te mueven Film 20 y Film 21, además de (Film 1) y."
+    q, d2 = validate_archetype(good_answer(description=f"Te mueven {tc(20)} y {tc(58)}."), ev, cat)  # tt58 is not in the input
+    assert q.archetype is None and d2[0]["reason"] == "id_en_texto"
+
+
+def test_summary_lists_every_tentative_name_or_counts_the_rest(cat):
+    def _named(pid, name, tier, fl, **kw):
+        f = crew(pid, tier, share=0.1, fl=fl)
+        return f.model_copy(update={"values": {**f.values, "name": name}})
+    many = [_named(f"np{i}", f"Persona {i}", "hint", (24, 25)) for i in range(6)]
+    base = evidence(*many)
+    sm = template_portrait(base, cat).summary
+    assert all(f"Persona {i}" in sm for i in range(6)) and "más" not in sm.split("A confirmar")[1]
+    long = [_named(f"nx{i}", f"P{i} nombre larguísimo " + "x" * 60, "hint", (24, 25)) for i in range(12)]
+    sm = template_portrait(evidence(*long), cat).summary
+    assert len(sm) <= 800 and "…y " in sm and sm.endswith(" más.")
