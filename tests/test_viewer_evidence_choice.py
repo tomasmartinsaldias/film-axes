@@ -104,17 +104,10 @@ def test_own_films_excluded_from_baseline(cat):
     ids = np.random.default_rng(3).choice(N_REAL, 100, replace=False)
     f = by_id(run(hist(ids), cat))
     assert f["E5.choice.summary"].values["n"] == 100  # nothing dropped: baseline cells exist without own films
-    # a cell whose only catalog members are the viewer's own films is dropped, not matched against themselves
-    import ml.engine.viewer_evidence.choice as ch
-    dec, per = ch._cells(cat, cat.genome_real)
-    cell = np.where((dec >= 0) & (per >= 0), dec * 10 + per, -1)
-    cnt = np.bincount(cell[(cell >= 0) & cat.genome_real], minlength=100)
-    small = np.flatnonzero(cnt == 1)
-    if len(small):
-        own_film = np.flatnonzero(cell == small[0])[0]
-        rest = np.setdiff1d(np.random.default_rng(4).choice(N_REAL, 100, replace=False), [own_film])[:60]
-        g = by_id(run(hist(np.append(rest, own_film)), cat))["E5.choice.summary"].values
-        assert g["n_dropped"] >= 1
+    # a viewer who saw every real-genome film leaves an empty baseline: if own films were not excluded,
+    # they would be matched against themselves and the result would not be insufficient
+    g = run(hist(np.arange(N_REAL)), cat)
+    assert g[0].id == "E5.choice.insufficient" and g[0].values["n"] == 0
 
 
 def test_schema_and_caps(cat):
@@ -123,3 +116,13 @@ def test_schema_and_caps(cat):
     for x in run(hist(ids), cat):
         EvidenceFact.model_validate(x.model_dump())
         assert x.kind == "choice" and len(x.films) <= 20
+
+
+def test_keyword_space_does_not_silently_return_nothing(tmp_path):  # audit #202: NaN rows (<5 keywords) poisoned the mean
+    from tests.test_viewer_evidence_taste import make_kw_cat
+    kc = make_kw_cat(tmp_path)
+    s = _components(kc, "keywords")["scores"][:, 0]
+    ok = np.flatnonzero(np.isfinite(s))
+    ids = ok[np.argsort(-s[ok])][:150]
+    f = by_id(choice_facts(hist(ids), kc, stage_start=D0, extras=no_extras(), n_boot=300, space="keywords"))
+    assert "E5.choice.c0" in f and f["E5.choice.c0"].values["direction"] == "toward_positive"

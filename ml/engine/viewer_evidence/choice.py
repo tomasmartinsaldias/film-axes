@@ -14,7 +14,7 @@ from scipy.stats import norm
 from contracts.schemas import EvidenceFact, HistoryItem
 from ml.engine.catalog import Catalog
 from ml.engine.film_extras import load_extras
-from ml.engine.viewer_evidence.base import _ci, _fact, _r
+from ml.engine.viewer_evidence.base import _ci, _excludes_zero, _fact, _r
 
 from ml.engine.viewer_evidence.taste import _bh, _components
 
@@ -41,7 +41,7 @@ def _viewer_records(history: list[HistoryItem], cat: Catalog, stage_start: date 
         seen.add(h.tconst)
         recs.append({"tconst": h.tconst, "rating": h.rating, "date": h.watched_date, "review": h.review, "row": row})
     cur = [r for r in recs if stage_start is None or r["date"] >= stage_start]
-    return (cur, "current_stage") if len(cur) >= MIN_N else (recs, "all_dated")
+    return cur, recs
 
 
 def _cells(cat: Catalog, real: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -71,21 +71,28 @@ def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date 
     comp = _components(cat, space)
     if comp is None or not {"num_votes", "year"} <= set(cat.df.columns):
         return _insufficient(0, None)
-    real = np.asarray(cat.genome_real, dtype=bool)
-    recs, scope = _viewer_records(history, cat, stage_start, real)
-    if len(recs) < MIN_N:
-        return _insufficient(len(recs), scope)
+    # films usable in this space: every component finite (keywords leave NaN rows; genome rows are the real ones)
+    real = np.isfinite(comp["scores"]).all(1)
+    cur, every = _viewer_records(history, cat, stage_start, real)
 
     dec, per = _cells(cat, real)
     cell = np.where((dec >= 0) & (per >= 0), dec * 10 + per, -1)
     n_cells = N_DECILES * 10
-    vrows = np.array([r["row"] for r in recs])
-    vcell = cell[vrows]
     own = np.zeros(len(cell), dtype=bool)
-    own[vrows] = True
+    own[[r["row"] for r in every]] = True  # the viewer's own films never enter the baseline
     base_ok = real & ~own & (cell >= 0)
     m = np.bincount(cell[base_ok], minlength=n_cells)
-    keep = (vcell >= 0) & (m[np.clip(vcell, 0, None)] > 0)
+
+    def usable(recs):
+        vc = cell[np.array([r["row"] for r in recs], dtype=int)] if recs else np.zeros(0, int)
+        return (vc >= 0) & (m[np.clip(vc, 0, None)] > 0), vc
+
+    # scope is decided after dropping films without a comparable baseline cell
+    keep, vcell = usable(cur)
+    recs, scope = cur, "current_stage"
+    if keep.sum() < MIN_N:
+        keep, vcell = usable(every)
+        recs, scope = every, "all_dated"
     n_dropped = int((~keep).sum())
     kept = [r for r, k in zip(recs, keep) if k]
     n = len(kept)
@@ -97,6 +104,7 @@ def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date 
     bidx = np.flatnonzero(base_ok & (w_cell[np.clip(cell, 0, None)] > 0))
     w = w_cell[cell[bidx]]
     w = w / w.sum()
+    n_eff = float(1.0 / (w ** 2).sum())  # effective size of the reweighted baseline
     B = comp["scores"][bidx].astype(np.float64)
     mu = w @ B
     sd = np.sqrt(np.maximum(w @ (B - mu) ** 2, 0))
@@ -117,7 +125,7 @@ def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date 
     q = _bh(p)
 
     cand = [k for k in np.argsort(-np.abs(d), kind="stable")
-            if np.isfinite(d[k]) and abs(d[k]) >= D_MIN and q[k] <= BH_Q][:MAX_COMPONENTS]
+            if np.isfinite(d[k]) and abs(d[k]) >= D_MIN and q[k] <= BH_Q and _excludes_zero(_ci(boots[:, k]))][:MAX_COMPONENTS]
     terms, V = np.array(comp["terms"]), comp["V"]
     out = []
     for k in cand:
@@ -131,5 +139,5 @@ def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date 
         out.append(_fact(f"E5.choice.c{k}", "choice", values, n, [kept[i] for i in pick], ci=_ci(boots[:, k])))
     out.append(_fact("E5.choice.summary", "choice", {
         "space": space, "n": n, "scope": scope, "n_reported": len(cand), "n_dropped": n_dropped,
-        "components": [int(k) for k in cand], "baseline": "popularity_decile_x_period", "bh_q": BH_Q}, n, []))
+        "components": [int(k) for k in cand], "baseline": "popularity_decile_x_period", "bh_q": BH_Q, "baseline_n_eff": _r(n_eff, 1)}, n, []))
     return out

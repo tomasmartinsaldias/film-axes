@@ -404,8 +404,9 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
 # viewer_evidence/choice.py · E5.choice (D-240): qué elige ver la persona, en los componentes del genome, contra el catálogo igualado por popularidad y período
 def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
                  seed: int = 0, n_boot: int = 1000, space: str = "genome") -> list[EvidenceFact]
-    # ids: E5.choice.c{k} (kind "choice"; values d, ci, direction "toward_positive"/"toward_negative", terms_toward, terms_away, n, n_dropped, scope, baseline),
-    # E5.choice.summary, E5.choice.insufficient (< 40 películas fechadas con genome real). Se reporta |d| >= 0,3 con IC95 excluyendo 0, hasta 4.
+    # ids: E5.choice.c{k} (kind "choice"; values space, component, d, ci, q, direction "toward_positive"/"toward_negative", terms_toward, terms_away, n, n_dropped, scope, baseline),
+    # E5.choice.summary (n, scope, n_reported, n_dropped, components, baseline, bh_q, baseline_n_eff), E5.choice.insufficient (< 60 películas fechadas, D-241).
+    # Se reporta |d| >= 0,3 con IC95 excluyendo 0 y BH q <= 0,10 sobre los 25 componentes (D-240 + D-241), hasta 4.
 
 # text_encoder_onnx.py · §4.1.3
 def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero
