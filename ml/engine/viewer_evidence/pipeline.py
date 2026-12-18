@@ -13,6 +13,7 @@ from ml.engine.viewer_evidence.choice import choice_facts
 from ml.engine.viewer_evidence.crew import crew_facts
 from ml.engine.viewer_evidence.cut import cut_fact, detect_cut
 from ml.engine.viewer_evidence.taste import taste_facts
+from ml.engine.viewer_evidence.watchlist import watchlist_type_facts
 
 
 _CONTEXT_CACHE: dict[int, tuple[weakref.ref, tuple]] = {}
@@ -61,5 +62,8 @@ def build_viewer_evidence(history: list[HistoryItem], watchlist: list[WatchlistI
     choice = choice_facts(past, cat, stage_start=stage, extras=extras, seed=seed, n_boot=n_boot)
     words = words_facts(past, cat, review_background)  # before taste/choice so the 120 cap never drops it
     crew = crew_facts(past, cat, stage_start=stage, extras=extras, seed=seed)  # E11 (D-250), before taste/choice like E9
-    facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *words, *crew, *taste, *choice]
+    ref = as_of or max((h.watched_date for h in past if h.watched_date), default=None)  # same anchor as E0/E10 in build_evidence
+    wl_items = [w for w in watchlist if w.added is not None and w.added <= as_of] if as_of else watchlist
+    wl_type = watchlist_type_facts(wl_items, cat, ref=ref, seed=seed)  # E10.type (D-257), before taste/choice like E9/E11
+    facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *words, *crew, *wl_type, *taste, *choice]
     return ev.model_copy(update={"facts": facts[:120]})
