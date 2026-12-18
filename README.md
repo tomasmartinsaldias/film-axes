@@ -1,4 +1,4 @@
-# film-axes
+# lette
 
 **Un copiloto de cine que entiende de qué trata cada película a partir de datos, no de la memoria de un LLM.** Le pedís "algo sobre la culpa pero liviano", "como Zodiac pero más corto" o "desarmame Eyes Wide Shut" y responde solo con películas del catálogo. Cada una viene con un *por qué* que sale de un dato verificable: un tag temático, un pasaje de diálogo o lo que comparte con la película que nombraste.
 
