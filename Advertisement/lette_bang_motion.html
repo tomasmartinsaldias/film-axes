@@ -381,7 +381,7 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const Q = new URLSearchParams(location.search);
-  const DURATION = 33.0;
+  const DURATION = 33.9;
 
   const svgNS = "http://www.w3.org/2000/svg";
   const defs = $("#scene defs");
@@ -693,29 +693,29 @@
     { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 1.05);
   tl.fromTo("#hero-legs", { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: 0.65, ease: "power2.out" }, 1.15);
 
-  /* Wordmark trim (~3s total): 1) Letterboxd -> Lette (0.80 - 2.25s), 2) subtle morph to Fraunces (2.25 - 3.70s) */
-  tl.to("#wm-drop", { opacity: 0, duration: 0.95, ease: "sine.inOut" }, 0.80);
-  tl.to("#wm-bricolage", { x: 105, duration: 1.15, ease: "power2.inOut" }, 1.10);
-  tl.to("#wm-bricolage", { opacity: 0, duration: 1.10, ease: "sine.inOut" }, 2.30);
-  tl.fromTo("#wm-fraunces", { opacity: 0, scale: 0.97, transformOrigin: "0px -24px" },
-    { opacity: 1, scale: 1, duration: 1.35, ease: "sine.inOut" }, 2.35);
+  /* Wordmark trim (~3.45s total): 1) Letterboxd -> Lette (0.90 - 2.60s), 2) ultra-subtle morph to Fraunces (2.65 - 4.35s) */
+  tl.to("#wm-drop", { opacity: 0, duration: 1.20, ease: "sine.inOut" }, 0.90);
+  tl.to("#wm-bricolage", { x: 92, duration: 1.35, ease: "sine.inOut" }, 1.25);
+  tl.to("#wm-bricolage", { opacity: 0, duration: 1.55, ease: "sine.inOut" }, 2.65);
+  tl.fromTo("#wm-fraunces", { opacity: 0 },
+    { opacity: 1, duration: 1.65, ease: "sine.inOut" }, 2.70);
 
-  tl.to(["#wordmark", "#hero-lette"], { opacity: 0, duration: 0.85, ease: "power2.inOut" }, 4.25);
+  tl.to(["#wordmark", "#hero-lette"], { opacity: 0, duration: 0.90, ease: "power2.inOut" }, 5.10);
 
-  /* CARTEL (5.15 - 8.0s): "Un recomendador hecho a medida para vos" */
-  tl.fromTo("#cartel", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.85, ease: "power2.out", immediateRender: false }, 5.15);
-  tl.to("#cartel", { opacity: 0, y: -10, duration: 0.7, ease: "power2.inOut" }, 7.25);
+  /* CARTEL (6.00 - 8.85s): "Un recomendador hecho a medida para vos" */
+  tl.fromTo("#cartel", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.85, ease: "power2.out", immediateRender: false }, 6.00);
+  tl.to("#cartel", { opacity: 0, y: -10, duration: 0.7, ease: "power2.inOut" }, 8.10);
 
-  /* ACT 2 (8.0 - 16.2s): Lette walks IN PLACE on treadmill path eating Rating, Duel, Review + subtitle */
-  tl.set("#hero-lette", { x: 1220, y: 465, scale: 1.18 }, 7.8);
-  tl.to("#hero-lette", { opacity: 1, duration: 0.7, ease: "power2.out" }, 7.9);
-  tl.set("#ground-path", { y: -35 }, 7.8);
-  tl.to("#ground-path", { opacity: 1, duration: 0.7, ease: "power2.out" }, 8.0);
-  tl.to(S, { walkAmp: 1, duration: 0.5, ease: "sine.inOut" }, 8.0);
-  tl.to(S, { pathOffset: 1120, duration: 7.8, ease: "none" }, 8.1);
+  /* ACT 2 (8.85 - 17.05s): Lette walks IN PLACE on treadmill path eating Rating, Duel, Review + subtitle */
+  tl.set("#hero-lette", { x: 1220, y: 465, scale: 1.18 }, 8.65);
+  tl.to("#hero-lette", { opacity: 1, duration: 0.7, ease: "power2.out" }, 8.75);
+  tl.set("#ground-path", { y: -35 }, 8.65);
+  tl.to("#ground-path", { opacity: 1, duration: 0.7, ease: "power2.out" }, 8.85);
+  tl.to(S, { walkAmp: 1, duration: 0.5, ease: "sine.inOut" }, 8.85);
+  tl.to(S, { pathOffset: 1120, duration: 7.8, ease: "none" }, 8.95);
 
-  tl.fromTo("#sub-2", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out", immediateRender: false }, 8.2);
-  tl.to("#sub-2", { opacity: 0, y: -6, duration: 0.6, ease: "power2.inOut" }, 15.5);
+  tl.fromTo("#sub-2", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out", immediateRender: false }, 9.05);
+  tl.to("#sub-2", { opacity: 0, y: -6, duration: 0.6, ease: "power2.inOut" }, 16.35);
 
   const glideAndEat = (cardSel, startAt, reachAt, burstColor) => {
     tl.fromTo(cardSel, { opacity: 0, x: 240, y: 460, scale: 0.88 },
@@ -734,68 +734,68 @@
     tl.to("#hero-lette", { rotation: 0, scaleX: 1.18, scaleY: 1.18, duration: 0.45, ease: "power2.out" }, reachAt + 0.36);
   };
 
-  glideAndEat("#card-rating", 8.3, 10.3, "#FF8000");
-  glideAndEat("#card-duel", 10.8, 12.8, "#00E054");
-  glideAndEat("#card-review", 13.3, 15.3, "#40BCF4");
+  glideAndEat("#card-rating", 9.15, 11.15, "#FF8000");
+  glideAndEat("#card-duel", 11.65, 13.65, "#00E054");
+  glideAndEat("#card-review", 14.15, 16.15, "#40BCF4");
 
-  tl.to(S, { walkAmp: 0, duration: 0.45, ease: "sine.inOut" }, 15.7);
-  tl.to("#ground-path", { opacity: 0, duration: 0.55, ease: "power2.out" }, 15.7);
+  tl.to(S, { walkAmp: 0, duration: 0.45, ease: "sine.inOut" }, 16.55);
+  tl.to("#ground-path", { opacity: 0, duration: 0.55, ease: "power2.out" }, 16.55);
 
-  /* ACT 3 & 4 (16.2 - 24.8s): Scaled down slightly (0.80, y:-48) so subtitle has clean room below */
-  tl.to(rig, { scale: 0.80, x: 0, y: -48, duration: 1.7, ease: "power2.inOut" }, 16.2);
-  tl.to("#hero-lette", { x: 860, y: 550, scale: 1.05, duration: 1.3, ease: "power2.inOut" }, 16.2);
-  tl.to(["#peer-1", "#peer-2", "#peer-3"], { opacity: 1, duration: 1.0, stagger: 0.18, ease: "power2.out" }, 16.6);
+  /* ACT 3 & 4 (17.05 - 25.65s): Scaled down slightly (0.80, y:-48) so subtitle has clean room below */
+  tl.to(rig, { scale: 0.80, x: 0, y: -48, duration: 1.7, ease: "power2.inOut" }, 17.05);
+  tl.to("#hero-lette", { x: 860, y: 550, scale: 1.05, duration: 1.3, ease: "power2.inOut" }, 17.05);
+  tl.to(["#peer-1", "#peer-2", "#peer-3"], { opacity: 1, duration: 1.0, stagger: 0.18, ease: "power2.out" }, 17.45);
 
-  tl.fromTo("#sub-3", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out", immediateRender: false }, 16.8);
-  tl.to("#sub-3", { opacity: 0, y: -6, duration: 0.65, ease: "power2.inOut" }, 24.1);
+  tl.fromTo("#sub-3", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.75, ease: "power2.out", immediateRender: false }, 17.65);
+  tl.to("#sub-3", { opacity: 0, y: -6, duration: 0.65, ease: "power2.inOut" }, 24.95);
 
-  tl.to("#hero-lette", { scale: 0.35, opacity: 0, duration: 0.75, ease: "power2.in" }, 18.0);
-  tl.to(["#peer-1", "#peer-2", "#peer-3"], { scale: 0.35, opacity: 0, duration: 0.7, stagger: 0.12, ease: "power2.in" }, 18.1);
+  tl.to("#hero-lette", { scale: 0.35, opacity: 0, duration: 0.75, ease: "power2.in" }, 18.85);
+  tl.to(["#peer-1", "#peer-2", "#peer-3"], { scale: 0.35, opacity: 0, duration: 0.7, stagger: 0.12, ease: "power2.in" }, 18.95);
   tl.fromTo(["#chrys-0", "#chrys-1", "#chrys-2", "#chrys-3"],
     { opacity: 0, scale: 0.5 },
-    { opacity: 1, scale: (i) => slots[i].scale, duration: 0.85, stagger: 0.14, ease: "power2.out", immediateRender: false }, 18.5);
+    { opacity: 1, scale: (i) => slots[i].scale, duration: 0.85, stagger: 0.14, ease: "power2.out", immediateRender: false }, 19.35);
   tl.to(["#chrys-0", "#chrys-1", "#chrys-2", "#chrys-3"],
-    { y: "-=6", duration: 0.95, yoyo: true, repeat: 1, ease: "sine.inOut" }, 19.3);
+    { y: "-=6", duration: 0.95, yoyo: true, repeat: 1, ease: "sine.inOut" }, 20.15);
 
   /* ACT 4: Calm emergence of the 4 distinct butterflies */
-  tl.to(rig, { scale: 0.88, y: -55, duration: 1.7, ease: "power2.inOut" }, 20.5);
-  tl.to(S, { wingAmp: 1, duration: 0.6 }, 20.7);
+  tl.to(rig, { scale: 0.88, y: -55, duration: 1.7, ease: "power2.inOut" }, 21.35);
+  tl.to(S, { wingAmp: 1, duration: 0.6 }, 21.55);
 
-  [[0, 20.7], [1, 21.0], [2, 21.3], [3, 21.6]].forEach(([i, at]) => {
+  [[0, 21.55], [1, 21.85], [2, 22.15], [3, 22.45]].forEach(([i, at]) => {
     tl.to(`#chrys-${i}`, { scale: slots[i].scale * 1.1, opacity: 0, duration: 0.6, ease: "power2.out" }, at);
     tl.fromTo(`#bf-${i}`, { opacity: 0, scale: slots[i].scale * 0.35 },
       { opacity: 1, scale: slots[i].scale, duration: 0.9, ease: "power2.out", immediateRender: false }, at + 0.15);
   });
 
-  tl.to("#bf-0", { y: 520, duration: 2.4, ease: "sine.inOut" }, 21.8);
-  tl.to("#bf-1", { y: 440, x: 475, duration: 2.4, ease: "sine.inOut" }, 21.9);
-  tl.to("#bf-2", { y: 400, x: 1400, duration: 2.4, ease: "sine.inOut" }, 22.0);
-  tl.to("#bf-3", { y: 700, x: 1300, duration: 2.4, ease: "sine.inOut" }, 22.1);
+  tl.to("#bf-0", { y: 520, duration: 2.4, ease: "sine.inOut" }, 22.65);
+  tl.to("#bf-1", { y: 440, x: 475, duration: 2.4, ease: "sine.inOut" }, 22.75);
+  tl.to("#bf-2", { y: 400, x: 1400, duration: 2.4, ease: "sine.inOut" }, 22.85);
+  tl.to("#bf-3", { y: 700, x: 1300, duration: 2.4, ease: "sine.inOut" }, 22.95);
 
-  /* ACT 5 (24.8 - 33.0s): User + Phone + Copilot + Conversational Agent subtitle */
-  tl.to(["#bf-1", "#bf-2", "#bf-3"], { opacity: 0, scale: 1.15, duration: 0.9, ease: "power2.inOut" }, 24.5);
-  tl.to(rig, { scale: 0.98, x: -20, y: -62, duration: 1.5, ease: "power2.inOut" }, 24.6);
-  tl.to("#bf-0", { x: 960, y: 390, scale: 1.95, duration: 1.3, ease: "power2.inOut" }, 24.7);
+  /* ACT 5 (25.65 - 33.9s): User + Phone + Copilot + Conversational Agent subtitle */
+  tl.to(["#bf-1", "#bf-2", "#bf-3"], { opacity: 0, scale: 1.15, duration: 0.9, ease: "power2.inOut" }, 25.35);
+  tl.to(rig, { scale: 0.98, x: -20, y: -62, duration: 1.5, ease: "power2.inOut" }, 25.45);
+  tl.to("#bf-0", { x: 960, y: 390, scale: 1.95, duration: 1.3, ease: "power2.inOut" }, 25.55);
 
   tl.fromTo("#user-phone", { opacity: 0, x: 560, y: 635 },
-    { opacity: 1, x: 560, y: 585, duration: 0.95, ease: "power2.out", immediateRender: false }, 25.0);
+    { opacity: 1, x: 560, y: 585, duration: 0.95, ease: "power2.out", immediateRender: false }, 25.85);
   tl.fromTo("#chat-bubble", { opacity: 0, scale: 0.7, x: 650, y: 500 },
-    { opacity: 1, scale: 1, x: 690, y: 485, duration: 0.75, ease: "power2.out", immediateRender: false }, 25.8);
+    { opacity: 1, scale: 1, x: 690, y: 485, duration: 0.75, ease: "power2.out", immediateRender: false }, 26.65);
 
-  tl.to("#bf-0", { x: 990, y: 375, duration: 0.8, ease: "sine.inOut" }, 26.4);
+  tl.to("#bf-0", { x: 990, y: 375, duration: 0.8, ease: "sine.inOut" }, 27.25);
   tl.fromTo("#rec-card", { opacity: 0, scale: 0.75, x: 1220, y: 500, rotation: 0 },
-    { opacity: 1, scale: 1, x: 1385, y: 540, rotation: 0, duration: 0.85, ease: "power2.out", immediateRender: false }, 26.6);
+    { opacity: 1, scale: 1, x: 1385, y: 540, rotation: 0, duration: 0.85, ease: "power2.out", immediateRender: false }, 27.45);
 
   // Personalized card drops from the sky, collides with #rec-card and knocks it off-screen
   tl.fromTo("#rec-card-2", { opacity: 0, x: 1385, y: -240, rotation: -4, scaleX: 1, scaleY: 1 },
-    { opacity: 1, x: 1385, y: 540, rotation: 0, duration: 0.44, ease: "power3.in", immediateRender: false }, 28.65);
-  tl.to("#rec-card", { x: 1455, y: 1340, rotation: 24, opacity: 0, duration: 0.65, ease: "power2.in" }, 29.02);
-  tl.to("#rec-card-2", { y: 554, scaleX: 1.03, scaleY: 0.96, duration: 0.08, ease: "power2.out" }, 29.09);
-  tl.to("#rec-card-2", { y: 540, scaleX: 1, scaleY: 1, duration: 0.35, ease: "back.out(2.2)" }, 29.17);
+    { opacity: 1, x: 1385, y: 540, rotation: 0, duration: 0.44, ease: "power3.in", immediateRender: false }, 29.50);
+  tl.to("#rec-card", { x: 1455, y: 1340, rotation: 24, opacity: 0, duration: 0.65, ease: "power2.in" }, 29.87);
+  tl.to("#rec-card-2", { y: 554, scaleX: 1.03, scaleY: 0.96, duration: 0.08, ease: "power2.out" }, 29.94);
+  tl.to("#rec-card-2", { y: 540, scaleX: 1, scaleY: 1, duration: 0.35, ease: "back.out(2.2)" }, 30.02);
 
-  tl.fromTo("#sub-4", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: "power2.out", immediateRender: false }, 25.1);
+  tl.fromTo("#sub-4", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: "power2.out", immediateRender: false }, 25.95);
   tl.to(["#user-phone", "#chat-bubble", "#rec-card-2", "#bf-0", "#sub-4"],
-    { opacity: 0, duration: 0.85, ease: "power2.inOut" }, 32.0);
+    { opacity: 0, duration: 0.85, ease: "power2.inOut" }, 32.85);
   tl.to({}, { duration: 0.01 }, DURATION);
 
   /* ================= DETERMINISTIC RENDER LOOP ================= */
