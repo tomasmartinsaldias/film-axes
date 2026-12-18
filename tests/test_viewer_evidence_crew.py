@@ -88,3 +88,21 @@ def test_consistency_filter_excludes_mixed_person(monkeypatch):
     assert got == {"steady"}
     monkeypatch.setattr(crew, "MIN_CONSISTENCY", 0.0)
     assert "mixed" in {c["person_id"] for c in _person_step([mixed, steady], y, np.random.default_rng(0), 400)}
+
+
+def test_gate_fails_closed_on_non_finite_statistics(monkeypatch):
+    rng = np.random.default_rng(0)
+    A, ctrl, units = np.zeros((60, 60)), rng.normal(size=(60, 2)), np.arange(60)
+    rho, p = crew._gate(A, ctrl, np.full(60, 0.5), units, rng, 20)  # constant y: Spearman undefined
+    assert np.isnan(rho) and p == 1.0
+    stats = iter([0.3] + [float("nan")] * 20)  # finite observed, undefined null
+    monkeypatch.setattr(crew, "_gate_stat", lambda *a: next(stats))
+    assert crew._gate(A, ctrl, rng.uniform(size=60), units, rng, 20) == (0.3, 1.0)
+
+
+def test_effect_floor_excludes_significant_but_small_effect(monkeypatch):
+    y = np.concatenate([np.full(40, 0.65), np.linspace(0.0, 1.0, 201)])  # shrunken effect 40*0.15/43 = 0.14 < 0.15
+    small = {"person_id": "small", "roles": ["director"], "ix": np.arange(40)}
+    assert _person_step([small], y, np.random.default_rng(0), 400) == []
+    monkeypatch.setattr(crew, "MIN_EFFECT", 0.0)
+    assert [c["person_id"] for c in _person_step([small], y, np.random.default_rng(0), 400)] == ["small"]

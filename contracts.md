@@ -402,7 +402,7 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     # ids: E5.taste.c{k} (una por faceta, kind "taste", values.sign "likes"/"repels"), E5.taste.summary, E5.taste.insufficient (< 60 películas con genoma real, o con ≥5 keywords si space="keywords"),
     # values de faceta: r y effect_ci con Spearman (d y effect_ci con "quartile"), más step1_method.
     # E6.surprises (kind "surprise", solo si hay al menos una faceta). Catalog.genome_real (N,) bool marca el genoma medido frente al imputado.
-    # E11 (D-250, kind "crew", viewer_evidence/crew.py): E11.crew.<nmid> (values person_id, name|null, roles, effect, direction "above"/"below", n, p, q, top_franchise_share; films = sus películas con nota), E11.summary (gate_rho, gate_p, n_candidates, n_reported, scope, n, placebo_share solo si se pidió), E11.insufficient (reason "too_few_films" | "crew_not_predictive"). Redacción: "puntuás por encima/por debajo de tu propio promedio".
+    # E11 (D-250, kind "crew", viewer_evidence/crew.py): E11.crew.<nmid> (values person_id, name|null, roles, effect, direction "above"/"below", n, p, q, top_franchise_share; films = sus películas con nota), E11.summary (gate_rho, gate_p, n_candidates, n_reported, scope, n; placebo_share y n_placebo solo si se pidió el placebo), E11.insufficient (reason "too_few_films" | "crew_not_predictive", min_n, scope; con crew_not_predictive también gate_rho, gate_p). Redacción: "puntuás por encima/por debajo de tu propio promedio".
 
 # viewer_evidence/choice.py · E5.choice (D-240): qué elige ver la persona, en los componentes del genome, contra el catálogo igualado por popularidad y período
 def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
@@ -601,7 +601,7 @@ class EvidenceFilm(BaseModel):          # película que respalda un hecho
     tconst: str; rating: float | None = None; watched_date: date | None = None; quote: str | None = None
 class EvidenceFact(BaseModel):
     id: str                             # "E1.calibration.current"
-    kind: str                           # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, watchlist
+    kind: str                           # summary, calibration, cut, extremes, drift, choice, taste, surprise, consensus, obsession, words, crew, watchlist
     values: dict[str, Any] = {}; n: int = 0; ci: tuple[float, float] | None = None
     films: list[EvidenceFilm] = []
 class ViewerEvidence(BaseModel):

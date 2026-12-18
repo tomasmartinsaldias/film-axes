@@ -78,8 +78,11 @@ def _gate_stat(A, ctrl, y, fold_sets) -> float:
 def _gate(A, ctrl, y, clusters, rng, n_perm: int) -> tuple[float, float]:
     fold_sets = [_folds(clusters, r) for r in range(N_REP)]
     obs = _gate_stat(A, ctrl, y, fold_sets)
+    if not np.isfinite(obs):
+        return obs, 1.0  # nothing to test (e.g. constant y): the gate fails closed
     null = np.array([_gate_stat(A, ctrl, rng.permutation(y), fold_sets) for _ in range(n_perm)])
-    return obs, (1 + int((null >= obs).sum())) / (1 + n_perm)
+    against = (null >= obs) | ~np.isfinite(null)  # an undefined permutation counts against the viewer
+    return obs, (1 + int(against.sum())) / (1 + n_perm)
 
 
 def _candidates(cat: Catalog, rows: np.ndarray, units: np.ndarray) -> list[dict]:
@@ -140,10 +143,7 @@ def crew_facts(history, cat: Catalog, *, stage_start: date | None, extras: pl.Da
     def insufficient(n, reason, scope=None, **more):
         return [_fact("E11.insufficient", "crew", {"reason": reason, "min_n": MIN_N, "scope": scope, **more}, n, [])]
 
-    has_crew = np.zeros(cat.df.height, bool)
-    for role in ROLE_WEIGHTS:
-        has_crew |= np.asarray(cat.credits[role].sum(1)).ravel() > 0
-    recs = [r for r in taste._eligible(history, cat, stage_start) if r["row"] is not None and has_crew[r["row"]]]
+    recs = [r for r in taste._eligible(history, cat, stage_start) if r["row"] is not None]
     cur = [r for r in recs if r["group"] == "cur"]
     scope, name = (cur, "current_stage") if len(cur) >= MIN_N else (recs, "all")
     n = len(scope)
