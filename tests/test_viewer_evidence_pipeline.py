@@ -96,3 +96,8 @@ def test_e9_respects_as_of(cat):
     ev = build_viewer_evidence(history, [], cat, as_of=START + timedelta(days=5), n_boot=50,
                                review_background=load_background(MOCKS))
     assert [f.values["reason"] for f in ev.facts if f.id == "E9.insufficient"] == ["too_few_loved_reviews"]
+
+
+def test_pipeline_includes_crew_fact(cat):
+    ev = build_viewer_evidence(make_history(cat, np.random.default_rng(6), 90), [], cat, n_boot=50)
+    assert any(f.id.startswith("E11.") and f.kind == "crew" for f in ev.facts)  # this catalog has no credits: E11.insufficient
