@@ -92,10 +92,14 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
     if comp is None or not {"num_votes", "year"} <= set(cat.df.columns):
         return {"status": "no_genome", "n_recent": 0, "n_previous": 0}
     real = np.isfinite(comp["scores"]).all(1)
-    seen, adds = set(), []
+    seen, adds, dropped = set(), [], []
     for w in watchlist:
         row = cat.idx.get(w.tconst)
-        if w.added is None or row is None or not real[row] or w.tconst in seen:
+        if w.added is None or w.tconst in seen:
+            continue
+        if row is None or not real[row]:
+            dropped.append(w.added)  # no measured genome: cannot be placed in the components
+            seen.add(w.tconst)
             continue
         seen.add(w.tconst)
         adds.append((w.added, w.tconst, row))
@@ -166,7 +170,8 @@ def analyse(watchlist: list[WatchlistItem], cat: Catalog, *, ref: date | None, s
         comps.append({"component": int(k), "d": float(d[k]), "q": float(q[k]), "direction": "toward_positive" if pos else "toward_negative",
                       "terms_toward": toward, "terms_away": away, "label_hits": int(hits_),
                       "label_mismatch": bool(hits_ < MIN_LABEL_HITS), "examples": [(adds[i][1], adds[i][0]) for i in pick]})
-    return {"status": "ok", "n_recent": n_recent, "n_previous": n_prev, "components": comps[:MAX_COMPONENTS],
+    n_no_genome = sum(x > start for x in dropped)
+    return {"status": "ok", "n_no_genome": n_no_genome, "n_recent": n_recent, "n_previous": n_prev, "components": comps[:MAX_COMPONENTS],
             "n_found": len(cand), "placebo_share": placebo_share, "shift_svd": shift, "as_of": ref, "start": start}
 
 
@@ -187,6 +192,6 @@ def watchlist_type_facts(watchlist: list[WatchlistItem], cat: Catalog, *, ref: d
     out.append(_fact("E10.type_summary", "watchlist", {
         "n_reported": len(a["components"]), "n_found": a["n_found"], "placebo_share": _r(a["placebo_share"]),
         "evidence_weak": weak, "shift_svd": _r(a["shift_svd"]) if a["shift_svd"] is not None else None,
-        "n_recent": a["n_recent"], "n_previous": a["n_previous"], "recent_since": a["start"].isoformat(),
+        "n_recent": a["n_recent"], "n_previous": a["n_previous"], "n_no_genome": a["n_no_genome"], "recent_since": a["start"].isoformat(),
         "bh_q": BH_Q, "d_min": D_MIN, "n_perm": n_perm, "n_placebo": n_placebo}, a["n_recent"], []))
     return out

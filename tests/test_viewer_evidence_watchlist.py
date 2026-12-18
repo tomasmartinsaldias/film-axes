@@ -87,3 +87,29 @@ def test_window_anchors_on_ref_and_counts_later_adds(tmp_path):
     assert a["n_recent"] == 40 and a["start"] == date(2023, 12, 31)  # later adds count; window ends at no upper bound
     b = wl.analyse(w, cat, ref=None, seed=0, n_perm=50, n_placebo=0)  # anchored on the last add instead: window moves forward
     assert b["n_recent"] < 40
+
+
+def test_pipeline_anchors_on_diary_and_as_of_trims_later_adds(tmp_path):
+    from contracts.schemas import HistoryItem
+    from ml.engine import review_words
+    from ml.engine.viewer_evidence import build_viewer_evidence
+    from tests.test_viewer_evidence_taste import N, no_extras
+    cat = make_cat(tmp_path, True)
+    rng = np.random.default_rng(4)
+    ids = rng.choice(N_REAL, 340, replace=False)
+    hist = [HistoryItem(tt(int(i)), 3.5, date(2024, 1, 1) + timedelta(days=k), None, False) for k, i in enumerate(ids[:200])]  # diary ends 2024-07-18
+    wl_ids = ids[200:]
+    w = [WatchlistItem(tconst=tt(int(i)), added=date(2022, 1, 1) + timedelta(days=k)) for k, i in enumerate(wl_ids[:80])]
+    w += [WatchlistItem(tconst=tt(int(i)), added=date(2023, 9, 1) + timedelta(days=k)) for k, i in enumerate(wl_ids[80:110])]  # inside diary window
+    w += [WatchlistItem(tconst=tt(int(i)), added=date(2024, 9, 1) + timedelta(days=k)) for k, i in enumerate(wl_ids[110:])]  # after the last diary entry
+    w += [WatchlistItem(tconst=tt(N - 1), added=date(2024, 2, 1))]  # no genome (index >= N_REAL)
+    kw = dict(extras=no_extras(), review_background=review_words.ReviewBackground(), n_boot=30)
+    ev = build_viewer_evidence(hist, w, cat, **kw)
+    ids_ = {f.id: f for f in ev.facts}
+    meta = ids_.get("E10.type_summary") or ids_["E10.type_insufficient"]
+    assert meta.values["n_recent"] == 30 + 30  # diary ref 2024-07-18 -> window from 2023-07-18; later adds counted
+    ev2 = build_viewer_evidence(hist, w, cat, as_of=date(2024, 7, 18), **kw)
+    meta2 = {f.id: f for f in ev2.facts}.get("E10.type_summary") or {f.id: f for f in ev2.facts}["E10.type_insufficient"]
+    assert meta2.values["n_recent"] == 30  # adds after as_of are trimmed
+    if "recent_since" in meta2.values:
+        assert meta2.values["recent_since"] == "2023-07-18" and meta2.values["n_no_genome"] == 1
