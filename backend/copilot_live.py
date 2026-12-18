@@ -9,7 +9,7 @@ import json
 import logging
 import struct
 import wave
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal
 
 import httpx
@@ -40,6 +40,8 @@ from backend.models import (
     CopilotAgentMessage,
     CopilotAgentResponse,
     LoggedFilmEntry,
+    MemoryItem,
+    MemoryOp,
 )
 from contracts.schemas import Filters, Lanes, UserVector
 from ml.engine.catalog import Catalog
@@ -200,6 +202,7 @@ async def _fallback_audio_generate_content(
     api_key: str,
     daily_budget: CopilotDailyBudget | None,
     on_status: Callable[[str], Awaitable[None]] | None,
+    memory: Sequence[MemoryItem] | None = None,
 ) -> tuple[str, CopilotAgentResponse]:
     """Fallback when the Live WebSocket is unavailable: transcribe/answer via generateContent."""
     if not pcm_bytes:
@@ -210,7 +213,9 @@ async def _fallback_audio_generate_content(
     model_chain = _copilot_model_chain(primary)
     timeout_s = float(_read_env_value("COPILOT_TIMEOUT_S", str(COPILOT_TIMEOUT_S)))
 
-    system_prompt = _build_agent_system_prompt(catalog, lanes)
+    working_memory: list[MemoryItem] = [m.model_copy() for m in (memory or [])]
+    memory_ops: list[MemoryOp] = []
+    system_prompt = _build_agent_system_prompt(catalog, lanes, working_memory)
     tools: list[dict] | None = None
     if catalog is not None:
         available_genres, _ = catalog_filter_options(catalog)
@@ -234,7 +239,7 @@ async def _fallback_audio_generate_content(
 
     for model in model_chain:
         if daily_budget is not None and not daily_budget.consume(1):
-            return "[Mensaje de voz]", _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
+            return "[Mensaje de voz]", _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         for round_idx in range(4):
             body: dict = {
@@ -261,8 +266,8 @@ async def _fallback_audio_generate_content(
                 for call in fn_calls:
                     fn_name = str(call.get("name") or "")
                     fn_args = dict(call.get("args") or {})
-                    if on_status is not None:
-                        await on_status(tool_status_message(fn_name, fn_args))
+                    if on_status is not None and (status_msg := tool_status_message(fn_name, fn_args)):
+                        await on_status(status_msg)
                     result = await run_in_threadpool(
                         execute_copilot_tool,
                         catalog,
@@ -270,6 +275,8 @@ async def _fallback_audio_generate_content(
                         fn_args,
                         user=working_user,
                         base_filters=filters,
+                        memory=working_memory,
+                        memory_ops=memory_ops,
                     )
                     if fn_name == "search_catalog":
                         last_found = result.get("films") or []
@@ -287,10 +294,11 @@ async def _fallback_audio_generate_content(
                     fallback=False,
                     films=cited_films,
                     logged_films=list(logged_films_by_tconst.values()),
+                    memory_ops=memory_ops,
                 )
             break
 
-    return "[Mensaje de voz]", _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
+    return "[Mensaje de voz]", _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
 
 
 class GeminiLiveSession:
@@ -306,6 +314,7 @@ class GeminiLiveSession:
         user: UserVector | None = None,
         filters: Filters | None = None,
         lanes: Lanes | None = None,
+        memory: Sequence[MemoryItem] | None = None,
         daily_budget: CopilotDailyBudget | None = None,
         on_status: Callable[[str], Awaitable[None]] | None = None,
         on_transcript: Callable[[str], Awaitable[None]] | None = None,
@@ -329,6 +338,8 @@ class GeminiLiveSession:
         self._reply_chunks: list[str] = []
         self._logged_films: dict[str, LoggedFilmEntry] = {}
         self._working_user = user.model_copy(deep=True) if user is not None else None
+        self._working_memory: list[MemoryItem] = [m.model_copy() for m in (memory or [])]
+        self._memory_ops: list[MemoryOp] = []
         self._last_found: list[dict] = []
         self._api_key = load_gemini_api_key()
         self._recv_task: asyncio.Task[None] | None = None
@@ -351,7 +362,7 @@ class GeminiLiveSession:
             )
             tools = None
         else:
-            system_prompt = _build_agent_system_prompt(self.catalog, self.lanes)
+            system_prompt = _build_agent_system_prompt(self.catalog, self.lanes, self._working_memory)
             tools = None
             if self.catalog is not None:
                 available_genres, _ = catalog_filter_options(self.catalog)
@@ -457,12 +468,13 @@ class GeminiLiveSession:
                 fallback=False,
                 films=cited_films,
                 logged_films=list(self._logged_films.values()),
+                memory_ops=self._memory_ops,
             )
 
         # Graceful fallback to generateContent with captured WAV audio
         if self.on_status is not None:
             await self.on_status("Procesando audio...")
-        return await _fallback_audio_generate_content(
+        fallback_transcript, fallback_res = await _fallback_audio_generate_content(
             pcm_bytes=bytes(self._pcm_buffer),
             sample_rate=self.sample_rate,
             messages=self.messages,
@@ -473,7 +485,11 @@ class GeminiLiveSession:
             api_key=self._api_key,
             daily_budget=self.daily_budget,
             on_status=self.on_status,
+            memory=self._working_memory,
         )
+        if self._memory_ops:
+            fallback_res.memory_ops = [*self._memory_ops, *fallback_res.memory_ops]
+        return fallback_transcript, fallback_res
 
     async def _consume_turn_events(self) -> None:
         assert self._ws is not None
@@ -512,8 +528,8 @@ class GeminiLiveSession:
                         call_id = str(call.get("id") or "")
                         fn_name = str(call.get("name") or "")
                         fn_args = dict(call.get("args") or {})
-                        if self.on_status is not None:
-                            await self.on_status(tool_status_message(fn_name, fn_args))
+                        if self.on_status is not None and (status_msg := tool_status_message(fn_name, fn_args)):
+                            await self.on_status(status_msg)
                         result = await run_in_threadpool(
                             execute_copilot_tool,
                             self.catalog,
@@ -521,6 +537,8 @@ class GeminiLiveSession:
                             fn_args,
                             user=self._working_user,
                             base_filters=self.filters,
+                            memory=self._working_memory,
+                            memory_ops=self._memory_ops,
                         )
                         if fn_name == "search_catalog":
                             self._last_found = result.get("films") or []

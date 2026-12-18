@@ -20,6 +20,7 @@ from backend.copilot import (
     CopilotDailyBudget,
     CopilotRateLimiter,
     _env_int,
+    get_quota_health,
     run_copilot_agent,
 )
 from backend.copilot_live import GeminiLiveSession, LiveMode, resolve_live_model
@@ -27,10 +28,12 @@ from backend.copilot_tools import execute_copilot_tool
 from backend.errors import APIError, register_exception_handlers
 from backend.media import enrich_film_media
 from backend.models import (
+    MEMORY_MAX_ITEMS,
     CopilotAgentMessage,
     CopilotAgentRequest,
     CopilotAgentResponse,
     FilmDetail,
+    MemoryItem,
 )
 from ml.engine.catalog import Catalog, load_catalog
 from ml.engine.reranker_explainer import similar_films
@@ -47,7 +50,11 @@ def _prewarm_copilot_tools(cat: Catalog) -> None:
     so the first user does not wait 7-10 s on find_tags and the first search."""
     try:
         execute_copilot_tool(cat, "find_tags", {"concepts": ["loneliness"]})
-        execute_copilot_tool(cat, "search_catalog", {"tags": ["loneliness"], "limit": 1})
+        execute_copilot_tool(
+            cat,
+            "search_catalog",
+            {"tags": ["loneliness"], "plot_description": "loneliness in a big city", "limit": 1},
+        )
         logger.info("copilot tools prewarmed")
     except Exception:  # noqa: BLE001 - warming is best effort; the first request builds what is missing
         logger.warning("copilot prewarm failed", exc_info=True)
@@ -105,6 +112,10 @@ def create_app(
                 f"Hiciste demasiadas consultas al copiloto. Esperá {retry_after} segundos y probá de nuevo.",
             )
 
+    @application.get("/copilot/quota-status")
+    async def get_copilot_quota_status(request: Request) -> dict:
+        return get_quota_health(daily_budget=request.app.state.copilot_budget)
+
     @application.post("/copilot/agent", response_model=CopilotAgentResponse)
     async def post_copilot_agent(req: CopilotAgentRequest, request: Request) -> CopilotAgentResponse:
         _enforce_copilot_rate_limit(request)
@@ -114,6 +125,7 @@ def create_app(
             user=req.user,
             filters=req.filters,
             lanes=req.lanes,
+            memory=req.memory,
             daily_budget=request.app.state.copilot_budget,
             semaphore=request.app.state.copilot_semaphore,
         )
@@ -139,6 +151,7 @@ def create_app(
                         user=req.user,
                         filters=req.filters,
                         lanes=req.lanes,
+                        memory=req.memory,
                         daily_budget=budget,
                         semaphore=sem,
                         on_status=_on_status,
@@ -201,6 +214,8 @@ def create_app(
             transcribe_only = bool(start_msg.get("transcribe_only", True))
             raw_messages = start_msg.get("messages") or []
             parsed_messages = [CopilotAgentMessage.model_validate(m) for m in raw_messages[-40:]]
+            raw_memory = start_msg.get("memory") or []
+            parsed_memory = [MemoryItem.model_validate(m) for m in raw_memory[-MEMORY_MAX_ITEMS:]]
 
             async def _on_status(message: str) -> None:
                 await websocket.send_json({"type": "status", "message": message})
@@ -213,6 +228,7 @@ def create_app(
                 sample_rate=sample_rate,
                 messages=parsed_messages,
                 catalog=websocket.app.state.catalog,
+                memory=parsed_memory,
                 daily_budget=websocket.app.state.copilot_budget,
                 on_status=_on_status,
                 on_transcript=_on_transcript,

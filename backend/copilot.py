@@ -9,9 +9,10 @@ import random
 import re
 import time
 from collections import OrderedDict, deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from weakref import WeakKeyDictionary
 
 import httpx
@@ -19,6 +20,8 @@ from fastapi.concurrency import run_in_threadpool
 
 from backend.config import ROOT_DIR
 from backend.copilot_tools import (
+    _fold_text,
+    _join_notes,
     execute_copilot_tool,
     gemini_tool_declarations,
     tool_status_message,
@@ -28,6 +31,8 @@ from backend.models import (
     CopilotAgentMessage,
     CopilotAgentResponse,
     LoggedFilmEntry,
+    MemoryItem,
+    MemoryOp,
 )
 from contracts.schemas import FilmCard, Filters, Lanes, UserVector
 from ml.engine.catalog import Catalog, expand_countries
@@ -52,6 +57,107 @@ def _copilot_model_chain(primary: str) -> list[str]:
     raw_fallbacks = _read_env_value("COPILOT_FALLBACK_MODELS", COPILOT_FALLBACK_MODELS)
     extra = [m.strip() for m in raw_fallbacks.split(",") if m.strip()]
     return list(dict.fromkeys([primary, *extra]))
+
+
+def _is_quota_429(exc: Exception) -> bool:
+    """True when Gemini returned HTTP 429 with an explicit quota-exceeded message, so we switch models immediately."""
+    if not (
+        isinstance(exc, httpx.HTTPStatusError)
+        and exc.response is not None
+        and exc.response.status_code == 429
+    ):
+        return False
+    return "quota" in (exc.response.text or "").lower()
+
+
+class _QuotaTracker:
+    """Thread-safe sliding-window tracker of recent Gemini calls & 429s per model."""
+
+    def __init__(self, window_s: float = 90.0) -> None:
+        self._window_s = window_s
+        self._lock = Lock()
+        self._events: deque[tuple[float, str, int]] = deque()
+        self._last_429: dict[str, float] = {}
+
+    def record(self, model: str, status_code: int, *, now: float | None = None) -> None:
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            self._events.append((ts, model, status_code))
+            if status_code == 429:
+                self._last_429[model] = ts
+            self._prune(ts)
+
+    def _prune(self, now: float) -> None:
+        cutoff = now - self._window_s
+        while self._events and self._events[0][0] < cutoff:
+            self._events.popleft()
+
+    def snapshot(
+        self,
+        model: str,
+        *,
+        daily_budget: "CopilotDailyBudget | None" = None,
+        now: float | None = None,
+    ) -> dict:
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            self._prune(ts)
+            cutoff_60 = ts - 60.0
+            calls_60 = sum(1 for t, m, _ in self._events if m == model and t >= cutoff_60)
+            errors_429_60 = sum(1 for t, m, s in self._events if m == model and s == 429 and t >= cutoff_60)
+            last_429 = self._last_429.get(model)
+            secs_since_429 = round(ts - last_429, 1) if last_429 is not None and (ts - last_429) < 300 else None
+
+        daily_remaining: int | None = None
+        if daily_budget is not None:
+            daily_remaining = daily_budget.remaining
+
+        if (secs_since_429 is not None and secs_since_429 < 25) or (
+            daily_remaining is not None and daily_remaining <= 5
+        ):
+            state = "red"
+            reason = (
+                f"429 reciente hace {int(secs_since_429)} s"
+                if secs_since_429 is not None and secs_since_429 < 25
+                else "Presupuesto diario casi agotado"
+            )
+        elif (
+            (secs_since_429 is not None and secs_since_429 < 60)
+            or calls_60 >= 4
+            or (daily_remaining is not None and daily_remaining <= 25)
+        ):
+            state = "yellow"
+            if secs_since_429 is not None and secs_since_429 < 60:
+                reason = f"Enfriando · último 429 hace {int(secs_since_429)} s"
+            elif calls_60 >= 4:
+                reason = f"Uso alto · {calls_60} req/min"
+            else:
+                reason = "Presupuesto diario ajustado"
+        else:
+            state = "green"
+            reason = f"Cuota holgada · {calls_60} req/min"
+
+        return {
+            "state": state,
+            "model": model,
+            "calls_last_60s": calls_60,
+            "errors_429_last_60s": errors_429_60,
+            "seconds_since_429": secs_since_429,
+            "daily_remaining": daily_remaining,
+            "reason": reason,
+        }
+
+
+_QUOTA_TRACKER = _QuotaTracker()
+
+
+def get_quota_health(
+    model: str | None = None,
+    daily_budget: "CopilotDailyBudget | None" = None,
+) -> dict:
+    """Return green/yellow/red quota status for the active primary copilot model."""
+    target = (model or _read_env_value("COPILOT_MODEL", COPILOT_MODEL)).strip() or "gemini-3.5-flash-lite"
+    return _QUOTA_TRACKER.snapshot(target, daily_budget=daily_budget)
 
 
 def _is_transient_llm_error(exc: Exception) -> bool:
@@ -85,7 +191,7 @@ async def _retry_transient(call: Callable[[], Awaitable], deadline: float):
         try:
             return await call()
         except Exception as exc:
-            if not _is_transient_llm_error(exc) or attempt >= _MAX_RETRIES:
+            if not _is_transient_llm_error(exc) or _is_quota_429(exc) or attempt >= _MAX_RETRIES:
                 raise
             delay = _retry_delay(exc, attempt)
             if time.monotonic() + delay >= deadline:
@@ -448,6 +554,11 @@ AGENT_ROLE_PROMPT = (
     "Si una respuesta trae `note` o `unknown_tags`, ajustá y reintentá una vez. Nunca digas que guardaste una película sin "
     "`logged: true`. Si el usuario opina sin dar la nota, preguntale '¿Cuántas estrellas le pondrías a esa película?' "
     "antes de guardarla (el /10 se divide por 2).\n\n"
+    "Memoria de gustos: solo si el ÚLTIMO mensaje del usuario aporta un gusto, rechazo o contexto habitual NUEVO que no "
+    "esté ya en `Preferencias recordadas`, llamá a `save_user_memory` en ese turno (`action='add'` para tema nuevo, 1 tema "
+    "corto por ítem; `action='overwrite'` + `target_id` solo si amplía ese mismo tema). Nunca re-agregues algo ya guardado "
+    "ni la llames en saludos o pedidos de una noche. Usala como referencia blanda sin forzar filtros, contradecir el pedido "
+    "actual ni mencionar que tenés memoria o guardaste algo.\n\n"
     "Formato: al nombrar una película que vino de las herramientas, citala como `[[film:<tconst>|<Título>]]` "
     "(ej. `[[film:tt0000000|Título]]`): la interfaz usa esa marca para mostrar el póster. Si no tenés su `tconst`, "
     "escribí el título normal. No menciones nombres de herramientas ni de campos."
@@ -462,13 +573,20 @@ _CODE_WRAPPED_REF = re.compile(r"`+\s*(\[\[film:[^\[\]]+?\]\])\s*`+")
 _OTHER_REF = re.compile(r"\[\[(?!film:)[a-z_]+:[^|\]]*\|([^\]]*)\]\]", re.IGNORECASE)
 
 
-def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
-    """Validate [[film:tconst|title]] tokens against catalog and return hydrated FilmCard map."""
+def _hydrate_film_citations(
+    reply: str,
+    catalog: Catalog | None,
+    *,
+    allowed_tconsts: set[str] | None = None,
+) -> tuple[str, dict[str, FilmCard]]:
+    """Validate [[film:tconst|title]] tokens against catalog (and optional turn whitelist) and return FilmCard map."""
     films: dict[str, FilmCard] = {}
 
     def _replace(match: re.Match[str]) -> str:
         tconst = match.group(1).lower()
         label = match.group(2).strip()
+        if allowed_tconsts is not None and tconst not in allowed_tconsts:
+            return label
         if catalog is None:
             return label
         try:
@@ -487,7 +605,7 @@ _AGENT_FALLBACK_REPLY = (
     "En este momento no puedo conectarme al modelo de lenguaje del Copiloto. "
     "Probá de nuevo en unos instantes."
 )
-_MAX_TOOL_ROUNDS = 5
+_MAX_TOOL_ROUNDS = 3
 _DEGRADED_INTRO = "No pude terminar de redactar la respuesta; estas son las películas que encontré:"
 
 
@@ -498,20 +616,34 @@ def _degraded_reply(found: list[dict]) -> str | None:
     return f"{_DEGRADED_INTRO}\n" + "\n".join(lines) if lines else None
 
 
-def _agent_failure(found: list[dict], catalog: Catalog | None, logged: list[LoggedFilmEntry]) -> CopilotAgentResponse:
+def _agent_failure(
+    found: list[dict],
+    catalog: Catalog | None,
+    logged: list[LoggedFilmEntry],
+    memory_ops: list[MemoryOp] | None = None,
+) -> CopilotAgentResponse:
+    ops = list(memory_ops or [])
     degraded = _degraded_reply(found)
     if degraded is None:
-        return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+        return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True, logged_films=logged, memory_ops=ops)
     reply, films = _hydrate_film_citations(degraded, catalog)
-    return CopilotAgentResponse(reply=reply, fallback=True, films=films, logged_films=logged)
+    return CopilotAgentResponse(reply=reply, fallback=True, films=films, logged_films=logged, memory_ops=ops)
 
 
 def _build_agent_system_prompt(
     catalog: Catalog | None,
     lanes: Lanes | None,
+    memory: Sequence[MemoryItem] | None = None,
 ) -> str:
-    """Return the agent system prompt (catalog/lanes kept in the signature for callers; no taste imprint)."""
-    return AGENT_ROLE_PROMPT
+    """Return the agent system prompt with optional soft user-preference memory."""
+    if not memory:
+        return AGENT_ROLE_PROMPT
+    lines = "\n".join(f"- [{item.id}] {item.text}" for item in memory)
+    return (
+        f"{AGENT_ROLE_PROMPT}\n\n"
+        "Preferencias recordadas del usuario (contexto blando de fondo; NO son reglas ni filtros obligatorios):\n"
+        f"{lines}"
+    )
 
 
 _HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
@@ -544,14 +676,24 @@ async def _gemini_generate_chat_step(
     body: dict = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
-        "generationConfig": {"temperature": 0.6, "maxOutputTokens": 1024},
+        "generationConfig": {
+            "temperature": 0.6,
+            "maxOutputTokens": 1024,
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
     }
     if tools:
         body["tools"] = tools
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     client = _get_http_client()
-    resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
-    resp.raise_for_status()
+    try:
+        resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key}, timeout=timeout_s)
+        _QUOTA_TRACKER.record(model, resp.status_code)
+        resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response is not None and exc.response.status_code != 429:
+            pass  # already recorded above before raise_for_status
+        raise
     payload = resp.json()
     return _extract_candidate_parts(payload)
 
@@ -601,12 +743,70 @@ async def _call_gemini_step(
     return None
 
 
+def _person_mentioned(name: str, folded_user_text: str) -> bool:
+    """True when the person's name (or a 4+ char token like last name) appears in user messages."""
+    folded = _fold_text(name)
+    if not folded or not folded_user_text:
+        return False
+    if folded in folded_user_text:
+        return True
+    user_words = set(re.findall(r"[a-z0-9]+", folded_user_text))
+    tokens = re.findall(r"[a-z0-9]+", folded)
+    long_tokens = [t for t in tokens if len(t) >= 4]
+    return any(t in user_words for t in (long_tokens or tokens))
+
+
+def _sanitize_search_args(fn_args: dict, folded_user_text: str) -> tuple[dict, list[str]]:
+    """Strip actor/director filters that the model invented without user mention."""
+    cleaned = dict(fn_args)
+    notes: list[str] = []
+    for key in ("actor", "director"):
+        val = cleaned.get(key)
+        if isinstance(val, str) and val.strip() and not _person_mentioned(val, folded_user_text):
+            cleaned.pop(key, None)
+            if key == "actor":
+                cleaned.pop("actor_role", None)
+            notes.append(f"ignored {key} filter '{val}': not mentioned by the user")
+    for key in ("exclude_actor", "exclude_director"):
+        raw = cleaned.get(key)
+        items = [raw] if isinstance(raw, str) else (list(raw) if isinstance(raw, list) else [])
+        kept = []
+        for item in items:
+            s = str(item).strip()
+            if not s:
+                continue
+            if _person_mentioned(s, folded_user_text):
+                kept.append(s)
+            else:
+                notes.append(f"ignored {key} '{s}': not mentioned by the user")
+        if key in cleaned:
+            if kept:
+                cleaned[key] = kept
+            else:
+                cleaned.pop(key, None)
+    return cleaned, notes
+
+
+def _title_mentioned(title: str | None, tconst: str | None, folded_user_text: str) -> bool:
+    """True when the user named the film (or its tconst) in the conversation."""
+    if tconst and _fold_text(tconst) in folded_user_text:
+        return True
+    folded = _fold_text(title or "")
+    if not folded or not folded_user_text:
+        return False
+    if folded in folded_user_text:
+        return True
+    long_tokens = [t for t in re.findall(r"[a-z0-9]+", folded) if len(t) >= 4]
+    return bool(long_tokens) and all(t in folded_user_text for t in long_tokens)
+
+
 async def run_copilot_agent(
     messages: list[CopilotAgentMessage],
     catalog: Catalog | None = None,
     user: UserVector | None = None,
     filters: Filters | None = None,
     lanes: Lanes | None = None,
+    memory: Sequence[MemoryItem] | None = None,
     daily_budget: CopilotDailyBudget | None = None,
     semaphore: asyncio.Semaphore | None = None,
     on_status: Callable[[str], Awaitable[None]] | None = None,
@@ -619,7 +819,9 @@ async def run_copilot_agent(
         return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
 
     model_chain = _copilot_model_chain(model)
-    system_prompt = _build_agent_system_prompt(catalog, lanes)
+    working_memory: list[MemoryItem] = [m.model_copy() for m in (memory or [])]
+    memory_ops: list[MemoryOp] = []
+    system_prompt = _build_agent_system_prompt(catalog, lanes, working_memory)
 
     contents: list[dict] = [
         {
@@ -636,13 +838,26 @@ async def run_copilot_agent(
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
     last_found: list[dict] = []  # films of the last successful search_catalog
+    folded_user_text = _fold_text(
+        " ".join(msg.content for msg in messages if msg.role == "user")
+    )
+    searched_tconsts: set[str] = set()
+    used_legacy_recommend = False
+    prev_search_tconsts: set[str] | None = None
+    converged = False
+    user_film_tconsts: set[str] = {
+        m.group(1).lower()
+        for msg in messages
+        if msg.role == "assistant"
+        for m in _FILM_REF_PATTERN.finditer(msg.content)
+    }
 
     for round_idx in range(_MAX_TOOL_ROUNDS + 1):
         if daily_budget is not None and not daily_budget.consume(1):
             logger.warning("Copilot agent daily LLM budget reached, returning fallback")
-            return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
+            return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
 
-        active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS) else None
+        active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS and not converged) else None
         parts = await _call_gemini_step(
             system_prompt, contents, api_key, model_chain, timeout_s, active_tools, semaphore
         )
@@ -650,24 +865,61 @@ async def run_copilot_agent(
             break
 
         fn_calls = [p["functionCall"] for p in parts if isinstance(p.get("functionCall"), dict)]
-        if fn_calls and catalog is not None and round_idx < _MAX_TOOL_ROUNDS:
+        if fn_calls and catalog is not None and round_idx < _MAX_TOOL_ROUNDS and not converged:
             contents.append({"role": "model", "parts": parts})
-            response_parts: list[dict] = []
+            prepared: list[tuple[str, dict, list[str]]] = []
             for call in fn_calls:
                 fn_name = str(call.get("name") or "")
                 fn_args = dict(call.get("args") or {})
-                if on_status is not None:
-                    await on_status(tool_status_message(fn_name, fn_args))
-                result = await run_in_threadpool(
+                ignored_notes: list[str] = []
+                if fn_name == "search_catalog":
+                    fn_args, ignored_notes = _sanitize_search_args(fn_args, folded_user_text)
+                if on_status is not None and (status_msg := tool_status_message(fn_name, fn_args)):
+                    await on_status(status_msg)
+                prepared.append((fn_name, fn_args, ignored_notes))
+
+            async def _run_one(fn_name: str, fn_args: dict) -> dict:
+                return await run_in_threadpool(
                     execute_copilot_tool,
                     catalog,
                     fn_name,
                     fn_args,
                     user=working_user,
                     base_filters=filters,
+                    memory=working_memory,
+                    memory_ops=memory_ops,
                 )
+
+            if len(prepared) > 1 and sum(1 for n, _, _ in prepared if n == "save_user_memory") <= 1:
+                results = await asyncio.gather(*(_run_one(n, a) for n, a, _ in prepared))
+            else:
+                results = [await _run_one(n, a) for n, a, _ in prepared]
+
+            response_parts: list[dict] = []
+            for (fn_name, fn_args, ignored_notes), result in zip(prepared, results):
+                if ignored_notes and isinstance(result, dict):
+                    result = {**result, "note": _join_notes(result.get("note"), "; ".join(ignored_notes))}
                 if fn_name == "search_catalog":
                     last_found = result.get("films") or []  # an empty later search must not resurrect old results
+                    curr_tconsts = {str(f["tconst"]).lower() for f in last_found if f.get("tconst")}
+                    searched_tconsts.update(curr_tconsts)
+                    if (
+                        prev_search_tconsts is not None
+                        and len(curr_tconsts) >= 3
+                        and len(curr_tconsts & prev_search_tconsts) / len(curr_tconsts) >= 0.7
+                    ):
+                        converged = True
+                    prev_search_tconsts = curr_tconsts
+                elif fn_name == "recommend_for_user":
+                    used_legacy_recommend = True
+                elif fn_name == "film_dossier" and result.get("tconst"):
+                    if _title_mentioned(fn_args.get("title") or result.get("title"), str(result["tconst"]), folded_user_text):
+                        user_film_tconsts.add(str(result["tconst"]).lower())
+                elif fn_name == "get_film_details":
+                    if _title_mentioned(fn_args.get("title"), None, folded_user_text):
+                        user_film_tconsts.update(
+                            str(f["tconst"]).lower() for f in (result.get("films") or []) if f.get("tconst")
+                        )
                 if fn_name == "log_watched_film" and result.get("logged"):
                     tc = str(result["tconst"])
                     rating_val = float(result["rating"])
@@ -701,16 +953,20 @@ async def run_copilot_agent(
             chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
         reply = "".join(chunks).strip()
         if reply:
-            clean_reply, cited_films = _hydrate_film_citations(reply, catalog)
+            allowed_tconsts = None if used_legacy_recommend else (searched_tconsts | user_film_tconsts)
+            clean_reply, cited_films = _hydrate_film_citations(
+                reply, catalog, allowed_tconsts=allowed_tconsts
+            )
             return CopilotAgentResponse(
                 reply=clean_reply,
                 fallback=False,
                 films=cited_films,
                 logged_films=list(logged_films_by_tconst.values()),
+                memory_ops=memory_ops,
             )
         break
 
-    return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
+    return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
 
 
 _FALSE_MISSING_PATTERNS = (

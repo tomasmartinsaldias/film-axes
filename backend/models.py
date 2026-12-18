@@ -32,12 +32,45 @@ class CopilotAgentMessage(BaseModel):
         return cleaned
 
 
+MEMORY_MAX_ITEMS = 20
+MEMORY_MAX_CHARS = 240
+
+
+def _clean_memory_str(value: object, max_len: int) -> str:
+    cleaned = " ".join(str(value or "").split())
+    if not cleaned:
+        raise ValueError("El campo de memoria no puede estar vacío.")
+    return cleaned[:max_len]
+
+
+class MemoryItem(BaseModel):
+    id: str = Field(min_length=1, max_length=24)
+    text: str = Field(min_length=1, max_length=MEMORY_MAX_CHARS)
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _clean_id(cls, value: object) -> str:
+        return _clean_memory_str(value, 24)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _clean_text(cls, value: object) -> str:
+        return _clean_memory_str(value, MEMORY_MAX_CHARS)
+
+
+class MemoryOp(BaseModel):
+    op: Literal["add", "overwrite"]
+    id: str = Field(min_length=1, max_length=24)
+    text: str = Field(min_length=1, max_length=MEMORY_MAX_CHARS)
+
+
 class CopilotAgentRequest(BaseModel):
     messages: list[CopilotAgentMessage] = Field(min_length=1, max_length=40)
     user: UserVector | None = None
     filters: Filters | None = None
     lanes: Lanes | None = None
     viewer: ViewerContext | None = None
+    memory: list[MemoryItem] = Field(default_factory=list, max_length=MEMORY_MAX_ITEMS)
 
 
 class LoggedFilmEntry(BaseModel):
@@ -55,6 +88,7 @@ class CopilotAgentResponse(BaseModel):
     fallback: bool
     films: dict[str, FilmCard] = Field(default_factory=dict)
     logged_films: list[LoggedFilmEntry] = Field(default_factory=list)
+    memory_ops: list[MemoryOp] = Field(default_factory=list)
 
 
 class WatchProviderLink(BaseModel):

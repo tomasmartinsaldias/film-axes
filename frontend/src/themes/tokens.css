@@ -16,6 +16,10 @@
   --color-media-text-muted: rgba(245, 243, 238, 0.8);
   --color-media-pill-bg: rgba(14, 14, 18, 0.78);
   --color-media-pill-border: rgba(255, 255, 255, 0.22);
+  /* Subtle quota traffic-light tokens (green/amber/red). */
+  --color-status-optimal: #34d399;
+  --color-status-caution: #fbbf24;
+  --color-status-critical: #f87171;
 }
 
 /* Colorblind-safe polarity pair (amber vs. cobalt blue, >= 4.5:1 WCAG AA). */
