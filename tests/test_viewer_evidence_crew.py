@@ -179,3 +179,10 @@ def test_build_person_names_filters_to_catalog_crew():
     names = pl.DataFrame({"nconst": ["nm1", "nm2", "nm3", "nm4"], "primaryName": ["A", "B", "C", "D"]}).lazy()
     out = build_person_names(names, catalog_people(catalog, crew_roles))
     assert dict(out.iter_rows()) == {"nm1": "A", "nm2": "B", "nm3": "C"}
+
+
+def test_top_franchise_none_when_collection_has_one_film_of_the_person(cat):
+    one = next(i for i in range(N_DIR * PER) if i % N_DIR == 19)  # a single film of nm0000019 in a collection
+    facts = crew_facts(history(True), cat, stage_start=None, extras=extras({tt(one): "Saga Y"}), n_perm_gate=40, n_perm=300)
+    people = {f.values["person_id"]: f.values for f in facts if f.id.startswith("E11.crew.")}
+    assert "nm0000019" in people and people["nm0000019"]["top_franchise"] is None
