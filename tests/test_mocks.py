@@ -5,7 +5,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from contracts.schemas import AXES, Filters, ViewerContext
+from contracts.schemas import AXES, Filters, ViewerContext, ViewerHistoryView
 from ml.engine.archetypes import profile_view
 from ml.engine.catalog import AXIS_COLUMNS, load_catalog
 from ml.engine.cold_start_bayes import cold_start_init, cold_start_next, cold_start_result, cold_start_update
@@ -139,3 +139,14 @@ def test_viewer_context_mock_validates(mock_cat):
     tconsts |= {t for item in (ctx.portrait.facets + ctx.portrait.repels + ctx.portrait.blind_spots
                                  + ctx.portrait.drift.toward + ctx.portrait.drift.away) for t in item.films}
     assert tconsts <= known
+
+
+def test_viewer_history_view_mock_validates(mock_cat):
+    view = ViewerHistoryView.model_validate_json((MOCKS_DIR / "viewer_history_view.json").read_text(encoding="utf-8"))
+    assert [e.key for e in view.epochs] == ["before", "since"] and view.cut_date is not None
+    assert set(view.films) <= set(mock_cat.df["tconst"].to_list())
+    used = {t for y in view.timeline for t in y.films}
+    for e in view.epochs:
+        p = e.portrait
+        used |= {t for i in p.facets + p.repels + p.choices + p.blind_spots for t in i.films}
+    assert used <= set(view.films)
