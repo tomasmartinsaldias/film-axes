@@ -299,7 +299,8 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     out.append(_fact("E5.taste.summary", "taste", {
         "space": space, "components": int(S.shape[1]), "scope": name, "n": n, "n_survived_step1": int(len(s1["survive"])),
         "n_facets": len(res["facets"]), "alpha": _r(res["alpha"]) if res["alpha"] is not None else None,
-        "n_facets_placebo": _r(np.mean(placebo)), "n_placebo_shuffles": N_PLACEBO, "bh_q": BH_Q,
+        "n_facets_placebo": _r(np.mean(placebo)), "share_placebo_with_facets": _r(np.mean(np.array(placebo) > 0)),
+        "n_placebo_shuffles": N_PLACEBO, "bh_q": BH_Q, "top_share": _r(s1["top"].mean()),  # ties can push "top quartile" past 25%
         "explained_variance_total": _r(comp["explained"].sum())}, n, []))
     if res["facets"]:
         out += _surprises(scope, y, res["loo"])
