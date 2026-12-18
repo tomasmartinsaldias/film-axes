@@ -116,6 +116,14 @@ export function hydrateCopilotStore(): void {
     });
 }
 
+export function setCopilotError(message: string | null): void {
+  setState((prev) => ({
+    ...prev,
+    busy: false,
+    errorMsg: message,
+  }));
+}
+
 export async function sendCopilotMessage(rawText: string): Promise<boolean> {
   const clean = rawText.trim();
   if (!clean || state.busy) return false;
