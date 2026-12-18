@@ -387,6 +387,10 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
                    cut: date | None = None, as_of: date | None = None,
                    extras: pl.DataFrame | None = None, seed: int = 0, n_boot: int = 1000) -> ViewerEvidence
     # hechos E0, E1, E3, E4, E7, E8, E10, E11; sin corte, la etapa actual son los últimos 18 meses (E0.summary.stage_rule = "fallback_18m")
+def build_viewer_evidence(history, watchlist, cat, *, as_of=None, extras=None, seed=0, n_boot=1000) -> ViewerEvidence
+    # viewer_evidence/pipeline.py: corre detect_cut sobre el historial tal como estaba en as_of (history_as_of, el mismo recorte que usa
+    # build_evidence), usa su cut_date si fue aceptado (si no, el fallback de 18 meses) e inserta el hecho E2.cut justo después de E0.summary
+    # (también si el corte no se aceptó o fue solo de hábito, que no mueve la etapa); cut_date = el corte usado, cut_confirmed = False
 
 # text_encoder_onnx.py · §4.1.3
 def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero

@@ -1,5 +1,6 @@
 """Descriptive evidence about one viewer's Letterboxd history (layer 1 of the portrait)."""
 
-from ml.engine.viewer_evidence.base import build_evidence
+from ml.engine.viewer_evidence.base import build_evidence, history_as_of
+from ml.engine.viewer_evidence.pipeline import build_viewer_evidence
 
-__all__ = ["build_evidence"]
+__all__ = ["build_evidence", "build_viewer_evidence", "history_as_of"]
