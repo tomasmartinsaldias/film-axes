@@ -504,7 +504,65 @@
     max-width: 840px;
   }
 
-  /* Slides 5-8: Clean DeepMind-dark draft structure for team collaboration */
+  /* Slide 5: Data Ingestion (Source -> Output flow on flat canvas) */
+  .dm-ingest-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+  }
+
+  .dm-ingest-row {
+    display: grid;
+    grid-template-columns: 310px 64px 1fr;
+    align-items: center;
+    padding: 23px 0;
+    border-top: 1px solid var(--dm-hairline);
+  }
+
+  .dm-ingest-row:first-child {
+    border-top: 1px solid rgba(138, 180, 248, 0.45);
+  }
+
+  .dm-ingest-row:last-child {
+    border-bottom: 1px solid var(--dm-hairline);
+  }
+
+  .dm-ingest-source {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .dm-ingest-name {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--dm-ink);
+  }
+
+  .dm-ingest-kind {
+    font-family: var(--dm-mono);
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--dm-dim);
+  }
+
+  .dm-ingest-arrow {
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--dm-accent);
+    text-align: center;
+    opacity: 0.85;
+  }
+
+  .dm-ingest-output {
+    font-size: 20.5px;
+    font-weight: 400;
+    line-height: 1.48;
+    color: #BDC1C6;
+  }
+
+  /* Slides 6-8: Clean DeepMind-dark draft structure for team collaboration */
   .dm-draft-body {
     flex: 1;
     display: flex;
@@ -726,14 +784,60 @@
   <!-- SLIDE 5: Ingesta de datos -->
   <section id="slide-5" class="slide dm-slide" aria-label="Ingesta de datos">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Ingesta de datos</h2>
-      <p class="dm-subtitle">Pipeline de fuentes del catálogo, metadatos y señales textuales que alimentan al sistema.</p>
+      <h2 class="dm-title">Cinco fuentes públicas y curadas convergen en un catálogo enriquecido</h2>
+      <p class="dm-subtitle">Cada fuente aporta una señal específica, desde metadatos estructurales hasta análisis crítico y disponibilidad.</p>
     </header>
-    <div class="dm-draft-body dm-reveal">
-      <span class="dm-draft-kicker">BORRADOR · SLIDE 05</span>
-      <p class="dm-draft-note">Slide base en construcción para detallar fuentes, limpieza, enriquecimiento e indexación.</p>
+
+    <div class="dm-ingest-list">
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-source">
+          <span class="dm-ingest-name">IMDb</span>
+          <span class="dm-ingest-kind">Datasets TSV públicos</span>
+        </div>
+        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
+        <p class="dm-ingest-output">Títulos, año, duración, géneros, dirección, guion, elenco, compositores, ratings, votos y títulos alternativos.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-source">
+          <span class="dm-ingest-name">MovieLens 32M y 25M</span>
+          <span class="dm-ingest-kind">Ratings y Tag Genome</span>
+        </div>
+        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
+        <p class="dm-ingest-output">32 millones de valoraciones para filtrado colaborativo y atributos temáticos y de tono del Tag Genome.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-source">
+          <span class="dm-ingest-name">TMDB</span>
+          <span class="dm-ingest-kind">API enriquecida</span>
+        </div>
+        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
+        <p class="dm-ingest-output">Idioma original, sinopsis, keywords, pósters, presupuesto ajustado por inflación y plataformas disponibles por región.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-source">
+          <span class="dm-ingest-name">Wikipedia y Wikidata</span>
+          <span class="dm-ingest-kind">API MediaWiki + SPARQL</span>
+        </div>
+        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
+        <p class="dm-ingest-output">Secciones de trama, estilo, cinematografía, temas y recepción crítica para construir el texto semántico de cada película.</p>
+      </div>
+
+      <div class="dm-ingest-row dm-reveal">
+        <div class="dm-ingest-source">
+          <span class="dm-ingest-name">Perfiles públicos y crítica</span>
+          <span class="dm-ingest-kind">Fameboxd, Sight &amp; Sound y Rotten Tomatoes</span>
+        </div>
+        <span class="dm-ingest-arrow" aria-hidden="true">→</span>
+        <p class="dm-ingest-output">Listas curadas de cineastas y reseñas de críticos para calibrar y validar perfiles de gusto.</p>
+      </div>
     </div>
-    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
+
+    <footer class="dm-footnote dm-reveal">
+      Resultado: catálogo unificado de 36.047 películas con texto semántico, señales de gusto y metadatos listos para el agente.
+    </footer>
   </section>
 
   <!-- SLIDE 6: Agente (la mascota Lette) -->
