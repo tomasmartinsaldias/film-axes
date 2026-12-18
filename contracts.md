@@ -1,7 +1,7 @@
 # Contratos entre Roles — film-axes
 
 > **Qué es este documento:** la fuente de verdad de las **interfaces** entre los 3 roles: qué artefacto entrega cada uno, con qué esquema, en qué ruta, a quién y en qué día.
-> **Qué no es:** la justificación del diseño. El *porqué* está en los docs 1–8; acá se cita la sección (ej. §4.3 = `4. Motor de Recomendación Híbrido.md`, sección 4.3).
+> **Qué no es:** la justificación del diseño. El *porqué* está en los docs 1–8; acá se cita la sección (ej. §4.3 = `legacy/4. Motor de Recomendación Híbrido.md`, sección 4.3).
 >
 > **Idea central (§8.1):** lo marcado 🔒 se acuerda el Día 1 para que los tres puedan trabajar en paralelo contra mocks. El código vive en `contracts/schemas.py` y `data/mocks/`. Si algo necesita cambiar, se cambia: ver la [§9](#9-protocolo-de-cambios).
 
