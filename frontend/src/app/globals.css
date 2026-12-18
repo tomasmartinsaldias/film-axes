@@ -786,7 +786,23 @@
   .lette-loader-cocoon,
   .lette-loader-butterfly,
   .lette-loader-wing-left,
-  .lette-loader-wing-right,
+  .lette-loader-wing-right {
+    animation: none;
+    transition: none;
+  }
+
+  .lette-loader-worm,
+  .lette-loader-bit-1,
+  .lette-loader-bit-2,
+  .lette-loader-bit-3,
+  .lette-loader-cocoon {
+    opacity: 0;
+  }
+
+  .lette-loader-butterfly {
+    opacity: 1;
+    transform: translate(70px, 0px);
+  }
   .lette-intro-emblem,
   .lette-reveal-1,
   .lette-reveal-2,

@@ -1139,7 +1139,7 @@ export function CopilotChatView({ embedded = false }: CopilotChatViewProps = {})
               {busy && (
                 <LetteMetamorphosisLoader
                   label={statusText}
-                  sublabel="El Copiloto está buscando en el catálogo"
+                  sublabel="Esto puede tardar unos segundos"
                 />
               )}
               <div ref={bottomRef} />
