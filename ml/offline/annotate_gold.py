@@ -41,7 +41,7 @@ def definitions() -> str:
 
     Not anchors_14.yaml: the baseline the Ridge must beat is built from those same texts.
     """
-    doc = next(build.ROOT.glob("2. *.md")).read_text(encoding="utf-8").replace("\r\n", "\n")
+    doc = next((build.ROOT / "legacy").glob("2. *.md")).read_text(encoding="utf-8").replace("\r\n", "\n")
     text = doc[doc.index("#### Eje 1"):doc.index("### 2.3")]
     return re.sub(r" \(ej\. [^)]*\)", "", text).strip()
 
