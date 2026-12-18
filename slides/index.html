@@ -313,6 +313,13 @@
     max-width: 1140px;
   }
 
+  .dm-subtitle-lg {
+    margin-top: 16px;
+    font-size: 29px;
+    line-height: 1.38;
+    color: #C2C8D0;
+  }
+
   /* Slide 3: 3 vertical columns on flat Cosmic Dark canvas */
   .dm-sources {
     display: grid;
@@ -865,8 +872,8 @@
   <!-- SLIDE 5: Ingesta de datos -->
   <section id="slide-5" class="slide dm-slide" aria-label="Ingesta de datos">
     <header class="dm-header dm-reveal">
-      <h2 class="dm-title">Cinco fuentes públicas y curadas convergen en un catálogo enriquecido</h2>
-      <p class="dm-subtitle">Cada fuente aporta una señal específica, desde metadatos estructurales hasta análisis crítico y disponibilidad.</p>
+      <h2 class="dm-title">Ingesta de datos</h2>
+      <p class="dm-subtitle dm-subtitle-lg">Cinco fuentes públicas y curadas convergen en un catálogo enriquecido</p>
     </header>
 
     <div class="dm-ingest-list">
@@ -916,8 +923,21 @@
     </footer>
   </section>
 
-  <!-- SLIDE 6: Agente (la mascota Lette) -->
-  <section id="slide-6" class="slide dm-slide" aria-label="Agente (la mascota Lette)">
+  <!-- SLIDE 6: Transformación de datos (para Tomás) -->
+  <section id="slide-6" class="slide dm-slide" aria-label="Transformación de datos">
+    <header class="dm-header dm-reveal">
+      <h2 class="dm-title">Transformación de datos</h2>
+      <p class="dm-subtitle">Cómo se procesan, imputan y transforman los datos crudos en señales y representaciones para el modelo.</p>
+    </header>
+    <div class="dm-draft-body dm-reveal">
+      <span class="dm-draft-kicker">BORRADOR · SLIDE 06 · TOMÁS</span>
+      <p class="dm-draft-note">Espacio reservado para completar con el detalle de las transformaciones aplicadas sobre los datos.</p>
+    </div>
+    <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por Tomás.</footer>
+  </section>
+
+  <!-- SLIDE 7: Agente (la mascota Lette) -->
+  <section id="slide-7" class="slide dm-slide" aria-label="Agente (la mascota Lette)">
     <header class="dm-header dm-reveal">
       <h2 class="dm-title">El agente Lette razona con seis herramientas verificables sobre el catálogo</h2>
       <p class="dm-subtitle">En cada turno consulta evidencia real, desglosa películas y guarda tus preferencias sin inventar datos.</p>
@@ -1086,27 +1106,27 @@
     </footer>
   </section>
 
-  <!-- SLIDE 7: Motor de export de Letterboxd -->
-  <section id="slide-7" class="slide dm-slide" aria-label="Motor de export de Letterboxd">
+  <!-- SLIDE 8: Motor de export de Letterboxd -->
+  <section id="slide-8" class="slide dm-slide" aria-label="Motor de export de Letterboxd">
     <header class="dm-header dm-reveal">
       <h2 class="dm-title">Motor de export de Letterboxd</h2>
       <p class="dm-subtitle">Construcción del retrato del espectador a partir de notas, corazones, diario y reseñas.</p>
     </header>
     <div class="dm-draft-body dm-reveal">
-      <span class="dm-draft-kicker">BORRADOR · SLIDE 07</span>
+      <span class="dm-draft-kicker">BORRADOR · SLIDE 08</span>
       <p class="dm-draft-note">Slide base en construcción para detallar el procesamiento en memoria del export y la personalización.</p>
     </div>
     <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
   </section>
 
-  <!-- SLIDE 8: Motor para cold start -->
-  <section id="slide-8" class="slide dm-slide" aria-label="Motor para cold start">
+  <!-- SLIDE 9: Motor para cold start -->
+  <section id="slide-9" class="slide dm-slide" aria-label="Motor para cold start">
     <header class="dm-header dm-reveal">
       <h2 class="dm-title">Motor para cold start</h2>
       <p class="dm-subtitle">Calibración inicial de preferencias y rechazos cuando el usuario aún no cuenta con historial previo.</p>
     </header>
     <div class="dm-draft-body dm-reveal">
-      <span class="dm-draft-kicker">BORRADOR · SLIDE 08</span>
+      <span class="dm-draft-kicker">BORRADOR · SLIDE 09</span>
       <p class="dm-draft-note">Slide base en construcción para detallar la estrategia de arranque sin historial.</p>
     </div>
     <footer class="dm-footnote dm-reveal">Borrador de estructura para completar por el equipo.</footer>
@@ -1136,7 +1156,8 @@
   const slide6 = $("#slide-6");
   const slide7 = $("#slide-7");
   const slide8 = $("#slide-8");
-  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide6, 7: slide7, 8: slide8 };
+  const slide9 = $("#slide-9");
+  const dmSlides = { 3: slide3, 4: slide4, 5: slide5, 6: slide6, 7: slide7, 8: slide8, 9: slide9 };
   const hud = $("#hud");
   const vignette = $(".vignette");
   const progressBar = $("#progress-bar");
@@ -1180,7 +1201,7 @@
     }
   };
 
-  const TOTAL_SLIDES = 8;
+  const TOTAL_SLIDES = 9;
   let currentSlide = 1;
   let transitioning = false;
 
