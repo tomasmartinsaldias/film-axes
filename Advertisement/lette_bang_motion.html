@@ -5,6 +5,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Lette — Motion Graphic (31s)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <style>
   @font-face {
@@ -207,9 +210,10 @@
         <circle r="760" fill="none" stroke="#E2DBCE" stroke-width="2" stroke-dasharray="40 35" />
       </g>
 
-      <!-- Wordmark: Letterboxd (fades out all together) -->
+      <!-- Wordmark: Letterboxd -> trims to Lette & morphs into app Fraunces display font -->
       <g id="wordmark" transform="translate(960, 665)" text-anchor="middle">
-        <text id="wm-text" font-size="88" font-weight="800" letter-spacing="-2.2" fill="#171614" font-family="Bricolage Grotesque, system-ui, sans-serif">Letterboxd</text>
+        <text id="wm-bricolage" font-size="88" font-weight="800" letter-spacing="-2.2" fill="#171614" font-family="Bricolage Grotesque, system-ui, sans-serif"><tspan id="wm-keep">Lette</tspan><tspan id="wm-drop">rboxd</tspan></text>
+        <text id="wm-fraunces" opacity="0" font-size="96" font-weight="600" letter-spacing="-2.4" fill="#171614" font-family="Fraunces, Georgia, serif">Lette</text>
       </g>
 
       <!-- Act 2: Scrolling Ground Path (moves backward/rightward beneath Lette's feet) -->
@@ -688,6 +692,12 @@
   tl.fromTo("#hero-tail", { opacity: 0, scale: 0.7, transformOrigin: "108px 18px" },
     { opacity: 1, scale: 1, duration: 0.75, ease: "power2.out" }, 1.05);
   tl.fromTo("#hero-legs", { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: 0.65, ease: "power2.out" }, 1.15);
+
+  /* Wordmark trim: Letterboxd -> Lette, then subtle morph into Fraunces (app logo font) */
+  tl.to("#wm-drop", { opacity: 0, duration: 0.45, ease: "power2.in" }, 0.95);
+  tl.to("#wm-bricolage", { x: 105, opacity: 0, duration: 0.5, ease: "power2.inOut" }, 1.15);
+  tl.fromTo("#wm-fraunces", { opacity: 0, scale: 0.95, transformOrigin: "0px -24px" },
+    { opacity: 1, scale: 1, duration: 0.55, ease: "power2.out" }, 1.25);
 
   tl.to(["#wordmark", "#hero-lette"], { opacity: 0, duration: 0.8, ease: "power2.inOut" }, 2.45);
 
