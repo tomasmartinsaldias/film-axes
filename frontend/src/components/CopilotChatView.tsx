@@ -193,33 +193,42 @@ export function parseMarkdownBlocks(
   return blocks;
 }
 
-type FilmClaims = {
-  /** Unidad de texto (párrafo o ítem) que es el porqué de una película. */
-  byUnit: Map<string, FilmCard>;
-  /** Películas citadas sin porqué propio: comparten unidad con otras. */
-  loose: Map<string, FilmCard[]>;
-};
+const citesFilm = (tokens: InlineToken[]) => tokens.some((tok) => tok.kind === "film" && tok.film);
+
+/** Un título que nombra una película es parte de su porqué: se une con el párrafo que le sigue. */
+function joinFilmHeadings(blocks: MarkdownBlock[]): MarkdownBlock[] {
+  const joined: MarkdownBlock[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (block.kind !== "heading" || !citesFilm(block.tokens)) {
+      joined.push(block);
+      continue;
+    }
+    const next = blocks[i + 1];
+    if (next?.kind === "paragraph" && !citesFilm(next.tokens)) {
+      joined.push({ kind: "paragraph", tokens: [...block.tokens, { kind: "text", text: "\n" }, ...next.tokens] });
+      i += 1;
+    } else {
+      joined.push({ kind: "paragraph", tokens: block.tokens });
+    }
+  }
+  return joined;
+}
 
 /**
- * Decide qué películas van al carrusel y con qué texto. Primero los ítems que arrancan con la
- * película; después, cualquier párrafo o ítem que hable de una sola. Las menciones dentro del
- * porqué de otra (referencias) quedan como link en el texto.
+ * Decide qué texto es el porqué de cada película del carrusel: primero los ítems que arrancan con
+ * ella y después cualquier párrafo o ítem, por la primera película que nombra. Las demás menciones
+ * (referencias) quedan como link, igual que las de una introducción que termina en dos puntos.
  */
-function claimFilms(blocks: MarkdownBlock[]): FilmClaims {
+function claimFilms(blocks: MarkdownBlock[]): Map<string, FilmCard> {
   const units = blocks.flatMap((block, b) => {
     if (block.kind === "heading") return [];
     if (block.kind === "paragraph") return [{ key: `${b}`, tokens: block.tokens, inList: false }];
     const items = block.kind === "ul" ? block.items : block.items.map((item) => item.tokens);
     return items.map((tokens, i) => ({ key: `${b}-${i}`, tokens, inList: true }));
   });
-  const filmsIn = (tokens: InlineToken[]) => {
-    const found = new Map<string, FilmCard>();
-    for (const tok of tokens) if (tok.kind === "film" && tok.film) found.set(tok.film.tconst, tok.film);
-    return [...found.values()];
-  };
 
   const byUnit = new Map<string, FilmCard>();
-  const loose = new Map<string, FilmCard[]>();
   const taken = new Set<string>();
   const claim = (key: string, film: FilmCard) => {
     byUnit.set(key, film);
@@ -233,17 +242,17 @@ function claimFilms(blocks: MarkdownBlock[]): FilmClaims {
     }
   }
   for (const { key, tokens } of units) {
-    const films = filmsIn(tokens);
-    if (films.length === 1 && !byUnit.has(key) && !taken.has(films[0].tconst)) claim(key, films[0]);
-  }
-  for (const { key, tokens } of units) {
-    if (byUnit.has(key)) continue;
-    const films = filmsIn(tokens).filter((film) => !taken.has(film.tconst));
-    films.forEach((film) => taken.add(film.tconst));
-    if (films.length > 0) loose.set(key, films);
+    const last = tokens[tokens.length - 1];
+    if (byUnit.has(key) || (last?.kind === "text" && last.text.trimEnd().endsWith(":"))) continue;
+    for (const tok of tokens) {
+      if (tok.kind === "film" && tok.film && !taken.has(tok.film.tconst)) {
+        claim(key, tok.film);
+        break;
+      }
+    }
   }
 
-  return { byUnit, loose };
+  return byUnit;
 }
 
 function getTokensVisibleCharCount(tokens: InlineToken[]): number {
@@ -338,7 +347,7 @@ const AssistantMessage = memo(function AssistantMessage({
   onScrollProgress,
 }: AssistantMessageProps) {
   const blocks = useMemo(
-    () => parseMarkdownBlocks(msg.content, msg.films),
+    () => joinFilmHeadings(parseMarkdownBlocks(msg.content, msg.films)),
     [msg.content, msg.films],
   );
   const totalChars = useMemo(() => getBlocksVisibleCharCount(blocks), [blocks]);
@@ -437,20 +446,12 @@ const AssistantMessage = memo(function AssistantMessage({
   /** Renderiza un párrafo o ítem; devuelve null si se fue al carrusel o todavía no se escribió. */
   const renderUnit = (tokens: InlineToken[], unit: string) => {
     const key = `${msgIndex}-${unit}`;
-    const film = claims.byUnit.get(unit);
+    const film = claims.get(unit);
     const { nodes, anyRendered } = renderTokens(tokens, key, film);
     if (!anyRendered) return null;
     lastUnitKey = key;
-    const loose = claims.loose.get(unit) ?? [];
-    if ((film || loose.length > 0) && carouselAt < 0) carouselAt = parts.length;
-    for (const extra of loose) {
-      sheets.push({
-        key: `${key}-${extra.tconst}`,
-        film: extra,
-        body: <p className="font-semibold">{`${extra.title} (${extra.year})`}</p>,
-      });
-    }
     if (film) {
+      if (carouselAt < 0) carouselAt = parts.length;
       sheets.push({ key, film, body: nodes });
       return null;
     }

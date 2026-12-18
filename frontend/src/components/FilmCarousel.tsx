@@ -74,7 +74,7 @@ export function FilmCarousel({
                 style={{ backgroundColor: `var(${GEL_VARS[index % GEL_VARS.length]})` }}
               />
             </button>
-            <div className="mt-3 text-[15px] leading-[1.65] text-[var(--color-text)]">
+            <div className="mt-3 whitespace-pre-wrap text-[15px] leading-[1.65] text-[var(--color-text)]">
               {item.body}
             </div>
           </li>

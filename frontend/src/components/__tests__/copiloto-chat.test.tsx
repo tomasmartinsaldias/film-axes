@@ -626,4 +626,39 @@ describe("CopilotChatView", () => {
     expect(blocks[0].kind === "ul" && blocks[0].items.length).toBe(2);
     expect(JSON.stringify(blocks[0])).toContain("Un porqué.");
   });
+
+  it.each([
+    ["a film cited only in a heading", "### [[film:tt0133093|The Matrix]]\n\nClásico ciberpunk.", "Clásico ciberpunk"],
+    ["a paragraph naming a reference", "[[film:tt0133093|The Matrix]] va en la línea de [[film:tt0118929|Dark City]].", "va en la línea de Dark City"],
+    ["an intro naming a reference", "Como te gustó [[film:tt0118929|Dark City]], va esta:\n\n[[film:tt0133093|The Matrix]] es ciberpunk.", "es ciberpunk"],
+  ])("builds one sheet with its reason for %s", async (_name, reply, reason) => {
+    const film = (tconst: string, title: string) => ({
+      tconst,
+      title,
+      year: 1999,
+      genres: ["Action"],
+      director_names: [],
+      average_rating: 8,
+      num_votes: 1000,
+      runtime_minutes: 120,
+      poster_url: null,
+      m: [0, 0, 0, 0, 0, 0, 0] as [number, number, number, number, number, number, number],
+    });
+    vi.spyOn(api, "copilotAgentStream").mockResolvedValueOnce({
+      reply,
+      fallback: false,
+      films: { tt0133093: film("tt0133093", "The Matrix"), tt0118929: film("tt0118929", "Dark City") },
+    });
+
+    render(<CopilotChatView />);
+    fireEvent.change(screen.getByLabelText("Mensaje para el Copiloto"), { target: { value: "Algo" } });
+    fireEvent.click(screen.getByRole("button", { name: /enviar mensaje/i }));
+
+    await waitFor(() => {
+      const sheets = within(screen.getByRole("list")).getAllByRole("listitem");
+      expect(sheets).toHaveLength(1);
+      expect(sheets[0]).toHaveTextContent(reason);
+    });
+    expect(screen.getByRole("button", { name: /ver ficha de the matrix/i })).toBeInTheDocument();
+  });
 });
