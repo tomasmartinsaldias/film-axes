@@ -22,6 +22,7 @@ import {
   type RecommendationCard,
 } from "@/lib/types";
 import { useButterflyIdentity } from "@/lib/useButterflyIdentity";
+import { DeleteProfile } from "./DeleteProfile";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
 import { LetteButterfly } from "./LetteButterfly";
@@ -314,6 +315,7 @@ export function ProfileView() {
               >
                 Traer Letterboxd
               </Link>
+              <DeleteProfile />
             </div>
           </div>
 

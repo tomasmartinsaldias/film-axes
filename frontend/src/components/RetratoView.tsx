@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { DeleteProfile } from "./DeleteProfile";
 import { loadHistoryView, loadViewerProfile, saveViewerProfile } from "@/lib/storage";
 import type {
   EpochChange,
@@ -292,6 +293,9 @@ export function RetratoView() {
         >
           Importar Letterboxd
         </Link>
+        <div className="mt-4">
+          <DeleteProfile />
+        </div>
       </main>
     );
   }
@@ -456,6 +460,7 @@ export function RetratoView() {
       <Consensus facts={facts} />
       <Obsessions facts={facts} films={films} />
       <Watchlist facts={facts} films={films} renderItem={watchlistCard} />
+      <DeleteProfile />
     </main>
   );
 }
