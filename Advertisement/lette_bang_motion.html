@@ -15,17 +15,17 @@
     src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
   }
   :root {
-    --base: #12171B;
-    --base-deep: #0B0E11;
-    --orange: #FF8000;
-    --green: #00E054;
-    --blue: #40BCF4;
-    --ink: #F4F7FA;
+    --base: #F6F3EC;
+    --base-deep: #EDE8DD;
+    --orange: #D9621F;
+    --green: #15803D;
+    --blue: #1D6FA5;
+    --ink: #171614;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%;
-    background: #07090B;
+    background: #EDE8DD;
     color: var(--ink);
     font-family: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
     overflow: hidden;
@@ -37,13 +37,13 @@
     width: 1920px; height: 1080px;
     transform: translate(-50%, -50%) scale(1);
     overflow: hidden;
-    background: radial-gradient(65% 65% at 50% 46%, #171E24 0%, var(--base) 58%, var(--base-deep) 100%);
+    background: radial-gradient(65% 65% at 50% 46%, #FBF9F5 0%, var(--base) 62%, var(--base-deep) 100%);
   }
   .bg-glow {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(48% 42% at 32% 78%, rgba(255, 128, 0, 0.05), transparent 70%),
-      radial-gradient(46% 42% at 68% 24%, rgba(64, 188, 244, 0.05), transparent 70%);
+      radial-gradient(48% 42% at 32% 78%, rgba(217, 98, 31, 0.05), transparent 70%),
+      radial-gradient(46% 42% at 68% 24%, rgba(29, 111, 165, 0.045), transparent 70%);
   }
   #world {
     position: absolute; inset: 0;
@@ -60,28 +60,28 @@
   .grain {
     position: absolute; inset: -60px; pointer-events: none;
     filter: url(#film-grain);
-    opacity: 0.12;
-    mix-blend-mode: overlay;
+    opacity: 0.055;
+    mix-blend-mode: multiply;
     z-index: 20;
   }
   .vignette {
     position: absolute; inset: 0; pointer-events: none; z-index: 30;
-    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 48%, rgba(5, 7, 9, 0.72) 100%);
+    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 52%, rgba(217, 210, 197, 0.45) 100%);
   }
 
-  /* Subtle dark pocket at bottom for crisp subtitle legibility */
+  /* Subtle warm cream pocket at bottom for crisp subtitle legibility */
   .sub-pocket {
     position: absolute; left: 0; right: 0; bottom: 0; height: 220px;
     pointer-events: none; z-index: 22;
-    background: linear-gradient(180deg, transparent 0%, rgba(7, 9, 11, 0.65) 55%, rgba(7, 9, 11, 0.85) 100%);
+    background: linear-gradient(180deg, transparent 0%, rgba(246, 243, 236, 0.78) 55%, rgba(246, 243, 236, 0.94) 100%);
   }
 
-  /* Centered cartel + bottom subtitles (modern, thin, legible) */
+  /* Centered cartel + bottom subtitles (editorial dark ink on warm cream) */
   #cartel {
     position: absolute; left: 50%; top: 50%;
     transform: translate(-50%, -50%);
     max-width: 1120px; text-align: center;
-    font-size: 62px; font-weight: 300; line-height: 1.25; letter-spacing: -0.015em;
+    font-size: 62px; font-weight: 400; line-height: 1.25; letter-spacing: -0.015em;
     color: var(--ink);
     opacity: 0; pointer-events: none; z-index: 25;
   }
@@ -95,9 +95,9 @@
     position: absolute; left: 50%; bottom: 0;
     transform: translateX(-50%);
     width: 100%; max-width: 1140px;
-    font-size: 38px; font-weight: 300; line-height: 1.35; letter-spacing: 0.005em;
-    color: rgba(244, 247, 250, 0.92);
-    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+    font-size: 38px; font-weight: 400; line-height: 1.35; letter-spacing: 0.005em;
+    color: rgba(23, 22, 20, 0.92);
+    text-shadow: 0 1px 12px rgba(246, 243, 236, 0.95);
     opacity: 0;
   }
 
@@ -137,7 +137,7 @@
     <svg id="scene" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <filter id="card-shadow" x="-30%" y="-30%" width="160%" height="170%">
-          <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#05080B" flood-opacity="0.6" />
+          <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#171614" flood-opacity="0.14" />
         </filter>
 
         <!-- White lens intersections matching Gemini_Generated_Image_3880b8b8fe5babc1.jpeg -->
@@ -150,10 +150,10 @@
 
         <!-- Soft fade mask for treadmill path edges -->
         <linearGradient id="path-fade" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#12171B" stop-opacity="0" />
+          <stop offset="0%" stop-color="#F6F3EC" stop-opacity="0" />
           <stop offset="18%" stop-color="#FFFFFF" stop-opacity="1" />
           <stop offset="82%" stop-color="#FFFFFF" stop-opacity="1" />
-          <stop offset="100%" stop-color="#12171B" stop-opacity="0" />
+          <stop offset="100%" stop-color="#F6F3EC" stop-opacity="0" />
         </linearGradient>
         <mask id="path-mask">
           <rect x="120" y="530" width="1680" height="140" fill="url(#path-fade)" />
@@ -201,21 +201,21 @@
       </defs>
 
       <!-- Subtle geometric background rings -->
-      <g id="bg-rings" transform="translate(960, 540)" opacity="0.12">
-        <circle r="340" fill="none" stroke="#2D3B47" stroke-width="1.5" stroke-dasharray="18 26" />
-        <circle r="540" fill="none" stroke="#26333E" stroke-width="1.5" stroke-dasharray="6 22" />
-        <circle r="760" fill="none" stroke="#1E2932" stroke-width="2" stroke-dasharray="40 35" />
+      <g id="bg-rings" transform="translate(960, 540)" opacity="0.45">
+        <circle r="340" fill="none" stroke="#D2C9B9" stroke-width="1.5" stroke-dasharray="18 26" />
+        <circle r="540" fill="none" stroke="#DCD4C6" stroke-width="1.5" stroke-dasharray="6 22" />
+        <circle r="760" fill="none" stroke="#E2DBCE" stroke-width="2" stroke-dasharray="40 35" />
       </g>
 
       <!-- Wordmark: Letterboxd (fades out all together) -->
       <g id="wordmark" transform="translate(960, 665)" text-anchor="middle">
-        <text id="wm-text" font-size="88" font-weight="800" letter-spacing="-2.2" fill="#F4F7FA" font-family="Bricolage Grotesque, system-ui, sans-serif">Letterboxd</text>
+        <text id="wm-text" font-size="88" font-weight="800" letter-spacing="-2.2" fill="#171614" font-family="Bricolage Grotesque, system-ui, sans-serif">Letterboxd</text>
       </g>
 
       <!-- Act 2: Scrolling Ground Path (moves backward/rightward beneath Lette's feet) -->
       <g id="ground-path" mask="url(#path-mask)" opacity="0">
-        <line x1="160" y1="572" x2="1760" y2="572" stroke="#26333E" stroke-width="3" stroke-linecap="round" />
-        <g id="path-ticks" stroke="#344554" stroke-width="3.5" stroke-linecap="round"></g>
+        <line x1="160" y1="572" x2="1760" y2="572" stroke="#C5BDB0" stroke-width="3" stroke-linecap="round" />
+        <g id="path-ticks" stroke="#B3AA9B" stroke-width="3.5" stroke-linecap="round"></g>
       </g>
 
       <!-- Identical Peer Lettes (Act 3) -->
@@ -262,48 +262,48 @@
         </g>
       </g>
 
-      <!-- Act 2: 3 UI Signal Cards (traveling along the path from left toward Lette) -->
+      <!-- Act 2: 3 UI Signal Cards (editorial white cards on warm cream paper) -->
       <g id="signal-cards">
         <g id="card-rating" transform="translate(300, 485)" opacity="0" filter="url(#card-shadow)">
-          <rect x="-150" y="-92" width="300" height="184" rx="22" fill="#182027" stroke="#2D3A47" stroke-width="2" />
-          <rect x="-126" y="-68" width="78" height="136" rx="11" fill="#222D37" />
-          <circle cx="-87" cy="-26" r="18" fill="#FF8000" opacity="0.92" />
-          <path d="M-120,34 Q-87,-4 -54,34 L-54,62 L-120,62 Z" fill="#40BCF4" opacity="0.58" />
+          <rect x="-150" y="-92" width="300" height="184" rx="22" fill="#FFFFFF" stroke="#D9D2C5" stroke-width="2" />
+          <rect x="-126" y="-68" width="78" height="136" rx="11" fill="#EDE8DD" />
+          <circle cx="-87" cy="-26" r="18" fill="#D9621F" opacity="0.92" />
+          <path d="M-120,34 Q-87,-4 -54,34 L-54,62 L-120,62 Z" fill="#1D6FA5" opacity="0.65" />
           <g transform="translate(-22, -24)">
-            <polygon points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
-            <polygon transform="translate(30,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
-            <polygon transform="translate(60,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
-            <polygon transform="translate(90,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#00E054" />
-            <polygon transform="translate(120,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#2E3B47" />
+            <polygon points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#15803D" />
+            <polygon transform="translate(30,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#15803D" />
+            <polygon transform="translate(60,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#15803D" />
+            <polygon transform="translate(90,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#15803D" />
+            <polygon transform="translate(120,0)" points="0,-11 3.3,-3.5 11.4,-3.5 4.9,1.4 7.4,9.2 0,4.4 -7.4,9.2 -4.9,1.4 -11.4,-3.5 -3.3,-3.5" fill="#D9D2C5" />
           </g>
-          <path d="M-22,22 C-22,14 -32,12 -35,19 C-38,12 -48,14 -48,22 C-48,32 -35,40 -35,40 C-35,40 -22,32 -22,22 Z" transform="translate(26, 2)" fill="#FF8000" />
-          <rect x="18" y="20" width="90" height="10" rx="5" fill="#2C3946" />
+          <path d="M-22,22 C-22,14 -32,12 -35,19 C-38,12 -48,14 -48,22 C-48,32 -35,40 -35,40 C-35,40 -22,32 -22,22 Z" transform="translate(26, 2)" fill="#D9621F" />
+          <rect x="18" y="20" width="90" height="10" rx="5" fill="#D9D2C5" />
         </g>
 
         <g id="card-duel" transform="translate(300, 485)" opacity="0" filter="url(#card-shadow)">
-          <rect x="-156" y="-92" width="312" height="184" rx="22" fill="#182027" stroke="#2D3A47" stroke-width="2" />
-          <rect x="-130" y="-66" width="84" height="132" rx="12" fill="#212B35" opacity="0.55" />
-          <circle cx="-88" cy="-16" r="18" fill="#FF8000" opacity="0.45" />
-          <text x="0" y="8" text-anchor="middle" font-size="22" font-weight="700" fill="#7D8C9B">vs</text>
-          <rect x="46" y="-66" width="84" height="132" rx="12" fill="#24323F" stroke="#40BCF4" stroke-width="3" />
-          <path d="M62,38 Q88,-10 114,38 Z" fill="#40BCF4" opacity="0.7" />
-          <circle cx="118" cy="-54" r="16" fill="#00E054" />
-          <path d="M111,-54 L116,-49 L126,-59" fill="none" stroke="#12171B" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+          <rect x="-156" y="-92" width="312" height="184" rx="22" fill="#FFFFFF" stroke="#D9D2C5" stroke-width="2" />
+          <rect x="-130" y="-66" width="84" height="132" rx="12" fill="#EDE8DD" opacity="0.8" />
+          <circle cx="-88" cy="-16" r="18" fill="#D9621F" opacity="0.45" />
+          <text x="0" y="8" text-anchor="middle" font-size="22" font-weight="700" fill="#7A7368">vs</text>
+          <rect x="46" y="-66" width="84" height="132" rx="12" fill="#F6F3EC" stroke="#1D6FA5" stroke-width="3" />
+          <path d="M62,38 Q88,-10 114,38 Z" fill="#1D6FA5" opacity="0.72" />
+          <circle cx="118" cy="-54" r="16" fill="#15803D" />
+          <path d="M111,-54 L116,-49 L126,-59" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
         </g>
 
         <g id="card-review" transform="translate(300, 485)" opacity="0" filter="url(#card-shadow)">
-          <rect x="-156" y="-92" width="312" height="184" rx="22" fill="#182027" stroke="#2D3A47" stroke-width="2" />
-          <rect x="-128" y="-64" width="68" height="128" rx="10" fill="#222D37" />
-          <circle cx="-94" cy="-12" r="17" fill="#00E054" opacity="0.78" />
-          <text x="-38" y="-30" font-size="48" font-weight="800" fill="#40BCF4">“</text>
-          <rect x="-36" y="-12" width="156" height="11" rx="5.5" fill="#E6EDF3" opacity="0.85" />
-          <rect x="-36" y="14" width="134" height="11" rx="5.5" fill="#8C9BA9" opacity="0.65" />
-          <rect x="-36" y="40" width="96" height="11" rx="5.5" fill="#8C9BA9" opacity="0.45" />
+          <rect x="-156" y="-92" width="312" height="184" rx="22" fill="#FFFFFF" stroke="#D9D2C5" stroke-width="2" />
+          <rect x="-128" y="-64" width="68" height="128" rx="10" fill="#EDE8DD" />
+          <circle cx="-94" cy="-12" r="17" fill="#15803D" opacity="0.85" />
+          <text x="-38" y="-30" font-size="48" font-weight="800" fill="#1D6FA5">“</text>
+          <rect x="-36" y="-12" width="156" height="11" rx="5.5" fill="#171614" opacity="0.8" />
+          <rect x="-36" y="14" width="134" height="11" rx="5.5" fill="#57524A" opacity="0.55" />
+          <rect x="-36" y="40" width="96" height="11" rx="5.5" fill="#7A7368" opacity="0.4" />
         </g>
       </g>
 
       <!-- Gentle eat ripple -->
-      <circle id="eat-burst" cx="1120" cy="495" r="24" fill="none" stroke="#00E054" stroke-width="5" opacity="0" />
+      <circle id="eat-burst" cx="1120" cy="495" r="24" fill="none" stroke="#15803D" stroke-width="5" opacity="0" />
 
       <!-- Acts 3-4: Polygonal Silk Chrysalises & Voronoi Butterflies -->
       <g id="chrysalises"></g>
@@ -312,43 +312,43 @@
       <!-- Act 5: User + Phone + Copilot Chat & Recommendation Card -->
       <g id="act5-copilot">
         <g id="user-phone" transform="translate(560, 600)" opacity="0">
-          <circle cx="-54" cy="-90" r="34" fill="#2A3642" />
-          <path d="M-118,40 C-118,-26 -86,-48 -54,-48 C-22,-48 10,-26 10,40 L10,110 L-118,110 Z" fill="#232E39" />
-          <rect x="6" y="-44" width="66" height="114" rx="14" fill="#182027" stroke="#5E8EA8" stroke-width="3" />
-          <rect x="15" y="-30" width="48" height="82" rx="6" fill="#12171B" />
-          <circle cx="39" cy="60" r="4" fill="#5E8EA8" />
+          <circle cx="-54" cy="-90" r="34" fill="#CFC7B8" />
+          <path d="M-118,40 C-118,-26 -86,-48 -54,-48 C-22,-48 10,-26 10,40 L10,110 L-118,110 Z" fill="#D9D2C5" />
+          <rect x="6" y="-44" width="66" height="114" rx="14" fill="#171614" stroke="#57524A" stroke-width="3" />
+          <rect x="15" y="-30" width="48" height="82" rx="6" fill="#F6F3EC" />
+          <circle cx="39" cy="60" r="4" fill="#D9D2C5" />
         </g>
 
         <g id="chat-bubble" transform="translate(690, 495)" opacity="0" filter="url(#card-shadow)">
-          <rect x="0" y="-26" width="142" height="52" rx="22" fill="#24313D" stroke="#5E8EA8" stroke-width="2" />
-          <circle cx="44" cy="0" r="5" fill="#DCE4EC" />
-          <circle cx="71" cy="0" r="5" fill="#DCE4EC" />
-          <circle cx="98" cy="0" r="5" fill="#DCE4EC" />
+          <rect x="0" y="-26" width="142" height="52" rx="22" fill="#FFFFFF" stroke="#1D6FA5" stroke-width="2" />
+          <circle cx="44" cy="0" r="5" fill="#1D6FA5" />
+          <circle cx="71" cy="0" r="5" fill="#1D6FA5" />
+          <circle cx="98" cy="0" r="5" fill="#1D6FA5" />
         </g>
 
         <g id="rec-card" transform="translate(1385, 540)" opacity="0" filter="url(#card-shadow)">
-          <rect x="-195" y="-84" width="390" height="168" rx="24" fill="#182027" stroke="#E85348" stroke-width="2.5" />
-          <rect x="-172" y="-60" width="84" height="120" rx="12" fill="#212B35" />
+          <rect x="-195" y="-84" width="390" height="168" rx="24" fill="#FFFFFF" stroke="#D9483B" stroke-width="2.5" />
+          <rect x="-172" y="-60" width="84" height="120" rx="12" fill="#FDECEC" />
           <!-- All-red user silhouette inside card -->
-          <circle cx="-130" cy="-20" r="18" fill="#E85348" />
-          <path d="M-160,34 Q-130,-4 -100,34 L-100,52 L-160,52 Z" fill="#E85348" opacity="0.88" />
-          <!-- Clean red text only (no placeholder lines below) -->
-          <text x="-64" y="-6" font-size="25" font-weight="500" fill="#F2685E" font-family="Bricolage Grotesque, system-ui, sans-serif">
+          <circle cx="-130" cy="-20" r="18" fill="#D9483B" />
+          <path d="M-160,34 Q-130,-4 -100,34 L-100,52 L-160,52 Z" fill="#D9483B" opacity="0.88" />
+          <!-- Clean accessible red text only -->
+          <text x="-64" y="-6" font-size="25" font-weight="500" fill="#B82E22" font-family="Bricolage Grotesque, system-ui, sans-serif">
             <tspan x="-64" dy="0">“Mirate El Padrino,</tspan>
             <tspan x="-64" dy="34">o sino una de Nolan”</tspan>
           </text>
         </g>
 
         <g id="rec-card-2" transform="translate(1385, -240)" opacity="0" filter="url(#card-shadow)">
-          <rect x="-210" y="-88" width="420" height="176" rx="24" fill="#182027" stroke="#00E054" stroke-width="2.5" />
-          <rect x="-186" y="-62" width="84" height="124" rx="12" fill="#212B35" />
+          <rect x="-210" y="-88" width="420" height="176" rx="24" fill="#FFFFFF" stroke="#15803D" stroke-width="2.5" />
+          <rect x="-186" y="-62" width="84" height="124" rx="12" fill="#EAF7EE" />
           <!-- Personalized green user silhouette inside card -->
-          <circle cx="-144" cy="-22" r="18" fill="#00E054" />
-          <path d="M-174,34 Q-144,-4 -114,34 L-114,52 L-174,52 Z" fill="#00E054" opacity="0.88" />
-          <text x="-82" y="-22" font-size="23" font-weight="500" fill="#F4F7FA" font-family="Bricolage Grotesque, system-ui, sans-serif">
+          <circle cx="-144" cy="-22" r="18" fill="#15803D" />
+          <path d="M-174,34 Q-144,-4 -114,34 L-114,52 L-174,52 Z" fill="#15803D" opacity="0.88" />
+          <text x="-82" y="-22" font-size="23" font-weight="500" fill="#171614" font-family="Bricolage Grotesque, system-ui, sans-serif">
             <tspan x="-82" dy="0">“A vos que te gustan</tspan>
-            <tspan x="-82" dy="31">los <tspan font-style="italic" fill="#7CE8F5">Personajes Duales</tspan></tspan>
-            <tspan x="-82" dy="31"><tspan font-style="italic" fill="#7CE8F5">y el Noir</tspan>...”</tspan>
+            <tspan x="-82" dy="31">los <tspan font-style="italic" fill="#1D6FA5">Personajes Duales</tspan></tspan>
+            <tspan x="-82" dy="31"><tspan font-style="italic" fill="#1D6FA5">y el Noir</tspan>...”</tspan>
           </text>
         </g>
       </g>
@@ -464,22 +464,22 @@
   ];
 
   const chrysFacets = [
-    { pts: "0,-38 -20,-18 0,-12", fill: "#283540" },
-    { pts: "0,-38 20,-18 0,-12", fill: "#1F2A33" },
-    { pts: "-20,-18 -26,8 0,-12", fill: "#2E3D4A" },
-    { pts: "20,-18 26,8 0,-12", fill: "#222E38" },
-    { pts: "0,-12 -26,8 0,14", fill: "#344554" },
-    { pts: "0,-12 26,8 0,14", fill: "#273440" },
-    { pts: "-26,8 -15,34 0,14", fill: "#222E38" },
-    { pts: "26,8 15,34 0,14", fill: "#1A242C" },
-    { pts: "0,14 -15,34 0,44", fill: "#2A3844" },
-    { pts: "0,14 15,34 0,44", fill: "#1E2932" }
+    { pts: "0,-38 -20,-18 0,-12", fill: "#EDE8DD" },
+    { pts: "0,-38 20,-18 0,-12", fill: "#E2DACB" },
+    { pts: "-20,-18 -26,8 0,-12", fill: "#F4EFE6" },
+    { pts: "20,-18 26,8 0,-12", fill: "#E5DEC9" },
+    { pts: "0,-12 -26,8 0,14", fill: "#F8F4EC" },
+    { pts: "0,-12 26,8 0,14", fill: "#EAE3D5" },
+    { pts: "-26,8 -15,34 0,14", fill: "#E0D7C6" },
+    { pts: "26,8 15,34 0,14", fill: "#D5CCB8" },
+    { pts: "0,14 -15,34 0,44", fill: "#EAE3D5" },
+    { pts: "0,14 15,34 0,44", fill: "#DCD3C2" }
   ];
 
   slots.forEach((u, idx) => {
     const cg = el("g", { id: `chrys-${idx}`, transform: `translate(${u.x}, ${u.y}) scale(${u.scale})`, opacity: "0" }, chrysLayer);
-    el("line", { x1: 0, y1: -62, x2: 0, y2: -38, stroke: "#4B5B69", "stroke-width": "1.2", opacity: "0.7" }, cg);
-    chrysFacets.forEach(f => el("polygon", { points: f.pts, fill: f.fill, stroke: "#4A5A68", "stroke-width": "0.9", "stroke-linejoin": "round" }, cg));
+    el("line", { x1: 0, y1: -62, x2: 0, y2: -38, stroke: "#9E9587", "stroke-width": "1.2", opacity: "0.75" }, cg);
+    chrysFacets.forEach(f => el("polygon", { points: f.pts, fill: f.fill, stroke: "#C2B9A9", "stroke-width": "0.9", "stroke-linejoin": "round" }, cg));
 
     // 2. Refined, less cartoonish butterfly: tapered Lette body (big orange -> mid green -> small blue)
     //    + sleeker sculpted wings with sharper faceted Voronoi mosaic (no cartoon dots)
@@ -503,8 +503,8 @@
       if (poly.length < 3) return;
       const pts = poly.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
       const color = u.tonal[Math.floor(rng() * u.tonal.length)];
-      el("polygon", { points: pts, fill: color, stroke: "#12171B", "stroke-width": "0.75", "stroke-opacity": "0.55", "stroke-linejoin": "round" }, rightWing);
-      el("polygon", { points: pts, fill: color, stroke: "#12171B", "stroke-width": "0.75", "stroke-opacity": "0.55", "stroke-linejoin": "round" }, leftWing);
+      el("polygon", { points: pts, fill: color, stroke: "#F6F3EC", "stroke-width": "0.85", "stroke-opacity": "0.7", "stroke-linejoin": "round" }, rightWing);
+      el("polygon", { points: pts, fill: color, stroke: "#F6F3EC", "stroke-width": "0.85", "stroke-opacity": "0.7", "stroke-linejoin": "round" }, leftWing);
     });
 
     // Tapered Lette body (triangle pointing down: large orange head -> medium green -> small blue)

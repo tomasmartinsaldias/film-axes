@@ -18,13 +18,13 @@
   }
 
   :root {
-    --base: #12171B;
-    --base-deep: #0B0E11;
-    --orange: #FF8000;
-    --green: #00E054;
-    --blue: #40BCF4;
-    --ink: #F4F7FA;
-    --muted: #9AA8B6;
+    --base: #F6F3EC;
+    --base-deep: #EDE8DD;
+    --orange: #D9621F;
+    --green: #15803D;
+    --blue: #1D6FA5;
+    --ink: #171614;
+    --muted: #57524A;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,7 +32,7 @@
   html, body {
     width: 100%;
     height: 100%;
-    background: #07090B;
+    background: #EDE8DD;
     color: var(--ink);
     font-family: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
     overflow: hidden;
@@ -48,7 +48,7 @@
     height: 1080px;
     transform: translate(-50%, -50%) scale(1);
     overflow: hidden;
-    background: radial-gradient(65% 65% at 50% 46%, #171E24 0%, var(--base) 58%, var(--base-deep) 100%);
+    background: radial-gradient(65% 65% at 50% 46%, #FBF9F5 0%, var(--base) 62%, var(--base-deep) 100%);
   }
 
   .bg-glow {
@@ -56,8 +56,8 @@
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(48% 42% at 32% 78%, rgba(255, 128, 0, 0.05), transparent 70%),
-      radial-gradient(46% 42% at 68% 24%, rgba(64, 188, 244, 0.05), transparent 70%);
+      radial-gradient(48% 42% at 32% 78%, rgba(217, 98, 31, 0.05), transparent 70%),
+      radial-gradient(46% 42% at 68% 24%, rgba(29, 111, 165, 0.045), transparent 70%);
   }
 
   .vignette {
@@ -65,7 +65,7 @@
     inset: 0;
     pointer-events: none;
     z-index: 40;
-    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 48%, rgba(5, 7, 9, 0.72) 100%);
+    background: radial-gradient(ellipse 80% 72% at 50% 50%, transparent 52%, rgba(217, 210, 197, 0.45) 100%);
   }
 
   /* Slide layers */
@@ -786,10 +786,10 @@
       </defs>
 
       <!-- Subtle geometric background rings matching lette_bang_motion.html -->
-      <g id="cover-rings" transform="translate(960, 540)" opacity="0.12">
-        <circle r="340" fill="none" stroke="#2D3B47" stroke-width="1.5" stroke-dasharray="18 26" />
-        <circle r="540" fill="none" stroke="#26333E" stroke-width="1.5" stroke-dasharray="6 22" />
-        <circle r="760" fill="none" stroke="#1E2932" stroke-width="2" stroke-dasharray="40 35" />
+      <g id="cover-rings" transform="translate(960, 540)" opacity="0.45">
+        <circle r="340" fill="none" stroke="#D2C9B9" stroke-width="1.5" stroke-dasharray="18 26" />
+        <circle r="540" fill="none" stroke="#DCD4C6" stroke-width="1.5" stroke-dasharray="6 22" />
+        <circle r="760" fill="none" stroke="#E2DBCE" stroke-width="2" stroke-dasharray="40 35" />
       </g>
 
       <!-- Normal Letterboxd logo (3 overlapping circles + white intersections) -->
@@ -809,7 +809,7 @@
           font-size="88"
           font-weight="800"
           letter-spacing="-2.2"
-          fill="#F4F7FA"
+          fill="#171614"
           font-family="Bricolage Grotesque, system-ui, sans-serif"
         >Letterboxd</text>
       </g>
@@ -1370,7 +1370,7 @@
       tl.to(coverCopy, { opacity: 0, y: 18, duration: 0.42, ease: "power2.in" }, 0);
       tl.to(logoCircles, { ...POS.frame0.circles, duration: 0.78, ease: "power3.inOut" }, 0.08);
       tl.to(logoWordmark, { ...POS.frame0.wordmark, duration: 0.78, ease: "power3.inOut" }, 0.08);
-      tl.to(coverRings, { opacity: 0.12, duration: 0.4 }, 0.08);
+      tl.to(coverRings, { opacity: 0.45, duration: 0.4 }, 0.08);
       tl.set(slide2, { opacity: 1 }, 0.78);
       tl.to(slide1, { opacity: 0, duration: 0.12, ease: "none" }, 0.86);
       return;
