@@ -1,14 +1,18 @@
 import { ApiClientError, copilotAgentStream, getHealth } from "@/lib/api";
 import {
   applyLoggedFilmsToProfile,
+  applyMemoryOps,
   loadCopilotChatSession,
+  loadCopilotMemorySession,
   saveCopilotChatSession,
+  saveCopilotMemorySession,
   undoLoggedFilmFromProfile,
 } from "@/lib/storage";
-import type { CopilotAgentMessage } from "@/lib/types";
+import type { CopilotAgentMessage, MemoryItem } from "@/lib/types";
 
 export interface CopilotStoreState {
   messages: CopilotAgentMessage[];
+  memory: MemoryItem[];
   busy: boolean;
   statusText: string;
   errorMsg: string | null;
@@ -20,6 +24,7 @@ export interface CopilotStoreState {
 
 const INITIAL_STATE: CopilotStoreState = {
   messages: [],
+  memory: [],
   busy: false,
   statusText: "Escribiendo...",
   errorMsg: null,
@@ -48,6 +53,10 @@ function persistMessages(messages: CopilotAgentMessage[], bootId: string | null)
   saveCopilotChatSession(messages.length > 0 ? { bootId, messages } : null);
 }
 
+function persistMemory(items: MemoryItem[], bootId: string | null): void {
+  saveCopilotMemorySession(items.length > 0 ? { bootId, items } : null);
+}
+
 export function getCopilotStoreState(): CopilotStoreState {
   return state;
 }
@@ -65,19 +74,22 @@ export function subscribeCopilotStore(listener: () => void): () => void {
  */
 export function hydrateCopilotStore(): void {
   const stored = loadCopilotChatSession();
+  const storedMemory = loadCopilotMemorySession();
 
   // If sessionStorage was cleared externally (e.g. between tests) while idle, reset store.
-  if (!state.busy && state.messages.length > 0 && stored === null) {
+  if (!state.busy && (state.messages.length > 0 || state.memory.length > 0) && stored === null && storedMemory === null) {
     state = { ...INITIAL_STATE };
     healthCheckSeq += 1;
   }
 
   if (!state.hydrated) {
     const initialMessages = stored?.messages ?? [];
-    const initialBootId = stored?.bootId ?? null;
+    const initialMemory = storedMemory?.items ?? [];
+    const initialBootId = stored?.bootId ?? storedMemory?.bootId ?? null;
     state = {
       ...state,
       messages: initialMessages,
+      memory: initialMemory,
       bootId: initialBootId,
       hydrated: true,
     };
@@ -92,14 +104,18 @@ export function hydrateCopilotStore(): void {
       if (seq !== healthCheckSeq || !health?.boot_id) return;
       const serverBootId = health.boot_id;
       const currentStored = loadCopilotChatSession();
-      if (currentStored?.bootId && currentStored.bootId !== serverBootId && !state.busy) {
+      const currentStoredMemory = loadCopilotMemorySession();
+      const storedBootId = currentStored?.bootId ?? currentStoredMemory?.bootId;
+      if (storedBootId && storedBootId !== serverBootId && !state.busy) {
         state = {
           ...state,
           bootId: serverBootId,
           messages: [],
+          memory: [],
           streamingMsgIndex: null,
         };
         saveCopilotChatSession(null);
+        saveCopilotMemorySession(null);
         emit();
         return;
       }
@@ -108,12 +124,23 @@ export function hydrateCopilotStore(): void {
         if (state.messages.length > 0) {
           persistMessages(state.messages, serverBootId);
         }
+        if (state.memory.length > 0) {
+          persistMemory(state.memory, serverBootId);
+        }
         emit();
       }
     })
     .catch(() => {
       // Keep sessionStorage messages when health check is unavailable
     });
+}
+
+export function setCopilotError(message: string | null): void {
+  setState((prev) => ({
+    ...prev,
+    busy: false,
+    errorMsg: message,
+  }));
 }
 
 export async function sendCopilotMessage(rawText: string): Promise<boolean> {
@@ -140,11 +167,20 @@ export async function sendCopilotMessage(rawText: string): Promise<boolean> {
       setState((prev) => ({ ...prev, statusText: nextStatus }));
     };
 
-    const res = await copilotAgentStream(nextMessages, onStatus);
+    const res =
+      state.memory.length > 0
+        ? await copilotAgentStream(nextMessages, onStatus, state.memory)
+        : await copilotAgentStream(nextMessages, onStatus);
 
     const loggedFilms = res.logged_films?.length ? res.logged_films : undefined;
     if (loggedFilms) {
       applyLoggedFilmsToProfile(loggedFilms);
+    }
+
+    const memoryOps = res.memory_ops?.length ? res.memory_ops : undefined;
+    const nextMemory = memoryOps ? applyMemoryOps(state.memory, memoryOps) : state.memory;
+    if (memoryOps) {
+      persistMemory(nextMemory, state.bootId);
     }
 
     const assistantMessage: CopilotAgentMessage = {
@@ -171,6 +207,7 @@ export async function sendCopilotMessage(rawText: string): Promise<boolean> {
         ...prev,
         fallbackActive: res.fallback,
         messages: updatedMessages,
+        memory: nextMemory,
         streamingMsgIndex: shouldStream ? assistantIndex : null,
       };
     });

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Film, Loader2, RotateCcw, Send, Star, X } from "lucide-react";
+import { ArrowUpRight, Film, Loader2, Mic, RotateCcw, Send, Square, Star, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   clearCopilotStreamingIndex,
@@ -8,9 +8,11 @@ import {
   hydrateCopilotStore,
   resetCopilotChat,
   sendCopilotMessage,
+  setCopilotError,
   subscribeCopilotStore,
   undoCopilotLoggedFilm,
 } from "@/lib/copilotStore";
+import { CopilotLiveVoiceClient } from "@/lib/liveAudio";
 import {
   AXES,
   type AxisMeta,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/types";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmPoster } from "./FilmPoster";
+import { LetteMascot } from "./LetteMascot";
 
 const STARTER_PROMPTS = [
   "Busco una película de Star Wars para ver hoy",
@@ -810,11 +813,19 @@ export function CopilotChatView() {
   const [draft, setDraft] = useState("");
   const [selectedCard, setSelectedCard] = useState<RecommendationCard | null>(null);
   const [reviewModalEntry, setReviewModalEntry] = useState<LoggedFilmEntry | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const liveClientRef = useRef<CopilotLiveVoiceClient | null>(null);
+  const draftBeforeVoiceRef = useRef("");
 
   useEffect(() => {
     hydrateCopilotStore();
+    return () => {
+      liveClientRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -857,18 +868,81 @@ export function CopilotChatView() {
   };
 
   const handleReset = () => {
-    if (busy) return;
+    if (busy || recording) return;
     setSelectedCard(null);
     resetCopilotChat();
     setDraft("");
     inputRef.current?.focus();
   };
 
+  const handleToggleVoice = async () => {
+    if (recording) {
+      const client = liveClientRef.current;
+      liveClientRef.current = null;
+      setRecording(false);
+      setAudioLevel(0);
+      if (!client) return;
+
+      setTranscribing(true);
+      try {
+        const result = await client.stop();
+        if (result.transcript) {
+          const base = draftBeforeVoiceRef.current.trim();
+          setDraft(base ? `${base} ${result.transcript}` : result.transcript);
+        }
+        inputRef.current?.focus();
+      } catch (err) {
+        setCopilotError(
+          err instanceof Error
+            ? err.message
+            : "No pudimos transcribir el audio con el Copiloto.",
+        );
+      } finally {
+        setTranscribing(false);
+      }
+      return;
+    }
+
+    if (busy || transcribing) return;
+    const client = new CopilotLiveVoiceClient();
+    liveClientRef.current = client;
+    draftBeforeVoiceRef.current = draft;
+    setCopilotError(null);
+
+    try {
+      await client.start(messages, "live", {
+        onTranscript: (text) => {
+          const clean = text.trim();
+          if (!clean) return;
+          const base = draftBeforeVoiceRef.current.trim();
+          setDraft(base ? `${base} ${clean}` : clean);
+        },
+        onAudioLevel: (lvl) => setAudioLevel(lvl),
+      });
+      setRecording(true);
+    } catch (err) {
+      client.abort();
+      liveClientRef.current = null;
+      setRecording(false);
+      setAudioLevel(0);
+      setCopilotError(
+        err instanceof Error
+          ? err.message
+          : "No pudimos iniciar el micrófono.",
+      );
+    }
+  };
+
   return (
     <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-x-clip">
       <NoirAtmosphere />
+      <LetteMascot active={recording} audioLevel={audioLevel} />
 
-      <main className="relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-6xl flex-col px-5 pt-8 pb-4 font-['IBM_Plex_Mono',var(--font-mono),ui-monospace,monospace] text-[var(--color-text)] sm:px-8">
+      <main
+        className={`relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-6xl flex-col px-5 pt-8 pb-4 font-['IBM_Plex_Mono',var(--font-mono),ui-monospace,monospace] text-[var(--color-text)] transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-8 ${
+          recording ? "lg:pl-48 xl:pl-52 2xl:pl-8" : ""
+        }`}
+      >
         <header className="mb-8 flex items-center justify-between gap-4 border-b border-[var(--color-border)] pb-5">
           <div className="flex items-center gap-3.5">
             <div>
@@ -905,7 +979,7 @@ export function CopilotChatView() {
           </div>
         </header>
 
-        <div className="flex-1 pb-12">
+        <div className={`flex-1 ${recording ? "pb-24 lg:pb-12" : "pb-12"}`}>
           {messages.length === 0 ? (
             <section
               aria-label="Sugerencias para empezar"
@@ -1030,13 +1104,45 @@ export function CopilotChatView() {
                 void sendMessage(draft);
               }
             }}
-            placeholder="Escribí lo que buscás, una película o un clima..."
+            placeholder={
+              recording
+                ? "Escuchando tu voz... se va escribiendo acá"
+                : transcribing
+                  ? "Terminando de transcribir..."
+                  : "Escribí lo que buscás, una película o un clima..."
+            }
+            readOnly={recording}
             aria-label="Mensaje para el Copiloto"
             className="max-h-36 min-h-[44px] flex-1 resize-none rounded-none border-b-2 border-[var(--color-border)] bg-transparent px-0 py-2 text-[15px] leading-relaxed text-[var(--color-text)] transition-colors duration-200 placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-pole-positive)] focus:outline-none"
           />
           <button
+            type="button"
+            onClick={() => void handleToggleVoice()}
+            disabled={(busy || transcribing) && !recording}
+            aria-label={recording ? "Detener grabación" : "Hablar con el Copiloto"}
+            aria-pressed={recording}
+            title={recording ? "Detener grabación" : "Dictar al Copiloto"}
+            className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-none border px-3.5 text-xs font-bold tracking-[0.14em] uppercase transition-all duration-200 active:scale-[0.98] disabled:opacity-30 ${
+              recording
+                ? "border-[var(--color-pole-positive)] bg-[var(--color-pole-positive)] text-[var(--color-accent-contrast)]"
+                : "border-[var(--color-border)] bg-transparent text-[var(--color-text)] hover:border-[var(--color-pole-positive)] hover:text-[var(--color-pole-positive)]"
+            }`}
+          >
+            {recording ? (
+              <>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
+                <Square className="h-3.5 w-3.5 fill-current" />
+                <span className="hidden sm:inline">Detener</span>
+              </>
+            ) : transcribing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
+          </button>
+          <button
             type="submit"
-            disabled={busy || !draft.trim()}
+            disabled={busy || recording || transcribing || !draft.trim()}
             aria-label="Enviar mensaje"
             className="inline-flex h-10 shrink-0 items-center gap-2 rounded-none bg-[var(--color-pole-positive)] px-5 text-xs font-bold tracking-[0.14em] text-[var(--color-accent-contrast)] uppercase transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-30"
           >

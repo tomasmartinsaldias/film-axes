@@ -1,15 +1,23 @@
 import { DEFAULT_THEME, THEMES, type ThemeId } from "@/themes/registry";
-import type { CopilotAgentMessage, LoggedFilmEntry } from "./types";
+import type { CopilotAgentMessage, LoggedFilmEntry, MemoryItem, MemoryOp } from "./types";
 
 const KEYS = {
   theme: "film-axes:theme",
   copilotChat: "film-axes:copilot-chat",
+  copilotMemory: "film-axes:copilot-memory",
   filmReviews: "film-axes:film-reviews",
 } as const;
+
+export const MEMORY_MAX_ITEMS = 20;
 
 export interface StoredCopilotChat {
   bootId: string | null;
   messages: CopilotAgentMessage[];
+}
+
+export interface StoredCopilotMemory {
+  bootId: string | null;
+  items: MemoryItem[];
 }
 
 function readJson<T>(key: string): T | null {
@@ -84,6 +92,69 @@ export function saveCopilotChatSession(session: StoredCopilotChat | null): void 
   } catch {
     // Ignore storage quota or private-mode errors
   }
+}
+
+export function loadCopilotMemorySession(): StoredCopilotMemory | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(KEYS.copilotMemory);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredCopilotMemory> | null;
+    if (!parsed || !Array.isArray(parsed.items)) return null;
+    const items = parsed.items.filter(
+      (item): item is MemoryItem =>
+        Boolean(item) && typeof item.id === "string" && typeof item.text === "string" && item.text.trim().length > 0,
+    );
+    return {
+      bootId: typeof parsed.bootId === "string" ? parsed.bootId : null,
+      items: items.slice(-MEMORY_MAX_ITEMS),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCopilotMemorySession(session: StoredCopilotMemory | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (session === null || session.items.length === 0) {
+      window.sessionStorage.removeItem(KEYS.copilotMemory);
+    } else {
+      window.sessionStorage.setItem(KEYS.copilotMemory, JSON.stringify({
+        bootId: session.bootId,
+        items: session.items.slice(-MEMORY_MAX_ITEMS),
+      }));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function applyMemoryOps(
+  current: MemoryItem[],
+  ops: MemoryOp[],
+  maxItems: number = MEMORY_MAX_ITEMS,
+): MemoryItem[] {
+  if (!ops.length) return current;
+  const next = current.map((item) => ({ ...item }));
+  for (const op of ops) {
+    const cleanText = op.text.trim();
+    if (!cleanText || !op.id) continue;
+    if (op.op === "overwrite") {
+      const idx = next.findIndex((item) => item.id === op.id);
+      if (idx >= 0) {
+        next[idx] = { id: op.id, text: cleanText };
+        continue;
+      }
+    }
+    const existingIdx = next.findIndex((item) => item.id === op.id);
+    if (existingIdx >= 0) {
+      next[existingIdx] = { id: op.id, text: cleanText };
+    } else {
+      next.push({ id: op.id, text: cleanText });
+    }
+  }
+  return next.length > maxItems ? next.slice(next.length - maxItems) : next;
 }
 
 export function loadFilmReviews(): Record<string, LoggedFilmEntry[]> {

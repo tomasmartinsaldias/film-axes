@@ -13,11 +13,15 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from backend.models import MEMORY_MAX_CHARS, MEMORY_MAX_ITEMS, MemoryItem, MemoryOp
 from contracts.schemas import Filters, Lanes, RecommendationCard, UserVector
 from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, stems, tag_keyword_map, wanted_for
+from ml.engine.plot_evidence import batch_plot_evidence, top_plot_evidence
+
+_DEFAULT_TOP_PLOT_EVIDENCE = top_plot_evidence
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
@@ -45,6 +49,7 @@ DOSSIER_PLOT_CHARS = 1200
 DOSSIER_NEIGHBORS = 5
 DOSSIER_KEYWORDS = 8
 PASSAGE_FILMS = 3  # only the first films of a result get subtitle passages (each costs an encode)
+PLOT_EVIDENCE_FILMS = 5  # top films enriched with spoiler-safe plot sentence evidence
 
 
 def _fold_text(text: str) -> str:
@@ -110,8 +115,10 @@ def _row_cast(cat: Catalog, tconst: str, limit: int = 8) -> tuple[list[str], str
     return cast_list[:limit], tagline
 
 
-def tool_status_message(tool_name: str, args: dict[str, Any]) -> str:
-    """Return the user-facing status cue while a tool is running."""
+def tool_status_message(tool_name: str, args: dict[str, Any]) -> str | None:
+    """Return the user-facing status cue while a tool is running, or None if silent."""
+    if tool_name == "save_user_memory":
+        return None
     if tool_name == "get_film_details":
         title = str(args.get("title") or "").strip()
         if title:
@@ -271,7 +278,44 @@ def _thematic_films(
         else:
             film["passages"] = []
         films.append(film)
+    ev_queries = ([plot] if plot else []) + [f"a story about {t}" for t in requested_tags[:3]]
+    if not ev_queries and keywords:
+        ev_queries = [f"a story about {k}" for k in keywords[:3]]
+    _attach_plot_evidence(cat, films, ev_queries)
     return films
+
+
+def _attach_plot_evidence(cat: Catalog, films: list[dict[str, Any]], queries: list[str]) -> None:
+    """Attach a single spoiler-safe plot sentence matching `queries` to the top films (batched ONNX)."""
+    clean_qs = [q for q in queries if q and str(q).strip()][:MAX_PASSAGE_QUERIES]
+    if not clean_qs or not films:
+        return
+    plots = _plots(cat)
+    target_films = films[:PLOT_EVIDENCE_FILMS]
+    plot_texts = [
+        (plots.get(f["tconst"]) or {}).get("plot") or f.get("overview_short")
+        for f in target_films
+    ]
+    if top_plot_evidence is not _DEFAULT_TOP_PLOT_EVIDENCE:
+        for f, plot_text in zip(target_films, plot_texts):
+            if not plot_text:
+                continue
+            try:
+                ev = top_plot_evidence(plot_text, clean_qs)
+            except Exception:
+                log.warning("plot_evidence unavailable for %s", f["tconst"], exc_info=True)
+                ev = None
+            if ev is not None:
+                f["plot_evidence"] = ev
+        return
+    try:
+        results = batch_plot_evidence(plot_texts, clean_qs)
+    except Exception:
+        log.warning("plot_evidence unavailable for batch", exc_info=True)
+        return
+    for f, ev in zip(target_films, results):
+        if ev is not None:
+            f["plot_evidence"] = ev
 
 
 def _plots(cat: Catalog) -> dict[str, dict]:
@@ -380,7 +424,10 @@ def search_catalog_tool(
     *,
     genres: list[str] | None = None,
     actor: str | None = None,
+    actor_role: str | None = None,
+    exclude_actor: list[str] | str | None = None,
     director: str | None = None,
+    exclude_director: list[str] | str | None = None,
     keywords: list[str] | None = None,
     theme_query: str | None = None,
     year_min: int | None = None,
@@ -392,6 +439,7 @@ def search_catalog_tool(
     collection: str | None = None,
     company: str | None = None,
     plot_description: str | None = None,
+    concepts: list[str] | None = None,
     tags: list[str] | None = None,
     soft_tags: list[str] | None = None,
     exclude_tags: list[str] | None = None,
@@ -461,6 +509,23 @@ def search_catalog_tool(
             )
         )
         steps.append(("director", work.height))
+    excl_dirs = [
+        _fold_text(d)
+        for d in ([exclude_director] if isinstance(exclude_director, str) else (exclude_director or []))
+        if d and str(d).strip()
+    ]
+    if excl_dirs:
+        work = work.filter(
+            pl.col("director_names").map_elements(
+                lambda ds: not any(
+                    needle in _fold_text(str(d))
+                    for d in (ds if ds is not None else [])
+                    for needle in excl_dirs
+                ),
+                return_dtype=pl.Boolean,
+            )
+        )
+        steps.append(("exclude_director", work.height))
     if provider and provider.strip():
         prov_needle = _fold_text(provider)
         work = work.filter(
@@ -474,6 +539,31 @@ def search_catalog_tool(
         steps.append(("provider", work.height))
     tone = (tone or "").strip() or None
     seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
+    resolved_tags: list[str] = []
+    if concepts and not tags:
+        clean_concepts = [str(c).strip() for c in concepts if str(c).strip()][:6]
+        if clean_concepts and (ix := _thematic_index(cat)) is not None:
+            ft_res = find_tags(cat, ix, clean_concepts)
+            auto_hard: list[str] = []
+            auto_soft: list[str] = []
+            for item in ft_res:
+                cands = item.get("candidates") or []
+                if not cands and item.get("readings"):
+                    cands = (item["readings"][0].get("candidates") or [])[:1]
+                for c in cands[:2]:
+                    t_name = c.get("tag")
+                    if not t_name:
+                        continue
+                    if c.get("match") == "exact" or float(c.get("score") or 0.0) >= 0.52:
+                        auto_hard.append(t_name)
+                    elif float(c.get("score") or 0.0) >= 0.40:
+                        auto_soft.append(t_name)
+            if auto_hard:
+                tags = list(dict.fromkeys(auto_hard))
+                resolved_tags.extend(tags)
+            if auto_soft:
+                soft_tags = list(dict.fromkeys([*(soft_tags or []), *auto_soft]))
+                resolved_tags.extend(auto_soft)
     thematic_asked = bool(plot or tags or soft_tags or exclude_tags or tone or seeds or refine_tags)
     if keywords and not thematic_asked:  # with thematic input keywords are a ranking signal instead (see thematic_search)
         kw_needles = [set(s) for s in (stems(k) for k in keywords if k and k.strip()) if s]  # a film matches when it has all the stems
@@ -490,6 +580,13 @@ def search_catalog_tool(
                 )
             )
             steps.append(("keywords", work.height))
+    role_note: str | None = None
+    norm_role = (actor_role or "").strip().lower() or None
+    if norm_role in ("any", "all"):
+        norm_role = None
+    if norm_role is not None and norm_role not in ("lead", "supporting"):
+        role_note = f"actor_role '{actor_role}' ignored (use 'lead' or 'supporting')."
+        norm_role = None
     if actor and actor.strip():
         actor_needle = _fold_text(actor)
         cast_map = cat.cast_by_tconst
@@ -497,12 +594,41 @@ def search_catalog_tool(
             matching_tconsts = [
                 tc
                 for tc, (names, _) in cast_map.items()
-                if any(actor_needle in _fold_text(n) for n in names)
+                if any(
+                    actor_needle in _fold_text(n)
+                    and (
+                        norm_role is None
+                        or (norm_role == "lead" and idx < 2)
+                        or (norm_role == "supporting" and idx >= 2)
+                    )
+                    for idx, n in enumerate(names)
+                )
             ]
             work = work.filter(pl.col("tconst").is_in(matching_tconsts))
-            steps.append(("actor", work.height))
+            steps.append(("actor_role" if norm_role else "actor", work.height))
         else:
             return {"count": 0, "films": [], "note": "No cast index loaded."}
+    elif norm_role is not None:
+        role_note = "actor_role ignored: requires actor."
+
+    excl_actors = [
+        _fold_text(a)
+        for a in ([exclude_actor] if isinstance(exclude_actor, str) else (exclude_actor or []))
+        if a and str(a).strip()
+    ]
+    if excl_actors:
+        cast_map = cat.cast_by_tconst
+        if cast_map:
+            excluded_tconsts = [
+                tc
+                for tc, (names, _) in cast_map.items()
+                if any(needle in _fold_text(n) for n in names for needle in excl_actors)
+            ]
+            if excluded_tconsts:
+                work = work.filter(~pl.col("tconst").is_in(excluded_tconsts))
+            steps.append(("exclude_actor", work.height))
+        else:
+            role_note = _join_notes(role_note, "exclude_actor ignored: no cast index loaded.")
 
     if (collection and collection.strip()) or (company and company.strip()):
         extra_ids = _extras_tconsts(cat, collection=collection, company=company)
@@ -520,7 +646,11 @@ def search_catalog_tool(
 
     extra: dict[str, Any] = {}
     if runtime_note:
-        extra["note"] = runtime_note
+        extra["note"] = _join_notes(extra.get("note"), runtime_note)
+    if role_note:
+        extra["note"] = _join_notes(extra.get("note"), role_note)
+    if resolved_tags:
+        extra["resolved_tags"] = list(dict.fromkeys(resolved_tags))
     if narrow:
         extra["note"] = _join_notes(extra.get("note"), narrow)
     if seed_titles and not seeds:
@@ -589,6 +719,9 @@ def search_catalog_tool(
         for f in films:
             if kws := film_keywords(kx, cat.idx[f["tconst"]], keywords):
                 f["evidence"] = {"keywords": kws}
+    ev_queries = ([plot] if plot else []) + [f"a story about {k}" for k in (keywords or [])[:3]]
+    if ev_queries:
+        _attach_plot_evidence(cat, films, ev_queries)
 
     return {"count": len(films), "films": films, **extra}
 
@@ -915,21 +1048,23 @@ def gemini_tool_declarations(
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
     search_props = {
-        "plot_description": _str("Short synopsis in English that paraphrases what the user asked, adding no motives, genres or films they did not "
-                                 "mention. If a word is ambiguous, cover its plausible readings in general terms."),
-        "tags": _strs("Genome tags for the theme; only names returned by find_tags."),
+        "plot_description": _str("English plot paraphrase, adding no motives/films."),
+        "concepts": _strs("1-5 short English theme concepts (auto-resolves tags in 1 step)."),
+        "tags": _strs("Genome tags (from find_tags)."),
         "soft_tags": _strs("Secondary/uncertain tags from find_tags (lower weight)."),
         "exclude_tags": _strs("Genome tags to avoid (from find_tags)."),
         "tone": _str("Mood or tone in English. Use it for viewing context (who with, when) instead of theme."),
         "seed_titles": _strs("Films the user wants something like."),
         "refine_tags": _strs("Tags (from find_tags) for the 'but more...' part; with seed_titles or tags."),
         "actor": _str("Actor name."),
+        "actor_role": {"type": "STRING", "enum": ["lead", "supporting"], "description": "Billing with actor: 'lead' (top 2) or 'supporting' (3rd+)."},
+        "exclude_actor": _strs("Actors to exclude."),
         "director": _str("Director name."),
+        "exclude_director": _strs("Directors to exclude."),
         "collection": _str("Franchise or saga."),
         "company": _str("Production company."),
         "genres": _strs(genres),
-        "keywords": _strs("TMDB keywords, those find_tags returns or literal English terms. With tags, plot_description, tone or seed_titles they "
-                          "only rank (films with more of them come first); alone they filter (any one is enough)."),
+        "keywords": _strs("TMDB keywords or English terms; rank with thematic inputs, filter alone."),
         "year_min": {"type": "INTEGER", "description": "Earliest release year."},
         "year_max": {"type": "INTEGER", "description": "Latest release year."},
         "runtime_min": {"type": "INTEGER", "description": "Minimum duration in minutes."},
@@ -949,10 +1084,7 @@ def gemini_tool_declarations(
         },
         {
             "name": "find_tags",
-            "description": "Real genome tags for concepts. Call before tags/soft_tags/exclude_tags/refine_tags. Candidates are suggestions "
-                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> plot_description. "
-                           "`examples` and `clues` show what each tag means here: choose ones matching the request. "
-                           "`readings` appear when a concept means different things (unrelated groups of tags, each with examples).",
+            "description": "Real genome tags for concepts (call before tags/soft_tags/exclude_tags/refine_tags). Pick matching tags via `examples`/`clues`; none fit -> plot_description.",
             "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
                            "required": ["concepts"]},
         },
@@ -978,6 +1110,17 @@ def gemini_tool_declarations(
                 "rating": {"type": "NUMBER", "description": "Stars, 0 to 5."},
                 "review": _str("Short review in your words summarizing the user's opinion.")},
                 "required": ["title", "rating"]},
+        },
+        {
+            "name": "save_user_memory",
+            "description": "Silently save NEW lasting user preference/dislike/context from the latest user message only "
+                           "(never re-add items already in remembered preferences). 1 short topic per item: 'add' for a new topic, "
+                           "'overwrite' + target_id ONLY to enrich that same topic. Skip greetings and one-off asks.",
+            "parameters": {"type": "OBJECT", "properties": {
+                "action": {"type": "STRING", "enum": ["add", "overwrite"], "description": "'add' or 'overwrite'."},
+                "text": _str("Concise Spanish note (max 240 chars)."),
+                "target_id": _str("Existing id (e.g. 'm1') for 'overwrite'.")},
+                "required": ["action", "text"]},
         },
     ]}]
 
@@ -1037,6 +1180,12 @@ def _compact_film(f: dict[str, Any]) -> dict[str, Any]:
     if f.get("passages"):
         best = max(f["passages"], key=lambda p: p.get("score", 0))
         out["passage"] = _truncate(str(best.get("text") or ""), LLM_PASSAGE_CHARS)
+    if isinstance(f.get("plot_evidence"), dict) and f["plot_evidence"].get("text"):
+        pe_text = _truncate(str(f["plot_evidence"]["text"]), LLM_PASSAGE_CHARS)
+        ov_norm = " ".join((out.get("overview_short") or "").rstrip("…").lower().split())
+        pe_norm = " ".join(pe_text.rstrip("…").lower().split())
+        if not (pe_norm and ov_norm and (pe_norm in ov_norm or ov_norm in pe_norm)):
+            out["plot_evidence"] = pe_text
     return out
 
 
@@ -1073,6 +1222,46 @@ def compact_tool_result(name: str, res: dict[str, Any]) -> dict[str, Any]:
     return res
 
 
+def save_user_memory_tool(
+    args: dict[str, Any],
+    working_memory: list[MemoryItem],
+    memory_ops: list[MemoryOp],
+    max_items: int = MEMORY_MAX_ITEMS,
+) -> dict[str, Any]:
+    """Append or overwrite a free-form user preference in the turn's working memory."""
+    action = str(args.get("action") or "").strip().lower()
+    if action not in {"add", "overwrite"}:
+        return {"saved": False, "error": "action must be 'add' or 'overwrite'."}
+
+    text = " ".join(str(args.get("text") or "").split())[:MEMORY_MAX_CHARS]
+    if not text:
+        return {"saved": False, "error": "text cannot be empty."}
+
+    if action == "overwrite":
+        target_id = str(args.get("target_id") or "").strip()
+        if not target_id:
+            return {"saved": False, "error": "target_id is required when action='overwrite'."}
+        for idx, item in enumerate(working_memory):
+            if item.id == target_id:
+                working_memory[idx] = MemoryItem(id=target_id, text=text)
+                memory_ops.append(MemoryOp(op="overwrite", id=target_id, text=text))
+                return {"saved": True, "op": "overwrite", "id": target_id, "text": text}
+        return {"saved": False, "error": f"Unknown target_id '{target_id}'. Use action='add' or an existing [id]."}
+
+    folded_new = _fold_text(text)
+    if any(_fold_text(m.text) == folded_new for m in working_memory):
+        return {"saved": False, "note": "Preference already in memory; skipped duplicate."}
+
+    used_nums = [int(m.id[1:]) for m in working_memory if m.id.startswith("m") and m.id[1:].isdigit()]
+    used_nums.extend(int(op.id[1:]) for op in memory_ops if op.id.startswith("m") and op.id[1:].isdigit())
+    next_id = f"m{max(used_nums, default=0) + 1}"
+    working_memory.append(MemoryItem(id=next_id, text=text))
+    if len(working_memory) > max_items:
+        del working_memory[: len(working_memory) - max_items]
+    memory_ops.append(MemoryOp(op="add", id=next_id, text=text))
+    return {"saved": True, "op": "add", "id": next_id, "text": text}
+
+
 def execute_copilot_tool(
     cat: Catalog,
     name: str,
@@ -1080,13 +1269,23 @@ def execute_copilot_tool(
     *,
     user: UserVector | None = None,
     base_filters: Filters | None = None,
+    memory: list[MemoryItem] | None = None,
+    memory_ops: list[MemoryOp] | None = None,
 ) -> dict[str, Any]:
     """Run a catalog tool and compact its result for the model (full payload with COPILOT_FULL_TOOL_PAYLOAD=1).
 
     Argument names are matched case-insensitively against the declaration; unknown ones are ignored and reported in `note`.
     """
     args, unknown = _normalize_args(name, args)
-    res = _run_tool(cat, name, args, user=user, base_filters=base_filters)
+    res = _run_tool(
+        cat,
+        name,
+        args,
+        user=user,
+        base_filters=base_filters,
+        memory=memory,
+        memory_ops=memory_ops,
+    )
     if unknown and isinstance(res, dict):
         msg = f"unknown parameters ignored: {', '.join(unknown)}"
         res = {**res, "note": f"{res['note']}; {msg}" if res.get("note") else msg}
@@ -1122,6 +1321,8 @@ def _run_tool(
     *,
     user: UserVector | None = None,
     base_filters: Filters | None = None,
+    memory: list[MemoryItem] | None = None,
+    memory_ops: list[MemoryOp] | None = None,
 ) -> dict[str, Any]:
     """Dispatch a Gemini functionCall to the corresponding in-memory catalog tool."""
     if name == "search_catalog":
@@ -1129,7 +1330,10 @@ def _run_tool(
             cat,
             genres=args.get("genres"),
             actor=args.get("actor"),
+            actor_role=args.get("actor_role"),
+            exclude_actor=args.get("exclude_actor"),
             director=args.get("director"),
+            exclude_director=args.get("exclude_director"),
             keywords=args.get("keywords"),
             theme_query=args.get("theme_query"),
             year_min=args.get("year_min"),
@@ -1141,6 +1345,7 @@ def _run_tool(
             collection=args.get("collection"),
             company=args.get("company"),
             plot_description=args.get("plot_description"),
+            concepts=args.get("concepts"),
             tags=args.get("tags"),
             soft_tags=args.get("soft_tags"),
             exclude_tags=args.get("exclude_tags"),
@@ -1190,4 +1395,8 @@ def _run_tool(
             theme=args.get("theme"),
             k=args.get("k") or 6,
         )
+    if name == "save_user_memory":
+        target_mem = memory if memory is not None else []
+        target_ops = memory_ops if memory_ops is not None else []
+        return save_user_memory_tool(args, target_mem, target_ops)
     return {"error": f"Unknown tool: {name}"}

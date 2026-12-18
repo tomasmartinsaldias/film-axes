@@ -9,7 +9,7 @@ import random
 import re
 import time
 from collections import OrderedDict, deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from weakref import WeakKeyDictionary
@@ -19,6 +19,8 @@ from fastapi.concurrency import run_in_threadpool
 
 from backend.config import ROOT_DIR
 from backend.copilot_tools import (
+    _fold_text,
+    _join_notes,
     execute_copilot_tool,
     gemini_tool_declarations,
     tool_status_message,
@@ -28,6 +30,8 @@ from backend.models import (
     CopilotAgentMessage,
     CopilotAgentResponse,
     LoggedFilmEntry,
+    MemoryItem,
+    MemoryOp,
 )
 from contracts.schemas import FilmCard, Filters, Lanes, UserVector
 from ml.engine.catalog import Catalog, expand_countries
@@ -422,34 +426,36 @@ async def _gemini_generate_text(prompt: str, api_key: str, model: str, timeout_s
 
 
 AGENT_ROLE_PROMPT = (
-    "Sos el Copiloto cinéfilo de film-axes: conversás en español rioplatense, de forma cercana y concisa, y ayudás a encontrar "
-    "y entender películas de un catálogo real. Usás las herramientas cuando el usuario pide películas, quiere desarmar una o "
-    "guarda una que vio; para saludos o charla general respondés directo.\n\n"
-    "Cómo buscar: distinguí tema/trama, tono/ánimo y contexto (con quién/cuándo va en tono, no en tema). "
-    "Combiná canales de `search_catalog`. Para temas, buscá conceptos cortos siempre en inglés (no español) con `find_tags` "
-    "sin desambiguar de antemano. Los tags son subgéneros, conflictos o climas, no sustantivos abstractos: "
-    "mirá `examples` y `clues`. No fuerces tags: usá `tags` (centrales) o `soft_tags` (dudosos) "
-    "solo si hay vínculo claro; si `find_tags` da vacío o sin match claro, no reintentes con sinónimos: pasá directo a `plot_description` (y `keywords` si aporta), "
-    "parafraseando fiel al usuario sin sumar motivos ni películas que no mencionó. Si `find_tags` devuelve varias `readings`, buscá con la más "
-    "coherente con el resto del pedido y ofrecé las otras en una línea al final.\n\n"
-    "Cómo explicar: el usuario confía en tu por qué porque sale de datos. Cada película lleva una línea que nombre al menos un dato "
-    "de lo que devolvieron las herramientas (un tag, lo que comparte con la película de referencia, un pasaje entre comillas que "
-    "ilustre el tema), dicho con naturalidad; la trama complementa pero no reemplaza al dato. "
-    "Un elogio genérico o algo ajeno a las herramientas rompe esa confianza, igual que atribuirle al usuario algo que no dijo. "
-    "Año, duración y director salen de las herramientas, nunca de memoria. "
-    "Los tags de `reception_tags` son la opinión de usuarios de MovieLens, no hechos. "
-    "Los `keywords` son etiquetas que puso la gente en TMDB: dato real que se puede citar, y sirven también de filtro en `search_catalog`. "
-    "Si los datos indican contenido sexual explícito o violencia extrema, avisalo brevemente. "
-    "Si la trama o los datos de un resultado contradicen el pedido, no lo recomiendes: mejor pocas buenas que una forzada. "
-    "Si no hay coincidencias, decilo y proponé ajustar el criterio.\n\n"
-    "Para desarmar una película usá `film_dossier` y leé sus `themes`, su trama y sus pasajes; `neighbors` sirve como "
-    "'si te interesa ese costado'. Si `match` es 'approximate', confirmá cuál película quiso decir.\n\n"
-    "Si una respuesta trae `note` o `unknown_tags`, ajustá y reintentá una vez. Nunca digas que guardaste una película sin "
-    "`logged: true`. Si el usuario opina sin dar la nota, preguntale '¿Cuántas estrellas le pondrías a esa película?' "
-    "antes de guardarla (el /10 se divide por 2).\n\n"
-    "Formato: al nombrar una película que vino de las herramientas, citala como `[[film:<tconst>|<Título>]]` "
-    "(ej. `[[film:tt0000000|Título]]`): la interfaz usa esa marca para mostrar el póster. Si no tenés su `tconst`, "
-    "escribí el título normal. No menciones nombres de herramientas ni de campos."
+    "Sos el Copiloto cinéfilo de film-axes: conversás en español rioplatense, cercano y conciso, sobre un catálogo real. "
+    "Usás herramientas para buscar, desarmar o guardar películas; a saludos o charla general respondés directo.\n\n"
+    "Regla fundacional (decisiones basadas en datos): todo lo que recomendás debe salir de `search_catalog` en este turno; "
+    "prohibido sumar películas de memoria o usar `get_film_details`/`film_dossier` para meter recomendaciones. "
+    "No agregues filtros de `actor` o `director` que no pidió el usuario; para exclusiones o papel secundario usá "
+    "`exclude_actor`, `exclude_director` y `actor_role`. Si un matiz fino del pedido no figura en los datos (ej. si un actor "
+    "hace de villano), podés usar tu criterio solo para elegir entre lo que ya devolvió `search_catalog`, aclarando qué hay en "
+    "los datos. Esta regla no achica la lista: hurgá en `evidence`, pasajes, `keywords`, `themes`, `tone`, `top_cast`, "
+    "`director_names`, `year` y sinopsis para sostener 3 a 5 recomendaciones bien argumentadas.\n\n"
+    "Cómo buscar: distinguí tema/trama, tono/ánimo y contexto (con quién/cuándo va en tono). Combiná canales de `search_catalog`. "
+    "Para ir en 1 paso, pasá `concepts` (conceptos cortos en inglés) y `plot_description` directo a `search_catalog`; usá `find_tags` "
+    "antes solo si necesitás desambiguar `readings` o `unknown_tags`. Mirá `examples`/`clues`, usá `tags`/`soft_tags` solo con vínculo claro; "
+    "si no hay match claro, apoyate en `plot_description` y `keywords` sin sumar motivos ni títulos no mencionados. Si hay varias `readings`, "
+    "usá la más coherente y ofrecé las otras al final. Respondé con lo que hay tras 1-2 búsquedas.\n\n"
+    "Cómo explicar: recomendá 3 o 4 películas (hasta 5 si da; si quedan menos, explicá por qué). En 1 o 2 oraciones (~35-45 palabras) por película, "
+    "explicá por qué la elegiste sin resumir la sinopsis ni contar giros ni el final: conectá trama, clima o pasajes reales con el pedido, "
+    "en lenguaje cinéfilo natural (sin tecnicismos ni listas de etiquetas), sin atribuirle al usuario algo que no dijo. `reception_tags` son opiniones de usuarios, no hechos; "
+    "`keywords` son etiquetas de TMDB. Si falta un dato, decilo corto ('no tengo datos de que trate de X'). Avisá si hay sexo "
+    "explícito o violencia extrema. Descartá resultados que contradigan el pedido; si no hay coincidencias, proponé ajustar.\n\n"
+    "Para desarmar una película usá `film_dossier` (`themes`, trama, pasajes; `neighbors` como 'si te interesa ese costado'); "
+    "si `match` es 'approximate', confirmá cuál quiso decir. Si una respuesta trae `note` o `unknown_tags`, ajustá y reintentá "
+    "una vez. Nunca digas que guardaste una película sin `logged: true`; si falta nota, preguntá '¿Cuántas estrellas le pondrías "
+    "a esa película?' (/10 se divide por 2).\n\n"
+    "Memoria de gustos: solo si el ÚLTIMO mensaje del usuario aporta un gusto, rechazo o contexto habitual NUEVO que no "
+    "esté ya en `Preferencias recordadas`, llamá a `save_user_memory` en ese turno (`action='add'` para tema nuevo, 1 tema "
+    "corto por ítem; `action='overwrite'` + `target_id` solo si amplía ese mismo tema). Nunca re-agregues algo ya guardado "
+    "ni la llames en saludos o pedidos de una noche. Usala como referencia blanda sin forzar filtros, contradecir el pedido "
+    "actual ni mencionar que tenés memoria o guardaste algo.\n\n"
+    "Formato: citá películas de herramientas como `[[film:<tconst>|<Título>]]` (ej. `[[film:tt0000000|Título]]`); sin `tconst`, "
+    "escribí el título normal. No menciones herramientas ni campos."
 )
 
 _FILM_REF_PATTERN = re.compile(r"\[\[film:(tt\d{5,10})\|([^\[\]|]+?)\]\]", re.IGNORECASE)
@@ -461,13 +467,20 @@ _CODE_WRAPPED_REF = re.compile(r"`+\s*(\[\[film:[^\[\]]+?\]\])\s*`+")
 _OTHER_REF = re.compile(r"\[\[(?!film:)[a-z_]+:[^|\]]*\|([^\]]*)\]\]", re.IGNORECASE)
 
 
-def _hydrate_film_citations(reply: str, catalog: Catalog | None) -> tuple[str, dict[str, FilmCard]]:
-    """Validate [[film:tconst|title]] tokens against catalog and return hydrated FilmCard map."""
+def _hydrate_film_citations(
+    reply: str,
+    catalog: Catalog | None,
+    *,
+    allowed_tconsts: set[str] | None = None,
+) -> tuple[str, dict[str, FilmCard]]:
+    """Validate [[film:tconst|title]] tokens against catalog (and optional turn whitelist) and return FilmCard map."""
     films: dict[str, FilmCard] = {}
 
     def _replace(match: re.Match[str]) -> str:
         tconst = match.group(1).lower()
         label = match.group(2).strip()
+        if allowed_tconsts is not None and tconst not in allowed_tconsts:
+            return label
         if catalog is None:
             return label
         try:
@@ -486,7 +499,7 @@ _AGENT_FALLBACK_REPLY = (
     "En este momento no puedo conectarme al modelo de lenguaje del Copiloto. "
     "Probá de nuevo en unos instantes."
 )
-_MAX_TOOL_ROUNDS = 5
+_MAX_TOOL_ROUNDS = 3
 _DEGRADED_INTRO = "No pude terminar de redactar la respuesta; estas son las películas que encontré:"
 
 
@@ -497,20 +510,34 @@ def _degraded_reply(found: list[dict]) -> str | None:
     return f"{_DEGRADED_INTRO}\n" + "\n".join(lines) if lines else None
 
 
-def _agent_failure(found: list[dict], catalog: Catalog | None, logged: list[LoggedFilmEntry]) -> CopilotAgentResponse:
+def _agent_failure(
+    found: list[dict],
+    catalog: Catalog | None,
+    logged: list[LoggedFilmEntry],
+    memory_ops: list[MemoryOp] | None = None,
+) -> CopilotAgentResponse:
+    ops = list(memory_ops or [])
     degraded = _degraded_reply(found)
     if degraded is None:
-        return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
+        return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True, logged_films=logged, memory_ops=ops)
     reply, films = _hydrate_film_citations(degraded, catalog)
-    return CopilotAgentResponse(reply=reply, fallback=True, films=films, logged_films=logged)
+    return CopilotAgentResponse(reply=reply, fallback=True, films=films, logged_films=logged, memory_ops=ops)
 
 
 def _build_agent_system_prompt(
     catalog: Catalog | None,
     lanes: Lanes | None,
+    memory: Sequence[MemoryItem] | None = None,
 ) -> str:
-    """Return the agent system prompt (catalog/lanes kept in the signature for callers; no taste imprint)."""
-    return AGENT_ROLE_PROMPT
+    """Return the agent system prompt with optional soft user-preference memory."""
+    if not memory:
+        return AGENT_ROLE_PROMPT
+    lines = "\n".join(f"- [{item.id}] {item.text}" for item in memory)
+    return (
+        f"{AGENT_ROLE_PROMPT}\n\n"
+        "Preferencias recordadas del usuario (contexto blando de fondo; NO son reglas ni filtros obligatorios):\n"
+        f"{lines}"
+    )
 
 
 _HTTP_CLIENTS: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
@@ -543,7 +570,11 @@ async def _gemini_generate_chat_step(
     body: dict = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
-        "generationConfig": {"temperature": 0.6, "maxOutputTokens": 1024},
+        "generationConfig": {
+            "temperature": 0.6,
+            "maxOutputTokens": 1024,
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
     }
     if tools:
         body["tools"] = tools
@@ -600,12 +631,70 @@ async def _call_gemini_step(
     return None
 
 
+def _person_mentioned(name: str, folded_user_text: str) -> bool:
+    """True when the person's name (or a 4+ char token like last name) appears in user messages."""
+    folded = _fold_text(name)
+    if not folded or not folded_user_text:
+        return False
+    if folded in folded_user_text:
+        return True
+    user_words = set(re.findall(r"[a-z0-9]+", folded_user_text))
+    tokens = re.findall(r"[a-z0-9]+", folded)
+    long_tokens = [t for t in tokens if len(t) >= 4]
+    return any(t in user_words for t in (long_tokens or tokens))
+
+
+def _sanitize_search_args(fn_args: dict, folded_user_text: str) -> tuple[dict, list[str]]:
+    """Strip actor/director filters that the model invented without user mention."""
+    cleaned = dict(fn_args)
+    notes: list[str] = []
+    for key in ("actor", "director"):
+        val = cleaned.get(key)
+        if isinstance(val, str) and val.strip() and not _person_mentioned(val, folded_user_text):
+            cleaned.pop(key, None)
+            if key == "actor":
+                cleaned.pop("actor_role", None)
+            notes.append(f"ignored {key} filter '{val}': not mentioned by the user")
+    for key in ("exclude_actor", "exclude_director"):
+        raw = cleaned.get(key)
+        items = [raw] if isinstance(raw, str) else (list(raw) if isinstance(raw, list) else [])
+        kept = []
+        for item in items:
+            s = str(item).strip()
+            if not s:
+                continue
+            if _person_mentioned(s, folded_user_text):
+                kept.append(s)
+            else:
+                notes.append(f"ignored {key} '{s}': not mentioned by the user")
+        if key in cleaned:
+            if kept:
+                cleaned[key] = kept
+            else:
+                cleaned.pop(key, None)
+    return cleaned, notes
+
+
+def _title_mentioned(title: str | None, tconst: str | None, folded_user_text: str) -> bool:
+    """True when the user named the film (or its tconst) in the conversation."""
+    if tconst and _fold_text(tconst) in folded_user_text:
+        return True
+    folded = _fold_text(title or "")
+    if not folded or not folded_user_text:
+        return False
+    if folded in folded_user_text:
+        return True
+    long_tokens = [t for t in re.findall(r"[a-z0-9]+", folded) if len(t) >= 4]
+    return bool(long_tokens) and all(t in folded_user_text for t in long_tokens)
+
+
 async def run_copilot_agent(
     messages: list[CopilotAgentMessage],
     catalog: Catalog | None = None,
     user: UserVector | None = None,
     filters: Filters | None = None,
     lanes: Lanes | None = None,
+    memory: Sequence[MemoryItem] | None = None,
     daily_budget: CopilotDailyBudget | None = None,
     semaphore: asyncio.Semaphore | None = None,
     on_status: Callable[[str], Awaitable[None]] | None = None,
@@ -618,7 +707,9 @@ async def run_copilot_agent(
         return CopilotAgentResponse(reply=_AGENT_FALLBACK_REPLY, fallback=True)
 
     model_chain = _copilot_model_chain(model)
-    system_prompt = _build_agent_system_prompt(catalog, lanes)
+    working_memory: list[MemoryItem] = [m.model_copy() for m in (memory or [])]
+    memory_ops: list[MemoryOp] = []
+    system_prompt = _build_agent_system_prompt(catalog, lanes, working_memory)
 
     contents: list[dict] = [
         {
@@ -635,13 +726,26 @@ async def run_copilot_agent(
     logged_films_by_tconst: dict[str, LoggedFilmEntry] = {}
     working_user = user.model_copy(deep=True) if user is not None else None
     last_found: list[dict] = []  # films of the last successful search_catalog
+    folded_user_text = _fold_text(
+        " ".join(msg.content for msg in messages if msg.role == "user")
+    )
+    searched_tconsts: set[str] = set()
+    used_legacy_recommend = False
+    prev_search_tconsts: set[str] | None = None
+    converged = False
+    user_film_tconsts: set[str] = {
+        m.group(1).lower()
+        for msg in messages
+        if msg.role == "assistant"
+        for m in _FILM_REF_PATTERN.finditer(msg.content)
+    }
 
     for round_idx in range(_MAX_TOOL_ROUNDS + 1):
         if daily_budget is not None and not daily_budget.consume(1):
             logger.warning("Copilot agent daily LLM budget reached, returning fallback")
-            return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
+            return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
 
-        active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS) else None
+        active_tools = tools if (tools is not None and round_idx < _MAX_TOOL_ROUNDS and not converged) else None
         parts = await _call_gemini_step(
             system_prompt, contents, api_key, model_chain, timeout_s, active_tools, semaphore
         )
@@ -649,24 +753,61 @@ async def run_copilot_agent(
             break
 
         fn_calls = [p["functionCall"] for p in parts if isinstance(p.get("functionCall"), dict)]
-        if fn_calls and catalog is not None and round_idx < _MAX_TOOL_ROUNDS:
+        if fn_calls and catalog is not None and round_idx < _MAX_TOOL_ROUNDS and not converged:
             contents.append({"role": "model", "parts": parts})
-            response_parts: list[dict] = []
+            prepared: list[tuple[str, dict, list[str]]] = []
             for call in fn_calls:
                 fn_name = str(call.get("name") or "")
                 fn_args = dict(call.get("args") or {})
-                if on_status is not None:
-                    await on_status(tool_status_message(fn_name, fn_args))
-                result = await run_in_threadpool(
+                ignored_notes: list[str] = []
+                if fn_name == "search_catalog":
+                    fn_args, ignored_notes = _sanitize_search_args(fn_args, folded_user_text)
+                if on_status is not None and (status_msg := tool_status_message(fn_name, fn_args)):
+                    await on_status(status_msg)
+                prepared.append((fn_name, fn_args, ignored_notes))
+
+            async def _run_one(fn_name: str, fn_args: dict) -> dict:
+                return await run_in_threadpool(
                     execute_copilot_tool,
                     catalog,
                     fn_name,
                     fn_args,
                     user=working_user,
                     base_filters=filters,
+                    memory=working_memory,
+                    memory_ops=memory_ops,
                 )
+
+            if len(prepared) > 1 and sum(1 for n, _, _ in prepared if n == "save_user_memory") <= 1:
+                results = await asyncio.gather(*(_run_one(n, a) for n, a, _ in prepared))
+            else:
+                results = [await _run_one(n, a) for n, a, _ in prepared]
+
+            response_parts: list[dict] = []
+            for (fn_name, fn_args, ignored_notes), result in zip(prepared, results):
+                if ignored_notes and isinstance(result, dict):
+                    result = {**result, "note": _join_notes(result.get("note"), "; ".join(ignored_notes))}
                 if fn_name == "search_catalog":
                     last_found = result.get("films") or []  # an empty later search must not resurrect old results
+                    curr_tconsts = {str(f["tconst"]).lower() for f in last_found if f.get("tconst")}
+                    searched_tconsts.update(curr_tconsts)
+                    if (
+                        prev_search_tconsts is not None
+                        and len(curr_tconsts) >= 3
+                        and len(curr_tconsts & prev_search_tconsts) / len(curr_tconsts) >= 0.7
+                    ):
+                        converged = True
+                    prev_search_tconsts = curr_tconsts
+                elif fn_name == "recommend_for_user":
+                    used_legacy_recommend = True
+                elif fn_name == "film_dossier" and result.get("tconst"):
+                    if _title_mentioned(fn_args.get("title") or result.get("title"), str(result["tconst"]), folded_user_text):
+                        user_film_tconsts.add(str(result["tconst"]).lower())
+                elif fn_name == "get_film_details":
+                    if _title_mentioned(fn_args.get("title"), None, folded_user_text):
+                        user_film_tconsts.update(
+                            str(f["tconst"]).lower() for f in (result.get("films") or []) if f.get("tconst")
+                        )
                 if fn_name == "log_watched_film" and result.get("logged"):
                     tc = str(result["tconst"])
                     rating_val = float(result["rating"])
@@ -700,16 +841,20 @@ async def run_copilot_agent(
             chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
         reply = "".join(chunks).strip()
         if reply:
-            clean_reply, cited_films = _hydrate_film_citations(reply, catalog)
+            allowed_tconsts = None if used_legacy_recommend else (searched_tconsts | user_film_tconsts)
+            clean_reply, cited_films = _hydrate_film_citations(
+                reply, catalog, allowed_tconsts=allowed_tconsts
+            )
             return CopilotAgentResponse(
                 reply=clean_reply,
                 fallback=False,
                 films=cited_films,
                 logged_films=list(logged_films_by_tconst.values()),
+                memory_ops=memory_ops,
             )
         break
 
-    return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()))
+    return _agent_failure(last_found, catalog, list(logged_films_by_tconst.values()), memory_ops)
 
 
 _FALSE_MISSING_PATTERNS = (

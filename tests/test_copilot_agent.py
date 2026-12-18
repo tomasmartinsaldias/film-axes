@@ -479,7 +479,7 @@ def test_copilot_agent_prompt_has_no_hyde_and_no_recommender_hint(monkeypatch):
 def test_agent_prompt_is_short_general_and_has_no_test_cases():
     from backend.copilot import AGENT_ROLE_PROMPT as p
 
-    assert len(p) < 3000
+    assert len(p) < 3550
     for needle in ("find_tags", "film_dossier", "plot_description", "unknown_tags", "approximate", "[[film:", "reception_tags"):
         assert needle in p
     assert "atribuirle al usuario" in p and "pasaje" in p
@@ -496,7 +496,7 @@ def test_tool_declarations_are_compact_and_carry_tool_specific_guidance():
     from backend.copilot_tools import gemini_tool_declarations
 
     decls = gemini_tool_declarations()
-    assert len(json.dumps(decls, ensure_ascii=False)) < 5000
+    assert len(json.dumps(decls, ensure_ascii=False)) < 5700
     by_name = {d["name"]: d for d in decls[0]["functionDeclarations"]}
     props = by_name["search_catalog"]["parameters"]["properties"]
     assert "adding no motives" in props["plot_description"]["description"]
@@ -537,7 +537,7 @@ def test_search_payload_for_the_llm_is_compact():
 def test_agent_tool_rounds_cover_tags_search_retry_and_dossier():
     from backend import copilot as copilot_mod
 
-    assert copilot_mod._MAX_TOOL_ROUNDS >= 5
+    assert copilot_mod._MAX_TOOL_ROUNDS == 3
 
 
 def test_log_watched_film_tool_and_agent_response(monkeypatch):
@@ -666,3 +666,134 @@ def test_copilot_agent_rate_limit_and_daily_budget(monkeypatch):
         assert r4.status_code == 200
         assert r4.json()["fallback"] is True
         assert calls["n"] == 1
+
+
+def test_search_catalog_exclude_and_actor_role():
+    from backend.copilot_tools import search_catalog_tool
+    from ml.engine.catalog import load_catalog
+
+    cat = load_catalog(MOCKS_DIR)
+    rows = cat.df.head(3).to_dicts()
+    t0, t1, t2 = str(rows[0]["tconst"]), str(rows[1]["tconst"]), str(rows[2]["tconst"])
+    cat.cast_by_tconst = {
+        t0: (["Matt Damon", "Actor B", "Actor C"], None),
+        t1: (["Actor A", "Actor B", "Matt Damon"], None),
+        t2: (["Brad Pitt", "Actor D"], None),
+    }
+
+    lead_res = search_catalog_tool(cat, actor="Matt Damon", actor_role="lead")
+    assert [f["tconst"] for f in lead_res["films"]] == [t0]
+
+    supp_res = search_catalog_tool(cat, actor="Matt Damon", actor_role="supporting")
+    assert [f["tconst"] for f in supp_res["films"]] == [t1]
+
+    excl_actor_res = search_catalog_tool(cat, exclude_actor=["Brad Pitt"])
+    excl_tconsts = {f["tconst"] for f in excl_actor_res["films"]}
+    assert t2 not in excl_tconsts
+
+    first_dir = (rows[0].get("director_names") or [None])[0]
+    if first_dir:
+        excl_dir_res = search_catalog_tool(cat, exclude_director=[first_dir])
+        assert all(first_dir not in (f.get("director_names") or []) for f in excl_dir_res["films"])
+
+
+def test_sanitize_search_args_blocks_unmentioned_person_filters():
+    from backend.copilot import _sanitize_search_args
+    from backend.copilot_tools import _fold_text
+
+    user_q = _fold_text("Desigualdad o lucha de clases con humor negro")
+    cleaned, notes = _sanitize_search_args(
+        {"director": "Bong Joon Ho", "actor": "Song Kang-ho", "actor_role": "lead", "genres": ["Comedy"]},
+        user_q,
+    )
+    assert "director" not in cleaned
+    assert "actor" not in cleaned
+    assert "actor_role" not in cleaned
+    assert cleaned["genres"] == ["Comedy"]
+    assert len(notes) == 2
+
+    user_fincher = _fold_text("Thriller de Fincher sin Brad Pitt")
+    cleaned2, notes2 = _sanitize_search_args(
+        {"director": "David Fincher", "exclude_actor": ["Brad Pitt", "Morgan Freeman"]},
+        user_fincher,
+    )
+    assert cleaned2["director"] == "David Fincher"
+    assert cleaned2["exclude_actor"] == ["Brad Pitt"]
+    assert len(notes2) == 1
+    assert "Morgan Freeman" in notes2[0]
+
+
+def test_agent_blocks_memory_citations_from_get_film_details(monkeypatch):
+    from backend import copilot as copilot_mod
+    from ml.engine.catalog import load_catalog
+
+    cat = load_catalog(MOCKS_DIR)
+    rows = cat.df.sort(["num_votes", "average_rating"], descending=[True, True]).head(3).to_dicts()
+    searched_tc = str(rows[0]["tconst"])
+    searched_title = str(rows[0]["title"])
+    smuggled_tc = str(rows[1]["tconst"])
+    smuggled_title = str(rows[1]["title"])
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_MODEL", "gemini-primary")
+
+    calls = {"n": 0}
+
+    async def fake_chat(system_prompt, contents, api_key, model, timeout_s, tools=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [
+                {"functionCall": {"name": "search_catalog", "args": {"limit": 1}}},
+                {"functionCall": {"name": "get_film_details", "args": {"title": smuggled_title}}},
+            ]
+        return [
+            {
+                "text": (
+                    f"Te recomiendo [[film:{searched_tc}|{searched_title}]] "
+                    f"y también [[film:{smuggled_tc}|{smuggled_title}]]."
+                )
+            }
+        ]
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
+        resp = tc.post(
+            "/copilot/agent",
+            json={"messages": [{"role": "user", "content": "Buscame algo de suspenso"}]},
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert searched_tc in body["films"]
+    assert smuggled_tc not in body["films"]
+    assert f"[[film:{searched_tc}|" in body["reply"]
+    assert f"[[film:{smuggled_tc}|" not in body["reply"]
+    assert smuggled_title in body["reply"]
+
+
+def test_agent_convergence_stops_redundant_search_rounds(monkeypatch):
+    from backend import copilot as copilot_mod
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("COPILOT_MODEL", "gemini-primary")
+
+    tools_seen: list[bool] = []
+
+    async def fake_chat(system_prompt, contents, api_key, model, timeout_s, tools=None):
+        tools_seen.append(tools is not None)
+        if len(tools_seen) <= 2:
+            return [{"functionCall": {"name": "search_catalog", "args": {"limit": 4}}}]
+        return [{"text": "Listo, acá tenés las opciones."}]
+
+    monkeypatch.setattr(copilot_mod, "_gemini_generate_chat_step", fake_chat)
+
+    with TestClient(create_app(data_dir=MOCKS_DIR)) as tc:
+        resp = tc.post(
+            "/copilot/agent",
+            json={"messages": [{"role": "user", "content": "Recomendame dramas"}]},
+        )
+
+    assert resp.status_code == 200
+    # Round 1 & 2 had tools; Round 3 forced synthesis (tools=None) because search_catalog converged
+    assert tools_seen == [True, True, False]

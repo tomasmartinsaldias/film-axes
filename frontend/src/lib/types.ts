@@ -90,6 +90,17 @@ export interface LoggedFilmEntry {
   film?: FilmCard | null;
 }
 
+export interface MemoryItem {
+  id: string;
+  text: string;
+}
+
+export interface MemoryOp {
+  op: "add" | "overwrite";
+  id: string;
+  text: string;
+}
+
 export interface CopilotAgentMessage {
   role: "user" | "assistant";
   content: string;
@@ -102,4 +113,5 @@ export interface CopilotAgentResponse {
   fallback: boolean;
   films?: Record<string, FilmCard>;
   logged_films?: LoggedFilmEntry[];
+  memory_ops?: MemoryOp[];
 }

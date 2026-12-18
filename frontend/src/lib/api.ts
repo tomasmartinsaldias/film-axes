@@ -2,6 +2,7 @@ import type {
   CopilotAgentMessage,
   CopilotAgentResponse,
   FilmDetail,
+  MemoryItem,
 } from "./types";
 
 const DEFAULT_API_URL = "http://localhost:8000";
@@ -65,9 +66,15 @@ export function getFilmDetail(tconst: string): Promise<FilmDetail> {
 
 export function copilotAgent(
   messages: CopilotAgentMessage[],
+  memory?: MemoryItem[],
 ): Promise<CopilotAgentResponse> {
   const wireMessages = messages.map(({ role, content }) => ({ role, content }));
-  const payload = { messages: wireMessages };
+  const payload = {
+    messages: wireMessages,
+    ...(memory && memory.length > 0
+      ? { memory: memory.map(({ id, text }) => ({ id, text })) }
+      : {}),
+  };
   return requestJson<CopilotAgentResponse>("/copilot/agent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -78,9 +85,15 @@ export function copilotAgent(
 export async function copilotAgentStream(
   messages: CopilotAgentMessage[],
   onStatus?: (message: string) => void,
+  memory?: MemoryItem[],
 ): Promise<CopilotAgentResponse> {
   const wireMessages = messages.map(({ role, content }) => ({ role, content }));
-  const payload = { messages: wireMessages };
+  const payload = {
+    messages: wireMessages,
+    ...(memory && memory.length > 0
+      ? { memory: memory.map(({ id, text }) => ({ id, text })) }
+      : {}),
+  };
   const url = `${getApiBaseUrl()}/copilot/agent/stream`;
   const response = await fetch(url, {
     method: "POST",
@@ -104,7 +117,7 @@ export async function copilotAgentStream(
   }
 
   if (!response.body) {
-    return copilotAgent(messages);
+    return copilotAgent(messages, memory);
   }
 
   const reader = response.body.getReader();
