@@ -197,6 +197,20 @@ def _crew_item(f: EvidenceFact, cat: Catalog) -> PortraitItem:
     return _item(name, desc, [f], abs(v.get("effect") or 0) * 2, tentative)
 
 
+def _franchise_item(fs: list[EvidenceFact], cat: Catalog) -> PortraitItem:
+    """People of the same franchise (share >= 0.5) are one item: the franchise, with the people named in the text."""
+    fr = fs[0].values["top_franchise"]
+    people = [str(f.values.get("name") or f.values.get("person_id")) for f in fs]
+    who = ", ".join(people[:-1]) + " y " + people[-1]
+    up = fs[0].values.get("direction") == "above"
+    tentative = all(f.values.get("tier") in ("probable", "hint") for f in fs)
+    films = list(dict.fromkeys(x.tconst for f in fs for x in f.films))[:5]
+    txt = ", ".join(t for t in (_films_txt(f, cat, 2) for f in fs) if t)
+    core = f"tu nota {'sube' if up else 'baja'} con {who}, pero casi todas sus películas son de la franquicia {fr}: {txt}"
+    desc = f"Parece que {core}. ¿Es así?" if tentative else f"{core[0].upper()}{core[1:]}."
+    return _item(f"Franquicia {fr}", desc, fs, max(abs(f.values.get("effect") or 0) for f in fs) * 2, tentative, films=films)
+
+
 def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
     F = {f.id: f for f in evidence.facts}
     kind = lambda k: [f for f in evidence.facts if f.kind == k]  # noqa: E731
@@ -217,9 +231,15 @@ def template_portrait(evidence: ViewerEvidence, cat: Catalog) -> ViewerPortrait:
     if s and s.values.get("n_facets") == 0 and s.n:
         facets.append(_item("Gusto parejo", "Dentro de lo que elegís ver, te gusta parejo: ningún tipo de película se separa del resto en tus notas.", [s], 0.3))
 
+    groups: dict[tuple, list[EvidenceFact]] = {}
     for f in kind("crew"):
         if f.id.startswith("E11.crew."):
-            (facets if f.values.get("direction") == "above" else repels).append(_crew_item(f, cat))
+            v = f.values
+            fr = v.get("top_franchise") if (v.get("top_franchise_share") or 0) >= FRANCHISE_SHARE else None
+            groups.setdefault((v.get("direction"), fr) if fr else (f.id,), []).append(f)  # one item per franchise, not per person
+    for key, fs in groups.items():
+        side = facets if fs[0].values.get("direction") == "above" else repels
+        side.append(_crew_item(fs[0], cat) if len(fs) == 1 else _franchise_item(fs, cat))
     for fid, side, label in (("E3.favorites", facets, "Tus notas más altas"), ("E3.rejections", repels, "Tus notas más bajas")):
         if fid in F:
             side.append(_item(label, f"{label} de la etapa actual: {_films_txt(F[fid], cat, 4)}.", [F[fid]]))
@@ -366,9 +386,12 @@ def archetype_prompt(inp: dict) -> str:
         "que elige ver y de lo que le gusta (tags con sus películas), el equipo de cine con el que mejor puntúa, las palabras de sus "
         "reseñas y sus maratones. Cada pieza trae un id. Definí qué clase de espectador es: un nombre libre y breve (hasta 80 "
         "caracteres) y 2 o 3 oraciones (hasta 400 caracteres) que lo justifiquen con sus películas, en castellano rioplatense, "
-        "hablándole de vos y apoyada solo en estas piezas. Citá los ids y los tconst en que te apoyás. Además, para cada pieza de rasgo "
+        "hablándole de vos y apoyada solo en estas piezas. Citá los ids y los tconst en que te apoyás solo en los campos evidence_ids y films; el nombre y las oraciones no llevan ids ni tconst. Además, para cada pieza de rasgo "
         "(ids E5.*) devolvé un nombre legible de pocas palabras a partir de sus tags y sus películas. Respondé un JSON: "
         "{name, description, evidence_ids, films, component_names: [{id, name}]}.\n\nPiezas:\n" + json.dumps(inp, ensure_ascii=False))
+
+
+_ID_IN_TEXT = re.compile(r"tt\d{7,}|\bE\d+\.")  # ids go in evidence_ids/films, never in the prose
 
 
 def _norm(s: str) -> str:
@@ -395,16 +418,21 @@ def _vocab(evidence: ViewerEvidence) -> list[str]:
     return [w for w in (x if isinstance(x, str) else str(x.get("word", "")) if isinstance(x, dict) else "" for x in words) if w][:50]
 
 
+_META = {"E3.favorites", "E3.rejections", "E9.words", "E7.above_consensus", "E7.below_consensus", "E5.taste.summary"}  # not content: kept out of the summary
+
+
 def _summary(p: ViewerPortrait) -> str:
     """Second person, strongest first, tentative items only as a separate "to confirm" tail, never asserted."""
     even = any(i.evidence_ids == ["E5.taste.summary"] for i in p.facets)
-    firm = lambda xs: list(dict.fromkeys(i.name for i in _order(xs) if not i.tentative and i.evidence_ids != ["E5.taste.summary"]))[:4]  # noqa: E731
+    firm = lambda xs: list(dict.fromkeys(i.name for i in _order(xs) if not i.tentative and i.evidence_ids[0] not in _META))[:4]  # noqa: E731
     parts = [(lab, firm(items)) for lab, items in (
         ("Te gusta", p.facets), ("Puntuás más bajo", p.repels), ("Elegís ver", p.choices),
         ("Te movés hacia", p.drift.toward), ("Te alejás de", p.drift.away))]
     out = [f"{lab}: {'; '.join(n)}." for lab, n in parts if n]
     if even:
         out.insert(0, "Dentro de lo que elegís ver, te gusta parejo.")
+    if p.archetype:
+        out.insert(0, f"{p.archetype.name}.")
     tent = list(dict.fromkeys(i.name for sec in (p.facets, p.repels) for i in sec if i.tentative))[:4]
     if tent:
         out.append(f"A confirmar: {'; '.join(tent)}.")
@@ -442,6 +470,8 @@ def validate_archetype(raw: Any, evidence: ViewerEvidence, cat: Catalog, tmpl: V
     films = [t for t in dict.fromkeys(raw.get("films") or []) if isinstance(t, str)]
     if not cited:
         return fail("sin_evidencia")
+    if (m := _ID_IN_TEXT.search(name + " " + desc)):
+        return fail("id_en_texto", m.group())
     if (bad := next((i for i in cited if i not in ids), None)) is not None:
         return fail("id_inexistente", bad)
     if (bad := next((t for t in films if t not in tconsts), None)) is not None:
@@ -457,7 +487,7 @@ def validate_archetype(raw: Any, evidence: ViewerEvidence, cat: Catalog, tmpl: V
         else:
             discards.append({"reason": "nombre_de_componente_invalido", "detail": str(cid)})
     item = PortraitItem(name=_cut(name, 80), description=_cut(desc, 400), evidence_ids=list(dict.fromkeys(cited))[:10], films=films[:10])
-    return _rename(tmpl, names).model_copy(update={"archetype": item, "source": "llm"}), discards
+    return _rename(tmpl.model_copy(update={"archetype": item, "source": "llm"}), names), discards
 
 
 def build_portrait(evidence: ViewerEvidence, cat: Catalog, *,

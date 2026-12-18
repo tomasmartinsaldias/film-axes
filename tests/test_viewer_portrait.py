@@ -228,6 +228,7 @@ def test_valid_archetype_and_component_names(cat):
     ({"evidence_ids": ["E5.choice.c5", "E4.drift.decade"]}, "id_inexistente"),       # drift is not in the input
     ({"evidence_ids": ["E11.crew.nm2"]}, "id_inexistente"),                          # hint never reaches the LLM
     ({"description": "Te gustó Film 30, que no está en lo que se le pasó."}, "titulo_ajeno"),  # in the package, not the input
+    ({"description": "Te mueven los giros (tt0000020)."}, "id_en_texto"), ({"name": "Rasgo E5.choice.c5"}, "id_en_texto"),
     ({"evidence_ids": []}, "sin_evidencia"), ({"name": ""}, "arquetipo_invalido")])
 def test_bad_archetype_leaves_portrait_untouched(cat, over, reason):
     ev = rich_evidence(); ev = ev.model_copy(update={"facts": ev.facts + [fact("E7.above_consensus", "consensus", {"gaps": [{"tconst": tc(30), "title": "Film 30", "rating": 3.0}]}, (30,))]})
@@ -274,3 +275,33 @@ def test_watchlist_type_items_by_tier(cat):
     assert "E10.type.c0" in ids and "E10.type.c2" in ids and "E10.type.c1" not in ids
     assert "tags" not in next(x for x in archetype_input(ev, cat)["piezas"] if x["id"] == "E10.type.c3")
     template_portrait(evidence(), cat)  # no watchlist kind: still fine
+
+
+def _named(pid, name, tier, fl, **kw):
+    f = crew(pid, tier, share=0.8, top_franchise="Misión X", fl=fl, **kw)
+    return f.model_copy(update={"values": {**f.values, "name": name}})
+
+
+def test_people_of_one_franchise_are_one_item(cat):
+    a, b = _named("nmA", "Ana", "firm", (24, 25)), _named("nmB", "Beto", "firm", (24, 26))
+    ev = evidence(a, b)
+    its = [i for i in template_portrait(ev, cat).facets if i.name == "Franquicia Misión X"]
+    assert len(its) == 1 and its[0].evidence_ids == ["E11.crew.nmA", "E11.crew.nmB"] and not its[0].tentative
+    assert "Ana y Beto" in its[0].description and "casi todas sus películas son de la franquicia Misión X" in its[0].description
+    assert its[0].films == [tc(24), tc(25), tc(26)]
+    mixed = [i for i in template_portrait(evidence(a, _named("nmC", "Cleo", "probable", (24, 27))), cat).facets if i.name == "Franquicia Misión X"][0]
+    both = [i for i in template_portrait(evidence(_named("nmC", "Cleo", "probable", (24, 27)), _named("nmD", "Dani", "hint", (24, 28))), cat).facets
+            if i.name == "Franquicia Misión X"][0]
+    assert not mixed.tentative and both.tentative and both.description.startswith("Parece que")
+    other = template_portrait(evidence(a, _named("nmE", "Eli", "firm", (24, 29), direction="below")), cat)  # opposite direction: not merged
+    assert sum(i.name.startswith("Franquicia") for i in other.facets + other.repels) == 2
+
+
+def test_summary_starts_with_archetype_and_skips_meta_items(cat):
+    ev = rich_evidence()
+    base = template_portrait(ev, cat).summary
+    for meta in ("Tus notas más altas", "Tus notas más bajas", "Lo que escribís", "consenso"):
+        assert meta not in base
+    p, _ = validate_archetype(good_answer(), ev, cat)
+    assert p.summary.startswith("Espectador de giros.") and "Intriga y memoria" in p.summary
+    assert p.summary.index("A confirmar") > p.summary.index("Elegís ver")
