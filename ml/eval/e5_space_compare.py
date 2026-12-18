@@ -9,13 +9,12 @@ Pre-registered rule (decisiones.md D-237/D-239), applied literally and never tun
                     (2) pooled share of placebo runs with >= 1 facet (full pipeline, shuffled y) <= 0.12 for keywords.
 Facet counts are printed for information only.
 
-Usage: python -m ml.eval.e5_space_compare --data-dir data/artifacts --exports-dir data/raw/letterboxd [--method quartile]
+Usage: python -m ml.eval.e5_space_compare --data-dir data/artifacts --exports-dir data/raw/letterboxd [--method spearman|quartile]
 """
 
 from __future__ import annotations
 
 import argparse
-import inspect
 import json
 import time
 from datetime import date
@@ -63,9 +62,7 @@ def _prepare(history, cat, comp, space, stage_start, coll):
 def _stat(S, y, method):
     """Step-1 statistic per component: Cohen's d top quartile vs rest (quartile) or Spearman rank correlation."""
     if method == "spearman":
-        r = lambda v: np.argsort(np.argsort(v, kind="stable"), kind="stable").astype(float)  # noqa: E731
-        Rs = np.apply_along_axis(r, 0, S)
-        return np.array([np.corrcoef(Rs[:, k], r(y))[0, 1] for k in range(S.shape[1])])
+        return taste._std_ranks(y) @ taste._std_ranks(S) / len(y)  # average ranks, as the engine (ties are the point of D-238)
     top = y >= np.quantile(y, 0.75)
     return taste._d_from_masks(top[None], S)[0]
 
@@ -91,7 +88,7 @@ def reliability(P, method, seed=0):
 
 
 def placebo_facet_share(P, method, seed=0):
-    kw = {"method": method} if "method" in inspect.signature(taste._analyse).parameters else {}
+    kw = {"method": method}
     hits = []
     for s in range(N_SHUFFLE):
         y = np.random.default_rng([seed, 1000 + s]).permutation(P["y"])
@@ -105,12 +102,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", default="data/artifacts")
     ap.add_argument("--exports-dir", default="data/raw/letterboxd")
-    ap.add_argument("--method", default="quartile", choices=["quartile", "spearman"])
+    ap.add_argument("--method", default=taste.STEP1_METHOD, choices=["quartile", "spearman"])
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     method = a.method
-    if method != "quartile" and "method" not in inspect.signature(taste._analyse).parameters:
-        print(f"warning: taste._analyse has no step-1 switch; full-pipeline placebo uses quartile (method={method} only in reliability)")
     cat = load_catalog(Path(a.data_dir))
     extras = load_extras(cat.data_dir)
     coll = dict(extras.filter(pl.col("collection").is_not_null()).select("tconst", "collection").iter_rows())
@@ -129,7 +124,7 @@ def main():
                 continue
             rel, plc = reliability(P, method)
             res = taste._analyse(P["S"], P["y"], P["ctrl"], P["clusters"], np.random.default_rng([0, 5]), 2000, 300, True,
-                                 **({"method": method} if "method" in inspect.signature(taste._analyse).parameters else {}))
+                                 method=method)
             terms = np.array(comps[sp]["terms"])
             top = [", ".join(map(str, terms[np.argsort(-comps[sp]["V"][:, k])[:4]])) + (" (+)" if res["s1"]["d"][k] > 0 else " (-)")
                    for k in res["facets"]]
