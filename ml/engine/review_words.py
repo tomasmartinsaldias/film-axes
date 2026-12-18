@@ -524,9 +524,9 @@ def review_voice(
     if not items or not background or max_words <= 0 or max_quotes <= 0:
         return None
     long_enough = lambda r: bool(r) and len(_clean_text(r).strip()) >= MIN_REVIEW_CHARS
-    items = [h if long_enough(h.review) else dataclasses.replace(h, review=None) for h in items]
     loved = _loved_mask(items)
-    if sum(1 for h, is_loved in zip(items, loved) if is_loved and h.review) < MIN_VOICE_REVIEWS:
+    # D-260: the length filter only applies to quotes and to the review-count gate, not to the word count
+    if sum(1 for h, is_loved in zip(items, loved) if is_loved and long_enough(h.review)) < MIN_VOICE_REVIEWS:
         return None
     word_forms = distinctive_word_forms(items, background, k=max_words, **filters)
     if len(word_forms) < MIN_VOICE_WORDS:
@@ -537,7 +537,7 @@ def review_voice(
 
     candidates: list[tuple[int, int, int, str, str, list[str]]] = []
     for h, is_loved in zip(items, loved):
-        if not is_loved or not h.review or not h.review.strip():
+        if not is_loved or not long_enough(h.review):
             continue
         text, present_forms = quote(_strip_header(h.review), all_forms)
         present = sorted(dict.fromkeys(shown_of[f] for f in present_forms), key=words.index)

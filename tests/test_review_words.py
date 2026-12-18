@@ -334,3 +334,18 @@ def test_review_voice_maps_folded_forms_in_quotes(monkeypatch):
     voice = rw.review_voice(items, rw.load_background(MOCKS_DIR))
     assert voice is not None and voice.words == ["captivating", "tension"]
     assert voice.quotes[0].words == ["captivating", "tension"]
+
+
+def test_review_voice_short_loved_review_counts_words_but_is_not_quoted(monkeypatch):
+    import ml.engine.review_words as rw
+
+    _relax_gate(monkeypatch)
+    monkeypatch.setattr(rw, "MIN_REVIEW_CHARS", 60)
+    bg = load_background(MOCKS_DIR)
+    long_review = "Una mirada llena de esperanza y poesía sobre el alma de la ciudad en calma."
+    items = [_item(i, 5.0, long_review) for i in range(1, 4)] + [_item(i, 5.0, "Una mirada con esperanza.") for i in range(4, 8)]
+    voice = review_voice(items, bg)
+    assert voice is not None
+    assert voice.quotes and all(int(q.tconst[2:]) <= 3 for q in voice.quotes)
+    all_words = [w for w, _ in rw.distinctive_word_forms(items, bg, k=12)]
+    assert voice.words == all_words
