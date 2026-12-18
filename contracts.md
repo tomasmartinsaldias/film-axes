@@ -394,9 +394,19 @@ def build_viewer_evidence(history, watchlist, cat, *, as_of=None, extras=None, s
 
 # viewer_evidence/taste.py · E5 gusto y E6 sorpresas (D-236): componentes del genoma real, cada persona contra sí misma
 def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
-                seed: int = 0, n_perm: int = 2000, n_boot: int = 500, space: str = "genome") -> list[EvidenceFact]
-    # ids: E5.taste.c{k} (una por faceta, kind "taste", values.sign "likes"/"repels"), E5.taste.summary, E5.taste.insufficient (< 60 películas con genoma real),
+                seed: int = 0, n_perm: int = 2000, n_boot: int = 500, space: str = "genome",
+                step1_method: str | None = None) -> list[EvidenceFact]  # None = STEP1_METHOD ("spearman", D-238)
+    # space: "genome" (principal) | "keywords" (TF-IDF de keywords TMDB, SVD K=25, ≥5 keywords, control log(1+n_keywords); D-239)
+    # ids: E5.taste.c{k} (una por faceta, kind "taste", values.sign "likes"/"repels"), E5.taste.summary, E5.taste.insufficient (< 60 películas con genoma real, o con ≥5 keywords si space="keywords"),
+    # values de faceta: r y effect_ci con Spearman (d y effect_ci con "quartile"), más step1_method.
     # E6.surprises (kind "surprise", solo si hay al menos una faceta). Catalog.genome_real (N,) bool marca el genoma medido frente al imputado.
+
+# viewer_evidence/choice.py · E5.choice (D-240): qué elige ver la persona, en los componentes del genome, contra el catálogo igualado por popularidad y período
+def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
+                 seed: int = 0, n_boot: int = 1000, space: str = "genome") -> list[EvidenceFact]
+    # ids: E5.choice.c{k} (kind "choice"; values space, component, d, ci, q, direction "toward_positive"/"toward_negative", terms_toward, terms_away, n, n_dropped, scope, baseline),
+    # E5.choice.summary (n, scope, n_reported, n_dropped, components, baseline, bh_q, baseline_n_eff), E5.choice.insufficient (< 60 películas fechadas, D-241).
+    # Se reporta |d| >= 0,3 con IC95 excluyendo 0 y BH q <= 0,10 sobre los 25 componentes (D-240 + D-241), hasta 4.
 
 # text_encoder_onnx.py · §4.1.3
 def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero

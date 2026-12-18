@@ -7,6 +7,7 @@ import pytest
 from contracts.schemas import AXES, EvidenceFact, HistoryItem
 from ml.engine.catalog import load_catalog
 from ml.engine.viewer_evidence import taste_facts
+from ml.engine.viewer_evidence import taste
 from ml.engine.viewer_evidence.taste import MIN_N, _eligible, _target
 
 N, T, N_REAL = 1500, 40, 1200
@@ -92,8 +93,8 @@ def test_negative_direction_repels(cat):
 
 
 def test_pure_noise_has_no_facets_in_most_seeds(cat):
-    hits = sum(any(x.id.startswith("E5.taste.c") for x in run(history(cat, 150, 0.0, s), cat, seed=s)) for s in range(20))
-    assert hits <= 2  # >= 18 of 20 viewers with no signal get no facet
+    hits = sum(any(x.id.startswith("E5.taste.c") for x in run(history(cat, 150, 0.0, s), cat, seed=s)) for s in range(40))
+    assert hits <= 6  # BH at q=0.10: ~10% of no-signal viewers may get a facet (12/100 measured for Spearman here); <=15% of 40
 
 
 def test_heart_breaks_ties_and_unrated_heart_is_imputed(cat):
@@ -174,4 +175,78 @@ def test_space_is_recorded_and_unknown_space_rejected(cat):
     f = ids(run(history(cat, 160, 1.0, 0), cat))
     assert f["E5.taste.summary"].values["space"] == "genome"
     with pytest.raises(ValueError):
-        run(history(cat, 160, 1.0, 0), cat, space="keywords")
+        run(history(cat, 160, 1.0, 0), cat, space="nope")
+
+
+@pytest.mark.parametrize("method", ["quartile", "spearman"])
+def test_both_step1_methods_detect_planted_signal_and_hold_noise(cat, method):
+    f = ids(run(history(cat, 160, 1.0, 0), cat, step1_method=method))
+    facets = [x for k, x in f.items() if k.startswith("E5.taste.c")]
+    assert facets and facets[0].values["sign"] == "likes" and facets[0].values["step1_method"] == method
+    assert ("r" in facets[0].values) == (method == "spearman") and ("d" in facets[0].values) == (method == "quartile")
+    assert f["E5.taste.summary"].values["step1_method"] == method
+    hits = sum(any(x.id.startswith("E5.taste.c") for x in run(history(cat, 150, 0.0, s), cat, seed=s, step1_method=method))
+               for s in range(40))
+    assert hits <= 6  # same bound as the default-method noise test (the 20-seed <=2 bound is flaky at a ~10% null rate)
+
+
+
+
+def make_kw_cat(path):
+    """Catalog with tmdb_keywords: group A words for films with latent f > 0, group B otherwise, plus noise words.
+    Every 10th film has only 3 keywords (below the 5-keyword floor)."""
+    rng = np.random.default_rng(3)
+    f = rng.normal(size=N)
+    kws = []
+    for i in range(N):
+        n_kw = 3 if i % 10 == 0 else int(rng.integers(5, 13))
+        grp = "a" if f[i] > 0 else "b"
+        n_sig = n_kw // 2 + 1
+        words = [f"kw_{grp}{j}" for j in rng.choice(20, min(n_sig, 20), replace=False)]
+        words += [f"noise{j}" for j in rng.choice(80, n_kw - len(words), replace=False)] if n_kw > len(words) else []
+        kws.append(words[:n_kw])
+    M = np.zeros((N, 7), dtype=np.float32)
+    pl.DataFrame({
+        "tconst": [tt(i) for i in range(N)], "title": [f"Film {i}" for i in range(N)],
+        "year": (1940 + (np.arange(N) * 7) % 84).tolist(), "runtime_minutes": (80 + np.arange(N) % 60).tolist(),
+        "average_rating": np.round(rng.uniform(4, 9, N), 1).tolist(), "num_votes": (1000 + rng.integers(0, 100000, N)).tolist(),
+        "tmdb_keywords": kws, **{f"ax_{a}": M[:, k] for k, a in enumerate(AXES)},
+    }).write_parquet(path / "catalog_7axes.parquet")
+    cat = load_catalog(path)
+    cat.latent = f
+    return cat
+
+
+@pytest.fixture(scope="module")
+def kwcat(tmp_path_factory):
+    return make_kw_cat(tmp_path_factory.mktemp("k"))
+
+
+def test_keyword_space_detects_planted_taste(kwcat):
+    ids_ok = np.array([i for i in range(N) if i % 10 != 0])[:1100]
+    f = ids(run(history(kwcat, 160, 1.5, 0, ids=np.random.default_rng(0).choice(ids_ok, 160, replace=False)), kwcat, space="keywords"))
+    facets = [x for k, x in f.items() if k.startswith("E5.taste.c")]
+    assert facets and f["E5.taste.summary"].values["space"] == "keywords"
+    assert any(any(t.startswith("kw_") for t in x.values["tags_positive"]) for x in facets)
+
+
+def test_keyword_space_excludes_films_below_five_keywords(kwcat):
+    short = np.arange(0, 800, 10)  # every 10th film has 3 keywords
+    f = run(history(kwcat, 80, 1.0, 1, ids=short), kwcat, space="keywords")
+    assert f[0].id == "E5.taste.insufficient" and f[0].values["n"] == 0
+    assert f[0].values["reason"] == "too_few_films_with_keywords"
+    assert np.isnan(taste._components(kwcat, "keywords")["scores"][short, 0]).all()
+
+
+def test_keyword_space_adds_log_count_control(kwcat, monkeypatch):
+    comp = taste._components(kwcat, "keywords")
+    assert comp["n_terms"].shape == (N,) and comp["scores"].shape[1] == taste.K_COMPONENTS
+    seen = []
+    orig = taste._analyse
+    monkeypatch.setattr(taste, "_analyse", lambda S, y, ctrl, *a, **k: (seen.append(ctrl), orig(S, y, ctrl, *a, **k))[1])
+    ok = np.array([i for i in range(N) if i % 10])
+    h = history(kwcat, 120, 0.0, 2, ids=np.random.default_rng(2).choice(ok, 120, replace=False))
+    run(h, kwcat, space="keywords")
+    rows = np.array([kwcat.idx[x.tconst] for x in h])
+    base = taste._control_matrix(rows, kwcat).shape[1]
+    assert seen[0].shape[1] == base + 1  # decade/runtime/consensus controls plus log(1 + n_keywords)

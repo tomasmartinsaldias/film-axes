@@ -19,9 +19,7 @@ from ml.engine.catalog import Catalog
 from ml.engine.copilot_session import normalize_title, resolve_titles, search_titles
 from ml.engine.film_extras import load_extras, load_plots
 from ml.engine.keyword_bridge import film_keywords, is_place, keyword_index, stems, tag_keyword_map, wanted_for
-from ml.engine.plot_evidence import batch_plot_evidence, top_plot_evidence
-
-_DEFAULT_TOP_PLOT_EVIDENCE = top_plot_evidence
+from ml.engine.plot_evidence import top_plot_evidence
 from ml.engine.text_encoder_onnx import encode_texts
 from ml.engine.reranker_explainer import rank_candidates
 from ml.engine.subs_passages import top_passages
@@ -286,34 +284,26 @@ def _thematic_films(
 
 
 def _attach_plot_evidence(cat: Catalog, films: list[dict[str, Any]], queries: list[str]) -> None:
-    """Attach a single spoiler-safe plot sentence matching `queries` to the top films (batched ONNX)."""
+    """Attach a single spoiler-safe plot sentence matching `queries` to the top films."""
     clean_qs = [q for q in queries if q and str(q).strip()][:MAX_PASSAGE_QUERIES]
     if not clean_qs or not films:
         return
     plots = _plots(cat)
-    target_films = films[:PLOT_EVIDENCE_FILMS]
-    plot_texts = [
-        (plots.get(f["tconst"]) or {}).get("plot") or f.get("overview_short")
-        for f in target_films
-    ]
-    if top_plot_evidence is not _DEFAULT_TOP_PLOT_EVIDENCE:
-        for f, plot_text in zip(target_films, plot_texts):
-            if not plot_text:
-                continue
-            try:
-                ev = top_plot_evidence(plot_text, clean_qs)
-            except Exception:
-                log.warning("plot_evidence unavailable for %s", f["tconst"], exc_info=True)
-                ev = None
-            if ev is not None:
-                f["plot_evidence"] = ev
-        return
     try:
-        results = batch_plot_evidence(plot_texts, clean_qs)
+        from ml.engine.text_encoder_onnx import encode_texts as _encode_texts
+
+        query_vecs = _encode_texts(clean_qs)
     except Exception:
-        log.warning("plot_evidence unavailable for batch", exc_info=True)
-        return
-    for f, ev in zip(target_films, results):
+        query_vecs = None
+    for f in films[:PLOT_EVIDENCE_FILMS]:
+        plot_text = (plots.get(f["tconst"]) or {}).get("plot") or f.get("overview_short")
+        if not plot_text:
+            continue
+        try:
+            ev = top_plot_evidence(plot_text, clean_qs, query_vecs=query_vecs)
+        except Exception:
+            log.warning("plot_evidence unavailable for %s", f["tconst"], exc_info=True)
+            ev = None
         if ev is not None:
             f["plot_evidence"] = ev
 
@@ -539,31 +529,6 @@ def search_catalog_tool(
         steps.append(("provider", work.height))
     tone = (tone or "").strip() or None
     seeds = resolve_titles([t for t in (seed_titles or []) if t and t.strip()], cat)
-    resolved_tags: list[str] = []
-    if concepts and not tags:
-        clean_concepts = [str(c).strip() for c in concepts if str(c).strip()][:6]
-        if clean_concepts and (ix := _thematic_index(cat)) is not None:
-            ft_res = find_tags(cat, ix, clean_concepts)
-            auto_hard: list[str] = []
-            auto_soft: list[str] = []
-            for item in ft_res:
-                cands = item.get("candidates") or []
-                if not cands and item.get("readings"):
-                    cands = (item["readings"][0].get("candidates") or [])[:1]
-                for c in cands[:2]:
-                    t_name = c.get("tag")
-                    if not t_name:
-                        continue
-                    if c.get("match") == "exact" or float(c.get("score") or 0.0) >= 0.52:
-                        auto_hard.append(t_name)
-                    elif float(c.get("score") or 0.0) >= 0.40:
-                        auto_soft.append(t_name)
-            if auto_hard:
-                tags = list(dict.fromkeys(auto_hard))
-                resolved_tags.extend(tags)
-            if auto_soft:
-                soft_tags = list(dict.fromkeys([*(soft_tags or []), *auto_soft]))
-                resolved_tags.extend(auto_soft)
     thematic_asked = bool(plot or tags or soft_tags or exclude_tags or tone or seeds or refine_tags)
     if keywords and not thematic_asked:  # with thematic input keywords are a ranking signal instead (see thematic_search)
         kw_needles = [set(s) for s in (stems(k) for k in keywords if k and k.strip()) if s]  # a film matches when it has all the stems
@@ -1048,9 +1013,9 @@ def gemini_tool_declarations(
     """Build Gemini functionDeclarations for the catalog tools (recommend_for_user is no longer offered to the agent)."""
     genres = f"English genres. Valid: {', '.join(available_genres)}." if available_genres else "English genres (Drama, Sci-Fi...)."
     search_props = {
-        "plot_description": _str("English plot paraphrase, adding no motives/films."),
-        "concepts": _strs("1-5 short English theme concepts (auto-resolves tags in 1 step)."),
-        "tags": _strs("Genome tags (from find_tags)."),
+        "plot_description": _str("Short synopsis in English that paraphrases what the user asked, adding no motives, genres or films they did not "
+                                 "mention. If a word is ambiguous, cover its plausible readings in general terms."),
+        "tags": _strs("Genome tags for the theme; only names returned by find_tags."),
         "soft_tags": _strs("Secondary/uncertain tags from find_tags (lower weight)."),
         "exclude_tags": _strs("Genome tags to avoid (from find_tags)."),
         "tone": _str("Mood or tone in English. Use it for viewing context (who with, when) instead of theme."),
@@ -1084,7 +1049,10 @@ def gemini_tool_declarations(
         },
         {
             "name": "find_tags",
-            "description": "Real genome tags for concepts (call before tags/soft_tags/exclude_tags/refine_tags). Pick matching tags via `examples`/`clues`; none fit -> plot_description.",
+            "description": "Real genome tags for concepts. Call before tags/soft_tags/exclude_tags/refine_tags. Candidates are suggestions "
+                           "(match 'embedding' is a semantic guess): keep only those that truly mean the concept; none fit -> plot_description. "
+                           "`examples` and `clues` show what each tag means here: choose ones matching the request. "
+                           "`readings` appear when a concept means different things (unrelated groups of tags, each with examples).",
             "parameters": {"type": "OBJECT", "properties": {"concepts": _strs("2-5 concepts in English, 1 to 3 words and one idea each.")},
                            "required": ["concepts"]},
         },
