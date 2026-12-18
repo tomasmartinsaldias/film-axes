@@ -127,14 +127,31 @@ export function parseMarkdownBlocks(
     }
   };
 
+  // Una línea en blanco no corta la lista si después sigue otro ítem o una línea indentada.
+  let afterBlank = false;
+
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) {
       flushPara();
-      flushUl();
-      flushOl();
+      afterBlank = true;
       continue;
     }
+
+    // Línea indentada bajo un ítem (porqué o sub-viñeta): es parte de ese ítem.
+    const openItem = ulItems.at(-1) ?? olItems.at(-1)?.tokens;
+    if (openItem && /^(\s{2,}|\t)/.test(line)) {
+      const rest = trimmed.replace(/^([-*]|\d+\.)\s+/, "");
+      openItem.push({ kind: "text", text: " " }, ...parseInlineMarkdown(rest, films));
+      afterBlank = false;
+      continue;
+    }
+
+    if (afterBlank && !/^([-*]|\d+\.)\s+/.test(trimmed)) {
+      flushUl();
+      flushOl();
+    }
+    afterBlank = false;
 
     const headingMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
@@ -570,7 +587,7 @@ const AssistantMessage = memo(function AssistantMessage({
   return (
     <article
       className={`animate-script-cue border-t border-[color-mix(in_srgb,var(--color-border)_65%,transparent)] pt-6 text-left ${
-        hasAnyCitations
+        hasAnyCitations && !hasCarousel
           ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,62ch)_1fr] lg:items-start lg:gap-12"
           : hasCarousel
             ? ""
@@ -618,10 +635,14 @@ const AssistantMessage = memo(function AssistantMessage({
       {hasAnyCitations && (
         <aside
           aria-label="Películas citadas"
-          className={getPosterGalleryLayout(
-            revealedFilms.length,
-            totalChars >= 340 || blocks.length >= 4,
-          )}
+          className={
+            hasCarousel
+              ? "mt-4 grid grid-cols-3 gap-4 sm:grid-cols-5"
+              : getPosterGalleryLayout(
+                  revealedFilms.length,
+                  totalChars >= 340 || blocks.length >= 4,
+                )
+          }
         >
           {revealedFilms.map((film) => (
             <button
