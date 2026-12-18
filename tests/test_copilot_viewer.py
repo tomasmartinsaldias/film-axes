@@ -343,3 +343,22 @@ def test_facet_scores_follow_the_facet_films_not_the_magnitude(monkeypatch):
     got = retrato_picks.facet_scores(cat, fact)
     assert got[1] > 0.99 > got[2] and np.isnan(got[3])
     assert np.isnan(retrato_picks.facet_scores(cat, fact.model_copy(update={"films": []}))).all()
+
+
+def test_fit_check_closest_seen_with_and_without_viewer():
+    cat = load_catalog(MOCKS_DIR)
+    viewer, fav_tc, wl_tc = _sample_viewer(cat)
+    seen = [str(t) for t in cat.df["tconst"].head(8).to_list()]
+
+    names = {d["name"] for d in gemini_tool_declarations(has_seen=True)[0]["functionDeclarations"]}
+    assert "fit_check" in names and "viewer_profile" not in names
+
+    bare = execute_copilot_tool(cat, "fit_check", {"tconst": fav_tc}, seen=seen)
+    assert len(bare["closest_seen"]) == 5
+    assert cat.card(fav_tc).title not in [f["title"] for f in bare["closest_seen"]]
+    assert all("user_rating" not in f for f in bare["closest_seen"])
+
+    viewer = viewer.model_copy(update={"ratings": {t: 4.5 for t in seen}})
+    rated = execute_copilot_tool(cat, "fit_check", {"tconst": wl_tc}, viewer=viewer, seen=seen)
+    assert all(f["user_rating"] == 4.5 for f in rated["closest_seen"])
+    assert "ratings" not in cp._build_agent_system_prompt(cat, None, viewer=viewer)

@@ -237,6 +237,8 @@ class ViewerContext(BaseModel):
     portrait: ViewerPortrait | None = None
     corrections: list[Annotated[str, Field(max_length=500)]] = Field(default_factory=list, max_length=20)
     rejected: tuple[Annotated[str, Field(max_length=200)], ...] = Field(default=(), max_length=100)  # evidence ids the user said "no" to
+    # tconst -> Letterboxd stars. Only fit_check reads it: never goes into the prompt nor viewer_profile.
+    ratings: dict[Tconst, Annotated[float, Field(ge=0.5, le=5)]] = Field(default_factory=dict, max_length=5000)
 
 
 # Viewer history view (D-262): what the Retrato screen draws. It is NOT part of ViewerContext and never reaches the agent.

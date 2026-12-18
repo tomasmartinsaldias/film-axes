@@ -436,6 +436,8 @@ export function FilmDetailModal({
             </div>
           )}
 
+          {why && historyStack.length === 0 && <WhyThisFilm key={film.tconst} film={film} why={why} />}
+
           <div className="flex flex-wrap items-center gap-2">
             {detail?.trailer_key ? (
               <button
@@ -558,8 +560,6 @@ export function FilmDetailModal({
               </button>
             )}
           </div>
-
-          {why && historyStack.length === 0 && <WhyThisFilm key={film.tconst} film={film} why={why} />}
 
           {/* 3. Descripción */}
           <div className="space-y-1">

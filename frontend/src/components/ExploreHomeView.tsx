@@ -41,6 +41,7 @@ import {
 import { useButterflyIdentity } from "@/lib/useButterflyIdentity";
 import { CopilotChatView } from "./CopilotChatView";
 import { FilmDetailModal } from "./FilmDetailModal";
+import { WhyThisFilm } from "./WhyThisFilm";
 import { FilmPoster } from "./FilmPoster";
 import { LetteButterfly } from "./LetteButterfly";
 import { LetteMetamorphosisLoader } from "./LetteMetamorphosisLoader";
@@ -790,7 +791,7 @@ export function ExploreHomeView() {
                       <div className="relative mx-auto w-full max-w-[260px]">
                         <button
                           type="button"
-                          onClick={() => openFilm(currentInteract.film)}
+                          onClick={() => openFilm(currentInteract.film, currentInteract.reason)}
                           aria-label={`Abrir ficha de ${currentInteract.film.title}`}
                           className="block w-full text-left transition-transform hover:scale-[1.01]"
                         >
@@ -802,7 +803,7 @@ export function ExploreHomeView() {
                             if (interactDetail?.trailer_key) {
                               setShowInteractTrailer(true);
                             } else {
-                              openFilm(currentInteract.film);
+                              openFilm(currentInteract.film, currentInteract.reason);
                             }
                           }}
                           className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--color-accent-contrast)] transition-colors hover:bg-[var(--color-lette-orange-text)]"
@@ -834,7 +835,7 @@ export function ExploreHomeView() {
 
                       <button
                         type="button"
-                        onClick={() => openFilm(currentInteract.film)}
+                        onClick={() => openFilm(currentInteract.film, currentInteract.reason)}
                         className="group block text-left"
                       >
                         <h2
@@ -863,6 +864,13 @@ export function ExploreHomeView() {
                         <p className="mt-1 text-sm leading-relaxed text-[var(--color-text)]">
                           {currentInteract.reason}
                         </p>
+                        <div className="mt-2">
+                          <WhyThisFilm
+                            key={currentInteract.film.tconst}
+                            film={currentInteract.film}
+                            why={currentInteract.reason}
+                          />
+                        </div>
                       </div>
 
                       {interactDetail?.overview && (
@@ -916,7 +924,7 @@ export function ExploreHomeView() {
                       <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
                         <button
                           type="button"
-                          onClick={() => openFilm(currentInteract.film)}
+                          onClick={() => openFilm(currentInteract.film, currentInteract.reason)}
                           className="inline-flex items-center gap-1 font-medium text-[var(--color-text)] underline underline-offset-4 hover:text-[var(--color-lette-orange-text)]"
                         >
                           <span>Ver ficha completa y similares</span>

@@ -468,7 +468,8 @@ def create_app(
             except Exception:
                 logger.warning("retrato lanes failed during onboarding", exc_info=True)
             try:
-                viewer_ctx = ViewerContext(evidence=slim_evidence(with_outside_genre(evidence, history, cat)), portrait=portrait)
+                viewer_ctx = ViewerContext(evidence=slim_evidence(with_outside_genre(evidence, history, cat)), portrait=portrait,
+                    ratings=dict([(h.tconst, h.rating) for h in history if h.rating is not None][:5000]))
             except Exception:
                 logger.warning("viewer context failed during onboarding", exc_info=True)
         if len(topics_out) < 2:  # not enough signal for lanes: the anchor topics, also without the agent
