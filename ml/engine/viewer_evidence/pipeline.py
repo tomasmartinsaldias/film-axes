@@ -10,6 +10,7 @@ from ml.engine import review_words
 from ml.engine.catalog import Catalog
 from ml.engine.viewer_evidence.base import build_evidence, history_as_of
 from ml.engine.viewer_evidence.choice import choice_facts
+from ml.engine.viewer_evidence.crew import crew_facts
 from ml.engine.viewer_evidence.cut import cut_fact, detect_cut
 from ml.engine.viewer_evidence.taste import taste_facts
 
@@ -59,5 +60,6 @@ def build_viewer_evidence(history: list[HistoryItem], watchlist: list[WatchlistI
     taste = taste_facts(past, cat, stage_start=stage, extras=extras, seed=seed, n_boot=min(n_boot, 500))
     choice = choice_facts(past, cat, stage_start=stage, extras=extras, seed=seed, n_boot=n_boot)
     words = words_facts(past, cat, review_background)  # before taste/choice so the 120 cap never drops it
-    facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *words, *taste, *choice]
+    crew = crew_facts(past, cat, stage_start=stage, extras=extras, seed=seed)  # E11 (D-250), before taste/choice like E9
+    facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *words, *crew, *taste, *choice]
     return ev.model_copy(update={"facts": facts[:120]})
