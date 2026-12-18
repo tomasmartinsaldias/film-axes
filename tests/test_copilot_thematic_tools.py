@@ -111,3 +111,13 @@ def test_declaration_has_new_params():
     props = ct.gemini_tool_declarations()[0]["functionDeclarations"][0]["parameters"]["properties"]
     for k in ("collection", "company", "plot_description", "tags", "exclude_tags", "tone", "seed_titles", "allow_obscure"):
         assert k in props
+
+
+def test_thematic_path_marks_watchlist_without_reordering(monkeypatch):
+    _stub_search(monkeypatch, [])
+    monkeypatch.setattr(ct, "top_passages", lambda *a, **k: [])
+    plain = ct.search_catalog_tool(_cat(), tags=["oscar"], limit=4)
+    res = ct.search_catalog_tool(_cat(), tags=["oscar"], limit=4, watchlist_tconsts=["tt2"])
+    assert _ids(res) == _ids(plain)
+    compact = ct.compact_tool_result("search_catalog", res)
+    assert [f["tconst"] for f in compact["films"] if f.get("in_watchlist")] == ["tt2"]

@@ -6,6 +6,8 @@ import asyncio
 from datetime import date
 from pathlib import Path
 
+import numpy as np
+
 from backend import copilot as cp
 from backend.copilot_tools import (
     execute_copilot_tool,
@@ -168,3 +170,19 @@ def test_run_copilot_agent_exposes_viewer_tools(monkeypatch):
     )
     assert not res.fallback
     assert "atmósferas densas" in res.reply
+
+
+def test_fit_check_film_tags_come_from_the_genome_matrix():
+    cat = load_catalog(MOCKS_DIR)
+    viewer, fav_tc, wl_tc = _sample_viewer(cat)
+    n = cat.df.height
+    cat.genome_tags = ["neo-noir", "musical"]
+    cat.genome_z = np.tile(np.array([2.0, -1.0], np.float16), (n, 1))
+    cat.genome_real = np.ones(n, dtype=bool)
+
+    fit = execute_copilot_tool(cat, "fit_check", {"tconst": wl_tc}, viewer=viewer)
+    assert fit["film_tags"] == ["neo-noir"]
+    assert fit["matching_likes"] == ["neo-noir"]
+
+    cat.genome_real[cat.idx[wl_tc]] = False  # imputed genome: no tags are claimed for the film
+    assert execute_copilot_tool(cat, "fit_check", {"tconst": wl_tc}, viewer=viewer)["film_tags"] == []

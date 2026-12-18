@@ -684,6 +684,7 @@ def search_catalog_tool(
                 extra["unknown_tags"] = res["unknown_tags"]
             if res["results"]:
                 films = _thematic_films(cat, ix, res, plot=plot, requested_tags=[*(tags or []), *(soft_tags or []), *(refine_tags or [])], keywords=keywords)
+                _mark_watchlist(films, watchlist_tconsts)
                 return {"count": len(films), "channels_used": res["channels_used"], "films": films, **extra}
             extra["note"] = _join_notes(extra.get("note"), "thematic search matched nothing: results are in metadata order")
     theme_scores: np.ndarray | None = None
@@ -727,13 +728,17 @@ def search_catalog_tool(
     ev_queries = ([plot] if plot else []) + [f"a story about {k}" for k in (keywords or [])[:3]]
     if ev_queries:
         _attach_plot_evidence(cat, films, ev_queries)
-    if watchlist_tconsts:
-        wl_set = {str(tc) for tc in watchlist_tconsts if tc}
-        for f in films:
-            if f["tconst"] in wl_set:
-                f["in_watchlist"] = True
+    _mark_watchlist(films, watchlist_tconsts)
 
     return {"count": len(films), "films": films, **extra}
+
+
+def _mark_watchlist(films: list[dict[str, Any]], watchlist_tconsts: Sequence[str] | None) -> None:
+    """Flag the films already on the user's watchlist. Marks only: never reorders."""
+    wl_set = {str(tc) for tc in watchlist_tconsts or () if tc}
+    for f in films:
+        if f["tconst"] in wl_set:
+            f["in_watchlist"] = True
 
 
 def get_film_details_tool(
@@ -1116,10 +1121,10 @@ def _film_top_tags(cat: Catalog, tconst: str, limit: int = 12) -> list[str]:
     if not cat.genome_tags or tconst not in cat.idx:
         return []
     row_i = cat.idx[tconst]
-    vec = cat.genome_real[row_i] if cat.genome_real is not None else (cat.genome_z[row_i] if cat.genome_z is not None else None)
-    if vec is None:
+    # genome_real is a bool mask (N,), genome_z the (N, K) matrix; imputed rows are never shown as film tags
+    if cat.genome_z is None or (cat.genome_real is not None and not cat.genome_real[row_i]):
         return []
-    arr = np.asarray(vec, dtype=np.float32)
+    arr = np.asarray(cat.genome_z[row_i], dtype=np.float32)
     top_idx = np.argsort(-arr)[:limit]
     return [cat.genome_tags[int(j)] for j in top_idx if arr[int(j)] > 0]
 

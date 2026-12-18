@@ -289,6 +289,8 @@ def test_people_of_one_franchise_are_one_item(cat):
     assert len(its) == 1 and its[0].evidence_ids == ["E11.crew.nmA", "E11.crew.nmB"] and not its[0].tentative
     assert "Ana y Beto" in its[0].description and "casi todas sus películas son de la franquicia Misión X" in its[0].description
     assert its[0].films == [tc(24), tc(25), tc(26)]
+    title = cat.df["title"][cat.idx[tc(24)]]  # shared by both people: named once in the text
+    assert its[0].description.count(f"{title} (") == 1
     mixed = [i for i in template_portrait(evidence(a, _named("nmC", "Cleo", "probable", (24, 27))), cat).facets if i.name == "Franquicia Misión X"][0]
     both = [i for i in template_portrait(evidence(_named("nmC", "Cleo", "probable", (24, 27)), _named("nmD", "Dani", "hint", (24, 28))), cat).facets
             if i.name == "Franquicia Misión X"][0]

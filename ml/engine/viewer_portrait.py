@@ -208,7 +208,8 @@ def _franchise_item(fs: list[EvidenceFact], cat: Catalog) -> PortraitItem:
     up = fs[0].values.get("direction") == "above"
     tentative = all(f.values.get("tier") in ("probable", "hint") for f in fs)
     films = list(dict.fromkeys(x.tconst for f in fs for x in f.films))[:5]
-    txt = ", ".join(t for t in (_films_txt(f, cat, 2) for f in fs) if t)
+    shown = list({x.tconst: x for f in fs for x in f.films[:2]}.values())  # two per person, each film once
+    txt = _films_txt(fs[0].model_copy(update={"films": shown}), cat, len(shown))
     core = f"tu nota {'sube' if up else 'baja'} con {who}, pero casi todas sus películas son de la franquicia {fr}: {txt}"
     desc = f"Parece que {core}. ¿Es así?" if tentative else f"{core[0].upper()}{core[1:]}."
     return _item(f"Franquicia {fr}", desc, fs, max(abs(f.values.get("effect") or 0) for f in fs) * 2, tentative, films=films)
