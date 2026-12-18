@@ -581,55 +581,73 @@
       applyShard("polygon", { points: pts, "stroke-linejoin": "miter" }, wingsWrap, { ...style, aberration: style.aberration !== false });
     };
 
-    // Rich pool of clashing Spider-Verse surface styles (neon, translucent gels, patterns, holo, ink)
-    const stylePool = [
-      { fill: pNoir, aberration: true, abColor: "#FF2A85" },
-      { fill: pHalftone, aberration: true, abColor: "#40BCF4" },
-      { fill: "#0F172A", stroke: "#00F0FF", sw: "1.8", neon: true, aberration: false },               // Neon cyan frame
-      { fill: "#FF2A85", fillOpacity: "0.52", stroke: "#FF2A85", sw: "1.4", neon: true },             // Translucent neon pink gel
-      { fill: pGrid, stroke: "#00F0FF", sw: "1.3", neon: true },                                      // Cyber wireframe grid
-      { fill: pCross, stroke: "#171614", dash: "4 2" },                                               // Crosshatch sketch dashed
-      { fill: pChecker, aberration: true, abColor: "#FFE600" },                                       // Micro-checkerboard pop
-      { fill: pHolo, fillOpacity: "0.62", stroke: "#171614", sw: "1.2" },                             // Translucent holo-foil
-      { fill: "#00F0FF", fillOpacity: "0.42", stroke: "#1D6FA5", sw: "1.2", aberration: false },      // Translucent cyan acetate
-      { fill: pScan, stroke: "#00F0FF", sw: "1.2" },                                                  // Sci-Fi scanlines
-      { fill: pGrad, stroke: "#171614", sw: "1.5" },                                                  // Warm poster gradient
-      { fill: "#B8FF00", fillOpacity: "0.58", stroke: "#171614", dash: "3 2", neon: true },           // Acid neon translucent
-      { fill: "#171614", stroke: "#FF8000", sw: "1.5", aberration: true, abColor: "#00E054" },        // Stark Noir + neon rim
-    ];
-    const pick = i => stylePool[(i * 3 + idx * 5) % stylePool.length];
+    if (idx === 0) {
+      // 0: CÓMIC & POP CAÓTICO — tilted panels, Ben-Day dots, holo-foil, checker & bright CMYK aberration
+      addShardRect(32, -24, 34, 20, -14, { fill: pHalftone, aberration: true, abColor: "#FF2A85" });
+      addShardRect(62, -28, 28, 18, 11, { fill: pChecker, aberration: true, abColor: "#00F0FF" });
+      addShardPoly("8,-8 46,-18 58,2 16,6", { fill: pHolo, fillOpacity: "0.72", stroke: "#171614", sw: "1.4" });
+      addShardRect(46, -6, 30, 15, -7, { fill: "#FF2A85", fillOpacity: "0.55", stroke: "#171614", neon: true });
+      addShardPoly("54,-38 86,-24 72,-8 48,-16", { fill: "#FFE600", stroke: "#171614", sw: "1.6", aberration: true, abColor: "#40BCF4" });
+      addShardRect(22, 18, 26, 18, 16, { fill: pCross, stroke: "#171614", dash: "4 2" });
+      addShardPoly("12,14 48,18 36,48 16,36", { fill: pGrad, stroke: "#171614", sw: "1.5" });
 
-    // Right Forewing: jagged cluster of tilted panels & diagonal shards (fixed irregular silhouette)
-    addShardRect(32, -24, 34, 20, -14 + rng() * 8, pick(0));
-    addShardRect(60, -28, 28, 18, 11 - rng() * 10, pick(2));
-    addShardPoly("8,-8 46,-18 58,2 16,6", pick(3));
-    addShardRect(46, -6, 30, 15, -7 + rng() * 8, pick(5));
-    addShardPoly("54,-38 84,-24 72,-8 48,-16", pick(4));
-    addShardRect(70, -12, 16, 12, 22, pick(7));
+      addShardRect(-28, -20, 32, 22, 13, { fill: pChecker, aberration: true, abColor: "#FFE600" });
+      addShardPoly("-24,-38 -78,-30 -64,-8 -18,-14", { fill: pHalftone, aberration: true, abColor: "#FF2A85" });
+      addShardRect(-56, -26, 28, 16, -16, { fill: "#00F0FF", fillOpacity: "0.48", stroke: "#171614" });
+      addShardRect(-40, -6, 34, 14, 6, { fill: pGrad, stroke: "#171614" });
+      addShardPoly("-10,12 -46,16 -42,46 -14,32", { fill: pHolo, fillOpacity: "0.68", stroke: "#171614" });
+      addShardRect(-28, 26, 24, 15, -14, { fill: "#FF2A85", fillOpacity: "0.55", stroke: "#171614" });
 
-    // Right Hindwing: smaller irregular shards angled down-right
-    addShardRect(22, 18, 26, 18, 16 + rng() * 8, pick(6));
-    addShardPoly("12,14 48,18 36,48 16,36", pick(8));
-    addShardRect(38, 30, 20, 14, -18, pick(11));
+      const slashG = el("g", { stroke: "#171614", "stroke-linecap": "round", opacity: "0.85" }, wingsWrap);
+      el("line", { x1: 18, y1: -36, x2: 80, y2: -10, "stroke-width": "1.9" }, slashG);
+      el("line", { x1: -20, y1: -32, x2: -82, y2: -12, "stroke-width": "1.9" }, slashG);
+    } else if (idx === 1) {
+      // 1: NOIR & EXPRESIONISMO ALEMÁN — sharp acute jagged shards, B&W blinds, ink crosshatch & one blood-red slash
+      addShardPoly("6,-10 38,-54 52,-20 14,0", { fill: pNoir, stroke: "#171614", sw: "1.6" });
+      addShardPoly("34,-26 88,-48 64,-6 28,-8", { fill: "#171614", stroke: "#F6F3EC", sw: "1.2" });
+      addShardPoly("10,-4 76,-12 46,10 12,8", { fill: "#C93B2B", stroke: "#171614", sw: "1.5" });
+      addShardPoly("10,10 56,16 32,54 12,30", { fill: pCross, stroke: "#171614", sw: "1.4" });
+      addShardPoly("28,12 62,24 44,34", { fill: "#171614", fillOpacity: "0.45", stroke: "#171614", dash: "3 2", aberration: false });
 
-    // Left Forewing: completely asymmetric & dissonant from Right Forewing
-    addShardRect(-28, -20, 32, 22, 13 - rng() * 8, pick(4));
-    addShardPoly("-24,-38 -78,-30 -64,-8 -18,-14", pick(1));
-    addShardRect(-56, -26, 28, 16, -16 + rng() * 8, pick(9));
-    addShardRect(-40, -6, 34, 14, 6, pick(7));
-    addShardPoly("-58,-12 -86,-16 -72,4 -48,2", pick(12));
+      addShardPoly("-6,-8 -44,-52 -56,-16 -14,2", { fill: "#171614", stroke: "#171614", sw: "1.5" });
+      addShardPoly("-24,-34 -86,-42 -62,-6 -20,-12", { fill: pNoir, stroke: "#171614", sw: "1.6" });
+      addShardPoly("-8,-2 -70,-8 -42,10 -10,6", { fill: pCross, stroke: "#171614", sw: "1.4" });
+      addShardPoly("-12,12 -52,20 -26,56 -10,28", { fill: "#171614", stroke: "#C93B2B", sw: "1.4" });
+      addShardPoly("-26,18 -58,10 -46,34", { fill: "#C93B2B", fillOpacity: "0.72", stroke: "#171614", aberration: false });
+    } else if (idx === 2) {
+      // 2: CYBERPUNK & NEÓN WIREFRAME — horizontal glitch bars, translucent cyan/lime gels & glowing hollow frames
+      addShardRect(34, -30, 42, 9, 0, { fill: "#00F0FF", fillOpacity: "0.32", stroke: "#00F0FF", sw: "1.7", neon: true, aberration: false });
+      addShardRect(54, -18, 48, 12, -3, { fill: pGrid, stroke: "#00F0FF", sw: "1.5", neon: true });
+      addShardRect(28, -8, 36, 10, 2, { fill: pScan, stroke: "#B8FF00", sw: "1.4", neon: true });
+      addShardRect(64, -34, 24, 16, 0, { fill: "#0B1D33", fillOpacity: "0.22", stroke: "#FF2A85", sw: "1.8", neon: true, aberration: false });
+      addShardRect(30, 16, 38, 11, 5, { fill: "#B8FF00", fillOpacity: "0.48", stroke: "#171614", dash: "4 2", neon: true });
+      addShardRect(24, 32, 26, 14, -4, { fill: pGrid, stroke: "#00F0FF", sw: "1.4" });
 
-    // Left Hindwing: broken comic panels & sharp diagonal cut
-    addShardPoly("-10,12 -46,16 -42,46 -14,32", pick(10));
-    addShardRect(-28, 26, 24, 15, -14, pick(3));
-    addShardRect(-42, 14, 14, 12, 24, pick(6));
+      addShardRect(-36, -28, 44, 10, 0, { fill: pScan, stroke: "#00F0FF", sw: "1.6", neon: true });
+      addShardRect(-58, -15, 42, 11, 3, { fill: "#FF2A85", fillOpacity: "0.36", stroke: "#FF2A85", sw: "1.6", neon: true, aberration: false });
+      addShardRect(-26, -4, 34, 9, -2, { fill: pGrid, stroke: "#B8FF00", sw: "1.4", neon: true });
+      addShardRect(-68, -32, 22, 15, 0, { fill: "#0B1D33", fillOpacity: "0.18", stroke: "#00F0FF", sw: "1.7", neon: true, aberration: false });
+      addShardRect(-28, 18, 34, 12, -5, { fill: "#00F0FF", fillOpacity: "0.38", stroke: "#1D6FA5", sw: "1.3" });
+      addShardRect(-22, 34, 22, 12, 4, { fill: pScan, stroke: "#FF2A85", sw: "1.4" });
 
-    // Disruptive kinetic speed-lines / ink slashes cutting across wings
-    const slashG = el("g", { stroke: "#171614", "stroke-linecap": "round", opacity: "0.82" }, wingsWrap);
-    el("line", { x1: 18, y1: -36, x2: 78, y2: -10, "stroke-width": "1.8" }, slashG);
-    el("line", { x1: -20, y1: -32, x2: -82, y2: -12, "stroke-width": "1.8" }, slashG);
-    el("line", { x1: 14, y1: 22, x2: 46, y2: 44, "stroke-width": "1.4" }, slashG);
-    el("line", { x1: -16, y1: 28, x2: -44, y2: 46, "stroke-width": "1.4" }, slashG);
+      const glitchG = el("g", { stroke: "#00F0FF", "stroke-width": "1.2", opacity: "0.75", filter: "url(#sv-neon-glow)" }, wingsWrap);
+      el("line", { x1: 42, y1: -40, x2: 88, y2: -40 }, glitchG);
+      el("line", { x1: -40, y1: -38, x2: -86, y2: -38 }, glitchG);
+    } else {
+      // 3: COLLAGE ORGÁNICO & PINCELADA PICTÓRICA — torn ribbons, Saul Bass circles & sweeping brush arcs
+      addShardPoly("8,-12 72,-42 82,-22 18,0", { fill: pGrad, stroke: "#171614", sw: "1.3" });
+      addShardPoly("14,0 76,-14 66,6 10,8", { fill: pHolo, fillOpacity: "0.62", stroke: "#171614", dash: "4 2.5" });
+      el("circle", { cx: 48, cy: -18, r: 12, fill: "#D9621F", "fill-opacity": "0.72", stroke: "#171614", "stroke-width": "1.4" }, wingsWrap);
+      el("path", { d: "M12,12 C34,14 54,28 40,48", fill: "none", stroke: "#6B2D5C", "stroke-width": "11", "stroke-linecap": "round", opacity: "0.85" }, wingsWrap);
+      el("path", { d: "M18,24 C36,24 44,36 32,48", fill: "none", stroke: "#E876BA", "stroke-width": "5.5", "stroke-linecap": "round" }, wingsWrap);
+
+      addShardPoly("-8,-10 -76,-38 -80,-16 -14,2", { fill: "#6B2D5C", fillOpacity: "0.78", stroke: "#171614", sw: "1.4" });
+      addShardPoly("-14,-2 -70,-8 -58,10 -10,8", { fill: pGrad, fillOpacity: "0.82", stroke: "#171614", sw: "1.3" });
+      el("circle", { cx: -52, cy: -22, r: 10.5, fill: "#F7C443", "fill-opacity": "0.78", stroke: "#171614", "stroke-width": "1.4" }, wingsWrap);
+      el("circle", { cx: -30, cy: -14, r: 6, fill: pCross, stroke: "#171614", "stroke-width": "1.2" }, wingsWrap);
+      el("path", { d: "M-12,14 C-38,16 -52,32 -36,50", fill: "none", stroke: "#D9621F", "stroke-width": "10", "stroke-linecap": "round", opacity: "0.88" }, wingsWrap);
+      el("circle", { cx: -28, cy: 32, r: 7.5, fill: "#00F0FF", "fill-opacity": "0.45", stroke: "#171614", "stroke-width": "1.2" }, wingsWrap);
+    }
 
     // Tapered Lette body (triangle pointing down: large orange head -> medium green -> small blue)
     el("circle", { cx: 0, cy: 19, r: 7.8, fill: "#40BCF4" }, bg);
