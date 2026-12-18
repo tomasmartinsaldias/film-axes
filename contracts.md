@@ -401,6 +401,12 @@ def taste_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date |
     # values de faceta: r y effect_ci con Spearman (d y effect_ci con "quartile"), más step1_method.
     # E6.surprises (kind "surprise", solo si hay al menos una faceta). Catalog.genome_real (N,) bool marca el genoma medido frente al imputado.
 
+# viewer_evidence/choice.py · E5.choice (D-240): qué elige ver la persona, en los componentes del genome, contra el catálogo igualado por popularidad y período
+def choice_facts(history: list[HistoryItem], cat: Catalog, *, stage_start: date | None, extras: pl.DataFrame | None = None,
+                 seed: int = 0, n_boot: int = 1000, space: str = "genome") -> list[EvidenceFact]
+    # ids: E5.choice.c{k} (kind "choice"; values d, ci, direction "toward_positive"/"toward_negative", terms_toward, terms_away, n, n_dropped, scope, baseline),
+    # E5.choice.summary, E5.choice.insufficient (< 40 películas fechadas con genome real). Se reporta |d| >= 0,3 con IC95 excluyendo 0, hasta 4.
+
 # text_encoder_onnx.py · §4.1.3
 def encode_texts(texts: list[str], max_chunks: int | None = None) -> np.ndarray      # (n, 384) float32, normalizado L2; max_chunks=None lee el texto entero
 def project_reviews(texts: list[str]) -> np.ndarray   # (n, 7), usa encode_texts (3 trozos) y el Ridge de minilm_calibrator.json
