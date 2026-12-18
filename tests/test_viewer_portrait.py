@@ -19,7 +19,7 @@ def cat(tmp_path_factory):
     path = tmp_path_factory.mktemp("catalog")
     pl.DataFrame({
         "tconst": [f"tt{i:07d}" for i in range(N)], "title": [f"Film {i}" for i in range(N)],
-        "year": np.full(N, 1990, dtype=np.int16), "average_rating": [7.0] * N, "num_votes": [10_000] * N,
+        "year": np.where(np.arange(N) < 40, 1990, 2005).astype(np.int16), "average_rating": [7.0] * N, "num_votes": [10_000] * N,
         **{f"ax_{a}": np.zeros(N, dtype=np.float32) for a in AXES},
     }).write_parquet(path / "catalog_7axes.parquet")
     return load_catalog(path)
@@ -104,7 +104,7 @@ def test_validate_tentative_is_forced_by_code():
     p, _ = validate_portrait({"facets": [raw_item("hint", ids=("E11.crew.nm2",), fl=(12,), tentative=False),
                                          raw_item("firm", ids=("E11.crew.nm1",), fl=(1,), tentative=True)],
                               "repels": [raw_item("prob", ids=("E11.crew.nm3",), fl=(15,))]}, ev)
-    assert [(i.name, i.tentative) for i in p.facets] == [("hint", True), ("firm", False)]
+    assert [(i.name, i.tentative) for i in p.facets] == [("firm", False), ("hint", True)]  # firm first
     assert p.repels[0].tentative is True
     p2, d2 = validate_portrait({"repels": [raw_item("wrong way", ids=("E11.crew.nm1",))]}, ev)  # above-average person in repels
     assert not p2.repels and d2
@@ -159,9 +159,73 @@ def test_template_wording_and_contract(cat):
     assert not tent["E11.crew.nm1"].tentative
     fr = tent["E11.crew.nm4"]
     assert "Misión X" in fr.name and "franquicia" in fr.description
-    assert [i.name for i in p.blind_spots] == ["Ves menos cine de 2010-19"]
+    assert [i.name for i in p.blind_spots] == ["Ves menos cine de los 2010"]
 
 
 def test_prompt_has_evidence_and_no_cases(cat):
     pr = portrait_prompt(compact_evidence(evidence(), cat))
     assert "E3.favorites" in pr and "evidence_ids" in pr
+
+
+def _by(items, prefix):
+    return next(i for i in items if i.name.startswith(prefix))
+
+
+def test_decade_items_carry_only_films_of_their_range(cat):
+    dec = fact("E4.choice.decade", "choice", {"buckets": ["<1960", "1980-99", "2000-09"], "diff": [0.1, 0.2, -0.2],
+                                              "significant_buckets": ["<1960", "1980-99", "2000-09"]}, (1, 2, 45, 46))
+    p = template_portrait(evidence(dec), cat)
+    assert _by(p.choices, "Ves más cine anterior a 1960").films == []
+    assert _by(p.choices, "Ves más cine de 1980 a 1999").films == [tc(1), tc(2)]
+    assert p.blind_spots[0].name == "Ves menos cine de los 2000" and p.blind_spots[0].films == [tc(45), tc(46)]
+    vp = fact("E4.choice.votes_pct", "choice", {"significant": True, "diff": 0.3}, (1, 2))
+    assert _by(template_portrait(evidence(vp), cat).choices, "Películas muy vistas").films == []
+
+
+def test_summary_is_faithful_and_second_person(cat):
+    ev = evidence(fact("E5.taste.summary", "taste", {"n_facets": 0}, n=50))
+    p = template_portrait(ev, cat)
+    sm = p.summary
+    assert "Le gusta" not in sm and sm.startswith("Dentro de lo que elegís ver, te gusta parejo.")
+    firm, tent = sm.split("A confirmar:")
+    assert "nm1" in firm and "nm2" not in firm and "nm3" not in firm and "Gusto parejo" not in firm
+    assert "nm2" in tent and "nm3" in tent
+    p2, _ = validate_portrait({"facets": [raw_item("seguro", ids=("E11.crew.nm1",)), raw_item("dudoso", ids=("E11.crew.nm2",), fl=(12,))]}, ev)
+    assert "seguro" in p2.summary.split("A confirmar:")[0] and "dudoso" not in p2.summary.split("A confirmar:")[0]
+
+
+def test_sections_ordered_by_strength_tentative_last(cat):
+    p = template_portrait(evidence(), cat)
+    keys = [(i.tentative, i.strength is None, -(i.strength or 0)) for i in p.facets]
+    assert keys == sorted(keys) and any(i.tentative for i in p.facets)
+    q, _ = validate_portrait({"facets": [raw_item("a", ids=("E3.favorites",), strength=0.2), raw_item("b", ids=("E11.crew.nm2",), fl=(12,), strength=0.9),
+                                         raw_item("c", ids=("E3.favorites",), strength=0.8), raw_item("d", ids=("E3.favorites",))]}, evidence())
+    assert [i.name for i in q.facets] == ["c", "a", "d", "b"]
+
+
+def test_below_consensus_is_a_repel_and_agreement_change_is_drift(cat):
+    gaps = [{"tconst": tc(1), "title": "Film 1", "rating": 3.0}]
+    ag = {"current": {"spearman": 0.4, "n": 50}, "previous": {"spearman": 0.63, "n": 50}, "change": {"value": -0.23, "significant": True}}
+    ev = evidence(fact("E7.above_consensus", "consensus", {"gaps": gaps}, (1,)), fact("E7.below_consensus", "consensus", {"gaps": gaps}, (1,)),
+                  fact("E7.agreement_by_stage", "consensus", ag, (2,)))
+    p = template_portrait(ev, cat)
+    assert [i.evidence_ids for i in p.repels if i.evidence_ids[0].startswith("E7")] == [["E7.below_consensus"]]
+    assert [i.evidence_ids for i in p.facets if i.evidence_ids[0].startswith("E7")] == [["E7.above_consensus"]]
+    assert p.drift.away[0].name == "Coincidís menos con IMDb" and "0.63" in p.drift.away[0].description
+    ag["change"]["significant"] = False
+    assert not [i for i in template_portrait(evidence(fact("E7.agreement_by_stage", "consensus", ag, (2,))), cat).drift.away if "IMDb" in i.name]
+    q, d = validate_portrait({"facets": [raw_item("mal", ids=("E7.below_consensus",))], "repels": [raw_item("bien", ids=("E7.below_consensus",))]}, ev)
+    assert not q.facets and [i.name for i in q.repels] == ["bien"]
+
+
+def test_director_burst_inside_franchise_burst_is_dropped(cat):
+    bursts = [{"type": "collection", "name": "Saga", "count": 3, "start": "a", "end": "b", "tconsts": [tc(1), tc(2), tc(3)]},
+              {"type": "director", "name": "Dir", "count": 2, "start": "a", "end": "b", "tconsts": [tc(1), tc(2)]},
+              {"type": "director", "name": "Otro", "count": 2, "start": "a", "end": "b", "tconsts": [tc(7), tc(8)]}]
+    p = template_portrait(evidence(fact("E8.bursts", "obsession", {"bursts": bursts}, (1, 2, 3))), cat)
+    assert [i.name for i in p.choices if i.name.startswith("Maratón")] == ["Maratón: Saga", "Maratón: Otro"]
+
+
+def test_prompt_does_not_claim_popularity_baseline_for_all_choice(cat):
+    pr = portrait_prompt(compact_evidence(evidence(), cat))
+    assert "en los demás contra el catálogo en general" in pr
