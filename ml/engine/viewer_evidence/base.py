@@ -268,6 +268,69 @@ def _e7(cur, cat, rng, n_boot) -> list[EvidenceFact]:
     return out
 
 
+E7_STAGE_MIN = 20  # rated films with >=5000 votes needed per group
+E7_CHANGE_MIN = 0.15  # |current - previous| needed (besides a CI excluding 0) to call the change significant
+
+
+def _pear(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    xc, yc = x - x.mean(-1, keepdims=True), y - y.mean(-1, keepdims=True)
+    return (xc * yc).sum(-1) / np.sqrt((xc ** 2).sum(-1) * (yc ** 2).sum(-1))
+
+
+def _e7_by_stage(groups: dict[str, list[dict]], cat: Catalog, seed: int, n_boot: int) -> list[EvidenceFact]:
+    """Spearman vs IMDb average_rating (>=5000 votes) per stage group, with the current-vs-previous change."""
+    df = cat.df
+    if not {"num_votes", "average_rating"} <= set(df.columns):
+        return []
+    rng = np.random.default_rng([seed, 7])
+    stats: dict[str, dict] = {}
+    skipped: dict[str, int] = {}
+    rows_by: dict[str, list[tuple[dict, float]]] = {}
+    for name, recs in groups.items():
+        rows = []
+        for r in recs:
+            if r["rating"] is None or r["row"] is None:
+                continue
+            nv, ar = df["num_votes"][r["row"]], df["average_rating"][r["row"]]
+            if nv is not None and ar is not None and nv >= 5000:
+                rows.append((r, float(ar)))
+        if len(rows) < E7_STAGE_MIN:
+            skipped[name] = len(rows)
+            continue
+        rx = _ranks(np.array([r["rating"] for r, _ in rows]))
+        ry = _ranks(np.array([a for _, a in rows]))
+        with np.errstate(all="ignore"):
+            rho = float(_pear(rx, ry))
+            idx = rng.integers(0, len(rows), (n_boot, len(rows)))
+            boots = _pear(rx[idx], ry[idx])
+        if not np.isfinite(rho):
+            skipped[name] = len(rows)
+            continue
+        ci = _ci(boots)
+        stats[name] = {"spearman": _r(rho), "ci": list(ci) if ci else None, "n": len(rows)}
+        rows_by[name] = rows
+    values: dict = {"min_films": E7_STAGE_MIN, "min_votes": 5000, "skipped": skipped, **stats}
+    if "current" in stats and "previous" in stats:
+        # independent resamples of each group; recomputed from the stored ranks for determinism
+        def boot(name):
+            rows = rows_by[name]
+            rx = _ranks(np.array([r["rating"] for r, _ in rows]))
+            ry = _ranks(np.array([a for _, a in rows]))
+            idx = rng.integers(0, len(rows), (n_boot, len(rows)))
+            with np.errstate(all="ignore"):
+                return _pear(rx[idx], ry[idx])
+        diff = boot("current") - boot("previous")
+        change = _r(stats["current"]["spearman"] - stats["previous"]["spearman"])
+        cci = _ci(diff)
+        values["change"] = {"value": change, "ci": list(cci) if cci else None,
+                            "significant": bool(_excludes_zero(cci) and abs(change) >= E7_CHANGE_MIN)}
+    if not stats:
+        return []
+    recs_all = [r for rows in rows_by.values() for r, _ in rows]
+    return [_fact("E7.agreement_by_stage", "consensus", values, sum(s["n"] for s in stats.values()),
+                  _recent(recs_all))]
+
+
 def _bursts(items: list[tuple[date, dict]], window: int = 30) -> list[tuple[list[dict], date, date]]:
     items = sorted(items, key=lambda x: (x[0], x[1]["tconst"]))
     spans: list[list[int]] = []
@@ -426,6 +489,8 @@ def build_evidence(history: list[HistoryItem], watchlist: list[WatchlistItem], c
     facts += _e3(cur)
     facts += _e4(cur, prev_cmp, cat, feats, rng, n_boot)
     facts += _e7(cur, cat, rng, n_boot)
+    facts += _e7_by_stage({"current": cur, "previous": prev, "undated": [r for r in recs if not r["date"]]},
+                          cat, seed, n_boot)
     facts += _e8(recs, cat, extras)
     facts += _e10(recs, watchlist, ref, cat, extras)
     return ViewerEvidence(n_history=len(recs), cut_date=cut, cut_confirmed=False, facts=facts[:120])
