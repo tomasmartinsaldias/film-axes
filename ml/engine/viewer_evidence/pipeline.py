@@ -42,7 +42,7 @@ def words_facts(past: list[HistoryItem], cat: Catalog, background: "review_words
     films = [EvidenceFilm(tconst=q.tconst, rating=by_tconst[q.tconst].rating if q.tconst in by_tconst else None,
                           watched_date=by_tconst[q.tconst].watched_date if q.tconst in by_tconst else None, quote=q.text)
              for q in voice.quotes]
-    values = {"words": voice.words, "unit": "film", "quotes": [q.model_dump() for q in voice.quotes]}
+    values = {"words": voice.words, "unit": "film", "quotes": [{"tconst": q.tconst, "words": q.words} for q in voice.quotes]}  # text lives in films[].quote
     return [EvidenceFact(id="E9.words", kind="words", values=values, n=len(voice.words), films=films)]
 
 
@@ -58,5 +58,6 @@ def build_viewer_evidence(history: list[HistoryItem], watchlist: list[WatchlistI
     stage = date.fromisoformat(start) if start else None
     taste = taste_facts(past, cat, stage_start=stage, extras=extras, seed=seed, n_boot=min(n_boot, 500))
     choice = choice_facts(past, cat, stage_start=stage, extras=extras, seed=seed, n_boot=n_boot)
-    facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *taste, *choice, *words_facts(past, cat, review_background)]
+    words = words_facts(past, cat, review_background)  # before taste/choice so the 120 cap never drops it
+    facts = [ev.facts[0], cut_fact(result, past), *ev.facts[1:], *words, *taste, *choice]
     return ev.model_copy(update={"facts": facts[:120]})
